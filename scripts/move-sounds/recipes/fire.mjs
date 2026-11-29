@@ -218,13 +218,15 @@ export const FIRE = {
     return s;
   },
 
-  /** Generic melee (impact 0.17 s) + Speed up (~0.5 s): a flaming tackle that stokes the user's pace. */
+  /** FlameCharge.play (flames ignite 0-0.35 s, charge 0.35-0.65 s, fiery ram hit at 0.65 s, explosion to 1.1 s, Speed-up aura 0.95-1.75 s): an ignition roar, a fire rush, a slam, embers, the stat-up jingle. */
   flamecharge: () => {
-    const s = new MoveSfx(1.15, 0xf1c4);
-    s.noise(0.0, 0.17, { clock: env.ramp(500, 2000), gain: env.ramp(0.1, 0.35) });
-    s.thud(0.17, 0.65, 0.6);
-    s.noise(0.18, 0.3, { clock: env.ramp(1500, 500), gain: env.decay(0.3, 1.5) });
-    s.statUp(0.5, 0.24);
+    const s = new MoveSfx(1.75, 0xf1c4);
+    s.noise(0.0, 0.35, { clock: env.ramp(500, 2000), gain: env.ramp(0.1, 0.35) });
+    s.whoosh(0.35, 0.3, { from: 1500, to: 5000, gain: 0.25 });
+    s.thud(0.65, 0.65, 0.6);
+    s.noise(0.65, 0.45, { clock: env.ramp(1500, 500), gain: env.decay(0.3, 1.5) });
+    s.sparkle(0.7, 0.4, 6, { lo: 4000, hi: 8000, gain: 0.12 });
+    s.statUp(0.95, 0.24);
     return s;
   },
 

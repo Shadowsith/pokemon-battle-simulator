@@ -13,14 +13,16 @@ import { MudShot } from './ground/mud-shot';
 import { MudSport } from './ground/mud-sport';
 import { SandTomb } from './ground/sand-tomb';
 import { MudBomb } from './ground/mud-bomb';
+import { Bulldoze } from './ground/bulldoze';
 
-/** Hand-made animations for Ground-type moves (Bone Rush, Drill Run, Magnitude, Mud Bomb, Mud Shot, Mud Sport, Mud-Slap, Sand Attack, Sand Tomb, Thousand Arrows and Thousand Waves live in `ground/`). */
+/** Hand-made animations for Ground-type moves (Bone Rush, Bulldoze, Drill Run, Magnitude, Mud Bomb, Mud Shot, Mud Sport, Mud-Slap, Sand Attack, Sand Tomb, Thousand Arrows and Thousand Waves live in `ground/`). */
 export class GroundMoveAnimations {
   /** Hand-made Ground move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
     boneclub: (refs, launch, target, v) => GroundMoveAnimations.playBoneClub(refs, launch, target, v),
     bonemerang: (refs, launch, target, v) => GroundMoveAnimations.playBonemerang(refs, launch, target, v),
     bonerush: (refs, _launch, target, v) => BoneRush.play(refs, target, v),
+    bulldoze: (refs, launch, target, v) => Bulldoze.play(refs, launch, target, v.dir),
     dig: (refs, _launch, target) => GroundMoveAnimations.playDigUp(refs, target),
     drillrun: (refs, launch, target, v) => DrillRun.play(refs, launch, target, v),
     earthpower: (refs, _launch, target) => GroundMoveAnimations.playEarthPower(refs, target),

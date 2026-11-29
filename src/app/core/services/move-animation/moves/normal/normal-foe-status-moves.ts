@@ -19,17 +19,23 @@ import { TeeterDance } from './teeter-dance';
 import { Tickle } from './tickle';
 import { Captivate } from './captivate';
 import { MeFirst } from './me-first';
+import { AfterYou } from './after-you';
+import { Bestow } from './bestow';
+import { Entrainment } from './entrainment';
 
-/** Hand-made animations for Normal-type status moves aimed at the foe (stat drops, sleep, disabling, forcing out, copying; Attract, Block, Captivate, Conversion 2, Foresight, Lock-On, Me First, Mean Look, Mind Reader, Odor Sleuth, Scary Face, Sketch, Swagger, Sweet Scent, Teeter Dance and Tickle live in their own files). */
+/** Hand-made animations for Normal-type status moves aimed at the foe (stat drops, sleep, disabling, forcing out, copying; After You, Attract, Bestow, Block, Captivate, Conversion 2, Entrainment, Foresight, Lock-On, Me First, Mean Look, Mind Reader, Odor Sleuth, Scary Face, Sketch, Swagger, Sweet Scent, Teeter Dance and Tickle live in their own files). */
 export class NormalFoeStatusMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
+    afteryou: (refs, launch, target) => AfterYou.play(refs, launch, target),
     attract: (refs, _launch, target) => Attract.play(refs, target),
+    bestow: (refs, launch, target) => Bestow.play(refs, launch, target),
     block: (refs, _launch, target) => Block.play(refs, target),
     captivate: (refs, launch, target) => Captivate.play(refs, launch, target),
     conversion2: (refs, launch, target) => Conversion2.play(refs, launch, target),
     disable: (refs, _launch, target) => NormalFoeStatusMoveAnimations.playDisable(refs, target),
     encore: (refs, _launch, target) => NormalFoeStatusMoveAnimations.playEncore(refs, target),
+    entrainment: (refs, launch, target) => Entrainment.play(refs, launch, target),
     flash: (refs, launch, target) => NormalFoeStatusMoveAnimations.playFlash(refs, launch, target),
     foresight: (refs, _launch, target) => Foresight.play(refs, target),
     leer: (refs, launch, target, v) => NormalFoeStatusMoveAnimations.playLeer(refs, launch, target, v),

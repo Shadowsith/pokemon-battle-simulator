@@ -24,12 +24,18 @@ export interface SwapStyle {
  * Guard Swap plays the same exchange with pale blue orbs (`GUARD`):
  * - Gen 4: https://www.pokewiki.de/images/1/1f/Schutztausch_Gen4.png
  * - Gen 5: https://www.pokewiki.de/images/9/90/Schutztausch_Gen5.png
+ *
+ * Power Swap plays it with orange orbs (`POWER`):
+ * - Gen 4: https://www.pokewiki.de/images/0/0c/Krafttausch_Gen4.png
+ * - Gen 5: https://www.pokewiki.de/images/f/f2/Krafttausch_Gen5.png
  */
 export class SkillSwap {
   /** Skill Swap: yellow orbs with a blue one. */
   static readonly SKILL: SwapStyle = { tone: '#FFE84A', odd: '#5A8AFF', flash: '#FFF06A' };
   /** Guard Swap: pale blue orbs with a deep blue one. */
   static readonly GUARD: SwapStyle = { tone: '#7AD8FF', odd: '#3A6AFF', flash: '#9AE4FF' };
+  /** Power Swap: orange orbs with a red one. */
+  static readonly POWER: SwapStyle = { tone: '#FFA53A', odd: '#FF4A3A', flash: '#FFD08A' };
 
   static async play(refs: BattleStageRefs, launch: Point, target: Point, style: SwapStyle = SkillSwap.SKILL) {
     const { fxEl, launchEl, targetEl } = refs;

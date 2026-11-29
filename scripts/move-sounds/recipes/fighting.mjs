@@ -60,12 +60,14 @@ export const FIGHTING = {
     return s;
   },
 
-  /** Generic melee: grab, swing round in a circle, throw down. */
+  /** CircleThrow.play (dart + blue sphere grab 0-0.3 s, whirl 0.3-0.75 s, white-flash fling 0.75-1.05 s, slide home to 1.4 s): a grab thud, a circling rush, a hard throw. */
   circlethrow: () => {
-    const s = new MoveSfx(0.85, 0xc1c7);
-    s.thud(0.17, 0.4, 0.3);
-    s.noise(0.2, 0.32, { clock: (u) => 2500 + 2000 * Math.sin(2 * Math.PI * u), gain: env.swell(0.3) });
-    s.thud(0.52, 0.65, 0.8);
+    const s = new MoveSfx(1.45, 0xc1c7);
+    s.thud(0.15, 0.45, 0.3);
+    s.noise(0.3, 0.45, { clock: (u) => 2500 + 2000 * Math.sin(2 * Math.PI * 2 * u), gain: env.swell(0.28) });
+    s.whoosh(0.75, 0.22, { from: 1000, to: 6500, gain: 0.3 });
+    s.thud(0.78, 0.7, 0.8);
+    s.noise(0.78, 0.25, { clock: () => 8000, gain: env.decay(0.25, 1) });
     return s;
   },
 
@@ -172,14 +174,17 @@ export const FIGHTING = {
   },
 
 
-  /** Generic projectile (impact 0.43 s): everything on one blow, then the user's strength drains away. */
+  /** FinalGambit.play (explosion engulfs the user 0-0.6 s, dark orb flies 0.6-0.95 s, bursts on the target 0.95-1.4 s, user faints to 1.7 s): a huge boom, a dark shot, a crushing hit, then the strength drains away. */
   finalgambit: () => {
-    const s = new MoveSfx(1.4, 0xf1ab);
-    s.chord(0.0, 0.43, [55, 62, 67], { rate: 0.03, gain: 0.18, voice: 'pulse' });
-    s.whoosh(0.0, 0.45, { from: 1000, to: 6000, gain: 0.3 });
-    s.thud(0.43, 0.8, 0.9);
-    s.noise(0.43, 0.25, { clock: (u) => 10000 - 7000 * u, gain: env.attackDecay(0.4, 0.03) });
-    s.pulse(0.65, 0.65, { freq: (u) => 400 * Math.pow(0.3, u), gain: env.decay(0.22, 1.2), duty: 0.5 });
+    const s = new MoveSfx(1.7, 0xf1ab);
+    s.chord(0.0, 0.6, [55, 62, 67], { rate: 0.03, gain: 0.18, voice: 'pulse' });
+    s.noise(0.0, 0.6, { clock: (u) => 4000 + 4000 * u, gain: env.swell(0.2), short: true });
+    s.thud(0.6, 0.9, 1);
+    s.whoosh(0.6, 0.35, { from: 1000, to: 6000, gain: 0.3 });
+    s.noise(0.6, 0.35, { clock: (u) => 9000 - 6000 * u, gain: env.attackDecay(0.4, 0.03) });
+    s.thud(0.95, 0.8, 0.9);
+    s.noise(0.95, 0.25, { clock: (u) => 10000 - 7000 * u, gain: env.attackDecay(0.4, 0.03) });
+    s.pulse(1.1, 0.6, { freq: (u) => 400 * Math.pow(0.3, u), gain: env.decay(0.22, 1.2), duty: 0.5 });
     return s;
   },
 
@@ -535,13 +540,14 @@ export const FIGHTING = {
     return s;
   },
 
-  /** Generic projectile, priority (impact 0.26 s): a whirl of vacuum rushes in and pops. */
+  /** VacuumWave.play (blue night 0-0.2 s, wind slashes sweep over 0.25-0.67 s, white orb blasts in 0.75-0.9 s, white burst + dust 0.9-1.35 s): a rushing vacuum gale and a crisp white pop. */
   vacuumwave: () => {
-    const s = new MoveSfx(0.7, 0xfac0);
-    s.noise(0.0, 0.26, { clock: (u) => 3000 + 5000 * u, gain: env.ramp(0.08, 0.3) });
-    s.pulse(0.0, 0.26, { freq: (u) => 300 + 500 * u, gain: env.ramp(0.05, 0.15), duty: 0.125 });
-    s.thud(0.26, 0.6, 0.45);
-    s.noise(0.26, 0.2, { clock: () => 2500, gain: env.decay(0.2, 1.5) });
+    const s = new MoveSfx(1.45, 0xfac0);
+    s.noise(0.25, 0.42, { clock: (u) => 2600 + 5200 * u, gain: env.ramp(0.08, 0.3) });
+    s.whoosh(0.75, 0.15, { from: 1400, to: 6500, gain: 0.24 });
+    s.thud(0.9, 0.6, 0.4);
+    s.noise(0.9, 0.3, { clock: env.ramp(6000, 1800), gain: env.attackDecay(0.3, 0.08) });
+    s.sparkle(0.95, 0.35, 5, { lo: 2800, hi: 5000, gain: 0.11 });
     return s;
   },
 

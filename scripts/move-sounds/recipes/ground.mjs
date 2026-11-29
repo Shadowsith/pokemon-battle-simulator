@@ -45,15 +45,17 @@ export const GROUND = {
     return s;
   },
 
-  /** Generic field move + Speed drop fleck: a stomp that shakes the whole field. */
+  /** Bulldoze.play (user charges low 0-0.45 s, field shakes 0.3-1.0 s, dust sweeps over 0.3-0.95 s, dusty hit 0.6 s, blue stat drop 0.95-1.85 s): a heavy rumbling charge, dusty whooshes, a slam and the stat-down jingle. */
   bulldoze: () => {
-    const s = new MoveSfx(1.25, 0xb01d);
-    s.thud(0.02, 0.8, 1);
-    s.rumble(0.02, 0.95, { from: 450, to: 120, gain: 0.5 });
+    const s = new MoveSfx(1.9, 0xb01d);
+    s.rumble(0.25, 0.75, { from: 450, to: 120, gain: 0.5 });
+    s.thud(0.3, 0.7, 1);
     for (let i = 0; i < 5; i++) {
-      s.noise(0.15 + i * 0.09 + s.random() * 0.03, 0.04, { clock: () => 1200 + s.random() * 1500, gain: env.decay(0.2, 1) });
+      s.noise(0.3 + i * 0.1 + s.random() * 0.03, 0.05, { clock: () => 1200 + s.random() * 1500, gain: env.decay(0.22, 1) });
     }
-    s.statDown(0.55, 0.22);
+    s.thud(0.6, 0.6, 0.5);
+    s.noise(0.6, 0.2, { clock: env.ramp(6000, 1500), gain: env.attackDecay(0.25, 0.1) });
+    s.statDown(0.95, 0.22);
     return s;
   },
 

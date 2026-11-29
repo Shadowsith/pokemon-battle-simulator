@@ -32,14 +32,15 @@ export const POISON = {
     return s;
   },
 
-  /** Generic lob (0.52 s arc) + Sp. Def drop fleck. */
+  /** AcidSpray.play (green glob arcs in 0-0.5 s, green splash + droplets 0.5-1.05 s, blue stat drop 0.65-1.55 s): a spit, a corrosive splash and the stat-down jingle. */
   acidspray: () => {
-    const s = new MoveSfx(1.3, 0xac5b);
+    const s = new MoveSfx(1.6, 0xac5b);
     s.pulse(0.02, 0.06, { freq: (u) => 500 + 700 * u, gain: env.decay(0.25, 1), duty: 0.25 });
-    s.pulse(0.03, 0.5, { freq: (u) => 1400 - 900 * u, gain: (u) => 0.12 * (1 - 0.5 * u), duty: 0.125 });
-    s.splash(0.54, 0.5);
-    s.noise(0.6, 0.5, { clock: () => 11000, gain: env.attackDecay(0.14, 0.2) });
-    s.statDown(0.7);
+    s.pulse(0.05, 0.45, { freq: (u) => 1400 - 900 * u, gain: (u) => 0.12 * (1 - 0.5 * u), duty: 0.125 });
+    s.splash(0.5, 0.5);
+    s.noise(0.52, 0.45, { clock: () => 11000, gain: env.attackDecay(0.16, 0.2) });
+    s.sparkle(0.55, 0.4, 6, { lo: 2000, hi: 4000, gain: 0.1 });
+    s.statDown(0.7, 0.25);
     return s;
   },
 
@@ -63,12 +64,13 @@ export const POISON = {
     return s;
   },
 
-  /** Generic projectile (0.43 s): a puff of smog that wipes stat changes clean. */
+  /** ClearSmog.play (scene turns green 0-0.25 s, white smog burst + sparkles 0.3-0.9 s, scene clears to 1.25 s): a murky swell, a bright cleansing burst and a shimmer. */
   clearsmog: () => {
-    const s = new MoveSfx(1.1, 0xc15a);
-    s.noise(0.0, 0.45, { clock: env.ramp(600, 1600), gain: env.swell(0.35) });
-    s.noise(0.43, 0.35, { clock: env.ramp(2500, 700), gain: env.attackDecay(0.35, 0.1) });
-    s.arpeggio(0.6, [79, 72], 0.1, { gain: 0.2, voice: 'wave', hold: 0.18 });
+    const s = new MoveSfx(1.3, 0xc15a);
+    s.noise(0.0, 0.3, { clock: env.ramp(600, 1600), gain: env.swell(0.3) });
+    s.noise(0.3, 0.5, { clock: env.ramp(3000, 900), gain: env.attackDecay(0.35, 0.1) });
+    s.sparkle(0.35, 0.5, 8, { lo: 2600, hi: 5000, gain: 0.12 });
+    s.arpeggio(0.75, [79, 84], 0.1, { gain: 0.18, voice: 'wave', hold: 0.18 });
     return s;
   },
 

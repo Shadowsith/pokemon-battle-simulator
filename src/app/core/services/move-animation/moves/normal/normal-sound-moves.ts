@@ -6,13 +6,15 @@ import { FxEffects } from '../../fx-effects';
 import { PerishSong } from './perish-song';
 import { RelicSong } from './relic-song';
 import { Snore } from './snore';
+import { EchoedVoice } from './echoed-voice';
 
-/** Hand-made animations for Normal-type sound moves (Perish Song lives in `perish-song.ts`, Relic Song in `relic-song.ts`, Snore in `snore.ts`). */
+/** Hand-made animations for Normal-type sound moves (Echoed Voice lives in `echoed-voice.ts`, Perish Song in `perish-song.ts`, Relic Song in `relic-song.ts`, Snore in `snore.ts`). */
 export class NormalSoundMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
     boomburst: (refs, launch, target) => NormalSoundMoveAnimations.playBoomburst(refs, launch, target),
     confide: (refs, launch, target) => NormalSoundMoveAnimations.playConfide(refs, launch, target),
+    echoedvoice: (refs, launch, target, v) => EchoedVoice.play(refs, launch, target, v),
     growl: (refs, launch, target) => NormalSoundMoveAnimations.playGrowl(refs, launch, target),
     nobleroar: (refs, launch, target) => NormalSoundMoveAnimations.playNobleRoar(refs, launch, target),
     perishsong: (refs, launch, target) => PerishSong.play(refs, launch, target),

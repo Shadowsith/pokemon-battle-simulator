@@ -739,13 +739,15 @@ export const NORMAL_STRIKE = {
     return s;
   },
 
-  /** Generic projectile (impact 0.43 s), contact: grabs the target and wrings it out - a rising strain, then a hard squeeze. */
+  /** WringOut.play (magenta orb swells on the user 0-0.6 s, lashes out 0.6-0.8 s, big splash + puddle + droplets 0.8-1.45 s): a rising strain, a lash and a heavy wet smack. */
   wringout: () => {
-    const s = new MoveSfx(1.0, 0x3e90);
-    s.pulse(0.0, 0.43, { freq: env.ramp(150, 330), gain: env.ramp(0.08, 0.22), duty: 0.25 });
-    s.noise(0.0, 0.43, { clock: env.ramp(1500, 4000), gain: env.ramp(0.06, 0.2) });
-    s.thud(0.43, 0.6, 0.6);
-    s.pulse(0.45, 0.4, { freq: (u) => 300 * (1 + 0.05 * Math.sin(2 * Math.PI * 14 * u)) * Math.pow(0.6, u), gain: env.decay(0.25, 1.2), duty: 0.125 });
+    const s = new MoveSfx(1.55, 0x3e90);
+    s.pulse(0.0, 0.6, { freq: env.ramp(150, 360), gain: env.ramp(0.08, 0.24), duty: 0.25 });
+    s.noise(0.0, 0.6, { clock: env.ramp(1500, 4500), gain: env.ramp(0.06, 0.18) });
+    s.whoosh(0.6, 0.2, { from: 800, to: 4200, gain: 0.24 });
+    s.thud(0.8, 0.7, 0.65);
+    s.splash(0.8, 0.5);
+    s.pulse(0.82, 0.5, { freq: (u) => 300 * (1 + 0.05 * Math.sin(2 * Math.PI * 12 * u)) * Math.pow(0.6, u), gain: env.decay(0.24, 1.2), duty: 0.125 });
     return s;
   },
 };

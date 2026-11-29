@@ -4,11 +4,13 @@ import { Fx } from '../../fx';
 import { FxGlyphs } from '../../fx-glyphs';
 import { FxEffects } from '../../fx-effects';
 import { TripleKick } from './triple-kick';
+import { CircleThrow } from './circle-throw';
 
-/** Hand-made animations for Fighting-type kicks, throws and body dives (Triple Kick lives in `triple-kick.ts`). */
+/** Hand-made animations for Fighting-type kicks, throws and body dives (Circle Throw lives in `circle-throw.ts`, Triple Kick in `triple-kick.ts`). */
 export class FightingKickThrowMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
+    circlethrow: (refs, launch, target, v) => CircleThrow.play(refs, launch, target, v),
     doublekick: (refs, _launch, target, v) => FightingKickThrowMoveAnimations.playDoubleKick(refs, target, v),
     flyingpress: (refs, launch, target) => FightingKickThrowMoveAnimations.playFlyingPress(refs, launch, target),
     highjumpkick: (refs, _launch, target, v) => FightingKickThrowMoveAnimations.playHighJumpKick(refs, target, v),

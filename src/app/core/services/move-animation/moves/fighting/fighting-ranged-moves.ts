@@ -4,14 +4,18 @@ import { Fx } from '../../fx';
 import { FxGlyphs } from '../../fx-glyphs';
 import { FxEffects } from '../../fx-effects';
 import { SecretSword } from './secret-sword';
+import { VacuumWave } from './vacuum-wave';
+import { FinalGambit } from './final-gambit';
 
-/** Hand-made animations for ranged Fighting-type moves (energy shots; Secret Sword lives in `secret-sword.ts`). */
+/** Hand-made animations for ranged Fighting-type moves (energy shots; Final Gambit lives in `final-gambit.ts`, Secret Sword in `secret-sword.ts`, Vacuum Wave in `vacuum-wave.ts`). */
 export class FightingRangedMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
     aurasphere: (refs, launch, target) => FightingRangedMoveAnimations.playAuraSphere(refs, launch, target),
+    finalgambit: (refs, launch, target, v) => FinalGambit.play(refs, launch, target, v),
     focusblast: (refs, launch, target) => FightingRangedMoveAnimations.playFocusBlast(refs, launch, target),
-    secretsword: (refs, _launch, target, v) => SecretSword.play(refs, target, v)
+    secretsword: (refs, _launch, target, v) => SecretSword.play(refs, target, v),
+    vacuumwave: (refs, launch, target, v) => VacuumWave.play(refs, launch, target, v)
   };
 
   /**

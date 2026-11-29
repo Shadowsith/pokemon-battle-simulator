@@ -200,13 +200,14 @@ export const GHOST = {
     return s;
   },
 
-  /** Generic melee, priority (impact 0.12 s), no fleck: a shadow creeps up fast - a quick low slither and a sharp jab. */
+  /** ShadowSneak.play (scene darkens 0-0.2 s, shadow lunge + claw lash 0.2-0.55 s, dark burst + wisps on the target 0.55-0.95 s, scene clears to 1.25 s): a low creep, a slithering lash and a dark smothering hit. */
   shadowsneak: () => {
-    const s = new MoveSfx(0.6, 0x5a5e);
-    s.pulse(0.0, 0.13, { freq: env.ramp(90, 200), gain: env.ramp(0.08, 0.22), duty: 0.25 });
-    s.noise(0.0, 0.12, { clock: env.ramp(1500, 4000), gain: env.swell(0.2) });
-    s.thud(0.12, 0.65, 0.4);
-    s.wave(0.14, 0.3, { freq: (u) => 600 * Math.pow(0.6, u), gain: env.decay(0.14, 1.5) });
+    const s = new MoveSfx(1.35, 0x5a5e);
+    s.pulse(0.15, 0.3, { freq: env.ramp(80, 170), gain: env.ramp(0.08, 0.2), duty: 0.25 });
+    s.noise(0.3, 0.25, { clock: env.ramp(1200, 4200), gain: env.swell(0.22), short: true });
+    s.slash(0.55, 0.45);
+    s.thud(0.55, 0.65, 0.45);
+    s.wave(0.57, 0.5, { freq: (u) => 480 * Math.pow(0.55, u), gain: env.decay(0.2, 1.5) });
     return s;
   },
 

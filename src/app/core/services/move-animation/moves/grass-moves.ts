@@ -25,8 +25,9 @@ import { WoodHammer } from './grass/wood-hammer';
 import { Ingrain } from './grass/ingrain';
 import { MagicalLeaf } from './grass/magical-leaf';
 import { NeedleArm } from './grass/needle-arm';
+import { WorrySeed } from './grass/worry-seed';
 
-/** Hand-made animations for Grass-type moves (Bullet Seed, Cotton Guard, Cotton Spore, Energy Ball, Forest's Curse, Grass Knot, Grass Pledge, Grass Whistle, Horn Leech, Ingrain, Leaf Storm, Magical Leaf, Needle Arm, Petal Blizzard, Power Whip, Razor Leaf, Seed Bomb, Seed Flare, Spiky Shield and Wood Hammer live in `grass/`). */
+/** Hand-made animations for Grass-type moves (Bullet Seed, Cotton Guard, Cotton Spore, Energy Ball, Forest's Curse, Grass Knot, Grass Pledge, Grass Whistle, Horn Leech, Ingrain, Leaf Storm, Magical Leaf, Needle Arm, Petal Blizzard, Power Whip, Razor Leaf, Seed Bomb, Seed Flare, Spiky Shield, Wood Hammer and Worry Seed live in `grass/`). */
 export class GrassMoveAnimations {
   /** Hand-made Grass move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -64,7 +65,8 @@ export class GrassMoveAnimations {
     stunspore: (refs, _launch, target) => GrassMoveAnimations.playStunSpore(refs, target),
     synthesis: (refs, launch) => GrassMoveAnimations.playSynthesis(refs, launch),
     vinewhip: (refs, _launch, target, v) => VineWhip.play(refs, target, v),
-    woodhammer: (refs, launch, target, v) => WoodHammer.play(refs, launch, target, v)
+    woodhammer: (refs, launch, target, v) => WoodHammer.play(refs, launch, target, v),
+    worryseed: (refs, launch, target) => WorrySeed.play(refs, launch, target)
   };
 
   /**

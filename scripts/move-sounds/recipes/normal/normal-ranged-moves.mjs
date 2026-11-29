@@ -35,15 +35,15 @@ export const NORMAL_RANGED = {
     return s;
   },
 
-  /** Generic sonic (rings every 0.11 s, impact 0.43 s): a call that echoes back louder and louder. */
+  /** EchoedVoice.play (white rings travel 0.15-0.7 s, hit at 0.7 s, orange rings close in to 1.15 s): a song that echoes back louder and louder. */
   echoedvoice: () => {
-    const s = new MoveSfx(1.0, 0xec0e);
+    const s = new MoveSfx(1.15, 0xec0e);
     [0.6, 0.75, 0.9, 1.0].forEach((g, i) => {
-      s.pulse(i * 0.11, 0.14, { freq: (u) => 880 * (1 + 0.03 * Math.sin(2 * Math.PI * 3 * u)), gain: env.decay(0.25 * g, 1.5), duty: 0.25 });
-      s.wave(i * 0.11, 0.18, { freq: () => 1320, gain: env.decay(0.15 * g, 2) });
+      s.pulse(0.15 + i * 0.13, 0.14, { freq: (u) => 880 * (1 + 0.03 * Math.sin(2 * Math.PI * 3 * u)), gain: env.decay(0.25 * g, 1.5), duty: 0.25 });
+      s.wave(0.15 + i * 0.13, 0.18, { freq: () => 1320, gain: env.decay(0.15 * g, 2) });
     });
-    s.pulse(0.43, 0.4, { freq: () => 880, gain: env.decay(0.3, 2), duty: 0.5 });
-    s.wave(0.48, 0.4, { freq: () => 880, gain: env.decay(0.12, 2) });
+    s.pulse(0.7, 0.4, { freq: () => 880, gain: env.decay(0.3, 2), duty: 0.5 });
+    s.wave(0.72, 0.4, { freq: () => 1320, gain: env.decay(0.18, 2) });
     return s;
   },
 
@@ -367,14 +367,15 @@ export const NORMAL_RANGED = {
     return s;
   },
 
-  /** Generic projectile (impact 0.43 s): a shining last-resort card flicks out and slaps in with a flourish. */
+  /** TrumpCard.play (six pastel cards pop and spin round the caster 0-0.7 s, fling at the target 0.7-0.95 s, star flash + confetti 0.95-1.55 s): card flicks, a whooshing fan and a bright slap with scattering confetti. */
   trumpcard: () => {
-    const s = new MoveSfx(1.0, 0x7c4d);
-    s.arpeggio(0.0, [76, 79, 83, 88], 0.07, { gain: 0.18, duty: 0.25, hold: 0.1 });
-    s.whoosh(0.15, 0.28, { from: 2500, to: 9000, gain: 0.2 });
-    s.thud(0.43, 0.6, 0.45);
-    s.pulse(0.43, 0.25, { freq: () => 1318, gain: env.decay(0.15, 1.5), duty: 0.25 });
-    s.sparkle(0.48, 0.35, 5, { gain: 0.14 });
+    const s = new MoveSfx(1.7, 0x7c4d);
+    s.arpeggio(0.02, [76, 79, 83], 0.06, { gain: 0.16, duty: 0.25, hold: 0.08 });
+    s.noise(0.3, 0.4, { clock: env.ramp(4000, 9000), gain: env.swell(0.12), short: true });
+    s.whoosh(0.7, 0.25, { from: 2200, to: 9000, gain: 0.24 });
+    s.thud(0.95, 0.6, 0.45);
+    s.pulse(0.95, 0.2, { freq: () => 1318, gain: env.decay(0.16, 1.5), duty: 0.25 });
+    s.sparkle(1.0, 0.45, 6, { gain: 0.13 });
     return s;
   },
 

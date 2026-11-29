@@ -13,10 +13,12 @@ import { WildCharge } from './electric/wild-charge';
 import { ShockWave } from './electric/shock-wave';
 import { ChargeBeam } from './electric/charge-beam';
 import { MagnetRise } from './electric/magnet-rise';
+import { ThunderFang } from './electric/thunder-fang';
+import { ElectroBall } from './electric/electro-ball';
 
 /**
- * Hand-made animations for Electric-type moves. Charge, Charge Beam, Fusion Bolt, Magnet Rise, Shock Wave, Spark, Volt Switch,
- * Wild Charge and the Gen 6 field / cheek moves live in `electric/`.
+ * Hand-made animations for Electric-type moves. Charge, Charge Beam, Fusion Bolt, Magnet Rise, Shock Wave, Spark, Thunder Fang,
+ * Volt Switch, Wild Charge and the Gen 6 field / cheek moves live in `electric/`.
  */
 export class ElectricMoveAnimations {
   /** Hand-made Electric move animations, by @pkmn/sim move id. */
@@ -27,6 +29,7 @@ export class ElectricMoveAnimations {
     charge: (refs, launch) => Charge.play(refs, launch),
     chargebeam: (refs, launch, target) => ChargeBeam.play(refs, launch, target),
     discharge: (refs, launch, target) => ElectricMoveAnimations.playDischarge(refs, launch, target),
+    electroball: (refs, launch, target, v) => ElectroBall.play(refs, launch, target, v),
     fusionbolt: (refs, launch, target) => FusionBolt.play(refs, launch, target),
     magnetrise: (refs, launch) => MagnetRise.play(refs, launch),
     shockwave: (refs, launch, target) => ShockWave.play(refs, launch, target),
@@ -34,6 +37,7 @@ export class ElectricMoveAnimations {
     thunder: (refs, _launch, target) => ElectricMoveAnimations.playThunder(refs, target),
     thundershock: (refs, _launch, target) => ElectricMoveAnimations.playThunderShock(refs, target),
     thunderbolt: (refs, _launch, target) => ElectricMoveAnimations.playThunderbolt(refs, target),
+    thunderfang: (refs, _launch, target) => ThunderFang.play(refs, target),
     thunderwave: (refs, _launch, target) => ElectricMoveAnimations.playThunderWave(refs, target),
     volttackle: (refs, launch, target) => ElectricMoveAnimations.playVoltTackle(refs, launch, target),
     voltswitch: (refs, launch, target) => VoltSwitch.play(refs, launch, target),

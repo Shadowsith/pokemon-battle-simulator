@@ -6,13 +6,14 @@ import { env } from '../track.mjs';
  * impact at 0.17 s. Generic projectile: travels 0.43 s to the target.
  */
 export const FLYING = {
-  /** Generic melee: acrobatic flips on the way in, then a light hit. */
+  /** Acrobatics.play (user leaps in a high arc 0-0.5 s, green ring + burst lands 0.5-0.9 s, hops home to 0.95 s): a flipping whoosh, a bright landing smack and sparkles. */
   acrobatics: () => {
-    const s = new MoveSfx(0.75, 0xac70);
-    s.whoosh(0.0, 0.12, { from: 2000, to: 7000, gain: 0.35 });
-    s.whoosh(0.08, 0.12, { from: 2500, to: 9000, gain: 0.35 });
-    s.thud(0.17, 0.5, 0.3);
-    s.whoosh(0.3, 0.35, { from: 6000, to: 1500, gain: 0.2 });
+    const s = new MoveSfx(1.1, 0xac70);
+    s.whoosh(0.0, 0.45, { from: 1800, to: 8200, gain: 0.3 });
+    s.thud(0.5, 0.65, 0.45);
+    s.noise(0.5, 0.08, { clock: () => 12000, gain: env.decay(0.28, 1) });
+    s.sparkle(0.55, 0.4, 6, { lo: 2400, hi: 4600, gain: 0.12 });
+    s.whoosh(0.6, 0.3, { from: 7000, to: 1600, gain: 0.16 });
     return s;
   },
 
@@ -249,15 +250,16 @@ export const FLYING = {
     return s;
   },
 
-  /** Generic melee (0.17 s impact): two quick pecks, then a gulp as the berry is swallowed. */
+  /** Pluck.play (user darts in and pecks at 0.32 s, yellow crumbs drift back 0.32-0.85 s, user glows as it eats 0.85-1.4 s, heal sparkles 1.0-1.9 s): a wing whoosh, a peck, crumb ticks, then a gulp and a healing chime. */
   pluck: () => {
-    const s = new MoveSfx(0.85, 0x91c4);
-    s.whoosh(0.0, 0.14, { from: 2500, to: 8000, gain: 0.2 });
-    s.thud(0.17, 0.5, 0.3);
-    s.pulse(0.17, 0.05, { freq: (u) => 2000 - 900 * u, gain: env.decay(0.3, 1.5), duty: 0.25 });
-    s.pulse(0.28, 0.05, { freq: (u) => 2200 - 900 * u, gain: env.decay(0.25, 1.5), duty: 0.25 });
-    s.pulse(0.45, 0.14, { freq: (u) => 500 * Math.pow(0.45, u), gain: env.decay(0.3, 1), duty: 0.5 });
-    s.arpeggio(0.6, [79, 84], 0.06, { gain: 0.15, duty: 0.25, hold: 0.08 });
+    const s = new MoveSfx(2.0, 0x91c4);
+    s.whoosh(0.08, 0.24, { from: 2500, to: 8000, gain: 0.22 });
+    s.thud(0.32, 0.5, 0.3);
+    s.pulse(0.32, 0.06, { freq: (u) => 2100 - 900 * u, gain: env.decay(0.28, 1.5), duty: 0.25 });
+    s.sparkle(0.4, 0.4, 5, { lo: 2600, hi: 4200, gain: 0.1 });
+    s.pulse(0.9, 0.12, { freq: () => 620, gain: env.decay(0.2, 1.2), duty: 0.5 });
+    s.arpeggio(1.05, [76, 79, 84], 0.07, { gain: 0.18, voice: 'wave', hold: 0.14 });
+    s.sparkle(1.15, 0.6, 6, { lo: 2400, hi: 4600, gain: 0.12 });
     return s;
   },
 

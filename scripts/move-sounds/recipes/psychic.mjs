@@ -20,13 +20,13 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic self aura (priority): two Pokémon swap places - crossing sweeps. */
+  /** AllySwitch.play (violet swirl gathers 0-0.4 s, user slides aside with an afterimage 0.45-1.1 s): a rising psychic whir, a swapping sweep and sparkles. */
   allyswitch: () => {
-    const s = new MoveSfx(1.0, 0xa115);
-    s.pulse(0.02, 0.5, { freq: (u) => 300 * Math.pow(5, u), gain: env.swell(0.2), duty: 0.25 });
-    s.pulse(0.02, 0.5, { freq: (u) => 1500 * Math.pow(0.2, u), gain: env.swell(0.2), duty: 0.5 });
-    s.wave(0.4, 0.5, { freq: (u) => 880 * (1 + 0.05 * Math.sin(2 * Math.PI * 7 * u)), gain: env.swell(0.2) });
-    s.sparkle(0.45, 0.4, 6, { gain: 0.14 });
+    const s = new MoveSfx(1.2, 0xa115);
+    s.pulse(0.02, 0.4, { freq: (u) => 300 * Math.pow(4, u), gain: env.swell(0.22), duty: 0.25 });
+    s.whoosh(0.45, 0.3, { from: 1200, to: 5200, gain: 0.24 });
+    s.wave(0.5, 0.45, { freq: (u) => 880 * (1 + 0.05 * Math.sin(2 * Math.PI * 7 * u)), gain: env.swell(0.18) });
+    s.sparkle(0.5, 0.5, 6, { gain: 0.13 });
     return s;
   },
 
@@ -399,22 +399,24 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic target aura (0-0.8 s): two psychic tones glide past each other, swapping places. */
+  /** SkillSwap.play with the POWER style (orange orbs cross 0.05-0.8 s, both Pokémon flash 0.8-1.05 s): two warm tones glide past each other and land with a chime. */
   powerswap: () => {
-    const s = new MoveSfx(1.1, 0x95a9);
-    s.wave(0.02, 0.8, { freq: (u) => 330 * Math.pow(2, u) * (1 + 0.03 * Math.sin(2 * Math.PI * 10 * u)), gain: env.swell(0.3) });
-    s.wave(0.02, 0.8, { freq: (u) => 660 * Math.pow(0.5, u) * (1 + 0.03 * Math.sin(2 * Math.PI * 8 * u)), gain: env.swell(0.25) });
-    s.arpeggio(0.55, [76, 72], 0.1, { gain: 0.15, duty: 0.25, hold: 0.15 });
+    const s = new MoveSfx(1.2, 0x95a9);
+    s.wave(0.05, 0.75, { freq: (u) => (360 + 480 * u) * (1 + 0.03 * Math.sin(2 * Math.PI * 8 * u)), gain: env.swell(0.28) });
+    s.wave(0.05, 0.75, { freq: (u) => (720 - 480 * u) * (1 + 0.03 * Math.sin(2 * Math.PI * 7 * u + 2)), gain: env.swell(0.22) });
+    s.arpeggio(0.8, [79, 76], 0.08, { gain: 0.16, voice: 'wave', hold: 0.14 });
+    s.sparkle(0.84, 0.25, 4, { gain: 0.1 });
     return s;
   },
 
-  /** Generic self aura (≈0.8 s): the user's power flips over with an up-down psychic warble. */
+  /** PowerTrick.play (pink/green ring spins in and tightens 0-0.8 s, white flare on the user 0.82 s, orange stat sparkles 1.2-2.0 s): a spinning psychic whir, a flip-over flash, then a stat-up chime. */
   powertrick: () => {
-    const s = new MoveSfx(1.1, 0x9571);
-    s.wave(0.02, 0.4, { freq: (u) => (200 + 400 * u) * (1 + 0.04 * Math.sin(2 * Math.PI * 8 * u)), gain: env.swell(0.32) });
-    s.wave(0.42, 0.4, { freq: (u) => (600 - 400 * u) * (1 + 0.04 * Math.sin(2 * Math.PI * 8 * u)), gain: env.swell(0.32) });
-    s.pulse(0.4, 0.08, { freq: () => 1200, gain: env.decay(0.18, 1.5), duty: 0.25 });
-    s.pulse(0.82, 0.12, { freq: () => 800, gain: env.decay(0.18, 1.5), duty: 0.25 });
+    const s = new MoveSfx(2.1, 0x9571);
+    s.wave(0.0, 0.8, { freq: (u) => (240 + 420 * u) * (1 + 0.05 * Math.sin(2 * Math.PI * 11 * u)), gain: env.swell(0.3) });
+    s.pulse(0.0, 0.8, { freq: (u) => 480 + 840 * u, gain: env.swell(0.1), duty: 0.125 });
+    s.pulse(0.82, 0.1, { freq: () => 1400, gain: env.decay(0.22, 1.5), duty: 0.25 });
+    s.statUp(1.2, 0.26);
+    s.sparkle(1.25, 0.6, 6, { lo: 2000, hi: 4000, gain: 0.12 });
     return s;
   },
 
@@ -482,12 +484,14 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic target aura (~0.8 s): the status ailment wobbles over to the target. */
+  /** PsychoShift.play (pink orb swells on the target 0-0.6 s, arcs to the user 0.6-1.0 s, violet burst + sparkles on the user 1.0-1.5 s): a swelling ailment tone that flies over and lands with a violet pop. */
   psychoshift: () => {
-    const s = new MoveSfx(1.0, 0x95f7);
-    s.wave(0.02, 0.5, { freq: (u) => (700 - 300 * u) * (1 + 0.1 * Math.sin(2 * Math.PI * 6 * u)), gain: env.swell(0.3) });
-    s.pulse(0.3, 0.5, { freq: (u) => (300 + 400 * u) * (1 + 0.06 * Math.sin(2 * Math.PI * 9 * u)), gain: env.swell(0.18), duty: 0.25 });
-    s.arpeggio(0.6, [74, 69], 0.1, { gain: 0.22, voice: 'wave', hold: 0.18 });
+    const s = new MoveSfx(1.6, 0x95f7);
+    s.wave(0.0, 0.6, { freq: (u) => (520 + 380 * u) * (1 + 0.08 * Math.sin(2 * Math.PI * 7 * u)), gain: env.swell(0.3) });
+    s.whoosh(0.6, 0.4, { from: 2600, to: 900, gain: 0.22 });
+    s.pulse(1.0, 0.12, { freq: (u) => 900 - 500 * u, gain: env.decay(0.26, 1.5), duty: 0.25 });
+    s.thud(1.0, 0.4, 0.4);
+    s.sparkle(1.06, 0.4, 6, { lo: 1800, hi: 3800, gain: 0.13 });
     return s;
   },
 

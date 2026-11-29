@@ -3,11 +3,12 @@ import { env } from '../../track.mjs';
 
 /** Normal-type status moves aimed at the target or the field (debuffs, locks, terrain). */
 export const NORMAL_STATUS = {
-  /** Generic target aura: a polite two-note "after you" chime. */
+  /** AfterYou.play (user rears 0-0.25 s, two pink rings pulse to the target 0.15-0.7 s, pink flash + sparkles 0.7-1.15 s): a polite rising chime that lands on the foe. */
   afteryou: () => {
-    const s = new MoveSfx(0.95, 0xaf7e);
-    s.arpeggio(0.02, [76, 72], 0.3, { gain: 0.32, voice: 'wave', hold: 0.45 });
-    s.arpeggio(0.02, [88, 84], 0.3, { gain: 0.08, duty: 0.25, hold: 0.3 });
+    const s = new MoveSfx(1.25, 0xaf7e);
+    s.wave(0.1, 0.3, { freq: (u) => (520 + 260 * u) * (1 + 0.04 * Math.sin(2 * Math.PI * 8 * u)), gain: env.swell(0.24) });
+    s.arpeggio(0.3, [79, 76], 0.12, { gain: 0.2, voice: 'wave', hold: 0.2 });
+    s.sparkle(0.72, 0.4, 6, { lo: 2000, hi: 4200, gain: 0.12 });
     return s;
   },
 
@@ -23,13 +24,13 @@ export const NORMAL_STATUS = {
     return s;
   },
 
-  /** Generic target aura: a present is handed over. */
+  /** Bestow.play (item orb rises 0-0.3 s, arcs to the target and drops 0.3-0.8 s, glint + sparkles 0.8-1.3 s): a gift chime floats over and lands with a glint. */
   bestow: () => {
-    const s = new MoveSfx(1.0, 0xbe57);
-    s.arpeggio(0.02, [72, 76, 79, 84], 0.08, { gain: 0.24, voice: 'wave', hold: 0.14 });
-    s.noise(0.4, 0.06, { clock: () => 6000, gain: env.decay(0.25, 1) });
-    s.pulse(0.4, 0.1, { freq: env.ramp(500, 900), gain: env.decay(0.2, 1), duty: 0.5 });
-    s.sparkle(0.45, 0.4, 6, { gain: 0.14 });
+    const s = new MoveSfx(1.4, 0xbe57);
+    s.arpeggio(0.05, [76, 79, 84], 0.08, { gain: 0.2, voice: 'wave', hold: 0.14 });
+    s.whoosh(0.3, 0.45, { from: 2200, to: 800, gain: 0.16 });
+    s.pulse(0.8, 0.08, { freq: () => 1760, gain: env.decay(0.2, 1.5), duty: 0.25 });
+    s.sparkle(0.82, 0.45, 6, { lo: 2600, hi: 5000, gain: 0.13 });
     return s;
   },
 
@@ -111,14 +112,14 @@ export const NORMAL_STATUS = {
   },
 
 
-  /** Generic target aura: a bouncy dance rhythm the target falls in step with. */
+  /** Entrainment.play (flex 0-0.3 s, pink swirl travels 0.25-0.65 s, wraps the target to 1.2 s): a bouncy dance rhythm the target falls in step with. */
   entrainment: () => {
-    const s = new MoveSfx(1.15, 0xe274);
+    const s = new MoveSfx(1.2, 0xe274);
     [392, 494, 587, 494, 392, 494, 587, 784].forEach((f, i) => {
-      s.pulse(0.03 + i * 0.1, 0.07, { freq: () => f, gain: env.decay(0.22, 1), duty: 0.5 });
-      if (i % 2 === 0) s.noise(0.03 + i * 0.1, 0.04, { clock: () => 6000, gain: env.decay(0.2, 1) });
+      s.pulse(0.05 + i * 0.09, 0.07, { freq: () => f, gain: env.decay(0.22, 1), duty: 0.5 });
+      if (i % 2 === 0) s.noise(0.05 + i * 0.09, 0.04, { clock: () => 6000, gain: env.decay(0.2, 1) });
     });
-    s.wave(0.83, 0.25, { freq: () => 784.0, gain: env.decay(0.16, 1.5) });
+    s.wave(0.65, 0.3, { freq: () => 784.0, gain: env.decay(0.16, 1.5) });
     return s;
   },
 

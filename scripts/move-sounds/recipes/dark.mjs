@@ -246,23 +246,26 @@ export const DARK = {
     return s;
   },
 
-  /** Generic melee (0.17 s impact): a dark, vengeful hit with a low menacing hum. */
+  /** Payback.play (magenta orbs swell on the caster 0-0.75 s, the energy lashes out 0.75-0.95 s, pink burst + star sparkles on the target 0.95-1.5 s): a dark rising hum, a lashing whoosh, a heavy smack with sparkles. */
   payback: () => {
-    const s = new MoveSfx(0.85, 0xdabc);
-    s.pulse(0.0, 0.17, { freq: (u) => 90 + 60 * u, gain: env.swell(0.25), duty: 0.25 });
-    s.whoosh(0.02, 0.15, { from: 1500, to: 6000, gain: 0.2 });
-    s.thud(0.17, 0.6, 0.7);
-    s.noise(0.2, 0.4, { clock: () => 600, gain: env.decay(0.2, 1.5) });
+    const s = new MoveSfx(1.6, 0xdabc);
+    s.pulse(0.0, 0.75, { freq: (u) => 70 + 70 * u, gain: env.swell(0.28), duty: 0.25 });
+    s.noise(0.0, 0.75, { clock: env.ramp(400, 1200), gain: env.ramp(0.06, 0.18) });
+    s.whoosh(0.75, 0.2, { from: 900, to: 5200, gain: 0.3 });
+    s.thud(0.95, 0.7, 0.65);
+    s.noise(0.95, 0.08, { clock: () => 9000, gain: env.decay(0.4, 1) });
+    s.sparkle(1.0, 0.45, 6, { lo: 2200, hi: 4200, gain: 0.14 });
     return s;
   },
 
-  /** Generic melee (impact 0.17 s): a harsh, punishing smack with a low sneer. */
+  /** Punishment.play (pink crescent appears 0-0.25 s, swings down and hits 0.6 s, pink shards scatter 0.6-1.25 s): a hissing swing, a sharp slash and shattering shards. */
   punishment: () => {
-    const s = new MoveSfx(0.75, 0xd9a1);
-    s.whoosh(0.0, 0.18, { from: 1200, to: 4000, gain: 0.3 });
-    s.thud(0.17, 0.75, 0.6);
-    s.noise(0.17, 0.05, { clock: () => 14000, gain: env.decay(0.3, 1) });
-    s.pulse(0.22, 0.35, { freq: (u) => 110 * Math.pow(0.8, u), gain: env.decay(0.18, 1.5), duty: 0.125 });
+    const s = new MoveSfx(1.35, 0xd9a1);
+    s.whoosh(0.25, 0.35, { from: 3000, to: 700, gain: 0.25 });
+    s.slash(0.6, 0.5);
+    s.thud(0.6, 0.7, 0.55);
+    s.noise(0.6, 0.06, { clock: () => 12000, gain: env.decay(0.35, 1) });
+    s.sparkle(0.66, 0.5, 7, { lo: 1800, hi: 3600, gain: 0.13 });
     return s;
   },
 

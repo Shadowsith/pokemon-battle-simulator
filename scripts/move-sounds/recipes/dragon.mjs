@@ -102,20 +102,23 @@ export const DRAGON = {
     return s;
   },
 
-  /** Generic melee: a tail swipe that knocks the target away. */
+  /** DragonTail.play (tail swipe, hit 0.5 s, target flung back 0.55-0.85 s, Poké Ball flash, slide home to 1.2 s): a wide whoosh, a heavy thud, a fling and a suck-in. */
   dragontail: () => {
-    const s = new MoveSfx(0.85, 0xd27a);
-    s.whoosh(0.0, 0.18, { from: 1000, to: 5000, gain: 0.35 });
-    s.thud(0.17, 0.7, 0.8);
-    s.whoosh(0.3, 0.4, { from: 6000, to: 1500, gain: 0.25 });
+    const s = new MoveSfx(1.2, 0xd27a);
+    s.whoosh(0.05, 0.4, { from: 1000, to: 5000, gain: 0.35 });
+    s.thud(0.5, 0.7, 0.8);
+    s.noise(0.5, 0.06, { clock: () => 12000, gain: env.decay(0.3, 1) });
+    s.whoosh(0.55, 0.3, { from: 6000, to: 1500, gain: 0.25 });
+    s.pulse(0.9, 0.25, { freq: (u) => 1200 * Math.pow(0.5, u), gain: env.decay(0.2, 1.5), duty: 0.5 });
     return s;
   },
 
-  /** Generic melee, 2 hits (impacts at 0.17 / 0.59 s): two quick chops. */
+  /** DualChop.play (dart in 0-0.25 s, chops at 0.38 / 0.62 s, bursts to ~1.0 s): two quick dark chops, each with a spiky crack. */
   dualchop: () => {
-    const s = new MoveSfx(0.85, 0xd0a1);
-    for (const at of [0.17, 0.59]) {
-      s.whoosh(at - 0.12, 0.13, { from: 2500, to: 9000, gain: 0.25 });
+    const s = new MoveSfx(1.0, 0xd0a1);
+    s.whoosh(0.1, 0.15, { from: 2000, to: 7000, gain: 0.2 });
+    for (const at of [0.38, 0.62]) {
+      s.whoosh(at - 0.1, 0.12, { from: 2500, to: 9000, gain: 0.25 });
       s.thud(at, 0.55, 0.5);
       s.noise(at, 0.05, { clock: () => 12000, gain: env.decay(0.3, 1) });
     }

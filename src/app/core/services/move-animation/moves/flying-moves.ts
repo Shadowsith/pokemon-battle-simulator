@@ -3,6 +3,7 @@ import { DIM_BACKDROP } from '../animation.constants';
 import { Fx } from '../fx';
 import { FxGlyphs } from '../fx-glyphs';
 import { FxEffects } from '../fx-effects';
+import { Acrobatics } from './flying/acrobatics';
 import { AerialAce } from './flying/aerial-ace';
 import { AirCutter } from './flying/air-cutter';
 import { AirSlash } from './flying/air-slash';
@@ -11,15 +12,17 @@ import { Defog } from './flying/defog';
 import { DragonAscent } from './flying/dragon-ascent';
 import { FeatherDance } from './flying/feather-dance';
 import { Hurricane } from './flying/hurricane';
+import { Pluck } from './flying/pluck';
 import { Roost } from './flying/roost';
 import { Tailwind } from './flying/tailwind';
 import { WingAttack } from './flying/wing-attack';
 import { Chatter } from './flying/chatter';
 
-/** Hand-made animations for Flying-type moves (Aerial Ace, Air Cutter, Air Slash, Brave Bird, Chatter, Defog, Dragon Ascent, Feather Dance, Hurricane, Roost, Tailwind and Wing Attack live in `flying/`). */
+/** Hand-made animations for Flying-type moves (Acrobatics, Aerial Ace, Air Cutter, Air Slash, Brave Bird, Chatter, Defog, Dragon Ascent, Feather Dance, Hurricane, Pluck, Roost, Tailwind and Wing Attack live in `flying/`). */
 export class FlyingMoveAnimations {
   /** Hand-made Flying move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
+    acrobatics: (refs, launch, target, v) => Acrobatics.play(refs, launch, target, v),
     aerialace: (refs, launch, target, v) => AerialAce.play(refs, launch, target, v),
     aeroblast: (refs, launch, target, v) => FlyingMoveAnimations.playAeroblast(refs, launch, target, v),
     aircutter: (refs, _launch, target) => AirCutter.play(refs, target),
@@ -37,6 +40,7 @@ export class FlyingMoveAnimations {
     mirrormove: (refs, _launch, target) => FlyingMoveAnimations.playMirrorMove(refs, target),
     oblivionwing: (refs, launch, target, v) => FlyingMoveAnimations.playOblivionWing(refs, launch, target, v),
     peck: (refs, _launch, target, v) => FlyingMoveAnimations.playPeck(refs, target, v),
+    pluck: (refs, launch, target, v) => Pluck.play(refs, launch, target, v),
     roost: (refs, launch) => Roost.play(refs, launch),
     skyattack: (refs, launch, target) => FlyingMoveAnimations.playSkyAttack(refs, launch, target),
     tailwind: (refs, launch) => Tailwind.play(refs, launch),

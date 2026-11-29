@@ -14,8 +14,10 @@ import { TechnoBlast } from './techno-blast';
 import { SpitUp } from './spit-up';
 import { WeatherBall } from './weather-ball';
 import { NaturalGift } from './natural-gift';
+import { TrumpCard } from './trump-card';
+import { WringOut } from './wring-out';
 
-/** Hand-made animations for Normal-type ranged moves (orbs, beams, blasts, gazes; Hidden Power lives in `hidden-power.ts`, Judgment in `judgment.ts`, Natural Gift in `natural-gift.ts`, Pay Day in `pay-day.ts`, Present in `present.ts`, Sonic Boom in `sonic-boom.ts`, Spike Cannon in `spike-cannon.ts`, Spit Up in `spit-up.ts`, Swift in `swift.ts`, Techno Blast in `techno-blast.ts`, Weather Ball in `weather-ball.ts`). */
+/** Hand-made animations for Normal-type ranged moves (orbs, beams, blasts, gazes; Hidden Power lives in `hidden-power.ts`, Judgment in `judgment.ts`, Natural Gift in `natural-gift.ts`, Pay Day in `pay-day.ts`, Present in `present.ts`, Sonic Boom in `sonic-boom.ts`, Spike Cannon in `spike-cannon.ts`, Spit Up in `spit-up.ts`, Swift in `swift.ts`, Techno Blast in `techno-blast.ts`, Trump Card in `trump-card.ts`, Weather Ball in `weather-ball.ts`, Wring Out in `wring-out.ts`). */
 export class NormalRangedMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -32,6 +34,7 @@ export class NormalRangedMoveAnimations {
     technoblast: (refs, launch, target, v) => TechnoBlast.play(refs, launch, target, v.dir),
     present: (refs, launch, target, v) => Present.play(refs, launch, target, v),
     triattack: (refs, launch, target) => NormalRangedMoveAnimations.playTriAttack(refs, launch, target),
+    trumpcard: (refs, launch, target, v) => TrumpCard.play(refs, launch, target, v),
     razorwind: (refs, _launch, target) => NormalRangedMoveAnimations.playRazorBlades(refs, target),
     secretpower: (refs) => NormalRangedMoveAnimations.playSecretPower(refs),
     selfdestruct: (refs, launch, target, v) => NormalRangedMoveAnimations.playSelfDestruct(refs, launch, target, v),
@@ -40,7 +43,8 @@ export class NormalRangedMoveAnimations {
     spitup: (refs, launch, target, v) => SpitUp.play(refs, launch, target, v),
     swift: (refs, launch, target) => Swift.play(refs, launch, target),
     uproar: (refs, launch) => NormalRangedMoveAnimations.playUproar(refs, launch),
-    weatherball: (refs, launch, target) => WeatherBall.play(refs, launch, target)
+    weatherball: (refs, launch, target) => WeatherBall.play(refs, launch, target),
+    wringout: (refs, launch, target, v) => WringOut.play(refs, launch, target, v)
   };
 
   /** Turn-1 animations of two-turn moves, by @pkmn/sim move id. */

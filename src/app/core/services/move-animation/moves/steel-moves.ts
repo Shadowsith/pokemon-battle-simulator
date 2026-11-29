@@ -14,12 +14,13 @@ import { BulletPunch } from './steel/bullet-punch';
 import { MagnetBomb } from './steel/magnet-bomb';
 import { MetalBurst } from './steel/metal-burst';
 import { MirrorShot } from './steel/mirror-shot';
+import { GearGrind } from './steel/gear-grind';
 
 /** Silver tones of Steel moves: sparkle, dust light, dust shade. */
 const SILVER = '#DDE2EC';
 const DUST: [string, string] = ['#E4E8F0', '#A9B0BE'];
 
-/** Hand-made animations for Steel-type moves (Autotomize, Bullet Punch, Gyro Ball, Heavy Slam, Iron Head, Magnet Bomb, Metal Burst, Metal Claw, Metal Sound, Mirror Shot and Shift Gear live in `steel/`). */
+/** Hand-made animations for Steel-type moves (Autotomize, Bullet Punch, Gear Grind, Gyro Ball, Heavy Slam, Iron Head, Magnet Bomb, Metal Burst, Metal Claw, Metal Sound, Mirror Shot and Shift Gear live in `steel/`). */
 export class SteelMoveAnimations {
   /** Hand-made Steel move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -27,6 +28,7 @@ export class SteelMoveAnimations {
     bulletpunch: (refs, _launch, target, v) => BulletPunch.play(refs, target, v),
     doomdesire: (refs) => SteelMoveAnimations.playDoomDesireHit(refs),
     flashcannon: (refs, launch, target) => SteelMoveAnimations.playFlashCannon(refs, launch, target),
+    geargrind: (refs, launch, target, v) => GearGrind.play(refs, launch, target, v),
     gyroball: (refs, launch, target, v) => GyroBall.play(refs, launch, target, v),
     heavyslam: (refs, launch, target) => HeavySlam.play(refs, launch, target),
     irondefense: (refs, launch) => SteelMoveAnimations.playIronDefense(refs, launch),

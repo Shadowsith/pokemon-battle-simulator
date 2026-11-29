@@ -486,15 +486,14 @@ export const GRASS = {
     return s;
   },
 
-  /** Generic target aura (~0.8 s): a seed bounces onto the target and sprouts with fretful wobbling chimes. */
+  /** WorrySeed.play (seed arcs onto the target's head 0-0.55 s, white puff + sparkles 0.55-1.1 s): a tossing plink, a soft puff and fretful twinkles. */
   worryseed: () => {
-    const s = new MoveSfx(1.1, 0x3f5e);
-    for (const [at, f] of [[0.05, 900], [0.22, 760], [0.35, 680]]) {
-      s.pulse(at, 0.06, { freq: (u) => f * (1 - 0.3 * u), gain: env.decay(0.25, 1), duty: 0.5 });
-    }
-    s.noise(0.4, 0.4, { clock: () => 5000, gain: env.swell(0.1) });
-    s.wave(0.45, 0.5, { freq: (u) => 660 * (1 + 0.06 * Math.sin(2 * Math.PI * 7 * u)), gain: env.swell(0.2) });
-    s.arpeggio(0.55, [79, 78, 76], 0.1, { gain: 0.12, duty: 0.25, hold: 0.14 });
+    const s = new MoveSfx(1.2, 0x3f5e);
+    s.pulse(0.05, 0.06, { freq: (u) => 900 * (1 - 0.3 * u), gain: env.decay(0.22, 1), duty: 0.5 });
+    s.whoosh(0.1, 0.4, { from: 2600, to: 900, gain: 0.16 });
+    s.noise(0.55, 0.12, { clock: () => 5200, gain: env.decay(0.22, 1) });
+    s.sparkle(0.58, 0.5, 6, { lo: 2400, hi: 4600, gain: 0.12 });
+    s.arpeggio(0.7, [76, 74], 0.09, { gain: 0.12, duty: 0.25, hold: 0.14 });
     return s;
   },
 };

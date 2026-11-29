@@ -3,14 +3,16 @@ import { Fx } from '../../fx';
 import { FxGlyphs } from '../../fx-glyphs';
 import { FxEffects } from '../../fx-effects';
 import { TerrainFx } from '../../terrain-fx';
+import { ElectroWeb } from './electro-web';
 
-/** Hand-made animations for the Gen 6 Electric-type status moves (terrain, field charges, stat moves). */
+/** Hand-made animations for the Gen 6 Electric-type status moves (terrain, field charges, stat moves; Electro Web lives in `electro-web.ts`). */
 export class ElectricFieldMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
     eerieimpulse: (refs, launch, target) => ElectricFieldMoveAnimations.playEerieImpulse(refs, launch, target),
     electricterrain: (refs, launch) => TerrainFx.play(refs, launch, TerrainFx.ELECTRIC),
     electrify: (refs, launch, target) => ElectricFieldMoveAnimations.playElectrify(refs, launch, target),
+    electroweb: (refs, launch, target, v) => ElectroWeb.play(refs, launch, target, v),
     iondeluge: (refs, launch) => ElectricFieldMoveAnimations.playIonDeluge(refs, launch),
     magneticflux: (refs, launch) => ElectricFieldMoveAnimations.playMagneticFlux(refs, launch)
   };

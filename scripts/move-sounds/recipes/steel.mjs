@@ -60,11 +60,12 @@ export const STEEL = {
     return s;
   },
 
-  /** Generic melee, 2 hits (impacts 0.17 / 0.59 s): spinning gears grind into the foe with metallic clanks. */
+  /** GearGrind.play (gears fly in, clamp onto the target at 0.4 / 0.68 s, grind to 1.1 s): two metallic clanks with grinding whirrs. */
   geargrind: () => {
-    const s = new MoveSfx(1.0, 0x6ea6);
-    for (const at of [0.17, 0.59]) {
-      s.noise(at - 0.15, 0.17, { clock: (u) => 3000 + 5000 * u, gain: env.swell(0.12), short: true });
+    const s = new MoveSfx(1.1, 0x6ea6);
+    s.whoosh(0.15, 0.2, { from: 2000, to: 6000, gain: 0.2 });
+    for (const at of [0.4, 0.68]) {
+      s.noise(at - 0.12, 0.15, { clock: (u) => 3000 + 5000 * u, gain: env.swell(0.12), short: true });
       s.noise(at, 0.2, { clock: () => 9000, gain: env.decay(0.35, 1.5), short: true });
       s.pulse(at, 0.18, { freq: (u) => 1400 * (1 + 0.15 * Math.sin(2 * Math.PI * 40 * u)) * (1 - 0.3 * u), gain: env.decay(0.18, 1.5), duty: 0.25 });
       s.thud(at, 0.4, 0.3);

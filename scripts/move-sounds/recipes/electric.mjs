@@ -166,24 +166,26 @@ export const ELECTRIC = {
     return s;
   },
 
-  /** Generic lob (impact 0.52 s): a buzzing electric ball arcs over and bursts. */
+  /** ElectroBall.play (orb swells with a rising crackle 0-0.6 s, lobbed 0.6-0.9 s, bursts at 0.9 s, bolts to 1.45 s): a rising buzz, an arc whoosh, a zap crash. */
   electroball: () => {
-    const s = new MoveSfx(1.05, 0xe1ba);
-    s.noise(0.0, 0.52, { clock: () => 5000, gain: (u) => 0.18 * (0.6 + 0.4 * Math.sin(2 * Math.PI * 10 * u)), short: true });
-    s.pulse(0.0, 0.52, { freq: (u) => 700 + 300 * Math.sin(Math.PI * u), gain: () => 0.12, duty: 0.25 });
-    s.noise(0.52, 0.2, { clock: (u) => 18000 - 12000 * u, gain: env.attackDecay(0.6, 0.03) });
-    s.pulse(0.52, 0.25, { freq: (u) => 1800 - 1400 * u, gain: env.decay(0.35, 2), duty: 0.25 });
-    s.sparkle(0.55, 0.3, 5, { gain: 0.15 });
+    const s = new MoveSfx(1.45, 0xe1ba);
+    s.noise(0.0, 0.6, { clock: () => 5000, gain: (u) => 0.18 * (0.6 + 0.4 * Math.sin(2 * Math.PI * 10 * u)) * Math.min(1, u * 2), short: true });
+    s.pulse(0.0, 0.6, { freq: (u) => 700 + 500 * u, gain: env.ramp(0.06, 0.16), duty: 0.25 });
+    s.whoosh(0.6, 0.3, { from: 1500, to: 5000, gain: 0.25 });
+    s.noise(0.9, 0.2, { clock: (u) => 18000 - 12000 * u, gain: env.attackDecay(0.6, 0.03) });
+    s.pulse(0.9, 0.25, { freq: (u) => 1800 - 1400 * u, gain: env.decay(0.35, 2), duty: 0.25 });
+    s.sparkle(0.95, 0.35, 6, { gain: 0.15 });
     return s;
   },
 
-  /** Generic field move + stat-down fleck: a crackling net of electricity spreads over the foes. */
+  /** ElectroWeb.play (web splats at 0.45 s, crackles to 1.0 s, Speed-drop fleck at 0.8 s, blue haze to 1.7 s): a crackling zap, then the stat-down jingle. */
   electroweb: () => {
-    const s = new MoveSfx(1.35, 0xe1eb);
-    s.noise(0.0, 0.6, { clock: () => 6000, gain: (u) => 0.28 * Math.min(1, u * 8) * Math.pow(1 - u, 0.6), short: true });
-    for (let i = 0; i < 6; i++) s.pulse(i * 0.09 + s.random() * 0.03, 0.06, { freq: (u) => 2000 - 1000 * u, gain: env.decay(0.25, 1), duty: 0.125 });
-    s.pulse(0.0, 0.5, { freq: env.ramp(400, 250), gain: env.decay(0.15, 1), duty: 0.25 });
-    s.statDown(0.65, 0.22);
+    const s = new MoveSfx(1.7, 0xe1eb);
+    s.noise(0.0, 0.45, { clock: () => 6000, gain: (u) => 0.28 * Math.min(1, u * 8), short: true });
+    s.thud(0.45, 0.5, 0.5);
+    for (let i = 0; i < 6; i++) s.pulse(0.45 + i * 0.09 + s.random() * 0.03, 0.06, { freq: (u) => 2000 - 1000 * u, gain: env.decay(0.25, 1), duty: 0.125 });
+    s.pulse(0.45, 0.5, { freq: env.ramp(400, 250), gain: env.decay(0.15, 1), duty: 0.25 });
+    s.statDown(0.8, 0.22);
     return s;
   },
 
@@ -297,15 +299,15 @@ export const ELECTRIC = {
     return s;
   },
 
-  /** Generic melee bite (impact 0.17 s) + paralysis fleck (~0.5 s): sparking fangs snap shut with a crackle. */
+  /** ThunderFang.play (jaw snaps shut 0.45 s and grinds, yellow electric ball bursts 0.45-0.97 s, bolts crackle 0.51-1.16 s, sparks scatter to 1.2 s): a fang snap, an electric zap and crackling paralysis. */
   thunderfang: () => {
-    const s = new MoveSfx(0.95, 0x7f4a);
-    s.noise(0.0, 0.17, { clock: env.ramp(3000, 8000), gain: env.ramp(0.06, 0.2), short: true });
-    s.noise(0.17, 0.05, { clock: () => 14000, gain: env.decay(0.3, 1) });
-    s.noise(0.23, 0.05, { clock: () => 11000, gain: env.decay(0.24, 1) });
-    s.thud(0.17, 0.38, 0.35);
-    s.pulse(0.17, 0.18, { freq: (u) => 1900 - 1300 * u, gain: env.decay(0.2, 1.5), duty: 0.25 });
-    s.paralyze(0.5);
+    const s = new MoveSfx(1.4, 0x7f4a);
+    s.noise(0.0, 0.45, { clock: env.ramp(3000, 8000), gain: env.ramp(0.06, 0.2), short: true });
+    s.noise(0.45, 0.07, { clock: () => 13000, gain: env.decay(0.4, 1) });
+    s.thud(0.45, 0.5, 0.4);
+    s.noise(0.5, 0.55, { clock: env.ramp(11000, 3500), gain: env.attackDecay(0.3, 0.06) });
+    s.paralyze(0.62, 0.22);
+    s.sparkle(0.6, 0.5, 6, { lo: 2600, hi: 5200, gain: 0.12 });
     return s;
   },
 

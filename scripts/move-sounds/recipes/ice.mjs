@@ -84,13 +84,14 @@ export const ICE = {
     return s;
   },
 
-  /** Generic projectile (impact at 0.43 s): a frigid gust of breath, ending in icy chips. */
+  /** FrostBreath.play (scene blacks out with sparkles 0-0.3 s, breath bursts on the target at 0.55 s, mist lingers to 1.05 s, clears to 1.35 s): twinkling dark, a frigid gust, icy chips. */
   frostbreath: () => {
-    const s = new MoveSfx(1.05, 0xf2b7);
-    s.noise(0.0, 0.5, { clock: (u) => 2500 + 4000 * u, gain: env.attackDecay(0.3, 0.3) });
-    s.wave(0.02, 0.45, { freq: (u) => 900 + 300 * Math.sin(2 * Math.PI * 3 * u), gain: env.swell(0.12) });
-    s.noise(0.43, 0.06, { clock: () => 13000, gain: env.decay(0.35, 1) });
-    s.sparkle(0.45, 0.35, 7, { lo: 3000, hi: 5500, gain: 0.15 });
+    const s = new MoveSfx(1.35, 0xf2b7);
+    s.sparkle(0.0, 0.3, 6, { lo: 5000, hi: 8000, gain: 0.1 });
+    s.noise(0.3, 0.25, { clock: (u) => 2500 + 4000 * u, gain: env.attackDecay(0.3, 0.3) });
+    s.wave(0.3, 0.25, { freq: (u) => 900 + 300 * Math.sin(2 * Math.PI * 3 * u), gain: env.swell(0.12) });
+    s.noise(0.55, 0.06, { clock: () => 13000, gain: env.decay(0.35, 1) });
+    s.sparkle(0.55, 0.4, 7, { lo: 3000, hi: 5500, gain: 0.15 });
     return s;
   },
 
