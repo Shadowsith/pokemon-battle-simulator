@@ -201,16 +201,16 @@ export const NORMAL_RANGED = {
     return s;
   },
 
-  /** Generic sonic (rings every 0.11 s, impact 0.43 s): a sung round – a little melody that rings out at the target. */
+  /** Round.play (song rings pulse out 0.15-0.7 s, notes fly along, hit at 0.7 s, colored rings wrap the target to 1.2 s): a little melody that rings out at the target. */
   round: () => {
-    const s = new MoveSfx(1.0, 0x50d0);
+    const s = new MoveSfx(1.2, 0x50d0);
     [72, 76, 79, 84].forEach((n, i) => {
       const f = 440 * Math.pow(2, (n - 69) / 12);
-      s.pulse(i * 0.11, 0.14, { freq: (u) => f * (1 + 0.015 * Math.sin(2 * Math.PI * 5 * u)), gain: env.decay(0.25, 1), duty: 0.5 });
-      s.wave(i * 0.11 + 0.02, 0.16, { freq: () => f / 2, gain: env.decay(0.15, 1) });
+      s.pulse(0.15 + i * 0.11, 0.14, { freq: (u) => f * (1 + 0.015 * Math.sin(2 * Math.PI * 5 * u)), gain: env.decay(0.25, 1), duty: 0.5 });
+      s.wave(0.17 + i * 0.11, 0.16, { freq: () => f / 2, gain: env.decay(0.15, 1) });
     });
-    s.chord(0.43, 0.45, [72, 76, 79], { rate: 0.035, gain: 0.2, vibrato: 0.01 });
-    s.thud(0.43, 0.25, 0.2);
+    s.chord(0.7, 0.45, [72, 76, 79], { rate: 0.035, gain: 0.2, vibrato: 0.01 });
+    s.thud(0.7, 0.25, 0.2);
     return s;
   },
 

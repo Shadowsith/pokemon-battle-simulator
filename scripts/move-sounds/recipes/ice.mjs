@@ -95,13 +95,15 @@ export const ICE = {
     return s;
   },
 
-  /** Generic field (~0.6 s, all foes) + Speed-drop fleck (≈0.7 s): a freezing gale sweeps the field. */
+  /** Glaciate.play (icy gale sweeps the field, hit 0.5 s, frost swirl to 1.2 s, Speed-drop fleck 1.2-2.1 s): a freezing wind rush, a frosty crackle, the stat-down jingle. */
   glaciate: () => {
-    const s = new MoveSfx(1.4, 0x61ac);
-    s.whoosh(0.0, 0.65, { from: 4000, to: 12000, gain: 0.25 });
-    s.wave(0.0, 0.65, { freq: (u) => 1760 * Math.pow(0.55, u), gain: env.swell(0.12) });
-    s.sparkle(0.05, 0.6, 12, { lo: 3500, hi: 7000, gain: 0.14 });
-    s.statDown(0.7, 0.24);
+    const s = new MoveSfx(2.1, 0x61ac);
+    s.whoosh(0.0, 0.75, { from: 4000, to: 12000, gain: 0.25 });
+    s.wave(0.0, 0.75, { freq: (u) => 1760 * Math.pow(0.55, u), gain: env.swell(0.12) });
+    s.sparkle(0.05, 0.7, 12, { lo: 3500, hi: 7000, gain: 0.14 });
+    s.noise(0.5, 0.08, { clock: () => 12000, gain: env.decay(0.3, 1) });
+    s.sparkle(0.5, 0.5, 6, { lo: 4500, hi: 7000, gain: 0.12 });
+    s.statDown(1.2, 0.24);
     return s;
   },
 

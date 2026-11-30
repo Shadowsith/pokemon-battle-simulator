@@ -14,8 +14,9 @@ import { PoisonTail } from './poison/poison-tail';
 import { GastroAcid } from './poison/gastro-acid';
 import { AcidSpray } from './poison/acid-spray';
 import { ClearSmog } from './poison/clear-smog';
+import { Venoshock } from './poison/venoshock';
 
-/** Hand-made animations for Poison-type moves (Acid Spray, Clear Smog, Coil, Gastro Acid, Poison Fang, Poison Gas, Poison Jab, Poison Powder, Poison Tail, Sludge Wave, Smog and Toxic Spikes live in `poison/`). */
+/** Hand-made animations for Poison-type moves (Acid Spray, Clear Smog, Coil, Gastro Acid, Poison Fang, Poison Gas, Poison Jab, Poison Powder, Poison Tail, Sludge Wave, Smog, Toxic Spikes and Venoshock live in `poison/`). */
 export class PoisonMoveAnimations {
   /** Hand-made Poison move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -40,7 +41,8 @@ export class PoisonMoveAnimations {
     smog: (refs, _launch, target) => Smog.play(refs, target),
     toxic: (refs, _launch, target) => PoisonMoveAnimations.playToxic(refs, target),
     toxicspikes: (refs, launch, target) => ToxicSpikes.play(refs, launch, target),
-    venomdrench: (refs, _launch, target) => PoisonMoveAnimations.playVenomDrench(refs, target)
+    venomdrench: (refs, _launch, target) => PoisonMoveAnimations.playVenomDrench(refs, target),
+    venoshock: (refs, launch, target, v) => Venoshock.play(refs, launch, target, v)
   };
 
   /**

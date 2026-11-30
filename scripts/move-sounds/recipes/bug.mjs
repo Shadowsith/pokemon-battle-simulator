@@ -221,13 +221,14 @@ export const BUG = {
     return s;
   },
 
-  /** Generic melee (impact 0.17 s) + flinch fleck (~0.5 s): the user rolls over the target with crushing weight. */
+  /** Steamroller.play (user darts in 0-0.3 s, spiked roller slams the target at 0.65 s and grinds across, dust cloud and flatten to 1.5 s): a rolling rumble, a crushing slam, grinding dust. */
   steamroller: () => {
-    const s = new MoveSfx(0.75, 0x57ea0);
-    s.rumble(0.0, 0.2, { from: 200, to: 500, gain: 0.3 });
-    s.thud(0.17, 0.75, 1);
-    s.rumble(0.18, 0.3, { from: 400, to: 120, gain: 0.3 });
-    s.flinch(0.5);
+    const s = new MoveSfx(1.5, 0x57ea0);
+    s.rumble(0.0, 0.55, { from: 200, to: 500, gain: 0.3 });
+    s.whoosh(0.25, 0.4, { from: 1500, to: 5000, gain: 0.25 });
+    s.thud(0.65, 0.75, 1);
+    s.rumble(0.65, 0.45, { from: 400, to: 120, gain: 0.3 });
+    s.noise(0.65, 0.5, { clock: (u) => 3000 - 1500 * u, gain: env.decay(0.2, 1.5), short: true });
     return s;
   },
 
@@ -273,13 +274,14 @@ export const BUG = {
     return s;
   },
 
-  /** Generic field (shake + waves ~0.6 s) + stat-down fleck: a frantic swarm of chittering buzz. */
+  /** StruggleBug.play (buzzing rings travel 0.15-0.7 s and hit at 0.7 s, yellow sparks to 1.2 s, Sp. Atk drop fleck 1.2-2.1 s): a frantic chittering buzz, then the stat-down jingle. */
   strugglebug: () => {
-    const s = new MoveSfx(1.25, 0x5b06);
-    s.noise(0.0, 0.65, { clock: (u) => 2500 + 1500 * Math.sin(2 * Math.PI * 9 * u), gain: env.swell(0.32), short: true });
-    s.pulse(0.0, 0.6, { freq: (u) => 260 + 40 * Math.sin(2 * Math.PI * 22 * u), gain: env.swell(0.2), duty: 0.25 });
-    for (let i = 0; i < 6; i++) s.noise(0.08 + i * 0.09, 0.03, { clock: () => 9000, gain: env.decay(0.18, 1) });
-    s.statDown(0.68, 0.22);
+    const s = new MoveSfx(2.1, 0x5b06);
+    s.noise(0.15, 0.55, { clock: (u) => 2500 + 1500 * Math.sin(2 * Math.PI * 9 * u), gain: env.swell(0.32), short: true });
+    s.pulse(0.15, 0.55, { freq: (u) => 260 + 40 * Math.sin(2 * Math.PI * 22 * u), gain: env.swell(0.2), duty: 0.25 });
+    for (let i = 0; i < 6; i++) s.noise(0.3 + i * 0.09, 0.03, { clock: () => 9000, gain: env.decay(0.18, 1) });
+    s.sparkle(0.7, 0.4, 6, { lo: 5000, hi: 8000, gain: 0.12 });
+    s.statDown(1.2, 0.22);
     return s;
   },
 

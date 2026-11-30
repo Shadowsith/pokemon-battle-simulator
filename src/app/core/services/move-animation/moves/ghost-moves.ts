@@ -12,8 +12,9 @@ import { Spite } from './ghost/spite';
 import { ShadowPunch } from './ghost/shadow-punch';
 import { ShadowSneak } from './ghost/shadow-sneak';
 import { OminousWind } from './ghost/ominous-wind';
+import { Hex } from './ghost/hex';
 
-/** Hand-made animations for Ghost-type moves (Astonish, Grudge, Nightmare, Ominous Wind, Shadow Claw, Shadow Force, Shadow Punch, Shadow Sneak and Spite live in `ghost/`). */
+/** Hand-made animations for Ghost-type moves (Astonish, Grudge, Hex, Nightmare, Ominous Wind, Shadow Claw, Shadow Force, Shadow Punch, Shadow Sneak and Spite live in `ghost/`). */
 export class GhostMoveAnimations {
   /** Hand-made Ghost move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -22,6 +23,7 @@ export class GhostMoveAnimations {
     curse: (refs, launch) => GhostMoveAnimations.playCurse(refs, launch),
     destinybond: (refs, launch, target) => GhostMoveAnimations.playDestinyBond(refs, launch, target),
     grudge: (refs, launch) => Grudge.play(refs, launch),
+    hex: (refs, launch, target) => Hex.play(refs, launch, target),
     lick: (refs, _launch, target) => GhostMoveAnimations.playLick(refs, target),
     nightmare: (refs) => Nightmare.play(refs),
     nightshade: (refs, launch) => GhostMoveAnimations.playNightShade(refs, launch),

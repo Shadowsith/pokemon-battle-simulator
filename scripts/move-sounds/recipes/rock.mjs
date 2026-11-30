@@ -157,13 +157,16 @@ export const ROCK = {
     return s;
   },
 
-  /** Generic projectile (impact 0.43 s): a hurled rock knocks the target down to earth. */
+  /** SmackDown.play (rock hurled, hits at 0.5 s and knocks the target skyward, dark blue scene with rock rain slamming it down at 0.95 s, dust and clear to 1.9 s): a hurled whoosh, a knock, a rock-rain crash. */
   smackdown: () => {
-    const s = new MoveSfx(0.9, 0x5ac0);
-    s.whoosh(0.0, 0.43, { from: 800, to: 3000, gain: 0.25 });
-    s.pulse(0.05, 0.38, { freq: (u) => 600 - 350 * u, gain: env.ramp(0.05, 0.15), duty: 0.25 });
-    s.thud(0.43, 0.75, 0.9);
-    s.rumble(0.47, 0.35, { from: 400, to: 150, gain: 0.3 });
+    const s = new MoveSfx(1.9, 0x5ac0);
+    s.whoosh(0.0, 0.5, { from: 800, to: 3000, gain: 0.25 });
+    s.pulse(0.05, 0.45, { freq: (u) => 600 - 350 * u, gain: env.ramp(0.05, 0.15), duty: 0.25 });
+    s.thud(0.5, 0.75, 0.9);
+    for (let i = 0; i < 6; i++) s.noise(0.5 + s.random() * 0.4, 0.05, { clock: () => 3000 + s.random() * 2000, gain: env.decay(0.3, 1) });
+    s.thud(0.95, 0.9, 1);
+    s.rumble(0.95, 0.5, { from: 500, to: 150, gain: 0.35 });
+    s.noise(0.95, 0.4, { clock: (u) => 2500 - 1500 * u, gain: env.decay(0.2, 1.2) });
     return s;
   },
 

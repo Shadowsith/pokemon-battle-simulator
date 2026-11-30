@@ -26,8 +26,9 @@ import { Ingrain } from './grass/ingrain';
 import { MagicalLeaf } from './grass/magical-leaf';
 import { NeedleArm } from './grass/needle-arm';
 import { WorrySeed } from './grass/worry-seed';
+import { LeafTornado } from './grass/leaf-tornado';
 
-/** Hand-made animations for Grass-type moves (Bullet Seed, Cotton Guard, Cotton Spore, Energy Ball, Forest's Curse, Grass Knot, Grass Pledge, Grass Whistle, Horn Leech, Ingrain, Leaf Storm, Magical Leaf, Needle Arm, Petal Blizzard, Power Whip, Razor Leaf, Seed Bomb, Seed Flare, Spiky Shield, Wood Hammer and Worry Seed live in `grass/`). */
+/** Hand-made animations for Grass-type moves (Bullet Seed, Cotton Guard, Cotton Spore, Energy Ball, Forest's Curse, Grass Knot, Grass Pledge, Grass Whistle, Horn Leech, Ingrain, Leaf Storm, Leaf Tornado, Magical Leaf, Needle Arm, Petal Blizzard, Power Whip, Razor Leaf, Seed Bomb, Seed Flare, Spiky Shield, Wood Hammer and Worry Seed live in `grass/`). */
 export class GrassMoveAnimations {
   /** Hand-made Grass move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -48,6 +49,7 @@ export class GrassMoveAnimations {
     ingrain: (refs) => Ingrain.play(refs),
     leafblade: (refs, _launch, target) => GrassMoveAnimations.playLeafBlade(refs, target),
     leafstorm: (refs, launch, target) => LeafStorm.play(refs, launch, target),
+    leaftornado: (refs, launch, target, v) => LeafTornado.play(refs, launch, target, v),
     leechseed: (refs, launch, target) => GrassMoveAnimations.playLeechSeed(refs, launch, target),
     magicalleaf: (refs, launch, target) => MagicalLeaf.play(refs, launch, target),
     megadrain: (refs, launch, target) => GrassMoveAnimations.playMegaDrain(refs, launch, target),

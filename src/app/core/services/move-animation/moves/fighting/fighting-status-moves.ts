@@ -3,14 +3,16 @@ import { DIM_BACKDROP } from '../../animation.constants';
 import { Fx } from '../../fx';
 import { FxGlyphs } from '../../fx-glyphs';
 import { FxEffects } from '../../fx-effects';
+import { QuickGuard } from './quick-guard';
 
-/** Hand-made animations for Fighting-type status moves (protection, setup). */
+/** Hand-made animations for Fighting-type status moves (protection, setup; Quick Guard lives in `quick-guard.ts`). */
 export class FightingStatusMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
     bulkup: (refs, launch) => FightingStatusMoveAnimations.playBulkUp(refs, launch),
     detect: (refs, launch) => FightingStatusMoveAnimations.playDetect(refs, launch),
-    matblock: (refs, launch, target) => FightingStatusMoveAnimations.playMatBlock(refs, launch, target)
+    matblock: (refs, launch, target) => FightingStatusMoveAnimations.playMatBlock(refs, launch, target),
+    quickguard: (refs, launch) => QuickGuard.play(refs, launch)
   };
 
   /**

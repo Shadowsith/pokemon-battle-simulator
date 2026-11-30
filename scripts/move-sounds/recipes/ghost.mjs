@@ -72,13 +72,14 @@ export const GHOST = {
     return s;
   },
 
-  /** Generic projectile (0.43 s): a wailing cursed orb that hits with an eerie dissonant chord. */
+  /** Hex.play (orange dusk 0-0.35 s, dark orb swells above the target 0.35-0.75 s, ghostly flame burst 0.75-1.4 s, clears to 1.75 s): a wailing cursed orb that bursts in an eerie dissonant chord. */
   hex: () => {
-    const s = new MoveSfx(1.0, 0x4e70);
-    s.wave(0.0, 0.45, { freq: (u) => (440 + 200 * u) * (1 + 0.05 * Math.sin(2 * Math.PI * 7 * u)), gain: env.ramp(0.12, 0.26) });
-    s.noise(0.0, 0.43, { clock: () => 2500, gain: env.swell(0.1) });
-    s.noise(0.43, 0.2, { clock: env.ramp(6000, 1500), gain: env.attackDecay(0.35, 0.05) });
-    s.chord(0.43, 0.5, [61, 62, 68], { rate: 0.035, gain: 0.26, vibrato: 0.03 });
+    const s = new MoveSfx(1.75, 0x4e70);
+    s.wave(0.0, 0.75, { freq: (u) => (440 + 200 * u) * (1 + 0.05 * Math.sin(2 * Math.PI * 7 * u)), gain: env.ramp(0.1, 0.24) });
+    s.noise(0.35, 0.4, { clock: () => 2500, gain: env.swell(0.1) });
+    s.noise(0.75, 0.2, { clock: env.ramp(6000, 1500), gain: env.attackDecay(0.35, 0.05) });
+    s.chord(0.75, 0.6, [61, 62, 68], { rate: 0.035, gain: 0.26, vibrato: 0.03 });
+    s.pulse(0.75, 0.4, { freq: (u) => 220 * Math.pow(0.6, u), gain: env.decay(0.18, 1.2), duty: 0.5 });
     return s;
   },
 

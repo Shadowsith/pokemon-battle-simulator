@@ -21,8 +21,9 @@ import { WaterSport } from './water/water-sport';
 import { AquaJet } from './water/aqua-jet';
 import { AquaRing } from './water/aqua-ring';
 import { Brine } from './water/brine';
+import { Soak } from './water/soak';
 
-/** Hand-made animations for Water-type moves (the Surf wave, Aqua Jet, Aqua Ring, Brine, Clamp, Steam Eruption, Octazooka, Origin Pulse, Aqua Tail, Razor Shell, Scald, Water Gun, Water Pledge, Water Pulse, Water Shuriken, Water Sport, Whirlpool, Withdraw and the shared water crash live in `water/`). */
+/** Hand-made animations for Water-type moves (the Surf wave, Aqua Jet, Aqua Ring, Brine, Clamp, Soak, Steam Eruption, Octazooka, Origin Pulse, Aqua Tail, Razor Shell, Scald, Water Gun, Water Pledge, Water Pulse, Water Shuriken, Water Sport, Whirlpool, Withdraw and the shared water crash live in `water/`). */
 export class WaterMoveAnimations {
   /** Hand-made Water move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -42,6 +43,7 @@ export class WaterMoveAnimations {
     razorshell: (refs, _launch, target, v) => RazorShell.play(refs, target, v),
     raindance: (refs) => WaterMoveAnimations.playRainDance(refs),
     scald: (refs, launch, target) => Scald.play(refs, launch, target),
+    soak: (refs, launch, target) => Soak.play(refs, launch, target),
     muddywater: (refs, launch, target, v) => SurfWave.play(refs, launch, target, v, SurfWave.MUD),
     steameruption: (refs, launch, target) => SteamEruption.play(refs, launch, target),
     surf: (refs, launch, target, v) => SurfWave.play(refs, launch, target, v, SurfWave.SURF),

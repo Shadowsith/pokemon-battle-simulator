@@ -352,13 +352,13 @@ export const NORMAL_STATUS = {
     return s;
   },
 
-  /** Generic target aura (~0.8 s): the user's colours shift to the target's - a mirrored up/down sweep. */
+  /** ReflectType.play (cyan rings spin round the user 0.2-0.6 s, fly across and wrap the target at 0.8 s, both flash, fade to 1.5 s): a mirrored up/down sweep, then a bright chime. */
   reflecttype: () => {
-    const s = new MoveSfx(1.0, 0x7e77);
-    s.pulse(0.02, 0.4, { freq: (u) => 400 * Math.pow(4, u), gain: env.swell(0.18), duty: 0.25 });
-    s.pulse(0.02, 0.4, { freq: (u) => 1600 * Math.pow(0.25, u), gain: env.swell(0.18), duty: 0.5 });
-    s.chord(0.42, 0.45, [76, 81, 85], { rate: 0.035, gain: 0.22 });
-    s.sparkle(0.45, 0.4, 5, { gain: 0.12 });
+    const s = new MoveSfx(1.5, 0x7e77);
+    s.pulse(0.2, 0.4, { freq: (u) => 400 * Math.pow(4, u), gain: env.swell(0.18), duty: 0.25 });
+    s.pulse(0.2, 0.4, { freq: (u) => 1600 * Math.pow(0.25, u), gain: env.swell(0.18), duty: 0.5 });
+    s.chord(0.8, 0.5, [76, 81, 85], { rate: 0.035, gain: 0.22 });
+    s.sparkle(0.8, 0.5, 6, { gain: 0.12 });
     return s;
   },
 
@@ -392,12 +392,13 @@ export const NORMAL_STATUS = {
     return s;
   },
 
-  /** Generic target aura (~0.8 s), no fleck: a plain, flat-toned beam that boops the target's mind blank. */
+  /** SimpleBeam.play (dim 0-0.3 s, yellow-green beam streaks to the target and rings wrap it at 0.65 s, dazed stars, clears to 1.5 s): a plain, flat-toned beam that boops the target's mind blank. */
   simplebeam: () => {
-    const s = new MoveSfx(1.1, 0x51b3);
-    s.pulse(0.02, 0.7, { freq: (u) => 880 * (Math.floor(u * 10) % 2 ? 1 : 1.5), gain: env.swell(0.22), duty: 0.5 });
-    s.wave(0.02, 0.7, { freq: () => 440, gain: env.swell(0.2) });
-    s.arpeggio(0.72, [72, 60], 0.1, { gain: 0.25, voice: 'wave', hold: 0.15 });
+    const s = new MoveSfx(1.5, 0x51b3);
+    s.pulse(0.3, 0.35, { freq: (u) => 880 * (Math.floor(u * 10) % 2 ? 1 : 1.5), gain: env.swell(0.22), duty: 0.5 });
+    s.wave(0.3, 0.35, { freq: () => 440, gain: env.swell(0.2) });
+    s.arpeggio(0.65, [72, 60], 0.1, { gain: 0.25, voice: 'wave', hold: 0.15 });
+    s.sparkle(0.7, 0.5, 4, { lo: 3000, hi: 5500, gain: 0.1 });
     return s;
   },
 

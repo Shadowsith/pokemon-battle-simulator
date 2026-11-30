@@ -292,17 +292,19 @@ export const FLYING = {
   },
 
   /**
-   * CHARGE (semi-invulnerable), played on both turns: turn 1 the user (with its foe) soars out of sight (0.4 s);
-   * turn 2 drops back in (0.26 s), then a generic beam (grows to 0.52 s, holds to ~0.75 s, fades ~0.94 s).
-   * Sound: a gust that lifts off, then a plunging dive whistle and a heavy drop impact.
+   * SkyDrop.lift / SkyDrop.drop (two-turn, played on both turns): turn 1 the user grabs the
+   * foe and both shoot up out of view (0-0.85 s); turn 2 the sky returns and the bubble dives
+   * onto the target, bursting at 0.65 s with dust and sparks (to ~1.15 s), both drop back in (to ~1.5 s).
+   * Sound: a gust that lifts off, a plunging dive whistle, a heavy drop impact.
    */
   skydrop: () => {
-    const s = new MoveSfx(1.25, 0x5d70);
-    s.whoosh(0.0, 0.4, { from: 1500, to: 7000, gain: 0.35 });
-    s.pulse(0.26, 0.46, { freq: env.ramp(1600, 400), gain: env.swell(0.14), duty: 0.25 });
-    s.noise(0.3, 0.42, { clock: env.ramp(8000, 2000), gain: env.ramp(0.12, 0.3) });
-    s.thud(0.72, 0.8, 1);
-    s.rumble(0.72, 0.4, { from: 500, to: 150, gain: 0.3 });
+    const s = new MoveSfx(1.5, 0x5d70);
+    s.whoosh(0.0, 0.5, { from: 1500, to: 7000, gain: 0.35 });
+    s.noise(0.15, 0.5, { clock: env.ramp(8000, 2000), gain: env.ramp(0.12, 0.3) });
+    s.pulse(0.2, 0.45, { freq: env.ramp(1600, 400), gain: env.swell(0.14), duty: 0.25 });
+    s.thud(0.65, 0.8, 1);
+    s.rumble(0.65, 0.4, { from: 500, to: 150, gain: 0.3 });
+    s.sparkle(0.7, 0.35, 5, { lo: 2600, hi: 4200, gain: 0.12 });
     return s;
   },
 

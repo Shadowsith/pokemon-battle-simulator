@@ -248,12 +248,13 @@ export const WATER = {
     return s;
   },
 
-  /** Generic target aura (~0.8 s): a torrent of water drenches the target. */
+  /** Soak.play (water geyser pours onto the target, hit 0.6 s, droplets splash, target soaks through to blue 0.6-1.1 s, tint fades to 1.6 s): a drenching torrent that settles into a blue shimmer. */
   soak: () => {
-    const s = new MoveSfx(1.0, 0x50a4);
-    s.noise(0.02, 0.6, { clock: (u) => 5000 + 1500 * Math.sin(2 * Math.PI * 6 * u), gain: env.swell(0.25) });
-    s.bubbles(0.05, 0.6, 10, { lo: 400, hi: 1000, gain: 0.18 });
+    const s = new MoveSfx(1.6, 0x50a4);
+    s.noise(0.2, 0.4, { clock: (u) => 5000 + 1500 * Math.sin(2 * Math.PI * 6 * u), gain: env.swell(0.25) });
+    s.bubbles(0.25, 0.35, 10, { lo: 400, hi: 1000, gain: 0.18 });
     s.splash(0.6, 0.4);
+    s.wave(0.6, 0.5, { freq: (u) => 800 - 300 * u, gain: env.decay(0.15, 1.5) });
     return s;
   },
 

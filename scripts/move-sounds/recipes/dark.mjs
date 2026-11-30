@@ -280,22 +280,26 @@ export const DARK = {
     return s;
   },
 
-  /** Generic target aura (~0.8 s): the target is held back - a heavy, sinking dark drone. */
+  /** Quash.play (dark weight slams the target down at 0.55 s, held dark to 1.0 s, lifts off to 1.4 s): a heavy sinking slam, then a dark drone that drags down. */
   quash: () => {
-    const s = new MoveSfx(0.95, 0xd9a5);
-    s.pulse(0.02, 0.15, { freq: (u) => 300 * Math.pow(0.5, u), gain: env.decay(0.35, 1.5), duty: 0.5 });
-    s.noise(0.02, 0.1, { clock: () => 2500, gain: env.decay(0.25, 1) });
-    s.pulse(0.1, 0.75, { freq: (u) => 140 * Math.pow(0.6, u), gain: env.swell(0.2), duty: 0.125 });
-    s.wave(0.1, 0.75, { freq: (u) => 220 * Math.pow(0.7, u) * (1 + 0.03 * Math.sin(2 * Math.PI * 5 * u)), gain: env.swell(0.25) });
+    const s = new MoveSfx(1.4, 0xd9a5);
+    s.whoosh(0.15, 0.4, { from: 2500, to: 800, gain: 0.25 });
+    s.thud(0.55, 0.8, 0.9);
+    s.noise(0.55, 0.1, { clock: () => 2500, gain: env.decay(0.25, 1) });
+    s.pulse(0.55, 0.5, { freq: (u) => 140 * Math.pow(0.6, u), gain: env.swell(0.2), duty: 0.125 });
+    s.wave(0.55, 0.5, { freq: (u) => 220 * Math.pow(0.7, u) * (1 + 0.03 * Math.sin(2 * Math.PI * 5 * u)), gain: env.swell(0.25) });
     return s;
   },
 
-  /** Generic sonic (rings 0-0.33 s, impact 0.43 s) + Sp. Atk drop fleck (0.55 s): a rough, snarling growl. */
+  /** Snarl.play (anger marks 0-0.3 s, roar ring travels 0.3-0.7 s and hits at 0.7 s, closes in to 1.2 s, Sp. Atk drop fleck 1.2-2.1 s): a rough snarling growl that rings out, then the stat-down jingle. */
   snarl: () => {
-    const s = new MoveSfx(1.05, 0x5aa1);
-    s.pulse(0.0, 0.45, { freq: (u) => (130 + 30 * Math.sin(Math.PI * u)) * (1 + 0.12 * Math.sin(2 * Math.PI * 25 * u)), gain: env.swell(0.35), duty: 0.25 });
-    s.noise(0.0, 0.45, { clock: () => 1400, gain: env.swell(0.2) });
-    s.statDown(0.55, 0.24);
+    const s = new MoveSfx(2.1, 0x5aa1);
+    s.pulse(0.0, 0.3, { freq: (u) => (130 + 30 * Math.sin(Math.PI * u)) * (1 + 0.12 * Math.sin(2 * Math.PI * 25 * u)), gain: env.swell(0.35), duty: 0.25 });
+    s.noise(0.0, 0.3, { clock: () => 1400, gain: env.swell(0.2) });
+    s.wave(0.3, 0.4, { freq: (u) => 500 + 300 * Math.sin(Math.PI * u), gain: env.swell(0.2) });
+    s.pulse(0.7, 0.5, { freq: (u) => 400 * Math.pow(0.7, u), gain: env.decay(0.3, 1.5), duty: 0.25 });
+    s.noise(0.7, 0.15, { clock: () => 6000, gain: env.decay(0.25, 1) });
+    s.statDown(1.2, 0.24);
     return s;
   },
 

@@ -655,12 +655,12 @@ export const NORMAL_STRIKE = {
     return s;
   },
 
-  /** Generic melee, 3 hits (impacts at 0.17 / 0.59 / 1.01 s): quick, light whip-slaps of a tail. */
+  /** TailSlap.play (tail slaps at 0.4 s, then every 0.25 s per hit, 2-5 hits, sparks to ~1.9 s): quick, light whip-slaps of a tail. */
   tailslap: () => {
-    const s = new MoveSfx(1.3, 0x7a15);
+    const s = new MoveSfx(1.4, 0x7a15);
     for (let hit = 0; hit < 3; hit++) {
-      const at = 0.17 + hit * 0.42;
-      s.whoosh(at - 0.13, 0.14, { from: 2000, to: 9000, gain: 0.22 });
+      const at = 0.4 + hit * 0.25;
+      s.whoosh(at - 0.15, 0.14, { from: 2000, to: 9000, gain: 0.22 });
       s.noise(at, 0.06, { clock: () => 16000, gain: env.decay(0.5, 1) });
       s.thud(at, 0.4, 0.2);
       s.pulse(at + 0.01, 0.07, { freq: () => 1300 + hit * 150, gain: env.decay(0.12, 1.5), duty: 0.25 });

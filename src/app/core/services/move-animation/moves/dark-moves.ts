@@ -26,8 +26,10 @@ import { Embargo } from './dark/embargo';
 import { Fling } from './dark/fling';
 import { Payback } from './dark/payback';
 import { Punishment } from './dark/punishment';
+import { Quash } from './dark/quash';
+import { Snarl } from './dark/snarl';
 
-/** Hand-made animations for Dark-type moves (Assurance, Beat Up, Dark Void, Embargo, Fake Tears, Feint Attack, Flatter, Fling, Foul Play, Hone Claws, Knock Off, Memento, Nasty Plot, Night Slash, Payback, Punishment, Pursuit, Snatch, Sucker Punch, Switcheroo, Thief and Torment live in `dark/`). */
+/** Hand-made animations for Dark-type moves (Assurance, Beat Up, Dark Void, Embargo, Fake Tears, Feint Attack, Flatter, Fling, Foul Play, Hone Claws, Knock Off, Memento, Nasty Plot, Night Slash, Payback, Punishment, Pursuit, Quash, Snarl, Snatch, Sucker Punch, Switcheroo, Thief and Torment live in `dark/`). */
 export class DarkMoveAnimations {
   /** Hand-made Dark move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -54,6 +56,8 @@ export class DarkMoveAnimations {
     payback: (refs, launch, target, v) => Payback.play(refs, launch, target, v),
     punishment: (refs, _launch, target, v) => Punishment.play(refs, target, v),
     pursuit: (refs, _launch, target) => Pursuit.play(refs, target),
+    quash: (refs, launch, target) => Quash.play(refs, launch, target),
+    snarl: (refs, launch, target, v) => Snarl.play(refs, launch, target, v),
     snatch: (refs, launch, _target, v) => Snatch.play(refs, launch, v),
     suckerpunch: (refs, launch, target, v) => SuckerPunch.play(refs, launch, target, v),
     switcheroo: (refs, launch, target, v) => Switcheroo.play(refs, launch, target, v),

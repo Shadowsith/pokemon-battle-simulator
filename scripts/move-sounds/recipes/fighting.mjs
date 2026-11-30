@@ -290,13 +290,14 @@ export const FIGHTING = {
     return s;
   },
 
-  /** Generic melee (impact 0.17 s) + Speed-down fleck (~0.5 s): a fast sweeping kick at the legs. */
+  /** LowSweep.play (teal tint 0-0.25 s, dart in, dark foot sweeps the target's feet at 0.55 s, specks and ripples to 1.05 s, Speed-drop fleck 1.05-1.95 s): a fast sweeping kick at the legs, then the stat-down jingle. */
   lowsweep: () => {
-    const s = new MoveSfx(1.1, 0x1053);
-    s.whoosh(0.0, 0.18, { from: 1000, to: 5500, gain: 0.32 });
-    s.thud(0.17, 0.65, 0.6);
-    s.noise(0.2, 0.15, { clock: () => 2000, gain: env.decay(0.15, 1.5) });
-    s.statDown(0.5);
+    const s = new MoveSfx(1.95, 0x1053);
+    s.whoosh(0.22, 0.33, { from: 1000, to: 5500, gain: 0.32 });
+    s.thud(0.55, 0.65, 0.6);
+    s.noise(0.55, 0.15, { clock: () => 2000, gain: env.decay(0.15, 1.5) });
+    s.sparkle(0.55, 0.3, 4, { lo: 3000, hi: 5000, gain: 0.1 });
+    s.statDown(1.05);
     return s;
   },
 
@@ -340,16 +341,18 @@ export const FIGHTING = {
   },
 
   /**
-   * Support move, no aura: MoveAnimationService.playShield pops an orange
-   * bubble up around every ally (0-0.62 s). A quick double "guard" clang.
+   * QuickGuard.play (dark hands raised 0-0.3 s, pale blue shield flashes
+   * round the user at 0.5 s, translucent veil lingers to 1.3 s): a quick
+   * guard clang and a shimmering shield.
    */
   quickguard: () => {
-    const s = new MoveSfx(0.8, 0xf9a6);
-    s.whoosh(0.0, 0.1, { from: 3000, to: 9000, gain: 0.25 });
-    s.pulse(0.06, 0.08, { freq: () => 1046.5, gain: env.decay(0.3, 1.5), duty: 0.25 });
-    s.pulse(0.14, 0.5, { freq: () => 1568, gain: env.decay(0.28, 2), duty: 0.25 });
-    s.wave(0.14, 0.55, { freq: () => 784, gain: env.decay(0.22, 1.5) });
-    s.thud(0.06, 0.3, 0.2);
+    const s = new MoveSfx(1.3, 0xf9a6);
+    s.whoosh(0.0, 0.3, { from: 3000, to: 9000, gain: 0.25 });
+    s.pulse(0.3, 0.08, { freq: () => 1046.5, gain: env.decay(0.3, 1.5), duty: 0.25 });
+    s.thud(0.5, 0.4, 0.3);
+    s.pulse(0.5, 0.5, { freq: () => 1568, gain: env.decay(0.28, 2), duty: 0.25 });
+    s.wave(0.5, 0.6, { freq: () => 784, gain: env.decay(0.22, 1.5) });
+    s.sparkle(0.5, 0.5, 6, { lo: 4000, hi: 7000, gain: 0.12 });
     return s;
   },
 
@@ -457,13 +460,15 @@ export const FIGHTING = {
     return s;
   },
 
-  /** Generic melee: a grab and a flinging throw that slams the foe down. */
+  /** StormThrow.play (dart in 0-0.3 s, target lifted 0.3-0.55 s, slammed down at 0.7 s, dust + impact rings to 1.5 s): a grab and a flinging throw that slams the foe down. */
   stormthrow: () => {
-    const s = new MoveSfx(0.85, 0x5707);
-    s.whoosh(0.0, 0.18, { from: 1200, to: 4000, gain: 0.3 });
-    s.noise(0.17, 0.04, { clock: () => 6000, gain: env.decay(0.3, 1) });
-    s.whoosh(0.2, 0.2, { from: 5000, to: 1500, gain: 0.3 });
-    s.thud(0.4, 0.8, 0.8);
+    const s = new MoveSfx(1.5, 0x5707);
+    s.whoosh(0.0, 0.3, { from: 1200, to: 4000, gain: 0.3 });
+    s.noise(0.3, 0.25, { clock: () => 6000, gain: env.swell(0.2), short: true });
+    s.whoosh(0.55, 0.15, { from: 5000, to: 1500, gain: 0.3 });
+    s.thud(0.7, 0.8, 0.8);
+    s.rumble(0.7, 0.5, { from: 500, to: 150, gain: 0.3 });
+    s.noise(0.7, 0.4, { clock: (u) => 3000 - 1500 * u, gain: env.decay(0.2, 1.2), short: true });
     return s;
   },
 

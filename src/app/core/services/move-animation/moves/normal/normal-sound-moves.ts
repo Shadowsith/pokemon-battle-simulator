@@ -7,8 +7,9 @@ import { PerishSong } from './perish-song';
 import { RelicSong } from './relic-song';
 import { Snore } from './snore';
 import { EchoedVoice } from './echoed-voice';
+import { Round } from './round';
 
-/** Hand-made animations for Normal-type sound moves (Echoed Voice lives in `echoed-voice.ts`, Perish Song in `perish-song.ts`, Relic Song in `relic-song.ts`, Snore in `snore.ts`). */
+/** Hand-made animations for Normal-type sound moves (Echoed Voice lives in `echoed-voice.ts`, Perish Song in `perish-song.ts`, Relic Song in `relic-song.ts`, Round in `round.ts`, Snore in `snore.ts`). */
 export class NormalSoundMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -20,6 +21,7 @@ export class NormalSoundMoveAnimations {
     perishsong: (refs, launch, target) => PerishSong.play(refs, launch, target),
     relicsong: (refs, launch, target) => RelicSong.play(refs, launch, target),
     roar: (refs, launch, target) => NormalSoundMoveAnimations.playRoar(refs, launch, target),
+    round: (refs, launch, target) => Round.play(refs, launch, target),
     screech: (refs, launch, target) => NormalSoundMoveAnimations.playScreech(refs, launch, target),
     sing: (refs, launch, target) => NormalSoundMoveAnimations.playSing(refs, launch, target),
     snore: (refs, launch, target, v) => Snore.play(refs, launch, target, v),

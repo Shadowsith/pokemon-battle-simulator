@@ -302,12 +302,15 @@ export const FIRE = {
     return s;
   },
 
-  /** Generic field (flames sweep all foes ~0.6 s, other targets flash after): a broad, crackling burst of fire. */
+  /** Incinerate.play (fire jet from the user 0-0.7 s, flame pillars erupt on the target 0.7-1.4 s, dark smoke rises 1.4-2.0 s): a fire rush, a crackling blaze, a smouldering hiss. */
   incinerate: () => {
-    const s = new MoveSfx(1.05, 0x1c1e);
-    s.noise(0.0, 0.85, { clock: (u) => 900 + 400 * Math.sin(2 * Math.PI * 5 * u), gain: (u) => 0.4 * Math.min(1, u * 10) * Math.pow(1 - u, 1.2) });
-    s.thud(0.05, 0.4, 0.6);
-    for (let i = 0; i < 7; i++) s.noise(0.1 + s.random() * 0.6, 0.025, { clock: () => 10000, gain: env.decay(0.25, 1) });
+    const s = new MoveSfx(2.0, 0x1c1e);
+    s.noise(0.0, 0.7, { clock: (u) => 900 + 400 * Math.sin(2 * Math.PI * 5 * u), gain: (u) => 0.4 * Math.min(1, u * 10) * Math.pow(1 - u, 1.2) });
+    s.whoosh(0.0, 0.6, { from: 1500, to: 6000, gain: 0.25 });
+    s.thud(0.7, 0.6, 0.7);
+    for (let i = 0; i < 7; i++) s.noise(0.7 + s.random() * 0.5, 0.025, { clock: () => 10000, gain: env.decay(0.25, 1) });
+    s.burn(0.75, 0.5);
+    s.noise(1.4, 0.5, { clock: () => 600, gain: env.decay(0.14, 1.5) });
     return s;
   },
 

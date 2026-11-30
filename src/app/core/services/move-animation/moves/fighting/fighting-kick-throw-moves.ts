@@ -5,8 +5,10 @@ import { FxGlyphs } from '../../fx-glyphs';
 import { FxEffects } from '../../fx-effects';
 import { TripleKick } from './triple-kick';
 import { CircleThrow } from './circle-throw';
+import { LowSweep } from './low-sweep';
+import { StormThrow } from './storm-throw';
 
-/** Hand-made animations for Fighting-type kicks, throws and body dives (Circle Throw lives in `circle-throw.ts`, Triple Kick in `triple-kick.ts`). */
+/** Hand-made animations for Fighting-type kicks, throws and body dives (Circle Throw lives in `circle-throw.ts`, Low Sweep in `low-sweep.ts`, Storm Throw in `storm-throw.ts`, Triple Kick in `triple-kick.ts`). */
 export class FightingKickThrowMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -16,9 +18,11 @@ export class FightingKickThrowMoveAnimations {
     highjumpkick: (refs, _launch, target, v) => FightingKickThrowMoveAnimations.playHighJumpKick(refs, target, v),
     jumpkick: (refs, launch, target) => FightingKickThrowMoveAnimations.playJumpKick(refs, launch, target),
     lowkick: (refs, _launch, target) => FightingKickThrowMoveAnimations.playLowKick(refs, target),
+    lowsweep: (refs, launch, target, v) => LowSweep.play(refs, launch, target, v),
     rollingkick: (refs, _launch, target, v) => FightingKickThrowMoveAnimations.playRollingKick(refs, target, v),
     seismictoss: (refs, _launch, target) => FightingKickThrowMoveAnimations.playSeismicToss(refs, target),
     submission: (refs, _launch, target) => FightingKickThrowMoveAnimations.playSubmission(refs, target),
+    stormthrow: (refs, launch, target, v) => StormThrow.play(refs, launch, target, v),
     triplekick: (refs, _launch, target, v) => TripleKick.play(refs, target, v),
     vitalthrow: (refs, _launch, target) => FightingKickThrowMoveAnimations.playVitalThrow(refs, target)
   };

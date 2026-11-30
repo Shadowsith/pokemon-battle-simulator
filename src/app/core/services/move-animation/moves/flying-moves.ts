@@ -17,8 +17,9 @@ import { Roost } from './flying/roost';
 import { Tailwind } from './flying/tailwind';
 import { WingAttack } from './flying/wing-attack';
 import { Chatter } from './flying/chatter';
+import { SkyDrop } from './flying/sky-drop';
 
-/** Hand-made animations for Flying-type moves (Acrobatics, Aerial Ace, Air Cutter, Air Slash, Brave Bird, Chatter, Defog, Dragon Ascent, Feather Dance, Hurricane, Pluck, Roost, Tailwind and Wing Attack live in `flying/`). */
+/** Hand-made animations for Flying-type moves (Acrobatics, Aerial Ace, Air Cutter, Air Slash, Brave Bird, Chatter, Defog, Dragon Ascent, Feather Dance, Hurricane, Pluck, Roost, Sky Drop, Tailwind and Wing Attack live in `flying/`). */
 export class FlyingMoveAnimations {
   /** Hand-made Flying move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -42,6 +43,7 @@ export class FlyingMoveAnimations {
     peck: (refs, _launch, target, v) => FlyingMoveAnimations.playPeck(refs, target, v),
     pluck: (refs, launch, target, v) => Pluck.play(refs, launch, target, v),
     roost: (refs, launch) => Roost.play(refs, launch),
+    skydrop: (refs, launch, target) => SkyDrop.drop(refs, launch, target),
     skyattack: (refs, launch, target) => FlyingMoveAnimations.playSkyAttack(refs, launch, target),
     tailwind: (refs, launch) => Tailwind.play(refs, launch),
     wingattack: (refs, _launch, target, v) => WingAttack.play(refs, target, v)
@@ -91,6 +93,7 @@ export class FlyingMoveAnimations {
   static readonly chargeAnims: MoveAnimRegistry = {
     bounce: (refs, launch) => FlyingMoveAnimations.playBounceUp(refs, launch),
     fly: (refs, launch) => FlyingMoveAnimations.playFlyUp(refs, launch),
+    skydrop: (refs, launch, target) => SkyDrop.lift(refs, launch, target),
     skyattack: (refs, launch) => FlyingMoveAnimations.playSkyAttackCharge(refs, launch)
   };
 

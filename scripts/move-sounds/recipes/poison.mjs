@@ -271,14 +271,14 @@ export const POISON = {
     return s;
   },
 
-  /** Generic projectile (impact 0.43 s): a gurgling venom ball smacks in with a corrosive hiss. */
+  /** Venoshock.play (poison orbs fly 0.2-0.7 s, burst at 0.7 s into rising violet bubbles and a purple puddle ring to 1.5 s): a gurgling venom smack with a corrosive hiss and bubbles. */
   venoshock: () => {
-    const s = new MoveSfx(0.95, 0x7e05);
-    s.pulse(0.0, 0.43, { freq: (u) => (220 + 120 * u) * (1 + 0.1 * Math.sin(2 * Math.PI * 10 * u)), gain: env.ramp(0.1, 0.25), duty: 0.25 });
-    s.splash(0.43, 0.5);
-    s.thud(0.43, 0.4, 0.5);
-    s.noise(0.5, 0.35, { clock: () => 4000, gain: env.decay(0.15, 1.5), short: true });
-    s.bubbles(0.5, 0.3, 4, { lo: 200, hi: 400, gain: 0.15 });
+    const s = new MoveSfx(1.5, 0x7e05);
+    s.pulse(0.2, 0.5, { freq: (u) => (220 + 120 * u) * (1 + 0.1 * Math.sin(2 * Math.PI * 10 * u)), gain: env.ramp(0.1, 0.25), duty: 0.25 });
+    s.splash(0.7, 0.5);
+    s.thud(0.7, 0.4, 0.5);
+    s.noise(0.7, 0.35, { clock: () => 4000, gain: env.decay(0.15, 1.5), short: true });
+    s.bubbles(0.7, 0.6, 8, { lo: 200, hi: 400, gain: 0.15 });
     return s;
   },
 };

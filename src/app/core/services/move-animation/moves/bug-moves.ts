@@ -15,8 +15,10 @@ import { TailGlow } from './bug/tail-glow';
 import { BugBite } from './bug/bug-bite';
 import { DefendOrder } from './bug/defend-order';
 import { HealOrder } from './bug/heal-order';
+import { Steamroller } from './bug/steamroller';
+import { StruggleBug } from './bug/struggle-bug';
 
-/** Hand-made animations for Bug-type moves (Bug Bite, Defend Order, Fury Cutter, Heal Order, Silver Wind, Spider Web, Tail Glow, U-turn and X-Scissor live in `bug/`). */
+/** Hand-made animations for Bug-type moves (Bug Bite, Defend Order, Fury Cutter, Heal Order, Silver Wind, Spider Web, Steamroller, Struggle Bug, Tail Glow, U-turn and X-Scissor live in `bug/`). */
 export class BugMoveAnimations {
   /** Hand-made Bug move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -38,8 +40,10 @@ export class BugMoveAnimations {
     signalbeam: (refs, launch, target) => BugMoveAnimations.playSignalBeam(refs, launch, target),
     silverwind: (refs, launch, target, v) => SilverWind.play(refs, launch, target, v),
     spiderweb: (refs, launch, target, v) => SpiderWeb.play(refs, launch, target, v),
+    steamroller: (refs, launch, target, v) => Steamroller.play(refs, launch, target, v),
     stickyweb: (refs, launch, target) => BugMoveAnimations.playStickyWeb(refs, launch, target),
     stringshot: (refs, launch, target) => BugMoveAnimations.playStringShot(refs, launch, target),
+    strugglebug: (refs, launch, target) => StruggleBug.play(refs, launch, target),
     tailglow: (refs, launch) => TailGlow.play(refs, launch),
     twineedle: (refs, launch, target, v) => BugMoveAnimations.playPinMissile(refs, launch, target, v, BugMoveAnimations.TWINEEDLE),
     uturn: (refs, launch, target) => UTurn.play(refs, launch, target),

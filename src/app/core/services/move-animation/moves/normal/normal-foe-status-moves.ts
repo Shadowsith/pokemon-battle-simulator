@@ -22,8 +22,10 @@ import { MeFirst } from './me-first';
 import { AfterYou } from './after-you';
 import { Bestow } from './bestow';
 import { Entrainment } from './entrainment';
+import { ReflectType } from './reflect-type';
+import { SimpleBeam } from './simple-beam';
 
-/** Hand-made animations for Normal-type status moves aimed at the foe (stat drops, sleep, disabling, forcing out, copying; After You, Attract, Bestow, Block, Captivate, Conversion 2, Entrainment, Foresight, Lock-On, Me First, Mean Look, Mind Reader, Odor Sleuth, Scary Face, Sketch, Swagger, Sweet Scent, Teeter Dance and Tickle live in their own files). */
+/** Hand-made animations for Normal-type status moves aimed at the foe (stat drops, sleep, disabling, forcing out, copying; After You, Attract, Bestow, Block, Captivate, Conversion 2, Entrainment, Foresight, Lock-On, Me First, Mean Look, Mind Reader, Odor Sleuth, Reflect Type, Scary Face, Simple Beam, Sketch, Swagger, Sweet Scent, Teeter Dance and Tickle live in their own files). */
 export class NormalFoeStatusMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -46,7 +48,9 @@ export class NormalFoeStatusMoveAnimations {
     mefirst: (refs, launch, target) => MeFirst.play(refs, launch, target),
     mindreader: (refs, _launch, target) => MindReader.play(refs, target),
     odorsleuth: (refs, launch, target, v) => OdorSleuth.play(refs, launch, target, v),
+    reflecttype: (refs, launch, target) => ReflectType.play(refs, launch, target),
     scaryface: (refs, launch, target) => ScaryFace.play(refs, launch, target),
+    simplebeam: (refs, launch, target, v) => SimpleBeam.play(refs, launch, target, v),
     sketch: (refs, _launch, target) => Sketch.play(refs, target),
     smokescreen: (refs, launch, target) => NormalFoeStatusMoveAnimations.playSmokescreen(refs, launch, target),
     swagger: (refs, _launch, target) => Swagger.play(refs, target),

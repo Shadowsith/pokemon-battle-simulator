@@ -12,8 +12,10 @@ import { Psystrike } from './psystrike';
 import { Synchronoise } from './synchronoise';
 import { ZenHeadbutt } from './zen-headbutt';
 import { MistBall } from './mist-ball';
+import { HeartStamp } from './heart-stamp';
+import { StoredPower } from './stored-power';
 
-/** Hand-made animations for Psychic-type attacks (Hyperspace Hole, Mirror Coat, Mist Ball, Psycho Cut, Psyshock, Psystrike, Synchronoise and Zen Headbutt have their own files). */
+/** Hand-made animations for Psychic-type attacks (Heart Stamp, Hyperspace Hole, Mirror Coat, Mist Ball, Psycho Cut, Psyshock, Psystrike, Stored Power, Synchronoise and Zen Headbutt have their own files). */
 export class PsychicAttackMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -21,6 +23,7 @@ export class PsychicAttackMoveAnimations {
     dreameater: (refs, launch, target, v) => PsychicAttackMoveAnimations.playDreamEater(refs, launch, target, v),
     extrasensory: (refs, launch) => PsychicAttackMoveAnimations.playExtrasensory(refs, launch),
     futuresight: (refs) => PsychicAttackMoveAnimations.playFutureSightHit(refs),
+    heartstamp: (refs, launch, target, v) => HeartStamp.play(refs, launch, target, v),
     hyperspacehole: (refs, launch, target, v) => HyperspaceHole.play(refs, launch, target, v),
     lusterpurge: (refs, launch, target) => PsychicAttackMoveAnimations.playLusterPurge(refs, launch, target),
     mirrorcoat: (refs, launch, target) => MirrorCoat.play(refs, launch, target),
@@ -32,6 +35,7 @@ export class PsychicAttackMoveAnimations {
     psyshock: (refs, _launch, target) => Psyshock.play(refs, target),
     psystrike: (refs, launch, target) => Psystrike.play(refs, launch, target),
     psywave: (refs, launch, target) => PsychicAttackMoveAnimations.playPsywave(refs, launch, target),
+    storedpower: (refs, launch, target) => StoredPower.play(refs, launch, target),
     synchronoise: (refs, launch, target) => Synchronoise.play(refs, launch, target),
     zenheadbutt: (refs, launch, target, v) => ZenHeadbutt.play(refs, launch, target, v)
   };

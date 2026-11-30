@@ -1581,22 +1581,22 @@ Changes to the generic delivery animations or to this review list alone don't ne
 - [x] ⭐ **Gear Grind** / Klikkdiskus — `geargrind` · Steel · Physical · two grey gears fly at the target and clamp onto it one after another, grinding with metal sparks (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Klikkdiskus
   - Gen 5 APNG: https://www.pokewiki.de/images/8/8d/Klikkdiskus_Gen5.png
-- [ ] **Glaciate** / Eiszeit — `glaciate` · Ice · Special · `field`
+- [x] ⭐ **Glaciate** / Eiszeit — `glaciate` · Ice · Special · a white-blue icy gale sweeps across the field, a swirl of frost wraps the target, then blue stat-down bubbles as its Speed drops (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Eiszeit
   - Gen 5 APNG: https://www.pokewiki.de/images/7/73/Eiszeit_Gen5.png
 - [x] ⭐ **Grass Pledge** / Pflanzensäulen — `grasspledge` · Grass · Special · pale wind rings spin up round the target in three columns with green leaves whirling up inside them (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Pflanzens%C3%A4ulen
   - Gen 5 APNG: https://www.pokewiki.de/images/4/4d/Pflanzens%C3%A4ulen_Gen5.png
-- [ ] **Guard Split** / Schutzteiler — `guardsplit` · Psychic · Status · `targetAura`
+- [x] ⭐ **Guard Split** / Schutzteiler — `guardsplit` · Psychic · Status · the scene dims, a glowing cyan orb pulses up between both Pokémon, which flash cyan under a blue aura as they share their Defense (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Schutzteiler
   - Gen 5 APNG: https://www.pokewiki.de/images/4/46/Schutzteiler_Gen5.png
 - [x] ⭐ **Head Charge** / Steinschädel — `headcharge` · Normal · Physical · the user charges head first, amber ray backdrop, an orange spiky burst with a rough dark core and red / pink / white stars fly off, recoil (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Steinsch%C3%A4del
   - Gen 5 APNG: https://www.pokewiki.de/images/3/38/Steinsch%C3%A4del_Gen5.png
-- [ ] **Heal Pulse** / Heilwoge — `healpulse` · Psychic · Status · `selfAura`
+- [x] ⭐ **Heal Pulse** / Heilwoge — `healpulse` · Psychic · Status · orange pulse rings expand over the target, then green heal sparkles well up round it and light streaks rise as its HP is restored (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Heilwoge
   - Gen 5 APNG: https://www.pokewiki.de/images/3/3c/Heilwoge_Gen5.png
-- [ ] **Heart Stamp** / Herzstempel — `heartstamp` · Psychic · Physical · `melee`
+- [x] ⭐ **Heart Stamp** / Herzstempel — `heartstamp` · Psychic · Physical · the user darts in and a big glossy pink heart with a dark core slams onto the target, which flashes pink while orange specks scatter (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Herzstempel
   - Gen 5 APNG: https://www.pokewiki.de/images/3/32/Herzstempel_Gen5.png
 - [x] ⭐ **Heat Crash** / Brandstempel — `heatcrash` · Fire · Physical · the user leaps out of view, a yellow glow flares in the sky, it drops onto the target: fire blast, dark red smoke puffs, the target glows red (custom, needs review)
@@ -1605,7 +1605,7 @@ Changes to the generic delivery animations or to this review list alone don't ne
 - [x] ⭐ **Heavy Slam** / Rammboss — `heavyslam` · Steel · Physical · the user leaps out of view and drops onto the target: field shake, a big yellow-ochre dust cloud, brown dust puffs to both sides (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Rammboss
   - Gen 5 APNG: https://www.pokewiki.de/images/d/df/Rammboss_Gen5.png
-- [ ] **Hex** / Bürde — `hex` · Ghost · Special · `projectile`
+- [x] ⭐ **Hex** / Bürde — `hex` · Ghost · Special · the scene turns to a burning orange dusk, a dark violet orb gathers above the target and bursts into ghostly blue-violet flames that engulf and darken it (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/B%C3%BCrde
   - Gen 5 APNG: https://www.pokewiki.de/images/f/ff/B%C3%BCrde_Gen5.png
 - [x] ⭐ **Hone Claws** / Klauenwetzer — `honeclaws` · Dark · Status · the user shuffles back and forth scraping its claws with white glint streaks, then orange sparks and stat-up aura (custom, needs review)
@@ -1623,25 +1623,25 @@ Changes to the generic delivery animations or to this review list alone don't ne
 - [x] ⭐ **Icicle Crash** / Eiszapfhagel — `iciclecrash` · Ice · Physical · three pale icicles drop onto the target one after another, each with a yellow spiky flash and white dust puffs to the sides (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Eiszapfhagel
   - Gen 5 APNG: https://www.pokewiki.de/images/a/a1/Eiszapfhagel_Gen5.png
-- [ ] **Incinerate** / Einäschern — `incinerate` · Fire · Special · `field`
+- [x] ⭐ **Incinerate** / Einäschern — `incinerate` · Fire · Special · a fire jet streams from the user to the target, tall flame pillars erupt on it and dark smoke rises as it stays charred red (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Ein%C3%A4schern
   - Gen 5 APNG: https://www.pokewiki.de/images/8/88/Ein%C3%A4schern_Gen5.png
 - [x] ⭐ **Inferno** / Inferno — `inferno` · Fire · Special · flickering yellow-orange fire band backdrop, a dense column of fire puffs swirls up round the target which glows red, the fire dies to black and dark smoke rises (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Inferno
   - Gen 5 APNG: https://www.pokewiki.de/images/a/a5/Inferno_Gen5.png
-- [ ] **Leaf Tornado** / Grasmixer — `leaftornado` · Grass · Special · `projectile`
+- [x] ⭐ **Leaf Tornado** / Grasmixer — `leaftornado` · Grass · Special · red-orange dusk, leaves scatter across the field, then a whirling leaf tornado wraps the target and bursts outward, followed by blue stat-down bubbles as its accuracy drops (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Grasmixer
   - Gen 5 APNG: https://www.pokewiki.de/images/7/78/Grasmixer_Gen5.png
-- [ ] **Low Sweep** / Fußtritt — `lowsweep` · Fighting · Physical · `melee`
+- [x] ⭐ **Low Sweep** / Fußtritt — `lowsweep` · Fighting · Physical · teal tint, the user darts in and a dark foot sweeps low across the target's feet with yellow specks and teal ground ripples, then blue stat-down bubbles as its Speed drops (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Fu%C3%9Ftritt
   - Gen 5 APNG: https://www.pokewiki.de/images/b/b4/Fu%C3%9Ftritt_Gen5.png
-- [ ] **Magic Room** / Magieraum — `magicroom` · Psychic · Status · `targetAura`
+- [x] ⭐ **Magic Room** / Magieraum — `magicroom` · Psychic · Status · the scene blacks out, then a warped room of wavy white lines ripples in over the whole field, swells and warps, then collapses (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Magieraum
   - Gen 5 APNG: https://www.pokewiki.de/images/a/a0/Magieraum_Gen5.png
 - [x] ⭐ **Night Daze** / Nachtflut — `nightdaze` · Dark · Special · crimson-purple ripple rings spread over the ground from the user, dark purple orbs pop round the target, a murky dusk settles and the target darkens (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Nachtflut
   - Gen 5 APNG: https://www.pokewiki.de/images/e/ee/Nachtflut_Gen5.png
-- [ ] **Power Split** / Kraftteiler — `powersplit` · Psychic · Status · `targetAura`
+- [x] ⭐ **Power Split** / Kraftteiler — `powersplit` · Psychic · Status · the scene dims with a brown haze, orange orbs well up near the target, and both Pokémon flash orange under an aura with dark tendrils as they share their Attack (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Kraftteiler
   - Gen 5 APNG: https://www.pokewiki.de/images/0/01/Kraftteiler_Gen5.png
 - [x] ⭐ **Psyshock** / Psychoschock — `psyshock` · Psychic · Special · white, dark and purple orbs circle the target and close in, then glowing blue squares flicker up from its lower body (custom, needs review)
@@ -1650,10 +1650,10 @@ Changes to the generic delivery animations or to this review list alone don't ne
 - [x] ⭐ **Psystrike** / Psychostoß — `psystrike` · Psychic · Special · crimson ripple rings from the user, black scene, magenta orbs gather round the target, magenta ray backdrop with bursting orange / white / pink stars, pink-red squares flicker over the target (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Psychosto%C3%9F
   - Gen 5 APNG: https://www.pokewiki.de/images/8/85/Psychosto%C3%9F_Gen5.png
-- [ ] **Quash** / Verzögerung — `quash` · Dark · Status · `targetAura`
+- [x] ⭐ **Quash** / Verzögerung — `quash` · Dark · Status · a big dark weight slams the target down with radiating pressure lines and holds it darkened before lifting off (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Verz%C3%B6gerung
   - Gen 5 APNG: https://www.pokewiki.de/images/e/e6/Verz%C3%B6gerung_Gen5.png
-- [ ] **Quick Guard** / Rapidschutz — `quickguard` · Fighting · Status · `selfAura`
+- [x] ⭐ **Quick Guard** / Rapidschutz — `quickguard` · Fighting · Status · the user raises both dark hands and a pale blue-white shield flashes up round it with sparkles, a translucent veil lingering in front (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Rapidschutz
   - Gen 5 APNG: https://www.pokewiki.de/images/4/4a/Rapidschutz_Gen5.png
 - [x] ⭐ **Quiver Dance** / Falterreigen — `quiverdance` · Bug · Status · the user flutters its wings, dim scene with pale ripple rings under it and rising cyan sparkles, orange orbs float up, stat-up aura (custom, needs review)
@@ -1665,7 +1665,7 @@ Changes to the generic delivery animations or to this review list alone don't ne
 - [x] ⭐ **Razor Shell** / Kalkklinge — `razorshell` · Water · Physical · a big faint shell outline shrinks into a small shell above the target, it swoops down and a cyan blade arc slashes across the target with yellow sparkles (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Kalkklinge
   - Gen 5 APNG: https://www.pokewiki.de/images/a/ad/Kalkklinge_Gen5.png
-- [ ] **Reflect Type** / Typenspiegel — `reflecttype` · Normal · Status · `targetAura`
+- [x] ⭐ **Reflect Type** / Typenspiegel — `reflecttype` · Normal · Status · cyan-green rings spin round the user, fly across and wrap the target as both flash cyan (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Typenspiegel
   - Gen 5 APNG: https://www.pokewiki.de/images/f/fe/Typenspiegel_Gen5.png
 - [x] ⭐ **Relic Song** / Urgesang — `relicsong` · Normal · Special · pale rings pulse round the singing user, orange and yellow music notes sway over to the target, yellow rings and notes twinkle round it (custom, needs review)
@@ -1674,7 +1674,7 @@ Changes to the generic delivery animations or to this review list alone don't ne
 - [x] ⭐ **Retaliate** / Heimzahlung — `retaliate` · Normal · Physical · the user glows yellow in a swirl of yellow dust, darts at the target and yellow spiky bursts pop round it (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Heimzahlung
   - Gen 5 APNG: https://www.pokewiki.de/images/5/5f/Heimzahlung_Gen5.png
-- [ ] **Round** / Kanon — `round` · Normal · Special · `sonic`
+- [x] ⭐ **Round** / Kanon — `round` · Normal · Special · pink-white sonic rings and music notes fly from the singing user to the target, where colored rings wrap it (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Kanon
   - Gen 5 APNG: https://www.pokewiki.de/images/5/5c/Kanon_Gen5.png
 - [x] ⭐ **Sacred Sword** / Sanctoklinge — `sacredsword` · Fighting · Physical · a white blade streak slashes diagonally across the target, glowing blue orbs pop along the cut (custom, needs review)
@@ -1695,52 +1695,52 @@ Changes to the generic delivery animations or to this review list alone don't ne
 - [x] ⭐ **Shift Gear** / Gangwechsel — `shiftgear` · Steel · Status · two big pale gears mesh and turn faster and faster over the user, then orange sparkles drift down (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Gangwechsel
   - Gen 5 APNG: https://www.pokewiki.de/images/8/8f/Gangwechsel_Gen5.png
-- [ ] **Simple Beam** / Wankelstrahl — `simplebeam` · Normal · Status · `targetAura`
+- [x] ⭐ **Simple Beam** / Wankelstrahl — `simplebeam` · Normal · Status · dim scene, a yellow-green beam streaks to the target and green-yellow rings wrap it with dazed stars (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Wankelstrahl
   - Gen 5 APNG: https://www.pokewiki.de/images/0/01/Wankelstrahl_Gen5.png
-- [ ] **Sky Drop** / Freier Fall — `skydrop` · Flying · Physical · `beam`
+- [x] ⭐ **Sky Drop** / Freier Fall — `skydrop` · Flying · Physical · turn 1: the user grabs the target and both shoot up out of view in a sky bubble; turn 2: the bubble dives from the sky and bursts on the target in dust and sparks (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Freier_Fall
   - Gen 5 APNG: https://www.pokewiki.de/images/7/77/Freier_Fall_Gen5.png
 - [x] ⭐ **Sludge Wave** / Schlammwoge — `sludgewave` · Poison · Special · the user heaves, a wave of purple sludge rolls along the ground onto the target, which glows purple as poison bubbles well up and pop (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Schlammwoge
   - Gen 5 APNG: https://www.pokewiki.de/images/4/42/Schlammwoge_Gen5.png
-- [ ] **Smack Down** / Katapult — `smackdown` · Rock · Physical · `projectile`
+- [x] ⭐ **Smack Down** / Katapult — `smackdown` · Rock · Physical · a hurled rock knocks the target skyward, then a dark blue scene with amber rocks raining down slams it back to the ground in a dust cloud (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Katapult
   - Gen 5 APNG: https://www.pokewiki.de/images/2/2c/Katapult_Gen5.png
-- [ ] **Snarl** / Standpauke — `snarl` · Dark · Special · `sonic`
+- [x] ⭐ **Snarl** / Standpauke — `snarl` · Dark · Special · anger marks flash over the user as a huge yellow-orange roar ring travels to the target, followed by blue stat-down bubbles as its Sp. Atk drops (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Standpauke
   - Gen 5 APNG: https://www.pokewiki.de/images/6/6d/Standpauke_Gen5.png
-- [ ] **Soak** / Überflutung — `soak` · Water · Status · `targetAura`
+- [x] ⭐ **Soak** / Überflutung — `soak` · Water · Status · a geyser of water pours onto the target with splashing droplets and it soaks through to blue (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/%C3%9Cberflutung
   - Gen 5 APNG: https://www.pokewiki.de/images/1/1b/%C3%9Cberflutung_Gen5.png
-- [ ] **Steamroller** / Quetschwalze — `steamroller` · Bug · Physical · `melee`
+- [x] ⭐ **Steamroller** / Quetschwalze — `steamroller` · Bug · Physical · the user darts in and a big grey spiked roller slams onto the target and grinds across it, billowing brown dust and leaving it flattened (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Quetschwalze
   - Gen 5 APNG: https://www.pokewiki.de/images/d/d5/Quetschwalze_Gen5.png
-- [ ] **Stored Power** / Kraftvorrat — `storedpower` · Psychic · Special · `projectile`
+- [x] ⭐ **Stored Power** / Kraftvorrat — `storedpower` · Psychic · Special · the user glows magenta-red, a white-pink orb swells on it, then a burst of yellow-white orbs and star sparks flies at the target (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Kraftvorrat
   - Gen 5 APNG: https://www.pokewiki.de/images/e/ef/Kraftvorrat_Gen5.png
-- [ ] **Storm Throw** / Bergsturm — `stormthrow` · Fighting · Physical · `melee`
+- [x] ⭐ **Storm Throw** / Bergsturm — `stormthrow` · Fighting · Physical · the user grabs the target, lifts it into the air and slams it back down in a dust cloud with purple impact rings and yellow sparks (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Bergsturm
   - Gen 5 APNG: https://www.pokewiki.de/images/6/6b/Bergsturm_Gen5.png
-- [ ] **Struggle Bug** / Käfertrutz — `strugglebug` · Bug · Special · `field`
+- [x] ⭐ **Struggle Bug** / Käfertrutz — `strugglebug` · Bug · Special · a white-blue buzzing ring travels to the target, yellow sparks burst over it, then blue stat-down bubbles as its Sp. Atk drops (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/K%C3%A4fertrutz
   - Gen 5 APNG: https://www.pokewiki.de/images/9/93/K%C3%A4fertrutz_Gen5.png
 - [x] ⭐ **Synchronoise** / Synchrolärm — `synchronoise` · Psychic · Special · dark scene, magenta / green / yellow ripple rings spread from the user with yellow sparks, white rings pulse round the target and small rings drift up (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Synchrol%C3%A4rm
   - Gen 5 APNG: https://www.pokewiki.de/images/e/e6/Synchrol%C3%A4rm_Gen5.png
-- [ ] **Tail Slap** / Kehrschelle — `tailslap` · Normal · Physical · `melee`
+- [x] ⭐ **Tail Slap** / Kehrschelle — `tailslap` · Normal · Physical · a big blue-white tail sweeps across the target once per hit (2-5) from alternating sides, each slap with a spiky burst and sparks (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Kehrschelle
   - Gen 5 APNG: https://www.pokewiki.de/images/5/57/Kehrschelle_Gen5.png
 - [x] ⭐ **Techno Blast** / Techblaster — `technoblast` · Normal · Special · the user glows cyan while a white orb swells in front of it, the orb shoots to the target and bursts into white sparkles with red glints (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Techblaster
   - Gen 5 APNG: https://www.pokewiki.de/images/0/00/Techblaster_Gen5.png
-- [ ] **Telekinesis** / Telekinese — `telekinesis` · Psychic · Status · `targetAura`
+- [x] ⭐ **Telekinesis** / Telekinese — `telekinesis` · Psychic · Status · a white psychic swirl wraps the target, lifts it into the air where it hovers with twirling rings, then drops back down (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Telekinese
   - Gen 5 APNG: https://www.pokewiki.de/images/5/5d/Telekinese_Gen5.png
 - [x] ⭐ **V-create** / V-Generator — `vcreate` · Fire · Physical · the user rams the target, a huge burning orange "V" with fireballs on its tips explodes on it under a red ray backdrop, then blue stat-down bubbles drift over the user (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/V-Generator
   - Gen 5 APNG (SW): https://www.pokewiki.de/images/b/b7/V-Generator_SW.png
-- [ ] **Venoshock** / Giftschock — `venoshock` · Poison · Special · `projectile`
+- [x] ⭐ **Venoshock** / Giftschock — `venoshock` · Poison · Special · purple poison orbs fly to the target and burst into rising violet bubbles over a spreading purple puddle ring (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Giftschock
   - Gen 5 APNG: https://www.pokewiki.de/images/5/5b/Giftschock_Gen5.png
 - [x] ⭐ **Volt Switch** / Voltwechsel — `voltswitch` · Electric · Special · dim scene, a crackling yellow ball forms on the user, shoots to the target and bursts into a big yellow spark with bolts flying off (custom, needs review)
@@ -1755,7 +1755,7 @@ Changes to the generic delivery animations or to this review list alone don't ne
 - [x] ⭐ **Wild Charge** / Stromstoß — `wildcharge` · Electric · Physical · sparks crackle round the user, a glowing yellow ball swells over it, it charges, lightning crackles over the target, which blinks dark, then recoil (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Stromsto%C3%9F
   - Gen 5 APNG: https://www.pokewiki.de/images/f/f3/Stromsto%C3%9F_Gen5.png
-- [ ] **Wonder Room** / Wunderraum — `wonderroom` · Psychic · Status · `targetAura`
+- [x] ⭐ **Wonder Room** / Wunderraum — `wonderroom` · Psychic · Status · the scene warps into a dark blue room of wavy glowing grid lines that swells and ripples, then collapses back (custom, needs review)
   - Pokewiki: https://www.pokewiki.de/Wunderraum
   - Gen 5 APNG: https://www.pokewiki.de/images/c/c2/Wunderraum_Gen5.png
 - [x] ⭐ **Work Up** / Kraftschub — `workup` · Normal · Status · the user hunches down twice, flares orange in a reddish haze and orange sparks burst out round it (custom, needs review)

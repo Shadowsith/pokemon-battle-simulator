@@ -13,8 +13,9 @@ import { StoneEdge } from './rock/stone-edge';
 import { WideGuard } from './rock/wide-guard';
 import { RockBlast } from './rock/rock-blast';
 import { RockTomb } from './rock/rock-tomb';
+import { SmackDown } from './rock/smack-down';
 
-/** Hand-made animations for Rock-type moves (Ancient Power, Head Smash, Power Gem, Rock Blast, Rock Polish, Rock Wrecker, Rock Tomb, Rollout, Stealth Rock, Stone Edge and Wide Guard live in `rock/`). */
+/** Hand-made animations for Rock-type moves (Ancient Power, Head Smash, Power Gem, Rock Blast, Rock Polish, Rock Wrecker, Rock Tomb, Rollout, Smack Down, Stealth Rock, Stone Edge and Wide Guard live in `rock/`). */
 export class RockMoveAnimations {
   /** Hand-made Rock move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -30,6 +31,7 @@ export class RockMoveAnimations {
     rockwrecker: (refs, launch, target, v) => RockWrecker.play(refs, launch, target, v),
     rollout: (refs, _launch, target, v) => Rollout.play(refs, target, v),
     sandstorm: (refs) => RockMoveAnimations.playSandstorm(refs),
+    smackdown: (refs, launch, target, v) => SmackDown.play(refs, launch, target, v),
     stealthrock: (refs, launch, target) => StealthRock.play(refs, launch, target),
     stoneedge: (refs, _launch, target) => StoneEdge.play(refs, target),
     wideguard: (refs, launch, _target, v) => WideGuard.play(refs, launch, v.dir)

@@ -15,8 +15,9 @@ import { Avalanche } from './ice/avalanche';
 import { IceFang } from './ice/ice-fang';
 import { IceShard } from './ice/ice-shard';
 import { FrostBreath } from './ice/frost-breath';
+import { Glaciate } from './ice/glaciate';
 
-/** Hand-made animations for Ice-type moves (Avalanche, Freeze Shock, Frost Breath, Ice Ball, Ice Fang, Ice Shard, Ice Burn, Icicle Crash, Icicle Spear, Icy Wind, Powder Snow and Sheer Cold live in `ice/`). */
+/** Hand-made animations for Ice-type moves (Avalanche, Freeze Shock, Frost Breath, Glaciate, Ice Ball, Ice Fang, Ice Shard, Ice Burn, Icicle Crash, Icicle Spear, Icy Wind, Powder Snow and Sheer Cold live in `ice/`). */
 export class IceMoveAnimations {
   /** Hand-made Ice move animations, by @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -30,6 +31,7 @@ export class IceMoveAnimations {
     freezeshock: (refs, launch, target) => FreezeShock.play(refs, launch, target),
     freezedry: (refs, _launch, target) => IceMoveAnimations.playFreezeDry(refs, target),
     frostbreath: (refs, launch, target, v) => FrostBreath.play(refs, launch, target, v),
+    glaciate: (refs, launch, target, v) => Glaciate.play(refs, launch, target, v),
     iceburn: (refs, launch, target) => IceBurn.play(refs, launch, target),
     iciclecrash: (refs, _launch, target) => IcicleCrash.play(refs, target),
     icebeam: (refs, launch, target) => IceMoveAnimations.playIceBeam(refs, launch, target),

@@ -15,8 +15,9 @@ import { LavaPlume } from './lava-plume';
 import { MagmaStorm } from './magma-storm';
 import { MysticalFire } from './mystical-fire';
 import { SearingShot } from './searing-shot';
+import { Incinerate } from './incinerate';
 
-/** Hand-made animations for Fire-type ranged attacks: flames, blasts and fire orbs (set pieces such as Lava Plume, Blue Flare, Fiery Dance, Fire Pledge, Flame Burst, Fusion Flare and Searing Shot live in their own files). */
+/** Hand-made animations for Fire-type ranged attacks: flames, blasts and fire orbs (set pieces such as Incinerate, Lava Plume, Blue Flare, Fiery Dance, Fire Pledge, Flame Burst, Fusion Flare and Searing Shot live in their own files). */
 export class FireRangedMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -34,6 +35,7 @@ export class FireRangedMoveAnimations {
     flameburst: (refs, launch, target) => FlameBurst.play(refs, launch, target),
     fusionflare: (refs, launch, target) => FusionFlare.play(refs, launch, target),
     heatwave: (refs, _launch, _target, v) => FireRangedMoveAnimations.playHeatWave(refs, v),
+    incinerate: (refs, launch, target, v) => Incinerate.play(refs, launch, target, v),
     flamethrower: (refs, launch, target, v) => FireRangedMoveAnimations.playFlamethrower(refs, launch, target, v),
     inferno: (refs, _launch, target) => Inferno.play(refs, target),
     lavaplume: (refs, launch, target) => LavaPlume.play(refs, launch, target),

@@ -17,8 +17,14 @@ import { HealBlock } from './heal-block';
 import { HeartSwap } from './heart-swap';
 import { LunarDance } from './lunar-dance';
 import { MiracleEye } from './miracle-eye';
+import { GuardSplit } from './guard-split';
+import { HealPulse } from './heal-pulse';
+import { MagicRoom } from './magic-room';
+import { PowerSplit } from './power-split';
+import { Telekinesis } from './telekinesis';
+import { WonderRoom } from './wonder-room';
 
-/** Hand-made animations for Psychic-type status moves (setup, screens, healing, tricks; Ally Switch, Gravity, Heal Block, Healing Wish, Heart Swap, Imprison, Lunar Dance, Miracle Eye, Power Trick, Psycho Shift, Role Play, Skill Swap (also Guard Swap and Power Swap) and Trick Room live in `ally-switch.ts` / `gravity.ts` / `heal-block.ts` / `healing-wish.ts` / `heart-swap.ts` / `imprison.ts` / `lunar-dance.ts` / `miracle-eye.ts` / `power-trick.ts` / `psycho-shift.ts` / `role-play.ts` / `skill-swap.ts` / `trick-room.ts`). */
+/** Hand-made animations for Psychic-type status moves (setup, screens, healing, tricks; Ally Switch, Gravity, Guard Split, Heal Pulse, Heal Block, Healing Wish, Heart Swap, Imprison, Lunar Dance, Magic Room, Miracle Eye, Power Split, Power Trick, Psycho Shift, Role Play, Skill Swap (also Guard Swap and Power Swap), Telekinesis, Trick Room and Wonder Room live in `ally-switch.ts` / `gravity.ts` / `guard-split.ts` / `heal-pulse.ts` / `heal-block.ts` / `healing-wish.ts` / `heart-swap.ts` / `imprison.ts` / `lunar-dance.ts` / `magic-room.ts` / `miracle-eye.ts` / `power-split.ts` / `power-trick.ts` / `psycho-shift.ts` / `role-play.ts` / `skill-swap.ts` / `telekinesis.ts` / `trick-room.ts` / `wonder-room.ts`). */
 export class PsychicStatusMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -29,8 +35,10 @@ export class PsychicStatusMoveAnimations {
     calmmind: (refs, launch) => PsychicStatusMoveAnimations.playCalmMind(refs, launch),
     cosmicpower: (refs, launch) => PsychicStatusMoveAnimations.playCosmicPower(refs, launch),
     gravity: (refs, launch) => Gravity.play(refs, launch),
+    guardsplit: (refs, launch, target) => GuardSplit.play(refs, launch, target),
     guardswap: (refs, launch, target) => SkillSwap.play(refs, launch, target, SkillSwap.GUARD),
     healblock: (refs, _launch, target) => HealBlock.play(refs, target),
+    healpulse: (refs, launch, target) => HealPulse.play(refs, launch, target),
     healingwish: (refs, launch) => HealingWish.play(refs, launch),
     heartswap: (refs, launch, target) => HeartSwap.play(refs, launch, target),
     hypnosis: (refs, launch, target) => PsychicStatusMoveAnimations.playHypnosis(refs, launch, target),
@@ -39,8 +47,10 @@ export class PsychicStatusMoveAnimations {
     lightscreen: (refs, launch, _target, v) => PsychicStatusMoveAnimations.playScreen(refs, launch, v, PsychicStatusMoveAnimations.LIGHT_SCREEN),
     lunardance: (refs, launch) => LunarDance.play(refs, launch),
     magiccoat: (refs, launch) => PsychicStatusMoveAnimations.playMagicCoat(refs, launch),
+    magicroom: (refs) => MagicRoom.play(refs),
     meditate: (refs, launch) => PsychicStatusMoveAnimations.playMeditate(refs, launch),
     miracleeye: (refs, launch, target) => MiracleEye.play(refs, launch, target),
+    powersplit: (refs, launch, target) => PowerSplit.play(refs, launch, target),
     powerswap: (refs, launch, target) => SkillSwap.play(refs, launch, target, SkillSwap.POWER),
     powertrick: (refs, launch) => PowerTrick.play(refs, launch),
     psychoshift: (refs, launch, target) => PsychoShift.play(refs, launch, target),
@@ -48,9 +58,11 @@ export class PsychicStatusMoveAnimations {
     rest: (refs, launch, _target, v) => PsychicStatusMoveAnimations.playRest(refs, launch, v),
     roleplay: (refs, launch, target) => RolePlay.play(refs, launch, target),
     skillswap: (refs, launch, target) => SkillSwap.play(refs, launch, target),
+    telekinesis: (refs, launch, target) => Telekinesis.play(refs, launch, target),
     teleport: (refs) => PsychicStatusMoveAnimations.playTeleport(refs),
     trick: (refs, launch, target) => PsychicStatusMoveAnimations.playTrick(refs, launch, target),
-    trickroom: (refs) => TrickRoom.play(refs)
+    trickroom: (refs) => TrickRoom.play(refs),
+    wonderroom: (refs) => WonderRoom.play(refs)
   };
 
   /**

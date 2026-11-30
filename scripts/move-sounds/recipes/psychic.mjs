@@ -159,12 +159,13 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic target aura (~0.8 s): two warbling tones meet and settle on one shared note. */
+  /** GuardSplit.play (dim 0-0.3 s, cyan orb pulses up between both 0.3-0.65 s, both flash cyan at 0.65 s, aura to 1.2 s, clears to 1.55 s): two warbling tones meet and settle on one shared note. */
   guardsplit: () => {
-    const s = new MoveSfx(1.25, 0x65b1);
-    s.wave(0.02, 0.8, { freq: (u) => (300 + 140 * Math.min(1, u * 1.5)) * (1 + 0.02 * Math.sin(2 * Math.PI * 12 * u)), gain: env.swell(0.18) });
-    s.wave(0.02, 0.8, { freq: (u) => (600 - 160 * Math.min(1, u * 1.5)) * (1 + 0.02 * Math.sin(2 * Math.PI * 12 * u)), gain: env.swell(0.14) });
-    s.pulse(0.75, 0.25, { freq: () => 880, gain: env.decay(0.12, 1.5), duty: 0.25 });
+    const s = new MoveSfx(1.55, 0x65b1);
+    s.wave(0.3, 0.35, { freq: (u) => (300 + 140 * Math.min(1, u * 1.5)) * (1 + 0.02 * Math.sin(2 * Math.PI * 12 * u)), gain: env.swell(0.18) });
+    s.wave(0.3, 0.35, { freq: (u) => (600 - 160 * Math.min(1, u * 1.5)) * (1 + 0.02 * Math.sin(2 * Math.PI * 12 * u)), gain: env.swell(0.14) });
+    s.pulse(0.65, 0.3, { freq: () => 880, gain: env.decay(0.14, 1.5), duty: 0.25 });
+    s.sparkle(0.65, 0.5, 5, { lo: 3500, hi: 6000, gain: 0.1 });
     return s;
   },
 
@@ -198,24 +199,27 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic self aura (~0.8 s) for any target: soft healing waves ripple out in gentle wavering tones. */
+  /** HealPulse.play (orange pulse rings on the target, hit 0.5 s, green heal sparkles and streaks 0.5-1.5 s): a warm pulse, then a gentle healing shimmer. */
   healpulse: () => {
-    const s = new MoveSfx(1.3, 0x4e9c);
-    for (let i = 0; i < 4; i++) {
-      s.wave(i * 0.2, 0.4, { freq: (u) => (523 + i * 65) * (1 + 0.25 * u), gain: env.swell(0.2) });
-      s.pulse(i * 0.2, 0.3, { freq: (u) => (1046 + i * 130) * (1 + 0.25 * u), gain: env.swell(0.06), duty: 0.25 });
+    const s = new MoveSfx(1.5, 0x4e9c);
+    for (let i = 0; i < 3; i++) {
+      s.wave(i * 0.09, 0.4, { freq: (u) => (523 + i * 65) * (1 + 0.25 * u), gain: env.swell(0.2) });
+      s.pulse(i * 0.09, 0.3, { freq: (u) => (1046 + i * 130) * (1 + 0.25 * u), gain: env.swell(0.06), duty: 0.25 });
     }
-    s.arpeggio(0.85, [79, 84, 88], 0.07, { gain: 0.14, voice: 'wave', hold: 0.15 });
+    s.pulse(0.5, 0.3, { freq: (u) => 880 * (1 + 0.2 * u), gain: env.decay(0.16, 1.5), duty: 0.5 });
+    s.sparkle(0.55, 0.8, 10, { lo: 3200, hi: 6400, gain: 0.14 });
+    s.arpeggio(1.0, [79, 84, 88], 0.07, { gain: 0.14, voice: 'wave', hold: 0.15 });
     return s;
   },
 
-  /** Generic melee (impact 0.17 s) + flinch fleck (~0.45 s): a cute heart twinkle, then a sudden stamping smack. */
+  /** HeartStamp.play (user darts in 0-0.3 s, pink heart slams the target at 0.6 s, orange specks to 1.2 s): a cute heart twinkle, a rush, then a stamping smack. */
   heartstamp: () => {
-    const s = new MoveSfx(0.85, 0x4e57);
-    s.arpeggio(0.0, [84, 88], 0.06, { gain: 0.16, voice: 'wave', hold: 0.1 });
-    s.thud(0.17, 0.75, 0.7);
-    s.wave(0.17, 0.3, { freq: (u) => 700 + 300 * Math.sin(2 * Math.PI * 4 * u), gain: env.decay(0.16, 1.5) });
-    s.flinch(0.45);
+    const s = new MoveSfx(1.2, 0x4e57);
+    s.arpeggio(0.1, [84, 88], 0.06, { gain: 0.16, voice: 'wave', hold: 0.1 });
+    s.whoosh(0.25, 0.3, { from: 2500, to: 8000, gain: 0.22 });
+    s.thud(0.6, 0.75, 0.7);
+    s.wave(0.6, 0.3, { freq: (u) => 700 + 300 * Math.sin(2 * Math.PI * 4 * u), gain: env.decay(0.16, 1.5) });
+    s.noise(0.6, 0.06, { clock: () => 10000, gain: env.decay(0.25, 1) });
     return s;
   },
 
@@ -333,13 +337,13 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic target aura (≈ 0.8 s): the room warps - a bizarre, detuned wobble bends up and down. */
+  /** MagicRoom.play (black 0-0.25 s, wavy-line room ripples in 0.25-0.6 s, warps 0.6-1.4 s, collapses 1.4-1.8 s): a bizarre, detuned wobble that bends up and down. */
   magicroom: () => {
-    const s = new MoveSfx(1.15, 0x3a90);
-    s.wave(0.0, 1.0, { freq: (u) => 330 * (1 + 0.25 * Math.sin(2 * Math.PI * 3 * u)), gain: env.swell(0.26) });
-    s.wave(0.0, 1.0, { freq: (u) => 349 * (1 - 0.25 * Math.sin(2 * Math.PI * 3 * u)), gain: env.swell(0.18) });
-    s.pulse(0.1, 0.85, { freq: (u) => 660 * (1 + 0.08 * Math.sin(2 * Math.PI * 11 * u)), gain: env.swell(0.1), duty: 0.125 });
-    s.arpeggio(0.65, [79, 74, 80, 73], 0.08, { gain: 0.12, voice: 'wave', hold: 0.12 });
+    const s = new MoveSfx(1.8, 0x3a90);
+    s.wave(0.25, 1.15, { freq: (u) => 330 * (1 + 0.25 * Math.sin(2 * Math.PI * 3 * u)), gain: env.swell(0.26) });
+    s.wave(0.25, 1.15, { freq: (u) => 349 * (1 - 0.25 * Math.sin(2 * Math.PI * 3 * u)), gain: env.swell(0.18) });
+    s.pulse(0.25, 1.15, { freq: (u) => 660 * (1 + 0.08 * Math.sin(2 * Math.PI * 11 * u)), gain: env.swell(0.1), duty: 0.125 });
+    s.arpeggio(1.3, [79, 74, 80, 73], 0.08, { gain: 0.12, voice: 'wave', hold: 0.12 });
     return s;
   },
 
@@ -390,12 +394,13 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic target aura (0-0.8 s): two warbling tones meet and settle on one pitch (stats averaged). */
+  /** PowerSplit.play (dim + brown haze 0-0.3 s, orange orbs well up 0.3-0.7 s, both flash orange at 0.7 s, aura with dark wisps to 1.3 s, clears to 1.65 s): two warm tones meet and settle on one pitch. */
   powersplit: () => {
-    const s = new MoveSfx(1.1, 0x95b1);
-    s.wave(0.02, 0.8, { freq: (u) => (u < 0.6 ? 330 + 110 * (u / 0.6) : 440) * (1 + 0.03 * Math.sin(2 * Math.PI * 12 * u)), gain: env.swell(0.3) });
-    s.wave(0.02, 0.8, { freq: (u) => (u < 0.6 ? 660 - 220 * (u / 0.6) : 440) * (1 + 0.03 * Math.sin(2 * Math.PI * 9 * u)), gain: env.swell(0.25) });
-    s.pulse(0.5, 0.45, { freq: () => 880, gain: env.decay(0.12, 1.5), duty: 0.25 });
+    const s = new MoveSfx(1.65, 0x95b1);
+    s.wave(0.3, 0.4, { freq: (u) => (u < 0.6 ? 330 + 110 * (u / 0.6) : 440) * (1 + 0.03 * Math.sin(2 * Math.PI * 12 * u)), gain: env.swell(0.3) });
+    s.wave(0.3, 0.4, { freq: (u) => (u < 0.6 ? 660 - 220 * (u / 0.6) : 440) * (1 + 0.03 * Math.sin(2 * Math.PI * 9 * u)), gain: env.swell(0.25) });
+    s.pulse(0.7, 0.5, { freq: () => 880, gain: env.decay(0.14, 1.5), duty: 0.25 });
+    s.sparkle(0.7, 0.5, 5, { lo: 3000, hi: 5500, gain: 0.1 });
     return s;
   },
 
@@ -583,14 +588,14 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic projectile (impact 0.43 s): pent-up power swells as a warbling orb, then bursts. */
+  /** StoredPower.play (user glows magenta 0-0.5 s, orb swells 0.5-0.8 s, burst of orbs hits the target at 0.8 s, sparks to 1.5 s): pent-up power swells as a warbling orb, then bursts. */
   storedpower: () => {
-    const s = new MoveSfx(0.9, 0x5704);
-    s.wave(0.0, 0.43, { freq: (u) => (400 + 600 * u) * (1 + 0.05 * Math.sin(2 * Math.PI * 12 * u)), gain: env.swell(0.25) });
-    s.pulse(0.0, 0.43, { freq: (u) => 800 + 1200 * u, gain: env.swell(0.08), duty: 0.125 });
-    s.noise(0.43, 0.2, { clock: env.ramp(9000, 3000), gain: env.attackDecay(0.35, 0.05) });
-    s.wave(0.43, 0.35, { freq: (u) => 1000 * Math.pow(0.5, u), gain: env.decay(0.25, 1.5) });
-    s.sparkle(0.45, 0.3, 4, { gain: 0.12 });
+    const s = new MoveSfx(1.5, 0x5704);
+    s.wave(0.0, 0.8, { freq: (u) => (400 + 600 * u) * (1 + 0.05 * Math.sin(2 * Math.PI * 12 * u)), gain: env.swell(0.25) });
+    s.pulse(0.0, 0.8, { freq: (u) => 800 + 1200 * u, gain: env.swell(0.08), duty: 0.125 });
+    s.noise(0.8, 0.2, { clock: env.ramp(9000, 3000), gain: env.attackDecay(0.35, 0.05) });
+    s.wave(0.8, 0.35, { freq: (u) => 1000 * Math.pow(0.5, u), gain: env.decay(0.25, 1.5) });
+    s.sparkle(0.85, 0.4, 6, { gain: 0.12 });
     return s;
   },
 
@@ -624,12 +629,12 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic target aura (~0.8 s, no fleck): the target is lifted by psychic force - a warbling tone that floats upward. */
+  /** Telekinesis.play (psychic swirl wraps the target at 0.5 s, it floats up 0.5-1.5 s with twirling rings and sparkles, drops back to 1.8 s): a warbling tone that floats upward. */
   telekinesis: () => {
-    const s = new MoveSfx(1.05, 0x7e1e);
-    s.wave(0.02, 0.85, { freq: (u) => 330 * Math.pow(2, u) * (1 + 0.05 * Math.sin(2 * Math.PI * 7 * u)), gain: env.swell(0.26) });
-    s.pulse(0.02, 0.85, { freq: (u) => 495 * Math.pow(2, u) * (1 + 0.05 * Math.sin(2 * Math.PI * 7 * u + 1)), gain: env.swell(0.1), duty: 0.125 });
-    s.sparkle(0.4, 0.45, 4, { lo: 2500, hi: 4500, gain: 0.1 });
+    const s = new MoveSfx(1.8, 0x7e1e);
+    s.wave(0.2, 1.3, { freq: (u) => 330 * Math.pow(2, u) * (1 + 0.05 * Math.sin(2 * Math.PI * 7 * u)), gain: env.swell(0.26) });
+    s.pulse(0.2, 1.3, { freq: (u) => 495 * Math.pow(2, u) * (1 + 0.05 * Math.sin(2 * Math.PI * 7 * u + 1)), gain: env.swell(0.1), duty: 0.125 });
+    s.sparkle(0.5, 0.8, 6, { lo: 2500, hi: 4500, gain: 0.1 });
     return s;
   },
 
@@ -678,13 +683,13 @@ export const PSYCHIC = {
     return s;
   },
 
-  /** Generic target aura (~0.8 s, field): space bends into a strange room, a warbling, twisting hum. */
+  /** WonderRoom.play (blue wash 0-0.25 s, wavy grid room warps in 0.25-0.6 s, swells and ripples 0.6-1.4 s, collapses 1.4-1.8 s): space bends into a strange room - a warbling, twisting hum. */
   wonderroom: () => {
-    const s = new MoveSfx(1.15, 0x3f50);
-    s.wave(0.02, 0.85, { freq: (u) => 330 * (1 + 0.1 * Math.sin(2 * Math.PI * 4 * u)), gain: env.swell(0.3) });
-    s.wave(0.02, 0.85, { freq: (u) => 494 * (1 - 0.1 * Math.sin(2 * Math.PI * 4 * u)), gain: env.swell(0.16) });
-    s.pulse(0.05, 0.8, { freq: (u) => 165 * (1 + 0.04 * Math.sin(2 * Math.PI * 9 * u)), gain: env.swell(0.12), duty: 0.25 });
-    s.arpeggio(0.75, [76, 72], 0.08, { gain: 0.15, voice: 'wave', hold: 0.18 });
+    const s = new MoveSfx(1.8, 0x3f50);
+    s.wave(0.25, 1.15, { freq: (u) => 330 * (1 + 0.1 * Math.sin(2 * Math.PI * 4 * u)), gain: env.swell(0.3) });
+    s.wave(0.25, 1.15, { freq: (u) => 494 * (1 - 0.1 * Math.sin(2 * Math.PI * 4 * u)), gain: env.swell(0.16) });
+    s.pulse(0.25, 1.15, { freq: (u) => 165 * (1 + 0.04 * Math.sin(2 * Math.PI * 9 * u)), gain: env.swell(0.12), duty: 0.25 });
+    s.arpeggio(1.4, [76, 72], 0.08, { gain: 0.15, voice: 'wave', hold: 0.18 });
     return s;
   },
 

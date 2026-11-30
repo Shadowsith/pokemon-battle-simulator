@@ -225,14 +225,16 @@ export const GRASS = {
     return s;
   },
 
-  /** Generic projectile (impact 0.43 s) + accuracy-down fleck (~0.55 s): a whirling column of leaves - a swirling wind and wobbling tone. */
+  /** LeafTornado.play (red dusk 0-0.3 s, leaves scatter 0.2-0.8 s, leaf tornado wraps the target at 0.8 s and whirls to 1.7 s, bursts to 1.9 s, dusk clears 2.2 s, accuracy-drop fleck 2.2-3.1 s): a swirling wind that wraps and scatters, then the stat-down jingle. */
   leaftornado: () => {
-    const s = new MoveSfx(1.15, 0x1e70);
-    s.noise(0.0, 0.48, { clock: (u) => 1800 + 1400 * Math.sin(2 * Math.PI * 5 * u), gain: env.swell(0.3) });
-    s.wave(0.0, 0.45, { freq: (u) => 600 + 250 * Math.sin(2 * Math.PI * 5 * u), gain: env.swell(0.14) });
-    s.thud(0.43, 0.45, 0.3);
-    s.sparkle(0.43, 0.15, 3, { lo: 1800, hi: 3000, gain: 0.12 });
-    s.statDown(0.55, 0.22);
+    const s = new MoveSfx(3.1, 0x1e70);
+    s.noise(0.2, 0.6, { clock: (u) => 1800 + 1400 * Math.sin(2 * Math.PI * 5 * u), gain: env.swell(0.3) });
+    s.wave(0.3, 0.5, { freq: (u) => 600 + 250 * Math.sin(2 * Math.PI * 5 * u), gain: env.swell(0.14) });
+    s.noise(0.8, 0.9, { clock: (u) => 2200 + 1600 * Math.sin(2 * Math.PI * 9 * u), gain: env.swell(0.26), short: true });
+    s.wave(0.8, 0.9, { freq: (u) => 500 + 300 * Math.sin(2 * Math.PI * 9 * u), gain: env.swell(0.12) });
+    s.thud(0.8, 0.45, 0.3);
+    s.sparkle(1.5, 0.4, 5, { lo: 1800, hi: 3000, gain: 0.12 });
+    s.statDown(2.2, 0.22);
     return s;
   },
 

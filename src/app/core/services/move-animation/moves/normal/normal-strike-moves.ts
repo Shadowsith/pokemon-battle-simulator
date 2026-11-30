@@ -19,6 +19,7 @@ import { Struggle } from './struggle';
 import { ViseGrip } from './vise-grip';
 import { Wrap } from './wrap';
 import { CrushGrip } from './crush-grip';
+import { TailSlap } from './tail-slap';
 
 /** Crush Claw's marks: black with a red glow. */
 const CRUSH_CLAW: ClawStyle = { glow: ['#FF2A2A', '#E01818'] };
@@ -38,7 +39,7 @@ interface BladeStyle {
 const SLASH: BladeStyle = { blade: '#fff', glow: '#FFF3A0', width: 7, sparks: 16, reach: 1, sink: 10, sparkMs: 520 };
 const CUT: BladeStyle = { blade: '#FFF0A0', glow: '#F8C030', width: 5, sparks: 22, reach: 1.5, sink: 30, sparkMs: 950 };
 
-/** Hand-made animations for Normal-type contact moves that bite, cut, bind, or ram after charging up (Covet, Crush Grip, Endeavor, Fake Out, False Swipe, Guillotine, Head Charge, Horn Drill, Last Resort, Quick Attack, Rage, Rock Climb, Scratch, Struggle, Vise Grip and Wrap live in their own files). */
+/** Hand-made animations for Normal-type contact moves that bite, cut, bind, or ram after charging up (Covet, Crush Grip, Endeavor, Fake Out, False Swipe, Guillotine, Head Charge, Horn Drill, Last Resort, Quick Attack, Rage, Rock Climb, Scratch, Struggle, Tail Slap, Vise Grip and Wrap live in their own files). */
 export class NormalStrikeMoveAnimations {
   /** By @pkmn/sim move id. */
   static readonly anims: MoveAnimRegistry = {
@@ -71,6 +72,7 @@ export class NormalStrikeMoveAnimations {
     smellingsalts: (refs, _launch, target) => NormalStrikeMoveAnimations.playSmellingSalts(refs, target),
     struggle: (refs, _launch, target, v) => Struggle.play(refs, target, v),
     superfang: (refs, _launch, target, v) => NormalStrikeMoveAnimations.playSuperFang(refs, target, v),
+    tailslap: (refs, launch, target, v) => TailSlap.play(refs, launch, target, v),
     visegrip: (refs, _launch, target) => ViseGrip.play(refs, target),
     wrap: (refs, _launch, target) => Wrap.play(refs, target)
   };
