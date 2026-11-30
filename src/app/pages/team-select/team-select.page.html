@@ -47,6 +47,9 @@
     <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToEliteFour()">
       Top-Vier-Herausforderung
     </ion-button>
+    @if (multiplayerAvailable) {
+      <ion-button expand="block" (click)="goToMultiplayer()">Mehrspieler (lokales Netzwerk)</ion-button>
+    }
     <ion-button expand="block" fill="outline" (click)="goToTeams()">Team-Builder</ion-button>
     <ion-button expand="block" fill="outline" color="medium" (click)="goToDebugBattle()">Debug-Kampf</ion-button>
     <ion-button expand="block" fill="clear" color="medium" (click)="goToSettings()">Einstellungen</ion-button>

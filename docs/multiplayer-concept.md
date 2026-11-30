@@ -1,6 +1,6 @@
 # Technical concept: local multiplayer (PvP + coop)
 
-**Status:** concept; not implemented yet · **Scope:** native apps only (Android / iOS via Capacitor) · **Connection:** Wi-Fi / hotspot / Bluetooth, no server
+**Status:** phase 2 core landed (LAN-scoped, no Bluetooth): transport interface + LAN framing, versioned protocol codec, `HostSession`/`ClientSession` with lobby / team validation / keepalive / battle relay, `LoopbackTransport` + `BroadcastChannelTransport` dev back ends, engine contract types (`core/battle/engine/`) and a `/multiplayer` lobby page (dev builds + native shell). Engine extraction (phase 1) and the native LAN plugin (phase 3) are still open · **Scope:** native apps only (Android / iOS via Capacitor) · **Connection:** Wi-Fi / hotspot / Bluetooth, no server
 
 This document describes how local multiplayer between nearby devices can be built: PvP (1 vs 1, 2 vs 2) and coop (multi battles against the NPC, coop Top-Vier / Arenaleiter runs). The implementation happens in the phases described below, each one separately. Online play through a dedicated server is described in [multiplayer-server-concept.md](multiplayer-server-concept.md).
 

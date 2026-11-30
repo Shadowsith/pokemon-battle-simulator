@@ -1,0 +1,196 @@
+import { Injectable, OnDestroy, computed, inject, isDevMode, signal } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
+import { Subscription } from 'rxjs';
+import { BattleFormat } from '../battle/battle-format';
+import { EngineConfig } from '../battle/engine/events';
+import { trainerLabel } from '../models/trainer.model';
+import { DexDataService } from '../services/dex-data.service';
+import { SettingsService } from '../services/settings.service';
+import { TeamService } from '../services/team.service';
+import { BroadcastChannelTransport } from './broadcast-channel-transport';
+import { LobbyMessage } from './protocol';
+import { ClientSession, HostSession, MultiplayerSession } from './session';
+import { MultiplayerTransport, SessionInfo } from './transport';
+
+/**
+ * Angular facade over the plain session core (core/multiplayer/session.ts):
+ * one active session per device, signals for the multiplayer page. The
+ * transport is LAN-scoped: BroadcastChannel between browser tabs in dev
+ * builds; the native LAN plugin (Capacitor) plugs in here in phase 3.
+ */
+
+export type MultiplayerPhase = 'idle' | 'lobby' | 'battle';
+
+/** Matches package.json; both sides must run the same build to be accepted. */
+const APP_VERSION = '0.0.0';
+
+@Injectable({ providedIn: 'root' })
+export class SessionService implements OnDestroy {
+  private readonly settings = inject(SettingsService);
+  private readonly teams = inject(TeamService);
+  private readonly dex = inject(DexDataService);
+
+  readonly phase = signal<MultiplayerPhase>('idle');
+  readonly discovered = signal<SessionInfo[]>([]);
+  readonly lobby = signal<LobbyMessage | null>(null);
+  readonly seat = signal(-1);
+  readonly isHost = signal(false);
+  readonly myReady = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly startConfig = signal<EngineConfig | null>(null);
+  /** Header dot: false once a peer crossed the grace period. */
+  readonly connected = signal(true);
+
+  readonly canStart = computed(() => {
+    const lobby = this.lobby();
+    return (
+      this.isHost() &&
+      !!lobby &&
+      lobby.seats.length >= 2 &&
+      lobby.seats.every((s) => s.connected && s.ready && s.teamPreview)
+    );
+  });
+
+  private session: MultiplayerSession | null = null;
+  private transport: MultiplayerTransport | null = null;
+  private subs = new Subscription();
+
+  /** The feature exists in native apps and in dev builds (two tabs on ng serve). */
+  static available(): boolean {
+    return isDevMode() || Capacitor.isNativePlatform();
+  }
+
+  private playerName(): string {
+    return trainerLabel(this.settings.trainerAvatar());
+  }
+
+  private ensureTransport(): MultiplayerTransport {
+    if (!this.transport) {
+      if (Capacitor.isNativePlatform()) {
+        throw new Error('LAN-Transport auf nativen Geräten folgt in Phase 3 (Capacitor-Plugin).');
+      }
+      this.transport = new BroadcastChannelTransport();
+    }
+    return this.transport;
+  }
+
+  /** Idle phase: list the sessions discoverable on the local network. */
+  startDiscovery(): void {
+    this.subs.add(this.ensureTransport().discover().subscribe((list) => this.discovered.set(list)));
+  }
+
+  /** Host a 1-vs-1 session (LAN, singles or doubles). */
+  async host(format: BattleFormat): Promise<void> {
+    this.reset();
+    const session = new HostSession({
+      transport: this.ensureTransport(),
+      role: 'host',
+      name: this.playerName(),
+      avatarId: this.settings.trainerAvatar(),
+      appVersion: APP_VERSION,
+      mode: 'pvp-1v1',
+      format,
+      maxSeats: 2,
+      legalMoves: (speciesId) => this.dex.legalMoves(speciesId)
+    });
+    this.bind(session);
+    this.session = session;
+    this.isHost.set(true);
+    await session.open();
+    this.phase.set('lobby');
+    this.pushLocalTeam();
+  }
+
+  /** Join a discovered session as a client. */
+  async join(info: SessionInfo): Promise<void> {
+    this.reset();
+    const session = new ClientSession({
+      transport: this.ensureTransport(),
+      role: 'client',
+      name: this.playerName(),
+      avatarId: this.settings.trainerAvatar(),
+      appVersion: APP_VERSION,
+      target: info
+    });
+    this.bind(session);
+    this.session = session;
+    this.isHost.set(false);
+    try {
+      const welcome = await session.join();
+      this.seat.set(welcome.seat);
+      this.phase.set('lobby');
+      this.pushLocalTeam();
+    } catch (e) {
+      await this.leave();
+      this.error.set(e instanceof Error ? e.message : String(e)); // after leave(): reset() clears it
+    }
+  }
+
+  /** Send the active team into the lobby (host validates locally, client sends it). */
+  private pushLocalTeam(): void {
+    const team = this.teams.activeTeam()?.pokemon ?? [];
+    if (this.session instanceof HostSession) {
+      void this.session.setLocalTeam(team).then((err) => (err ? this.error.set(err) : null));
+    } else if (this.session instanceof ClientSession) {
+      this.session.setTeam(team);
+    }
+  }
+
+  setReady(on: boolean): void {
+    this.myReady.set(on);
+    if (this.session instanceof HostSession) this.session.setLocalReady(on);
+    else if (this.session instanceof ClientSession) this.session.setReady(on);
+  }
+
+  /** Host only: start the battle once every seat is ready. */
+  start(): void {
+    if (!(this.session instanceof HostSession)) return;
+    try {
+      this.session.start();
+    } catch (e) {
+      this.error.set(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async leave(): Promise<void> {
+    const session = this.session;
+    this.reset();
+    if (session) await session.close();
+  }
+
+  ngOnDestroy(): void {
+    void this.leave();
+  }
+
+  private reset(): void {
+    this.subs.unsubscribe();
+    this.subs = new Subscription();
+    this.session = null;
+    this.phase.set('idle');
+    this.lobby.set(null);
+    this.seat.set(-1);
+    this.isHost.set(false);
+    this.myReady.set(false);
+    this.error.set(null);
+    this.startConfig.set(null);
+    this.connected.set(true);
+  }
+
+  private bind(session: MultiplayerSession): void {
+    this.subs.add(session.lobby$.subscribe((l) => this.lobby.set(l)));
+    this.subs.add(
+      session.start$.subscribe((config) => {
+        this.startConfig.set(config);
+        this.phase.set('battle');
+      })
+    );
+    this.subs.add(session.reject$.subscribe((r) => this.error.set(r)));
+    this.subs.add(session.teamRejected$.subscribe((r) => this.error.set(r)));
+    this.subs.add(
+      session.peerEvents$.subscribe((ev) => {
+        if (ev.state === 'lost') this.connected.set(false);
+        else this.connected.set(true);
+      })
+    );
+  }
+}

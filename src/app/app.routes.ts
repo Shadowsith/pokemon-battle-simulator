@@ -49,6 +49,11 @@ export const routes: Routes = [
       import('./pages/battle/battle.page').then((m) => m.BattlePage)
   },
   {
+    path: 'multiplayer',
+    loadComponent: () =>
+      import('./pages/multiplayer/multiplayer.page').then((m) => m.MultiplayerPage)
+  },
+  {
     path: 'settings',
     loadComponent: () =>
       import('./pages/settings/settings.page').then((m) => m.SettingsPage)

@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { IonContent, IonButton } from '@ionic/angular/standalone';
 import { frontSpritePath } from '../../core/models/pokemon.model';
 import { TRAINER_AVATARS, trainerAvatarPath } from '../../core/models/trainer.model';
+import { SessionService } from '../../core/multiplayer/session.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
 
@@ -17,6 +18,9 @@ export class TeamSelectPage {
   private readonly router = inject(Router);
   private readonly settings = inject(SettingsService);
   readonly teamService = inject(TeamService);
+
+  /** Local multiplayer exists in the native apps and in dev builds (two tabs). */
+  readonly multiplayerAvailable = SessionService.available();
 
   readonly spritePath = frontSpritePath;
   readonly slotIndexes = [0, 1, 2, 3, 4, 5];
@@ -52,6 +56,10 @@ export class TeamSelectPage {
 
   goToDebugBattle(): void {
     this.router.navigateByUrl('/debug-battle');
+  }
+
+  goToMultiplayer(): void {
+    this.router.navigateByUrl('/multiplayer');
   }
 
   goToSettings(): void {

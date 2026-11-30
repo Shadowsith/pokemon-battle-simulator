@@ -1,0 +1,91 @@
+<ion-content class="ion-padding">
+  <header class="mp-head">
+    <h1>Mehrspieler</h1>
+    <span class="conn-dot" [class.off]="!session.connected()" title="Verbindungsstatus"></span>
+  </header>
+
+  @if (session.error(); as err) {
+    <p class="mp-error">{{ err }}</p>
+  }
+
+  @if (session.phase() === 'idle') {
+    <p class="mp-note">
+      Lokales Netzwerk (gleiches WLAN oder Hotspot) – es wird kein Server und kein Internet benötigt.
+    </p>
+
+    <ion-select
+      label="Format"
+      [value]="format()"
+      (ionChange)="setFormat($event)"
+      interface="popover"
+      class="mp-format"
+    >
+      <ion-select-option value="singles">Einzel</ion-select-option>
+      <ion-select-option value="doubles">Doppel</ion-select-option>
+    </ion-select>
+
+    <ion-button expand="block" [disabled]="busy()" (click)="host()">Spiel erstellen</ion-button>
+
+    <h2>Gefundene Spiele</h2>
+    @if (session.discovered().length === 0) {
+      <p class="mp-note">Suche nach Spielen im lokalen Netzwerk …</p>
+    }
+    @for (s of session.discovered(); track s.sessionId) {
+      <div class="mp-session">
+        <div>
+          <strong>{{ s.hostName }}</strong>
+          <small>{{ formatLabel(s.format) }} · {{ s.mode }}</small>
+        </div>
+        <ion-button size="small" [disabled]="busy()" (click)="join(s)">Beitreten</ion-button>
+      </div>
+    }
+    <ion-button expand="block" fill="clear" color="medium" (click)="leave()">Zurück</ion-button>
+  }
+
+  @if (session.phase() === 'lobby') {
+    @if (session.lobby(); as lobby) {
+      <p class="mp-note">{{ formatLabel(lobby.format) }} · {{ lobby.mode }}</p>
+      @for (seat of lobby.seats; track seat.seat) {
+        <div class="mp-seat" [class.off]="!seat.connected">
+          <img class="mp-avatar" [src]="avatarPath(seat.avatarId)" [alt]="seat.name" width="40" height="40" />
+          <div class="mp-seat-main">
+            <strong>{{ seat.name }}</strong>
+            @if (seat.seat === 0) {
+              <small>Host</small>
+            }
+            @if (seat.teamPreview; as preview) {
+              <div class="mp-team">
+                @for (dex of preview.species; track dex; let i = $index) {
+                  <span class="mp-mon">
+                    <img [src]="spritePath(dex)" [alt]="'Pokémon ' + dex" width="32" height="32" />
+                    <app-item-icon [itemId]="preview.items[i]" />
+                  </span>
+                }
+              </div>
+            } @else {
+              <small>kein Team</small>
+            }
+          </div>
+          <span class="mp-ready" [class.on]="seat.ready">{{ seat.ready ? 'bereit' : 'wartet' }}</span>
+        </div>
+      }
+      @if (!session.isHost()) {
+        <ion-button expand="block" [color]="session.myReady() ? 'medium' : 'primary'" (click)="toggleReady()">
+          {{ session.myReady() ? 'Nicht bereit' : 'Bereit' }}
+        </ion-button>
+      }
+      @if (session.isHost()) {
+        <ion-button expand="block" [disabled]="!session.canStart()" (click)="start()">Kampf starten</ion-button>
+      }
+    }
+    <ion-button expand="block" fill="clear" color="medium" (click)="leave()">Session verlassen</ion-button>
+  }
+
+  @if (session.phase() === 'battle') {
+    <p class="mp-note">
+      Kampf gestartet (Seed: {{ session.startConfig()?.seed }}). Die Battle-Engine (Phase 1) übernimmt
+      ab hier – dieser Bildschirm ist der Übergabepunkt.
+    </p>
+    <ion-button expand="block" fill="clear" color="medium" (click)="leave()">Zurück</ion-button>
+  }
+</ion-content>

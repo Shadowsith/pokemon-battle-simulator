@@ -1,0 +1,566 @@
+import { Observable, Subject, Subscription } from 'rxjs';
+import { BattleFormat, Side, SlotPos } from '../battle/battle-format';
+import {
+  BattleEvent,
+  EngineConfig,
+  MultiplayerMode,
+  Request,
+  SeatAssignment,
+  SlotRef,
+  teamPreviewOf
+} from '../battle/engine/events';
+import { randomSeed } from '../battle/engine/rng';
+import { TeamPokemon } from '../models/team.model';
+import {
+  AckMessage,
+  ClientMessage,
+  CommandMessage,
+  EventsMessage,
+  HostMessage,
+  LobbyMessage,
+  LobbySeat,
+  Message,
+  PROTOCOL_VERSION,
+  ReadyMessage,
+  RejectMessage,
+  RequestMessage,
+  SetTeamMessage,
+  SnapshotMessage,
+  StartMessage,
+  TeamRejectedMessage,
+  WelcomeMessage,
+  decodeMessage,
+  encodeMessage
+} from './protocol';
+import { MultiplayerTransport, PeerEvent, PeerId, SessionInfo } from './transport';
+import { validateTeam } from './team-validation';
+
+/**
+ * Session / lobby layer (docs/multiplayer-concept.md, section C), plain
+ * TypeScript over a {@link MultiplayerTransport}: handshake, seats, lobby
+ * state, team validation on the host, start, and the battle-phase relay
+ * (events / requests / commands / acks) the BattleEngine plugs into.
+ *
+ * {@link HostSession} runs on one device and owns the battle; a
+ * {@link ClientSession} joins, sends its team and renders what the host sends.
+ */
+
+export type SessionRole = 'host' | 'client';
+export type SessionPhase = 'idle' | 'lobby' | 'battle' | 'closed';
+
+export interface SessionOptions {
+  transport: MultiplayerTransport;
+  role: SessionRole;
+  name: string;
+  avatarId: string;
+  appVersion: string;
+  /** Host: what to advertise. Client: the session to join. */
+  sessionId?: string;
+  target?: SessionInfo;
+  mode?: MultiplayerMode;
+  format?: BattleFormat;
+  maxSeats?: number;
+  /** Host: learnset check for incoming teams (DexDataService.legalMoves). */
+  legalMoves?: (speciesId: string) => Promise<string[]>;
+  /** Keepalive: ping every `pingIntervalMs`, peer lost after `graceMs` silence. */
+  pingIntervalMs?: number;
+  graceMs?: number;
+}
+
+export interface SeatState {
+  seat: number;
+  peer: PeerId | null;
+  name: string;
+  avatarId: string;
+  team: TeamPokemon[] | null;
+  ready: boolean;
+  connected: boolean;
+}
+
+const DEFAULT_PING_MS = 2000;
+const DEFAULT_GRACE_MS = 30000;
+
+export abstract class MultiplayerSession {
+  readonly role: SessionRole;
+  protected readonly transport: MultiplayerTransport;
+  protected readonly opts: SessionOptions;
+
+  readonly lobby$: Observable<LobbyMessage>;
+  readonly start$: Observable<EngineConfig>;
+  readonly events$: Observable<EventsMessage>;
+  readonly requests$: Observable<Request>;
+  readonly snapshot$: Observable<SnapshotMessage>;
+  readonly commands$: Observable<CommandMessage>;
+  readonly acks$: Observable<AckMessage>;
+  readonly reject$: Observable<string>;
+  readonly teamRejected$: Observable<string>;
+  readonly peerEvents$: Observable<PeerEvent>;
+
+  protected readonly lobbySub = new Subject<LobbyMessage>();
+  protected readonly startSub = new Subject<EngineConfig>();
+  protected readonly eventsSub = new Subject<EventsMessage>();
+  protected readonly requestsSub = new Subject<Request>();
+  protected readonly snapshotSub = new Subject<SnapshotMessage>();
+  protected readonly commandsSub = new Subject<CommandMessage>();
+  protected readonly acksSub = new Subject<AckMessage>();
+  protected readonly rejectSub = new Subject<string>();
+  protected readonly teamRejectedSub = new Subject<string>();
+  protected readonly peerEventsSub = new Subject<PeerEvent>();
+
+  private readonly subs = new Subscription();
+  private lastSeen = Date.now();
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private pingSeq = 0;
+  private lostEmitted = new Set<PeerId>();
+  private closed = false;
+
+  constructor(opts: SessionOptions) {
+    this.opts = opts;
+    this.role = opts.role;
+    this.transport = opts.transport;
+    this.lobby$ = this.lobbySub.asObservable();
+    this.start$ = this.startSub.asObservable();
+    this.events$ = this.eventsSub.asObservable();
+    this.requests$ = this.requestsSub.asObservable();
+    this.snapshot$ = this.snapshotSub.asObservable();
+    this.commands$ = this.commandsSub.asObservable();
+    this.acks$ = this.acksSub.asObservable();
+    this.reject$ = this.rejectSub.asObservable();
+    this.teamRejected$ = this.teamRejectedSub.asObservable();
+    this.peerEvents$ = this.peerEventsSub.asObservable();
+
+    this.subs.add(
+      this.transport.messages().subscribe(({ peer, msg }) => this.onBytes(peer, msg))
+    );
+    this.subs.add(this.transport.peerEvents().subscribe((ev) => this.onPeerEvent(ev)));
+  }
+
+  protected wireKeepalive(): void {
+    const every = this.opts.pingIntervalMs ?? DEFAULT_PING_MS;
+    const grace = this.opts.graceMs ?? DEFAULT_GRACE_MS;
+    this.pingTimer = setInterval(() => {
+      const now = Date.now();
+      if (this.role === 'host') {
+        this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'ping', seq: ++this.pingSeq });
+        for (const [peer, lastPong] of this.lastPongSeen()) {
+          if (now - lastPong > grace) this.declareLost(peer);
+        }
+      } else if (now - this.lastSeen > grace) {
+        this.declareLost(this.hostPeerId());
+      }
+    }, every);
+  }
+
+  /** Host: last pong per peer. Overridden by HostSession; base keeps a global view. */
+  protected lastPongSeen(): Map<PeerId, number> {
+    return new Map();
+  }
+
+  /** The peer id that stands for "the other side" on this transport. */
+  protected abstract hostPeerId(): PeerId | null;
+
+  /** Called when a peer crossed the grace period (host overrides to update seats). */
+  protected onPeerLost(_peer: PeerId): void {
+    /* subclasses react */
+  }
+
+  protected declareLost(peer: PeerId | null): void {
+    if (!peer || this.lostEmitted.has(peer)) return;
+    this.lostEmitted.add(peer);
+    this.peerEventsSub.next({ peer, state: 'lost' });
+    this.onPeerLost(peer);
+  }
+
+  protected onPeerEvent(ev: PeerEvent): void {
+    if (ev.state === 'connected') this.lostEmitted.delete(ev.peer);
+    this.peerEventsSub.next(ev);
+    if (ev.state === 'lost') this.onPeerLost(ev.peer);
+  }
+
+  private onBytes(peer: PeerId, bytes: Uint8Array): void {
+    const now = Date.now();
+    this.lastSeen = now;
+    const msg = decodeMessage(bytes);
+    if (!msg) return;
+    if (msg.t === 'pong') {
+      this.notePong(peer, now);
+      return;
+    }
+    if (msg.t === 'ping') {
+      if (this.role === 'client') this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'pong' });
+      return;
+    }
+    this.dispatch(msg, peer);
+  }
+
+  /** Host records each peer's pong for the grace-period watchdog. */
+  protected notePong(_peer: PeerId, _now: number): void {
+    /* HostSession overrides */
+  }
+
+  protected abstract dispatch(msg: Message, from: PeerId): void;
+
+  protected sendMsg(peer: PeerId, msg: Message): void {
+    this.transport.send(peer, encodeMessage(msg));
+  }
+
+  protected broadcastMsg(msg: Message): void {
+    this.transport.send('all', encodeMessage(msg));
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.subs.unsubscribe();
+    await this.transport.close();
+    for (const s of [
+      this.lobbySub,
+      this.startSub,
+      this.eventsSub,
+      this.requestsSub,
+      this.snapshotSub,
+      this.commandsSub,
+      this.acksSub,
+      this.rejectSub,
+      this.teamRejectedSub,
+      this.peerEventsSub
+    ]) {
+      s.complete();
+    }
+  }
+}
+
+/** Where seat `seat` fights for a mode (1 vs 1: one owner per side, pos null). */
+export function assignmentFor(mode: MultiplayerMode, seat: number, name: string, avatarId: string): SeatAssignment {
+  if (mode === 'pvp-1v1') {
+    return { seat, side: seat === 0 ? 'player' : 'opponent', pos: null, name, avatarId, npc: false };
+  }
+  // Multi battles: seats 0/1 on the player side, 2/3 on the opponent side.
+  const side: Side = seat < 2 ? 'player' : 'opponent';
+  const pos = (seat % 2) as SlotPos;
+  return { seat, side, pos, name, avatarId, npc: false };
+}
+
+export class HostSession extends MultiplayerSession {
+  readonly sessionId: string;
+  readonly mode: MultiplayerMode;
+  readonly format: BattleFormat;
+  readonly maxSeats: number;
+  private readonly seats = new Map<number, SeatState>();
+  private readonly lastPong = new Map<PeerId, number>();
+  private started = false;
+
+  constructor(opts: SessionOptions) {
+    super({ ...opts, role: 'host' });
+    this.sessionId = opts.sessionId ?? `sess-${Math.random().toString(36).slice(2, 10)}`;
+    this.mode = opts.mode ?? 'pvp-1v1';
+    this.format = opts.format ?? 'singles';
+    this.maxSeats = opts.maxSeats ?? 2;
+    this.seats.set(0, {
+      seat: 0,
+      peer: null,
+      name: opts.name,
+      avatarId: opts.avatarId,
+      team: null,
+      ready: false,
+      connected: true
+    });
+  }
+
+  get info(): SessionInfo {
+    return {
+      sessionId: this.sessionId,
+      transport: 'lan',
+      hostName: this.opts.name,
+      mode: this.mode,
+      format: this.format,
+      maxSeats: this.maxSeats,
+      advertisedAt: Date.now()
+    };
+  }
+
+  get seatList(): SeatState[] {
+    return [...this.seats.values()].sort((a, b) => a.seat - b.seat);
+  }
+
+  /** Advertise the session and start listening. */
+  async open(): Promise<SessionInfo> {
+    await this.transport.advertise(this.info);
+    this.wireKeepalive();
+    return this.info;
+  }
+
+  protected hostPeerId(): PeerId | null {
+    return null; // the host has no single "other side"
+  }
+
+  protected override lastPongSeen(): Map<PeerId, number> {
+    return this.lastPong;
+  }
+
+  protected override notePong(peer: PeerId, now: number): void {
+    this.lastPong.set(peer, now);
+  }
+
+  protected dispatch(msg: Message, from: PeerId): void {
+    switch (msg.t) {
+      case 'hello':
+        void this.onHello(msg, from);
+        break;
+      case 'setTeam':
+        void this.onSetTeam(msg, from);
+        break;
+      case 'ready':
+        this.onReady(msg, from);
+        break;
+      case 'command':
+        this.commandsSub.next(msg);
+        break;
+      case 'ack':
+        this.acksSub.next(msg);
+        break;
+    }
+  }
+
+  private onHello(msg: Extract<ClientMessage, { t: 'hello' }>, from: PeerId): void {
+    const reject = (reason: string) => this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'reject', reason });
+    if (msg.protocol !== PROTOCOL_VERSION || msg.appVersion !== this.opts.appVersion) {
+      reject('Bitte beide Apps aktualisieren.');
+      return;
+    }
+    // Reattach a disconnected seat with the same trainer, else take a free seat.
+    let seat = this.seatList.find((s) => !s.connected && s.name === msg.name && s.avatarId === msg.avatarId);
+    if (!seat) {
+      const free = this.maxSeats - this.seats.size;
+      if (free <= 0) {
+        reject('Session ist voll.');
+        return;
+      }
+      seat = {
+        seat: this.seats.size,
+        peer: from,
+        name: msg.name,
+        avatarId: msg.avatarId,
+        team: null,
+        ready: false,
+        connected: true
+      };
+      this.seats.set(seat.seat, seat);
+    }
+    seat.peer = from;
+    seat.name = msg.name;
+    seat.avatarId = msg.avatarId;
+    seat.connected = true;
+    this.lastPong.set(from, Date.now());
+    this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'welcome', sessionId: this.sessionId, seat: seat.seat });
+    this.broadcastLobby();
+  }
+
+  private async onSetTeam(msg: SetTeamMessage, from: PeerId): Promise<void> {
+    const seat = this.seatByPeer(from);
+    if (!seat) return;
+    const res = await validateTeam(msg.team, this.opts.legalMoves);
+    if (!res.ok) {
+      this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'teamRejected', reason: res.reason });
+      this.teamRejectedSub.next(res.reason);
+      return;
+    }
+    seat.team = res.team;
+    seat.ready = false;
+    this.broadcastLobby();
+  }
+
+  private onReady(msg: ReadyMessage, from: PeerId): void {
+    const seat = this.seatByPeer(from);
+    if (!seat) return;
+    seat.ready = msg.on;
+    this.broadcastLobby();
+  }
+
+  protected override onPeerLost(peer: PeerId): void {
+    const seat = this.seatByPeer(peer);
+    if (seat && seat.connected) {
+      seat.connected = false;
+      this.broadcastLobby();
+    }
+  }
+
+  private seatByPeer(peer: PeerId): SeatState | undefined {
+    return this.seatList.find((s) => s.peer === peer);
+  }
+
+  private lobbyMessage(): LobbyMessage {
+    const seats: LobbySeat[] = this.seatList.map((s) => ({
+      seat: s.seat,
+      peer: s.peer,
+      name: s.name,
+      avatarId: s.avatarId,
+      teamPreview: s.team ? teamPreviewOf(s.team) : null,
+      ready: s.ready,
+      connected: s.connected
+    }));
+    return { v: PROTOCOL_VERSION, t: 'lobby', mode: this.mode, format: this.format, seats };
+  }
+
+  private broadcastLobby(): void {
+    const msg = this.lobbyMessage();
+    this.broadcastMsg(msg);
+    this.lobbySub.next(msg); // the host's own UI reads the same stream
+  }
+
+  /** The host's own team (validated locally before it enters the lobby). */
+  async setLocalTeam(team: TeamPokemon[]): Promise<string | null> {
+    const res = await validateTeam(team, this.opts.legalMoves);
+    if (!res.ok) return res.reason;
+    const seat = this.seats.get(0)!;
+    seat.team = res.team;
+    seat.ready = false;
+    this.broadcastLobby();
+    return null;
+  }
+
+  setLocalReady(on: boolean): void {
+    this.seats.get(0)!.ready = on;
+    this.broadcastLobby();
+  }
+
+  /** Start the battle: every seat needs a validated team and must be ready. */
+  start(): EngineConfig {
+    if (this.started) throw new Error('Die Session hat bereits begonnen.');
+    for (const seat of this.seatList) {
+      if (!seat.team) throw new Error(`${seat.name} hat noch kein gültiges Team.`);
+      if (!seat.ready) throw new Error(`${seat.name} ist noch nicht bereit.`);
+    }
+    this.started = true;
+    const config: EngineConfig = {
+      sessionId: this.sessionId,
+      mode: this.mode,
+      format: this.format,
+      seed: randomSeed(),
+      seats: this.seatList.map((s) => assignmentFor(this.mode, s.seat, s.name, s.avatarId)),
+      teams: Object.fromEntries(this.seatList.map((s) => [s.seat, s.team!]))
+    };
+    const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', config };
+    this.broadcastMsg(msg);
+    this.startSub.next(config);
+    return config;
+  }
+
+  // --- battle-phase relay (used once the BattleEngine exists) -----------------
+
+  sendEvents(fromSeq: number, events: BattleEvent[]): void {
+    this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'events', fromSeq, events });
+  }
+
+  sendRequest(peer: PeerId, request: Request): void {
+    const msg: RequestMessage = { v: PROTOCOL_VERSION, t: 'request', request };
+    this.sendMsg(peer, msg);
+  }
+
+  sendSnapshot(peer: PeerId, seq: number, view: unknown): void {
+    this.sendMsg(peer, { v: PROTOCOL_VERSION, t: 'snapshot', seq, view });
+  }
+
+  sendRunState(run: unknown, carry: unknown): void {
+    this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'runState', run, carry });
+  }
+}
+
+export class ClientSession extends MultiplayerSession {
+  /** Assigned by the host's welcome message. */
+  seat = -1;
+  private peerId: PeerId | null = null;
+  private welcomeSub = new Subject<WelcomeMessage>();
+  private joinResolve: ((w: WelcomeMessage) => void) | null = null;
+  private joinReject: ((e: Error) => void) | null = null;
+  readonly joined$: Observable<WelcomeMessage>;
+
+  constructor(opts: SessionOptions) {
+    super({ ...opts, role: 'client' });
+    this.joined$ = this.welcomeSub.asObservable();
+  }
+
+  protected hostPeerId(): PeerId | null {
+    return this.peerId;
+  }
+
+  /** Connect to the target session and say hello; resolves on welcome, rejects on reject/timeout. */
+  async join(): Promise<WelcomeMessage> {
+    const target = this.opts.target;
+    if (!target) throw new Error('Kein Ziel-Session angegeben.');
+    this.peerId = await this.transport.connect(target.sessionId);
+    // Subscribe before the hello goes out: transports may deliver synchronously.
+    return new Promise<WelcomeMessage>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Keine Antwort vom Host.')), 5000);
+      this.joinResolve = (w) => {
+        clearTimeout(timer);
+        resolve(w);
+      };
+      this.joinReject = (e) => {
+        clearTimeout(timer);
+        reject(e);
+      };
+      this.sendMsg(this.peerId!, {
+        v: PROTOCOL_VERSION,
+        t: 'hello',
+        protocol: PROTOCOL_VERSION,
+        appVersion: this.opts.appVersion,
+        name: this.opts.name,
+        avatarId: this.opts.avatarId
+      });
+      this.wireKeepalive();
+    });
+  }
+
+  protected dispatch(msg: Message, _from: PeerId): void {
+    switch (msg.t) {
+      case 'welcome':
+        this.seat = msg.seat;
+        this.welcomeSub.next(msg);
+        this.joinResolve?.(msg);
+        break;
+      case 'reject':
+        this.rejectSub.next(msg.reason);
+        this.joinReject?.(new Error(msg.reason));
+        break;
+      case 'lobby':
+        this.lobbySub.next(msg);
+        break;
+      case 'teamRejected':
+        this.teamRejectedSub.next(msg.reason);
+        break;
+      case 'start':
+        this.startSub.next(msg.config);
+        break;
+      case 'events':
+        this.eventsSub.next(msg);
+        break;
+      case 'request':
+        this.requestsSub.next(msg.request);
+        break;
+      case 'snapshot':
+        this.snapshotSub.next(msg);
+        break;
+    }
+  }
+
+  setTeam(team: unknown): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'setTeam', team });
+  }
+
+  setReady(on: boolean): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'ready', on });
+  }
+
+  sendCommand(requestId: string, slot: SlotRef, cmd: CommandMessage['cmd']): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'command', requestId, slot, cmd });
+  }
+
+  sendAck(seq: number): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'ack', seq });
+  }
+}
+
+// Re-exported for consumers that build or inspect messages by hand.
+export type { HostMessage, ClientMessage, RejectMessage, TeamRejectedMessage };
