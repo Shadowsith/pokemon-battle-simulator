@@ -10,6 +10,7 @@
     "cap:sync": "ng build && npx cap sync",
     "cap:add:ios": "npx cap add ios",
     "cap:add:android": "npx cap add android",
+    "cap:open:android": "npx cap open android",
     "fetch:sprites": "node scripts/fetch-sprites.mjs",
     "fetch:item-icons": "node scripts/fetch-item-icons.mjs",
     "build:items": "node scripts/build-item-table.mjs && prettier --trailing-comma none --write src/app/core/models/item-table.ts"

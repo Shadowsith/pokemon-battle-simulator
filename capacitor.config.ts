@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.example.pokemonbattlesim',
+  appId: 'com.pkm.battlesim',
   appName: 'Pokemon Battle Simulator',
   webDir: 'www'
 };
