@@ -1,7 +1,8 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { TournamentService } from '../../core/services/tournament.service';
-import { IonContent, IonButton } from '@ionic/angular/standalone';
+import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
+import '../../shared/icons';
 import { Move } from '../../core/models/move.model';
 import {
   BattlePokemon,
@@ -54,7 +55,7 @@ import { MoveResolverService } from './services/move-resolver.service';
 @Component({
   selector: 'app-battle',
   standalone: true,
-  imports: [IonContent, IonButton, ItemIconComponent, DebugPanelComponent, PartyBallsComponent, TrainerPanelComponent],
+  imports: [IonContent, IonButton, IonIcon, ItemIconComponent, DebugPanelComponent, PartyBallsComponent, TrainerPanelComponent],
   providers: [BattleStateService, BattleStageService, BattleSetupService, MoveResolverService, BattleFlowService],
   templateUrl: './battle.page.html',
   styleUrls: ['./battle.page.scss', './battle-portrait.scss', './battle-backgrounds.scss']

@@ -211,9 +211,10 @@
         @switch (menuState()) {
           @case ('main') {
             @if (undoTarget(); as prev) {
-              <button type="button" class="undo-btn" [disabled]="isAnimating()" (click)="undoCommand()">
-                ‹ Zurück zu {{ prev.name }}
-              </button>
+              <ion-button fill="clear" expand="block" class="undo-btn" [disabled]="isAnimating()" (click)="undoCommand()">
+                <ion-icon slot="start" name="arrow-back" />
+                Zurück zu {{ prev.name }}
+              </ion-button>
             }
             <div class="menu-grid">
               <button type="button" class="menu-btn" [disabled]="isAnimating() || isActiveFainted()" (click)="openFightMenu()">
@@ -275,7 +276,10 @@
                   <p class="move-empty-note">{{ player().name }} kennt keine Attacken.</p>
                 }
               </div>
-              <button type="button" class="back-btn" [disabled]="isAnimating()" (click)="backToMain()">Zurück</button>
+              <ion-button fill="clear" expand="block" class="back-btn" [disabled]="isAnimating()" (click)="backToMain()">
+                <ion-icon slot="start" name="arrow-back" />
+                Zurück
+              </ion-button>
             </div>
           }
           @case ('target') {
@@ -302,7 +306,10 @@
                   </button>
                 }
               </div>
-              <button type="button" class="back-btn" [disabled]="isAnimating()" (click)="backToMain()">Zurück</button>
+              <ion-button fill="clear" expand="block" class="back-btn" [disabled]="isAnimating()" (click)="backToMain()">
+                <ion-icon slot="start" name="arrow-back" />
+                Zurück
+              </ion-button>
             </div>
           }
           @case ('pokemon') {
@@ -339,17 +346,16 @@
                 }
               </div>
               @if (replacingPos() === null) {
-                <button type="button" class="back-btn" (click)="backToMain()">Zurück</button>
+                <ion-button fill="clear" expand="block" class="back-btn" (click)="backToMain()">
+                  <ion-icon slot="start" name="arrow-back" />
+                  Zurück
+                </ion-button>
               }
             </div>
           }
         }
         }
       </div>
-
-      @if (!inRunBattle && !debug) {
-        <ion-button size="small" fill="clear" class="reset-btn" (click)="resetBattle()">Reset</ion-button>
-      }
     </div>
   </div>
 </ion-content>

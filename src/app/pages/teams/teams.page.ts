@@ -8,7 +8,8 @@ import {
   signal
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonContent } from '@ionic/angular/standalone';
+import { IonButton, IonContent, IonIcon } from '@ionic/angular/standalone';
+import '../../shared/icons';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { ItemPickerComponent } from '../../shared/item-picker/item-picker.component';
 import { heldItem } from '../../core/models/item.model';
@@ -44,7 +45,7 @@ interface ImportRow {
 @Component({
   selector: 'app-teams',
   standalone: true,
-  imports: [IonContent, RouterLink, ItemIconComponent, ItemPickerComponent],
+  imports: [IonContent, IonButton, IonIcon, RouterLink, ItemIconComponent, ItemPickerComponent],
   templateUrl: './teams.page.html',
   styleUrl: './teams.page.scss'
 })

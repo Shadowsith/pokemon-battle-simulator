@@ -3,11 +3,9 @@
   margin: 0 auto 20px;
 
   .back-link {
-    display: inline-block;
+    --min-height: 44px;
     margin-bottom: 8px;
-    font-size: 14px;
-    color: #3c6cb4;
-    text-decoration: none;
+    font-weight: 600;
   }
 
   h1 {

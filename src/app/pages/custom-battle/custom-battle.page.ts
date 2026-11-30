@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { IonContent, IonButton } from '@ionic/angular/standalone';
+import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
+import '../../shared/icons';
 import {
   frontSpritePath,
   germanTypeLabel,
@@ -29,7 +30,7 @@ type Picker = { kind: 'species' } | { kind: 'move'; pokeIndex: number; slot: num
 @Component({
   selector: 'app-custom-battle',
   standalone: true,
-  imports: [IonContent, IonButton, RouterLink, ItemIconComponent, ItemPickerComponent, OpponentRulesComponent],
+  imports: [IonContent, IonButton, IonIcon, RouterLink, ItemIconComponent, ItemPickerComponent, OpponentRulesComponent],
   templateUrl: './custom-battle.page.html',
   styleUrl: './custom-battle.page.scss'
 })

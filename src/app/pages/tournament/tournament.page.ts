@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { IonContent, IonButton } from '@ionic/angular/standalone';
+import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
+import '../../shared/icons';
 import { frontSpritePath } from '../../core/models/pokemon.model';
 import { trainerAvatarPath } from '../../core/models/trainer.model';
 import type { RandomOpponentRules } from '../../core/models/custom-battle.model';
@@ -21,7 +22,7 @@ import { TournamentBracketComponent } from './tournament-bracket/tournament-brac
 @Component({
   selector: 'app-tournament',
   standalone: true,
-  imports: [IonContent, IonButton, RouterLink, OpponentRulesComponent, TournamentBracketComponent],
+  imports: [IonContent, IonButton, IonIcon, RouterLink, OpponentRulesComponent, TournamentBracketComponent],
   templateUrl: './tournament.page.html',
   styleUrl: './tournament.page.scss'
 })

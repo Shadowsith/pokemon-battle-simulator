@@ -2,7 +2,10 @@
   @if (editingTeam(); as team) {
     <!-- ---------- edit one team ---------- -->
     <header class="tb-head">
-      <button type="button" class="back-link" (click)="backToList()">‹ Teams</button>
+      <ion-button fill="clear" class="back-link" (click)="backToList()">
+        <ion-icon slot="start" name="arrow-back" />
+        Teams
+      </ion-button>
       <input
         class="team-name-input"
         [value]="team.name"
@@ -116,7 +119,10 @@
   } @else {
     <!-- ---------- team list ---------- -->
     <header class="tb-head">
-      <a class="back-link" routerLink="/team-select">‹ Zurück</a>
+      <ion-button fill="clear" class="back-link" routerLink="/team-select">
+        <ion-icon slot="start" name="arrow-back" />
+        Zurück
+      </ion-button>
       <h1>Team-Builder</h1>
     </header>
 

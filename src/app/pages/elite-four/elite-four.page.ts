@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { IonContent, IonButton } from '@ionic/angular/standalone';
+import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
+import '../../shared/icons';
 import { trainerAvatarPath } from '../../core/models/trainer.model';
 import { typeColor } from '../../core/models/pokemon.model';
 import { ELITE_FOUR_REGIONS } from '../../core/models/elite-four.model';
@@ -40,7 +41,7 @@ const CHALLENGE_TEXTS: Record<ChallengeKind, { title: string; hint: string; won:
 @Component({
   selector: 'app-elite-four',
   standalone: true,
-  imports: [IonContent, IonButton, RouterLink],
+  imports: [IonContent, IonButton, IonIcon, RouterLink],
   templateUrl: './elite-four.page.html',
   styleUrl: './elite-four.page.scss'
 })

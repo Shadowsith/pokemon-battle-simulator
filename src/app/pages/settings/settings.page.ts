@@ -1,13 +1,14 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonContent, IonRange } from '@ionic/angular/standalone';
+import { IonButton, IonContent, IonIcon, IonRange } from '@ionic/angular/standalone';
+import '../../shared/icons';
 import { TRAINER_AVATARS, trainerAvatarPath } from '../../core/models/trainer.model';
 import { SettingsService } from '../../core/services/settings.service';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [IonContent, IonRange, RouterLink],
+  imports: [IonContent, IonRange, IonButton, IonIcon, RouterLink],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss'
 })

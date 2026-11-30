@@ -13,14 +13,8 @@
 }
 
 .back-link {
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-size: 14px;
-  color: #3c6cb4;
-  text-decoration: none;
-  cursor: pointer;
+  --min-height: 44px;
+  font-weight: 600;
 }
 
 .ef-hint {
