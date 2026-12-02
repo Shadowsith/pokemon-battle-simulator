@@ -7,7 +7,7 @@
   "main": "build/main.js",
   "scripts": {
     "build": "tsc",
-    "start": "electron .",
+    "start": "ELECTRON_RUN_AS_NODE= electron .",
     "pack": "npm run build && capacitor-electron vendor && electron-builder --config electron-builder.config.js"
   },
   "devDependencies": {

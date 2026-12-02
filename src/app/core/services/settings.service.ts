@@ -10,6 +10,7 @@ const MUSIC_VOLUME_KEY = 'pbs.settings.musicVolume';
 const MUSIC_SOURCE_KEY = 'pbs.settings.musicSource';
 const ALLOW_LEGENDARIES_KEY = 'pbs.settings.allowLegendaries';
 const ALLOW_DOUBLES_KEY = 'pbs.settings.allowDoubles';
+const TRAINER_ARTWORK_KEY = 'pbs.settings.trainerArtwork';
 const LANGUAGE_KEY = 'pbs.settings.language';
 const THEME_KEY = 'pbs.settings.theme';
 const DEFAULT_VOLUME = 0.5;
@@ -27,6 +28,7 @@ export class SettingsService {
   private readonly _musicSource = signal<MusicSource>(this.loadMusicSource());
   private readonly _allowLegendaries = signal<boolean>(this.loadFlag(ALLOW_LEGENDARIES_KEY, true));
   private readonly _allowDoubleBattles = signal<boolean>(this.loadFlag(ALLOW_DOUBLES_KEY, true));
+  private readonly _trainerArtwork = signal<boolean>(this.loadFlag(TRAINER_ARTWORK_KEY, false));
   private readonly _language = signal<Language>(this.loadLanguage());
   private readonly _theme = signal<Theme>(this.loadTheme());
 
@@ -47,6 +49,9 @@ export class SettingsService {
 
   /** Whether a random battle may roll a double battle (50 % chance). */
   readonly allowDoubleBattles = this._allowDoubleBattles.asReadonly();
+
+  /** Whether trainers are shown as anime artwork (where generated) instead of pixel sprites. */
+  readonly trainerArtwork = this._trainerArtwork.asReadonly();
 
   /** Active UI language ('de' | 'en'). */
   readonly language = this._language.asReadonly();
@@ -102,6 +107,11 @@ export class SettingsService {
   setAllowDoubleBattles(value: boolean): void {
     this._allowDoubleBattles.set(value);
     this.persistFlag(ALLOW_DOUBLES_KEY, value);
+  }
+
+  setTrainerArtwork(value: boolean): void {
+    this._trainerArtwork.set(value);
+    this.persistFlag(TRAINER_ARTWORK_KEY, value);
   }
 
   private persistFlag(key: string, value: boolean): void {

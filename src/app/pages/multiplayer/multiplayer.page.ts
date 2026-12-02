@@ -4,11 +4,11 @@ import { IonButton, IonContent, IonSelect, IonSelectOption } from '@ionic/angula
 import { TranslatePipe } from '@ngx-translate/core';
 import { BattleFormat } from '../../core/battle/battle-format';
 import { frontSpritePath } from '../../core/models/pokemon.model';
-import { trainerAvatarPath } from '../../core/models/trainer.model';
 import { LanguageService } from '../../core/services/language.service';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { SessionService } from '../../core/multiplayer/session.service';
 import { SessionInfo } from '../../core/multiplayer/transport';
+import { TrainerImageService } from '../../core/services/trainer-image.service';
 
 /**
  * Multiplayer entry page (docs/multiplayer-concept.md, section "UI"):
@@ -29,7 +29,8 @@ export class MultiplayerPage implements OnInit {
   readonly session = inject(SessionService);
 
   readonly spritePath = frontSpritePath;
-  readonly avatarPath = trainerAvatarPath;
+  private readonly trainerImages = inject(TrainerImageService);
+  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly format = signal<BattleFormat>('singles');
   readonly busy = signal(false);
 

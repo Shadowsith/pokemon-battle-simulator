@@ -4,7 +4,6 @@ import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
 import { frontSpritePath } from '../../core/models/pokemon.model';
-import { trainerAvatarPath } from '../../core/models/trainer.model';
 import type { RandomOpponentRules } from '../../core/models/custom-battle.model';
 import {
   TOURNAMENT_SIZES,
@@ -19,6 +18,7 @@ import { TeamService } from '../../core/services/team.service';
 import { TournamentService } from '../../core/services/tournament.service';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
 import { TournamentBracketComponent } from './tournament-bracket/tournament-bracket.component';
+import { TrainerImageService } from '../../core/services/trainer-image.service';
 
 /** Tournament mode: settings, then the bracket with the player's next match. */
 @Component({
@@ -43,7 +43,8 @@ export class TournamentPage {
   readonly svc = inject(TournamentService);
 
   readonly sizes = TOURNAMENT_SIZES;
-  readonly avatarPath = trainerAvatarPath;
+  private readonly trainerImages = inject(TrainerImageService);
+  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly spritePath = frontSpritePath;
 
   readonly config = signal<TournamentConfig>(defaultTournamentConfig());

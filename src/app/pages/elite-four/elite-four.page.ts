@@ -3,7 +3,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
-import { trainerAvatarPath } from '../../core/models/trainer.model';
 import { typeColor } from '../../core/models/pokemon.model';
 import { ELITE_FOUR_REGIONS } from '../../core/models/elite-four.model';
 import { GYM_REGIONS } from '../../core/models/gym-leader.model';
@@ -14,6 +13,7 @@ import { LanguageService } from '../../core/services/language.service';
 import { TrainerRunService } from '../../core/services/trainer-run.service';
 import { TeamService } from '../../core/services/team.service';
 import type { BattleFormat } from '../../core/battle/battle-format';
+import { TrainerImageService } from '../../core/services/trainer-image.service';
 
 type MemberState = 'beaten' | 'next' | 'lost' | 'upcoming';
 type ChallengeKind = 'elite-four' | 'gyms';
@@ -37,7 +37,8 @@ export class EliteFourPage {
   /** Translation key prefix for this mode's texts ("eliteFour.modes.<kind>"). */
   readonly modeKey = `eliteFour.modes.${this.kind}`;
 
-  readonly avatarPath = trainerAvatarPath;
+  private readonly trainerImages = inject(TrainerImageService);
+  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly typeColor = typeColor;
   readonly regions: RunRegion[] = this.kind === 'gyms' ? GYM_REGIONS : ELITE_FOUR_REGIONS;
 

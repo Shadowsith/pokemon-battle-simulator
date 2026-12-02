@@ -25,7 +25,6 @@ import {
   substituteSpritePath,
   typeColor,
 } from '../../core/models/pokemon.model';
-import { trainerAvatarPath } from '../../core/models/trainer.model';
 import { SpeciesInfo } from '../../core/models/team.model';
 import { toBattlePokemon } from '../../core/models/battle-pokemon';
 import {
@@ -57,6 +56,7 @@ import { BattleSetupService } from './services/battle-setup.service';
 import { BattleStageService } from './services/battle-stage.service';
 import { BattleStateService } from './services/battle-state.service';
 import { MoveResolverService } from './services/move-resolver.service';
+import { TrainerImageService } from '../../core/services/trainer-image.service';
 
 /**
  * The battle screen: view models for the template and the player's input.
@@ -99,6 +99,7 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly tournament = inject(TournamentService);
   private readonly settings = inject(SettingsService);
+  private readonly trainerImages = inject(TrainerImageService);
   private readonly teamService = inject(TeamService);
   private readonly animation = inject(MoveAnimationService);
   private readonly audio = inject(AudioService);
@@ -239,8 +240,8 @@ export class BattlePage implements OnInit, OnDestroy {
   );
 
   /** Trainer avatars shown on the intro and result screens. */
-  readonly playerAvatar = computed(() => trainerAvatarPath(this.settings.trainerAvatar()));
-  readonly npcAvatar = computed(() => trainerAvatarPath(this.state.npcAvatarId()));
+  readonly playerAvatar = computed(() => this.trainerImages.path(this.settings.trainerAvatar()));
+  readonly npcAvatar = computed(() => this.trainerImages.path(this.state.npcAvatarId()));
 
   /** The log line the target question replaced, restored when the menu closes. */
   private logBeforeTarget = '';

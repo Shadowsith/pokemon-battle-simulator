@@ -1,12 +1,12 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, inject } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import type { TournamentMatch } from '../../../core/battle/tournament-bracket';
-import { trainerAvatarPath } from '../../../core/models/trainer.model';
 import {
   PLAYER_ENTRANT_ID,
   TournamentEntrant,
   roundLabelKey,
 } from '../../../core/models/tournament.model';
+import { TrainerImageService } from '../../../core/services/trainer-image.service';
 
 interface MatchGroup {
   /** Two matches feeding the same next-round match (one for the final). */
@@ -31,7 +31,8 @@ export class TournamentBracketComponent {
   readonly nextKey = input<string | null>(null);
   readonly entrantSelected = output<string>();
 
-  readonly avatarPath = trainerAvatarPath;
+  private readonly trainerImages = inject(TrainerImageService);
+  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly playerId = PLAYER_ENTRANT_ID;
 
   private readonly byId = computed(() => new Map(this.entrants().map((e) => [e.id, e] as const)));

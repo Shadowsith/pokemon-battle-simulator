@@ -137,6 +137,12 @@
       "free-midi": "MIDI",
       "free-ai": "KI-generiert"
     },
+    "trainerStyle": "Trainer-Darstellung",
+    "trainerStyleHint": "Pixel-Sprite oder detailliertes Anime-Artwork. Artworks kommen nach und nach dazu – Trainer ohne Artwork werden weiterhin als Sprite gezeigt.",
+    "trainerStyleName": {
+      "sprite": "Pixel-Sprite",
+      "artwork": "Anime-Artwork"
+    },
     "randomBattles": "Zufallskämpfe",
     "randomBattlesHint": "Ob der zufällige NPC-Gegner legendäre Pokémon einsetzen darf und ob ein Zufallskampf auch als Doppelkampf (2 gegen 2) starten kann.",
     "allowLegendaries": "Legendäre Pokémon erlauben",

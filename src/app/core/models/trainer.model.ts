@@ -21,6 +21,15 @@ export function trainerAvatarPath(id: string): string {
   return `assets/trainers/${id}.png`;
 }
 
+/**
+ * Local asset path for a trainer's anime artwork, generated from the sprite by
+ * scripts/generate-trainer-artwork.mjs. Only ids listed in
+ * assets/trainers/artwork/index.json have one - see TrainerImageService.
+ */
+export function trainerArtworkPath(id: string): string {
+  return `assets/trainers/artwork/${id}.webp`;
+}
+
 const CURATED_AVATARS: CuratedAvatar[] = [
   // Protagonists
   { id: 'red', label: 'Red', masters: 4 },

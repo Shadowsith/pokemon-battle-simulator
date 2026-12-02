@@ -25,3 +25,10 @@ body {
   color: var(--ion-text-color, #111);
   image-rendering: pixelated;
 }
+
+/* Trainer anime artwork (3:4, smooth) replaces square pixel sprites in boxes
+   that the pages style for sprites - keep it whole and unpixelated. */
+img[src*='assets/trainers/artwork/'] {
+  image-rendering: auto !important;
+  object-fit: contain;
+}

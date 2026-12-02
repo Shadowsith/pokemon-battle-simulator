@@ -126,6 +126,31 @@
   </section>
 
   <section class="setting">
+    <h2>{{ 'settings.trainerStyle' | translate }}</h2>
+    <p class="hint">{{ 'settings.trainerStyleHint' | translate }}</p>
+    <div class="seg-switch" role="radiogroup" [attr.aria-label]="'settings.trainerStyle' | translate">
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="!trainerArtwork()"
+        [attr.aria-pressed]="!trainerArtwork()"
+        (click)="setTrainerArtwork(false)"
+      >
+        {{ 'settings.trainerStyleName.sprite' | translate }}
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="trainerArtwork()"
+        [attr.aria-pressed]="trainerArtwork()"
+        (click)="setTrainerArtwork(true)"
+      >
+        {{ 'settings.trainerStyleName.artwork' | translate }}
+      </button>
+    </div>
+  </section>
+
+  <section class="setting">
     <h2>{{ 'settings.randomBattles' | translate }}</h2>
     <p class="hint">{{ 'settings.randomBattlesHint' | translate }}</p>
     <label class="check-row">

@@ -5,11 +5,12 @@ import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
 import { Language } from '../../core/models/language.model';
 import { MusicSource, isFreeMusicSource } from '../../core/models/music-source.model';
-import { TRAINER_AVATARS, trainerAvatarPath } from '../../core/models/trainer.model';
+import { TRAINER_AVATARS } from '../../core/models/trainer.model';
 import { LanguageService } from '../../core/services/language.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { Theme } from '../../core/models/theme.model';
+import { TrainerImageService } from '../../core/services/trainer-image.service';
 
 @Component({
   selector: 'app-settings',
@@ -47,7 +48,14 @@ export class SettingsPage {
 
   readonly avatars = TRAINER_AVATARS;
   readonly selected = this.settings.trainerAvatar;
-  readonly avatarPath = trainerAvatarPath;
+  private readonly trainerImages = inject(TrainerImageService);
+  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
+
+  readonly trainerArtwork = this.settings.trainerArtwork;
+
+  setTrainerArtwork(value: boolean): void {
+    this.settings.setTrainerArtwork(value);
+  }
 
   readonly volume = this.settings.volume;
   readonly volumePct = computed(() => Math.round(this.settings.volume() * 100));

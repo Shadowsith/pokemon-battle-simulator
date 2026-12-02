@@ -137,6 +137,12 @@
       "free-midi": "MIDI",
       "free-ai": "AI-generated"
     },
+    "trainerStyle": "Trainer style",
+    "trainerStyleHint": "Pixel sprite or detailed anime artwork. Artworks are added over time – trainers without one keep showing their sprite.",
+    "trainerStyleName": {
+      "sprite": "Pixel sprite",
+      "artwork": "Anime artwork"
+    },
     "randomBattles": "Random battles",
     "randomBattlesHint": "Whether the random NPC opponent may use legendary Pokémon and whether a random battle can also start as a double battle (2 vs 2).",
     "allowLegendaries": "Allow legendary Pokémon",

@@ -3,11 +3,12 @@ import { Router } from '@angular/router';
 import { IonContent, IonButton } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import { frontSpritePath } from '../../core/models/pokemon.model';
-import { TRAINER_AVATARS, trainerAvatarPath } from '../../core/models/trainer.model';
+import { TRAINER_AVATARS } from '../../core/models/trainer.model';
 import { SessionService } from '../../core/multiplayer/session.service';
 import { GameNameService } from '../../core/services/game-name.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
+import { TrainerImageService } from '../../core/services/trainer-image.service';
 
 @Component({
   selector: 'app-team-select',
@@ -19,6 +20,7 @@ import { TeamService } from '../../core/services/team.service';
 export class TeamSelectPage {
   private readonly router = inject(Router);
   private readonly settings = inject(SettingsService);
+  private readonly trainerImages = inject(TrainerImageService);
   private readonly gn = inject(GameNameService);
   readonly teamService = inject(TeamService);
 
@@ -33,7 +35,7 @@ export class TeamSelectPage {
     return this.gn.species(mon.speciesNum, mon.name);
   }
 
-  readonly avatarPath = computed(() => trainerAvatarPath(this.settings.trainerAvatar()));
+  readonly avatarPath = computed(() => this.trainerImages.path(this.settings.trainerAvatar()));
   readonly avatarLabel = computed(
     () => TRAINER_AVATARS.find((a) => a.id === this.settings.trainerAvatar())?.label ?? '',
   );
