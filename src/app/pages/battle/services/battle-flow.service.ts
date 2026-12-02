@@ -13,13 +13,11 @@ import {
 import { chooseNpcMove, pickSwitchIn } from '../../../core/battle/npc-ai';
 import { residualItem } from '../../../core/battle/item-effects';
 import { curseDamage } from '../../../core/battle/curse';
-import { AudioService } from '../../../core/services/audio.service';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
-import { MoveAnimationService } from '../../../core/services/move-animation.service';
 import { StatusService } from '../../../core/services/status.service';
 import { Command, TurnAction } from '../battle.types';
 import { BattleSetupService } from './battle-setup.service';
-import { BattleStageService } from './battle-stage.service';
+import { BATTLE_PRESENTER } from './dom-presenter.service';
 import { BattleStateService } from './battle-state.service';
 import { MoveResolverService } from './move-resolver.service';
 import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../../core/battle/log-line';
@@ -31,13 +29,11 @@ import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../../core/b
 @Injectable()
 export class BattleFlowService {
   private readonly state = inject(BattleStateService);
-  private readonly stage = inject(BattleStageService);
+  private readonly presenter = inject(BATTLE_PRESENTER);
   private readonly setup = inject(BattleSetupService);
   private readonly resolver = inject(MoveResolverService);
   private readonly damageCalc = inject(DamageCalcService);
   private readonly status = inject(StatusService);
-  private readonly animation = inject(MoveAnimationService);
-  private readonly audio = inject(AudioService);
 
 
   private introTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,7 +50,7 @@ export class BattleFlowService {
   /** Stop the intro timer and the music when the page goes away. */
   dispose(): void {
     if (this.introTimer) clearTimeout(this.introTimer);
-    this.audio.stopBattleMusic();
+    this.presenter.stopMusic();
   }
 
   /**
@@ -73,29 +69,27 @@ export class BattleFlowService {
     s.phase.set('fight');
 
     if (this.setup.opponentRoll) await this.setup.opponentRoll; // the NPC party must be rolled before send-out
-    await this.stage.wait(30); // let the slot sprites render
+    await this.presenter.wait(30); // let the slot sprites render
 
-    const fx = this.stage.fxEl;
-    const field = this.stage.fieldEl;
     const oppSlots = livingSlots('opponent', s.field());
     const playerSlots = livingSlots('player', s.field());
-    for (const slot of [...oppSlots, ...playerSlots]) this.stage.spriteEl(slot).style.opacity = '0';
+    this.presenter.hide([...oppSlots, ...playerSlots]);
 
     const names = (slots: Slot[]) => ({ list: slots.map((slot) => monRef(s.monAt(slot)!)) });
     s.log.set(L('battle.log.sendOutNpc', { npc: s.npcName(), names: names(oppSlots) }));
     for (const slot of oppSlots) {
-      await this.animation.playSendOut(this.stage.spriteEl(slot), fx, field, 'opponent');
-      await this.stage.wait(150);
-      this.audio.playCry(s.monAt(slot)!.dexId);
-      await this.stage.wait(oppSlots.length > 1 ? 350 : 550);
+      await this.presenter.sendOut(slot);
+      await this.presenter.wait(150);
+      this.presenter.cry(s.monAt(slot)!.dexId);
+      await this.presenter.wait(oppSlots.length > 1 ? 350 : 550);
     }
 
     s.log.set(L('battle.log.goPlayer', { names: names(playerSlots) }));
     for (const slot of playerSlots) {
-      await this.animation.playSendOut(this.stage.spriteEl(slot), fx, field, 'player');
-      await this.stage.wait(150);
-      this.audio.playCry(s.monAt(slot)!.dexId);
-      await this.stage.wait(playerSlots.length > 1 ? 250 : 300);
+      await this.presenter.sendOut(slot);
+      await this.presenter.wait(150);
+      this.presenter.cry(s.monAt(slot)!.dexId);
+      await this.presenter.wait(playerSlots.length > 1 ? 250 : 300);
     }
 
     await this.beginCommandPhase(true);
@@ -109,7 +103,7 @@ export class BattleFlowService {
 
   private endBattle(outcome: 'win' | 'loss'): void {
     const s = this.state;
-    this.audio.stopBattleMusic();
+    this.presenter.stopMusic();
     s.outcome.set(outcome);
     s.isAnimating.set(false);
     s.menuState.set('main');
@@ -151,7 +145,7 @@ export class BattleFlowService {
     const first = this.nextCommandPos(-1);
     if (first === null) {
       // Every living player Pokémon is locked into a charge / recharge turn.
-      await this.stage.wait(650);
+      await this.presenter.wait(650);
       await this.executeTurn();
       return;
     }
@@ -274,7 +268,7 @@ export class BattleFlowService {
     for (const a of orderActions(actions, s.rng)) {
       if (s.battleDecided()) break;
       if (s.partyIdxAt(a.slot) !== a.partyIdx || !s.alive(a.slot)) continue; // KO'd or switched out
-      if (!first) await this.stage.wait(550);
+      if (!first) await this.presenter.wait(550);
       first = false;
       if (a.kind === 'switch') {
         await this.switchSlot(a.slot, a.switchTo!);
@@ -309,12 +303,12 @@ export class BattleFlowService {
 
   private async checkEnd(): Promise<boolean> {
     if (this.state.opponentTeam().every((p) => p.currentHp <= 0)) {
-      await this.stage.wait(350);
+      await this.presenter.wait(350);
       this.endBattle('win');
       return true;
     }
     if (this.state.playerTeam().every((p) => p.currentHp <= 0)) {
-      await this.stage.wait(350);
+      await this.presenter.wait(350);
       this.endBattle('loss');
       return true;
     }
@@ -337,14 +331,14 @@ export class BattleFlowService {
         if (r.damage > 0) {
           s.applyHp(slot, -r.damage);
           if (r.message) s.log.set(r.message);
-          await this.stage.wait(800);
+          await this.presenter.wait(800);
         }
       }
       // A Ghost's Curse.
       if (s.cursed.has(slotKey(slot)) && s.alive(slot)) {
         s.applyHp(slot, -curseDamage(mon));
         s.log.set(L('battle.log.cursed', { name: monRef(mon) }));
-        await this.stage.wait(800);
+        await this.presenter.wait(800);
       }
       // Leftovers / Black Sludge.
       const now = s.monAt(slot);
@@ -353,7 +347,7 @@ export class BattleFlowService {
         s.applyHp(slot, item.delta);
         s.patchSlot(slot, { itemRevealed: true });
         s.log.set(item.message);
-        await this.stage.wait(800);
+        await this.presenter.wait(800);
       }
       await this.resolver.runBerryChecks([slot]);
     }
@@ -388,7 +382,7 @@ export class BattleFlowService {
       });
       if (mon && mon.currentHp > 0) {
         s.log.set(L('battle.log.encoreEnd', { name: monRef(mon) }));
-        await this.stage.wait(800);
+        await this.presenter.wait(800);
       }
     }
   }
@@ -410,9 +404,9 @@ export class BattleFlowService {
         delete s.encores[key];
         await this.dropSubstitute(slot); // …and its Substitute, so the Pokémon itself faints
         s.log.set(L('battle.log.monFainted', { name: monRef(mon) }));
-        await this.stage.wait(250);
-        this.audio.playCry(mon.dexId, true);
-        await this.animation.playFaint(this.stage.spriteEl(slot));
+        await this.presenter.wait(250);
+        this.presenter.cry(mon.dexId, true);
+        await this.presenter.faint(slot);
       }
     }
   }
@@ -434,7 +428,7 @@ export class BattleFlowService {
         new Set(s.activeOpponent()),
       );
       if (next < 0) continue; // nobody left - the position stays empty
-      await this.stage.wait(600);
+      await this.presenter.wait(600);
       s.setCharge(slot, null);
       await this.sendIn(slot, next);
     }
@@ -466,12 +460,7 @@ export class BattleFlowService {
     delete s.lastMoves[slotKey(slot)];
     delete s.encores[slotKey(slot)];
     s.faintDone[slotKey(slot)] = false;
-    const el = this.stage.spriteEl(slot);
-    el.getAnimations?.().forEach((a) => a.cancel());
-    el.style.opacity = '0';
-    el.style.transform = '';
-    el.style.filter = '';
-    await this.stage.wait(60); // let the sprite src rebind before it grows in
+    await this.presenter.prepareSendOut(slot);
     const mon = s.monAt(slot)!;
     s.log.set(
       dragged
@@ -480,10 +469,10 @@ export class BattleFlowService {
           ? L('battle.log.goAlone', { name: monRef(mon) })
           : L('battle.log.sendOutNpc', { npc: s.npcName(), names: monRef(mon) }),
     );
-    await this.animation.playSendOut(el, this.stage.fxEl, this.stage.fieldEl, slot.side);
-    await this.stage.wait(120);
-    this.audio.playCry(mon.dexId);
-    await this.stage.wait(250);
+    await this.presenter.sendOut(slot);
+    await this.presenter.wait(120);
+    this.presenter.cry(mon.dexId);
+    await this.presenter.wait(250);
   }
 
   /** A voluntary switch during a turn: recall the current Pokémon, send in `to`. */
@@ -494,12 +483,7 @@ export class BattleFlowService {
       return;
     await this.leaveField(slot);
     s.log.set(L('battle.log.recall', { name: monRef(out) }));
-    await this.animation.playRecall(
-      this.stage.spriteEl(slot),
-      this.stage.fxEl,
-      this.stage.fieldEl,
-      slot.side,
-    );
+    await this.presenter.recall(slot);
     await this.sendIn(slot, to);
   }
 
@@ -534,12 +518,7 @@ export class BattleFlowService {
       const to = slot.side === 'player' ? await this.askBatonTaker(slot) : this.npcBatonTaker();
       await this.leaveField(slot);
       s.log.set(L('battle.log.recall', { name: monRef(out) }));
-      await this.animation.playRecall(
-        this.stage.spriteEl(slot),
-        this.stage.fxEl,
-        this.stage.fieldEl,
-        slot.side,
-      );
+      await this.presenter.recall(slot);
       await this.sendIn(slot, to);
       const taker = s.monAt(slot)!;
       s.patchSlot(slot, {
@@ -548,15 +527,10 @@ export class BattleFlowService {
       });
       if (passed.cursed) s.cursed.add(slotKey(slot));
       if (passed.sub > 0) {
-        await this.animation.playSubstitute(
-          this.stage.spriteEl(slot),
-          this.stage.fxEl,
-          this.stage.fieldEl,
-          () => s.setSubstitute(slot, passed.sub),
-        );
+        await this.presenter.substitute(slot, () => s.setSubstitute(slot, passed.sub));
       }
       s.log.set(L('battle.log.batonPass', { name: monRef(taker) }));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
     }
   }
 
@@ -616,6 +590,6 @@ export class BattleFlowService {
   private async dropSubstitute(slot: Slot): Promise<void> {
     if (this.state.substituteOf(slot) <= 0) return;
     this.state.setSubstitute(slot, 0);
-    await this.stage.wait(60); // let the sprite src rebind to the Pokémon
+    await this.presenter.wait(60); // let the sprite src rebind to the Pokémon
   }
 }

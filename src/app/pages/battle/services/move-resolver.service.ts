@@ -1,6 +1,5 @@
 import { Injectable, inject } from '@angular/core';
 import { Move } from '../../../core/models/move.model';
-import { typeColor } from '../../../core/models/pokemon.model';
 import {
   PROTECT_MOVES,
   REDIRECT_MOVES,
@@ -43,13 +42,11 @@ import {
   hitSubstitute,
   substituteCost,
 } from '../../../core/battle/substitute';
-import { AudioService } from '../../../core/services/audio.service';
 import { DamageCalcService, damageRoll } from '../../../core/services/damage-calc.service';
-import { MoveAnimationService } from '../../../core/services/move-animation.service';
 import { StatChangeService } from '../../../core/services/stat-change.service';
 import { StatusService } from '../../../core/services/status.service';
 import { chargeMessage, statChangeMessage } from '../battle-messages';
-import { BattleStageService } from './battle-stage.service';
+import { BATTLE_PRESENTER } from './dom-presenter.service';
 import { BattleStateService } from './battle-state.service';
 import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../../core/battle/log-line';
 
@@ -75,12 +72,10 @@ interface HitResult {
 @Injectable()
 export class MoveResolverService {
   private readonly state = inject(BattleStateService);
-  private readonly stage = inject(BattleStageService);
+  private readonly presenter = inject(BATTLE_PRESENTER);
   private readonly damageCalc = inject(DamageCalcService);
   private readonly status = inject(StatusService);
   private readonly statChange = inject(StatChangeService);
-  private readonly animation = inject(MoveAnimationService);
-  private readonly audio = inject(AudioService);
 
 
   /**
@@ -102,7 +97,7 @@ export class MoveResolverService {
     if (myCharge?.recharge) {
       s.setCharge(user, null);
       s.log.set(L('battle.log.recharge', { name: monRef(attacker) }));
-      await this.stage.wait(900);
+      await this.presenter.wait(900);
       return;
     }
 
@@ -114,7 +109,7 @@ export class MoveResolverService {
     s.patchSlot(user, { status: pre.status });
     if (pre.message) {
       s.log.set(pre.message);
-      await this.stage.wait(950);
+      await this.presenter.wait(950);
     }
     if (pre.confusionSelfHit) {
       s.applyHp(user, -this.damageCalc.confusionSelfDamage(attacker, s.rng));
@@ -174,16 +169,16 @@ export class MoveResolverService {
     if (this.damageCalc.isChargeMove(move) && !myCharge && hasPowerHerb(attacker)) {
       s.consumeItem(user);
       s.log.set(L('battle.log.powerHerb', { name: monRef(attacker) }));
-      await this.stage.wait(800);
+      await this.presenter.wait(800);
       phase = 'release';
     } else if (this.damageCalc.isChargeMove(move) && !myCharge) {
       const semiInvuln = this.damageCalc.isSemiInvulnMove(move);
       s.setCharge(user, { move, semiInvuln, target: chosen });
       s.log.set(chargeMessage(monRef(attacker), move));
-      this.audio.playMove(id);
+      this.presenter.moveSound(move);
       const foe = livingFoes(user, s.field())[0] ?? user;
-      await this.animation.playMove(move, this.stage.refsFor(user, foe), 'charge');
-      await this.stage.wait(350);
+      await this.presenter.playMove(move, user, foe, 'charge');
+      await this.presenter.wait(350);
       return;
     }
 
@@ -210,12 +205,12 @@ export class MoveResolverService {
     );
 
     s.log.set(L('battle.log.usesMove', { name: monRef(attacker), move: moveRef(move) }));
-    this.audio.playMove(id);
+    this.presenter.moveSound(move);
 
     if (!targets.length) {
-      await this.stage.wait(650);
+      await this.presenter.wait(650);
       s.log.set(L('battle.log.failed'));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       this.queueRecharge(user, move);
       return;
     }
@@ -227,48 +222,48 @@ export class MoveResolverService {
     for (const t of targets) {
       const tm = s.monAt(t)!;
       if (s.chargeOf(t)?.semiInvuln) {
-        await this.stage.wait(650);
+        await this.presenter.wait(650);
         s.log.set(L('battle.log.notVisible', { name: monRef(tm) }));
-        await this.stage.wait(700);
+        await this.presenter.wait(700);
         continue;
       }
       if (await this.blockedByProtection(move, user, t)) continue;
       // Encore fails on a Pokémon that hasn't moved yet, is already encored, or last used an un-encorable move.
       if (id === 'encore' && !canEncore(s.lastMoves[slotKey(t)], !!s.encores[slotKey(t)])) {
-        await this.stage.wait(500);
+        await this.presenter.wait(500);
         s.log.set(L('battle.log.failed'));
-        await this.stage.wait(700);
+        await this.presenter.wait(700);
         continue;
       }
       // Whirlwind / Roar fail when there's nobody left to drag in.
       if (this.damageCalc.isStatusMove(move) && forcesSwitch(move) && !s.bench(t.side).length) {
-        await this.stage.wait(500);
+        await this.presenter.wait(500);
         s.log.set(L('battle.log.failed'));
-        await this.stage.wait(700);
+        await this.presenter.wait(700);
         continue;
       }
       if (this.damageCalc.isStatusMove(move) && this.behindSubstitute(move, user, t)) {
-        await this.stage.wait(500);
+        await this.presenter.wait(500);
         s.log.set(L('battle.log.failed'));
-        await this.stage.wait(700);
+        await this.presenter.wait(700);
         continue;
       }
       if (defenseMods(tm, move, this.damageCalc.effectiveness(move, tm)).immune) {
         s.patchSlot(t, { itemRevealed: true });
-        await this.stage.wait(500);
+        await this.presenter.wait(500);
         s.log.set(L('battle.log.airBalloonFloat', { name: monRef(tm) }));
-        await this.stage.wait(750);
+        await this.presenter.wait(750);
         continue;
       }
       if (!this.damageCalc.rollHit(move, me(), tm, s.rng)) {
-        await this.stage.wait(480);
-        await this.animation.playDodge(this.stage.spriteEl(t));
+        await this.presenter.wait(480);
+        await this.presenter.dodge(t);
         s.log.set(
           spread
             ? L('battle.log.evaded', { name: monRef(tm) })
             : L('battle.log.missed', { name: monRef(attacker) }),
         );
-        await this.stage.wait(650);
+        await this.presenter.wait(650);
         missed++;
         continue;
       }
@@ -280,16 +275,16 @@ export class MoveResolverService {
       if (crash > 0) {
         s.applyHp(user, -crash);
         s.log.set(L('battle.log.crash', { name: monRef(attacker) }));
-        await this.stage.wait(650);
+        await this.presenter.wait(650);
         await this.runBerryChecks([user]);
       }
       this.queueRecharge(user, move); // a missed / blocked Hyper Beam still exhausts its user (Gen 4+)
       return;
     }
 
-    await this.animation.playMove(move, this.stage.refsFor(user, hits[0]), phase);
+    await this.presenter.playMove(move, user, hits[0], phase);
     for (const t of hits.slice(1))
-      await this.animation.playHitFlash(this.stage.spriteEl(t), typeColor(move.type));
+      await this.presenter.hitFlash(t, move);
 
     // --- damage, status and stat changes per target ---
     const ctx: HitContext = {
@@ -314,7 +309,7 @@ export class MoveResolverService {
       s.log.set(
         L('battle.log.gemBoost', { gem: itemRef(gem.id), move: moveRef(move) }),
       );
-      await this.stage.wait(750);
+      await this.presenter.wait(750);
     }
     let lifeOrb = false;
 
@@ -391,23 +386,23 @@ export class MoveResolverService {
     }
     if (line) s.log.set(line);
     // A multi-target summary needs a beat to be read before faint messages replace it.
-    if (results.length > 1) await this.stage.wait(900);
+    if (results.length > 1) await this.presenter.wait(900);
 
     // Broken Substitutes vanish and the Pokémon behind them comes back into view.
     for (const r of results.filter((x) => x.sub === 'broke')) {
-      await this.stage.wait(750);
+      await this.presenter.wait(750);
       await this.removeSubstitute(r.slot);
       s.log.set(L('battle.log.subGone', { name: monRef(s.monAt(r.slot)!) }));
-      await this.stage.wait(400);
+      await this.presenter.wait(400);
     }
 
     const followUps = [...statLogs, ...itemLogs];
     for (const msg of followUps) {
-      await this.stage.wait(850);
+      await this.presenter.wait(850);
       s.log.set(msg);
     }
     // Let the last follow-up be read before a faint message replaces it.
-    if (followUps.length) await this.stage.wait(850);
+    if (followUps.length) await this.presenter.wait(850);
     await this.runBerryChecks([...hits, user]);
     await this.checkDestinyBonds(user, results);
     if (forcesSwitch(move)) await this.dragOut(move, user, results);
@@ -448,7 +443,7 @@ export class MoveResolverService {
     if (this.behindSubstitute(move, user, t)) {
       const { absorbed, left } = hitSubstitute(s.substituteOf(t), raw);
       if (absorbed > 0) {
-        this.audio.playHit(eff);
+        this.presenter.hitSound(eff);
         if (left > 0) s.setSubstitute(t, left); // a broken doll is removed after the log line
       }
       this.applyStatChanges(move, user, t, absorbed, ctx, false);
@@ -464,7 +459,7 @@ export class MoveResolverService {
     const dealt = Math.min(sash.damage, defender.currentHp);
     if (dealt > 0) {
       s.applyHp(t, -dealt);
-      this.audio.playHit(eff);
+      this.presenter.hitSound(eff);
     }
 
     // --- defender items reacting to the hit ---
@@ -563,16 +558,15 @@ export class MoveResolverService {
       if (!s.alive(r.slot) || r.sub || (damaging && r.dealt <= 0) || !s.bench(r.slot.side).length)
         continue;
       const name = monRef(s.monAt(r.slot)!);
-      await this.stage.wait(damaging ? 600 : 200);
-      const away = r.slot.side === 'opponent' ? 1 : -1; // off its own screen edge
-      await this.animation.playBlownAway(this.stage.spriteEl(r.slot), away);
+      await this.presenter.wait(damaging ? 600 : 200);
+      await this.presenter.blownAway(r.slot);
       s.log.set(
         L(
           move.showdownId === 'whirlwind' ? 'battle.log.whirlwind' : 'battle.log.forcedOut',
           { name },
         ),
       );
-      await this.stage.wait(800);
+      await this.presenter.wait(800);
       s.dragOuts.push(r.slot);
     }
   }
@@ -580,12 +574,7 @@ export class MoveResolverService {
   /** A broken Substitute in `slot` fades away and the Pokémon behind it shows again. */
   private async removeSubstitute(slot: Slot): Promise<void> {
     if (this.state.substituteOf(slot) <= 0) return;
-    await this.animation.playSubstituteFade(
-      this.stage.spriteEl(slot),
-      this.stage.fxEl,
-      this.stage.fieldEl,
-      () => this.state.setSubstitute(slot, 0),
-    );
+    await this.presenter.substituteFade(slot, () => this.state.setSubstitute(slot, 0));
   }
 
   /**
@@ -596,16 +585,16 @@ export class MoveResolverService {
     const s = this.state;
     const name = monRef(s.monAt(user)!);
     s.log.set(L('battle.log.usesMove', { name, move: moveRef(move) }));
-    this.audio.playMove(move.showdownId);
+    this.presenter.moveSound(move);
     const res = resolveTargets(move, user, chosen, s.field(), s.rng);
     const target = res.kind === 'targets' ? res.targets[0] : undefined;
     if (!target || s.futureAttacks[slotKey(target)]) {
-      await this.stage.wait(650);
+      await this.presenter.wait(650);
       s.log.set(L('battle.log.failed'));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       return;
     }
-    await this.animation.playMove(move, this.stage.refsFor(user, target), 'charge');
+    await this.presenter.playMove(move, user, target, 'charge');
     s.futureAttacks[slotKey(target)] = {
       move,
       target,
@@ -619,7 +608,7 @@ export class MoveResolverService {
         { name },
       ),
     );
-    await this.stage.wait(850);
+    await this.presenter.wait(850);
   }
 
   /**
@@ -638,12 +627,12 @@ export class MoveResolverService {
     s.log.set(L('battle.log.hit', { move: moveRef(move), name: monRef(defender) }));
     const eff = this.damageCalc.effectiveness(move, defender);
     if (!attacker || eff === 0) {
-      await this.stage.wait(650);
+      await this.presenter.wait(650);
       s.log.set(L('battle.log.noEffect', { move: moveRef(move) }));
-      await this.stage.wait(750);
+      await this.presenter.wait(750);
       return;
     }
-    await this.animation.playMove(move, this.stage.refsFor(t, t), 'release');
+    await this.presenter.playMove(move, t, t, 'release');
 
     const dm = defenseMods(defender, move, eff);
     const raw = this.damageCalc.calculateDamage(attacker, defender, move, {
@@ -655,17 +644,17 @@ export class MoveResolverService {
     if (s.substituteOf(t) > 0 && !bypassesSubstitute(move)) {
       const { absorbed, left } = hitSubstitute(s.substituteOf(t), raw);
       if (absorbed <= 0) return;
-      this.audio.playHit(eff);
+      this.presenter.hitSound(eff);
       s.log.set(L('battle.log.subTakes', { name: monRef(defender) }));
       if (left > 0) {
         s.setSubstitute(t, left);
-        await this.stage.wait(800);
+        await this.presenter.wait(800);
         return;
       }
-      await this.stage.wait(750);
+      await this.presenter.wait(750);
       await this.removeSubstitute(t);
       s.log.set(L('battle.log.subGone', { name: monRef(defender) }));
-      await this.stage.wait(600);
+      await this.presenter.wait(600);
       return;
     }
 
@@ -673,7 +662,7 @@ export class MoveResolverService {
     const dealt = Math.min(sash.damage, defender.currentHp);
     if (dealt > 0) {
       s.applyHp(t, -dealt);
-      this.audio.playHit(eff);
+      this.presenter.hitSound(eff);
     }
     const itemLogs: LogLine[] = [];
     if (dm.berry && dealt > 0) {
@@ -688,10 +677,10 @@ export class MoveResolverService {
     }
     if (!s.alive(t)) s.log.set(L('battle.log.monFainted', { name: monRef(defender) }));
     for (const msg of itemLogs) {
-      await this.stage.wait(850);
+      await this.presenter.wait(850);
       s.log.set(msg);
     }
-    await this.stage.wait(850);
+    await this.presenter.wait(850);
     await this.runBerryChecks([t]);
   }
 
@@ -700,12 +689,12 @@ export class MoveResolverService {
     const s = this.state;
     const name = monRef(s.monAt(user)!);
     s.log.set(L('battle.log.usesMove', { name, move: moveRef(move) }));
-    this.audio.playMove(move.showdownId);
+    this.presenter.moveSound(move);
     const foe = livingFoes(user, s.field())[0] ?? user;
-    await this.animation.playMove(move, this.stage.refsFor(user, foe));
+    await this.presenter.playMove(move, user, foe);
     s.destinyBonds.add(slotKey(user));
     s.log.set(L('battle.log.destinyBond', { name }));
-    await this.stage.wait(800);
+    await this.presenter.wait(800);
   }
 
   /** A target under Destiny Bond that this hit knocked out takes the attacker down with it. */
@@ -716,7 +705,7 @@ export class MoveResolverService {
       if (key === slotKey(user) || !s.destinyBonds.has(key) || s.alive(r.slot) || !s.alive(user))
         continue;
       s.destinyBonds.delete(key);
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       s.applyHp(user, -s.monAt(user)!.currentHp);
       s.log.set(
         L('battle.log.takesWith', {
@@ -724,7 +713,7 @@ export class MoveResolverService {
           user: monRef(s.monAt(user)!),
         }),
       );
-      await this.stage.wait(900);
+      await this.presenter.wait(900);
     }
   }
 
@@ -737,34 +726,34 @@ export class MoveResolverService {
     const s = this.state;
     const mon = s.monAt(user)!;
     s.log.set(L('battle.log.usesMove', { name: monRef(mon), move: moveRef(move) }));
-    this.audio.playMove(move.showdownId);
+    this.presenter.moveSound(move);
     const foes = livingFoes(user, s.field());
 
     if (!castsGhostCurse(mon)) {
-      await this.animation.playMove(move, this.stage.refsFor(user, foes[0] ?? user));
+      await this.presenter.playMove(move, user, foes[0] ?? user);
       const res = this.statChange.apply(s.monAt(user)!.boosts, NON_GHOST_CURSE);
       s.patchSlot(user, { boosts: res.boosts });
       for (const [i, ch] of res.changes.entries()) {
-        if (i) await this.stage.wait(850);
+        if (i) await this.presenter.wait(850);
         s.log.set(statChangeMessage(monRef(mon), ch));
       }
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       await this.runBerryChecks([user]); // White Herb resets the Speed drop
       return;
     }
 
     const t = chosen && chosen.side !== user.side && s.alive(chosen) ? chosen : (foes[0] ?? null);
     if (!t || s.cursed.has(slotKey(t))) {
-      await this.stage.wait(500);
+      await this.presenter.wait(500);
       s.log.set(L('battle.log.failed'));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       return;
     }
     s.applyHp(user, -curseCost(mon));
-    await this.animation.playMove(move, this.stage.refsFor(user, t));
+    await this.presenter.playMove(move, user, t);
     s.cursed.add(slotKey(t));
     s.log.set(L('battle.log.curse', { name: monRef(mon), target: monRef(s.monAt(t)!) }));
-    await this.stage.wait(800);
+    await this.presenter.wait(800);
     await this.runBerryChecks([user]);
   }
 
@@ -773,19 +762,19 @@ export class MoveResolverService {
     const s = this.state;
     const mon = s.monAt(user)!;
     s.log.set(L('battle.log.usesMove', { name: monRef(mon), move: moveRef(move) }));
-    this.audio.playMove(move.showdownId);
+    this.presenter.moveSound(move);
     if (!canBellyDrum(mon)) {
-      await this.stage.wait(500);
+      await this.presenter.wait(500);
       s.log.set(L('battle.log.failed'));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       return;
     }
     s.applyHp(user, -bellyDrumCost(mon));
     const foe = livingFoes(user, s.field())[0] ?? user;
-    await this.animation.playMove(move, this.stage.refsFor(user, foe));
+    await this.presenter.playMove(move, user, foe);
     s.patchSlot(user, { boosts: { ...s.monAt(user)!.boosts, atk: 6 } });
     s.log.set(L('battle.log.bellyDrum', { name: monRef(mon) }));
-    await this.stage.wait(800);
+    await this.presenter.wait(800);
     await this.runBerryChecks([user]); // the HP cost can trigger a pinch berry
   }
 
@@ -797,15 +786,15 @@ export class MoveResolverService {
   private async performBatonPass(move: Move, user: Slot): Promise<void> {
     const s = this.state;
     s.log.set(L('battle.log.usesMove', { name: monRef(s.monAt(user)!), move: moveRef(move) }));
-    this.audio.playMove(move.showdownId);
+    this.presenter.moveSound(move);
     if (!s.bench(user.side).length) {
-      await this.stage.wait(500);
+      await this.presenter.wait(500);
       s.log.set(L('battle.log.failed'));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       return;
     }
     const foe = livingFoes(user, s.field())[0] ?? user;
-    await this.animation.playMove(move, this.stage.refsFor(user, foe));
+    await this.presenter.playMove(move, user, foe);
     s.batonPasses.push(user);
   }
 
@@ -817,29 +806,24 @@ export class MoveResolverService {
     const s = this.state;
     const mon = s.monAt(user)!;
     s.log.set(L('battle.log.usesMove', { name: monRef(mon), move: moveRef(move) }));
-    this.audio.playMove(move.showdownId);
+    this.presenter.moveSound(move);
 
     let fail: LogLine | null = null;
     if (s.substituteOf(user) > 0) fail = L('battle.log.subExists', { name: monRef(mon) });
     else if (!canAffordSubstitute(mon))
       fail = L('battle.log.subNoHp', { name: monRef(mon) });
     if (fail) {
-      await this.stage.wait(500);
+      await this.presenter.wait(500);
       s.log.set(fail);
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       return;
     }
 
     const cost = substituteCost(mon);
     s.applyHp(user, -cost);
-    await this.animation.playSubstitute(
-      this.stage.spriteEl(user),
-      this.stage.fxEl,
-      this.stage.fieldEl,
-      () => s.setSubstitute(user, cost),
-    );
+    await this.presenter.substitute(user, () => s.setSubstitute(user, cost));
     s.log.set(L('battle.log.subSet', { name: monRef(mon) }));
-    await this.stage.wait(700);
+    await this.presenter.wait(700);
     await this.runBerryChecks([user]); // the HP cost can trigger a pinch berry
   }
 
@@ -851,9 +835,9 @@ export class MoveResolverService {
       const trigger = berryCheck(mon, this.state.rng);
       if (!trigger) continue;
       this.state.patchSlot(slot, trigger.patch);
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       this.state.log.set(trigger.message);
-      await this.stage.wait(850);
+      await this.presenter.wait(850);
     }
   }
 
@@ -888,10 +872,10 @@ export class MoveResolverService {
     }
     if (!msg) return false;
 
-    await this.stage.wait(400);
-    await this.animation.playShield(this.stage.spriteEl(t), this.stage.fxEl, this.stage.fieldEl);
+    await this.presenter.wait(400);
+    await this.presenter.blocked(t);
     s.log.set(msg);
-    await this.stage.wait(700);
+    await this.presenter.wait(700);
     return true;
   }
 
@@ -900,15 +884,13 @@ export class MoveResolverService {
     const s = this.state;
     const id = move.showdownId;
     const name = monRef(s.monAt(user)!);
-    const fx = this.stage.fxEl;
-    const fieldEl = this.stage.fieldEl;
     s.log.set(L('battle.log.usesMove', { name, move: moveRef(move) }));
-    this.audio.playMove(id);
+    this.presenter.moveSound(move);
 
     const fail = async () => {
-      await this.stage.wait(500);
+      await this.presenter.wait(500);
       s.log.set(L('battle.log.failed'));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
     };
 
     if (PROTECT_MOVES.has(id)) {
@@ -919,21 +901,9 @@ export class MoveResolverService {
       }
       s.protectStreak[streakKey] = streak + 1;
       s.protectedSlots.set(slotKey(user), id);
-      if (this.animation.hasCustomAnimation(move)) {
-        await this.animation.playMove(
-          move,
-          this.stage.refsFor(user, livingFoes(user, s.field())[0] ?? user),
-        );
-      } else {
-        await this.animation.playShield(
-          this.stage.spriteEl(user),
-          fx,
-          fieldEl,
-          id === 'kingsshield' ? '#c9b458' : '#7fd3ff',
-        );
-      }
+      await this.presenter.protect(move, user, livingFoes(user, s.field())[0] ?? user);
       s.log.set(L('battle.log.protectSelf', { name }));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       return;
     }
 
@@ -941,21 +911,12 @@ export class MoveResolverService {
       const wide = id === 'wideguard';
       if (wide) s.sideGuards[user.side].wide = true;
       else s.sideGuards[user.side].quick = true;
-      await Promise.all(
-        livingSlots(user.side, s.field()).map((slot) =>
-          this.animation.playShield(
-            this.stage.spriteEl(slot),
-            fx,
-            fieldEl,
-            wide ? '#b98a4b' : '#e0703c',
-          ),
-        ),
-      );
+      await this.presenter.guard(move, livingSlots(user.side, s.field()));
       const team = L(
         user.side === 'player' ? 'battle.log.teamPlayer' : 'battle.log.teamOpponent',
       );
       s.log.set(L('battle.log.protectTeam', { move: moveRef(move), team }));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       return;
     }
 
@@ -963,18 +924,18 @@ export class MoveResolverService {
       const ally = livingAlly(user, s.field());
       if (!ally || s.moved.has(slotKey(ally))) return fail();
       s.helpingHand.add(slotKey(ally));
-      await this.animation.playMove(move, this.stage.refsFor(user, ally));
+      await this.presenter.playMove(move, user, ally);
       s.log.set(L('battle.log.helpingHand', { name, ally: monRef(s.monAt(ally)!) }));
-      await this.stage.wait(700);
+      await this.presenter.wait(700);
       return;
     }
 
     // Follow Me / Rage Powder: only meaningful with a partner to shield.
     if (!s.isDoubles()) return fail();
     s.redirector[user.side] = { slot: user, kind: id === 'ragepowder' ? 'ragepowder' : 'followme' };
-    await this.animation.playMove(move, this.stage.refsFor(user, user));
+    await this.presenter.playMove(move, user, user);
     s.log.set(L('battle.log.followMe', { name }));
-    await this.stage.wait(700);
+    await this.presenter.wait(700);
   }
 
   /** Moves that only affect the user or the field (Swords Dance, Recover, Rest, Spikes …). */
@@ -986,9 +947,9 @@ export class MoveResolverService {
     const s = this.state;
     const me = () => s.monAt(user)!;
     s.log.set(L('battle.log.usesMove', { name: monRef(me()), move: moveRef(move) }));
-    this.audio.playMove(move.showdownId);
+    this.presenter.moveSound(move);
     const foe = livingFoes(user, s.field())[0] ?? user;
-    await this.animation.playMove(move, this.stage.refsFor(user, foe), phase);
+    await this.presenter.playMove(move, user, foe, phase);
 
     const recovery = this.damageCalc.calculateRecovery(move, me(), 0);
     if (recovery.amount > 0) s.applyHp(user, recovery.amount);
@@ -1027,7 +988,7 @@ export class MoveResolverService {
     s.log.set(line);
 
     for (const msg of statLogs) {
-      await this.stage.wait(850);
+      await this.presenter.wait(850);
       s.log.set(msg);
     }
     await this.runBerryChecks([user]); // Rest + Chesto Berry, Curse + White Herb …

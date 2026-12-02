@@ -48,6 +48,7 @@ import { AudioService } from '../../core/services/audio.service';
 import { DamageCalcService } from '../../core/services/damage-calc.service';
 import { LanguageService } from '../../core/services/language.service';
 import { LogTextService } from '../../core/services/log-text.service';
+import { BATTLE_PRESENTER, DomPresenter } from './services/dom-presenter.service';
 import { MoveAnimationService } from '../../core/services/move-animation.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
@@ -83,6 +84,8 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     BattleSetupService,
     MoveResolverService,
     BattleFlowService,
+    DomPresenter,
+    { provide: BATTLE_PRESENTER, useExisting: DomPresenter },
   ],
   templateUrl: './battle.page.html',
   styleUrls: ['./battle.page.scss', './battle-portrait.scss', './battle-backgrounds.scss'],
