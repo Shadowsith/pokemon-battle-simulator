@@ -2,13 +2,13 @@
   <header class="ef-head">
     <ion-button fill="clear" class="back-link" routerLink="/team-select">
       <ion-icon slot="start" name="arrow-back" />
-      Zurück
+      {{ 'common.back' | translate }}
     </ion-button>
-    <h1>{{ texts.title }}</h1>
+    <h1>{{ modeKey + '.title' | translate }}</h1>
   </header>
 
   @if (view() === 'config') {
-    <p class="ef-hint">{{ fill(texts.hint) }}</p>
+    <p class="ef-hint">{{ modeKey + '.hint' | translate: hintParams() }}</p>
 
     <div class="region-list">
       @for (r of regions; track r.id) {
@@ -22,7 +22,7 @@
         >
           <span class="region-label">{{ r.label }}</span>
           @if (!r.available) {
-            <span class="region-badge">bald verfügbar</span>
+            <span class="region-badge">{{ 'eliteFour.badgeSoon' | translate }}</span>
           }
         </button>
       }
@@ -41,14 +41,14 @@
       }
     }
 
-    <div class="ef-format" role="radiogroup" aria-label="Kampfart">
+    <div class="ef-format" role="radiogroup" [attr.aria-label]="'eliteFour.formatAria' | translate">
       <button
         type="button"
         class="format-btn"
         [class.active]="selectedFormat() === 'singles'"
         (click)="setFormat('singles')"
       >
-        Einzelkampf
+        {{ 'format.singles' | translate }}
       </button>
       <button
         type="button"
@@ -57,11 +57,11 @@
         [disabled]="!canDouble()"
         (click)="setFormat('doubles')"
       >
-        Doppelkampf (2 vs 2)
+        {{ 'format.doublesVs' | translate }}
       </button>
     </div>
     @if (!canDouble()) {
-      <p class="ef-hint">Für Doppelkämpfe braucht dein aktives Team mindestens 2 Pokémon.</p>
+      <p class="ef-hint">{{ 'eliteFour.doublesNeed' | translate }}</p>
     }
 
     <div class="ef-actions">
@@ -70,20 +70,23 @@
         [disabled]="!teamService.activeReady() || !selectedRegion()?.available"
         (click)="startRun()"
       >
-        Herausforderung starten
+        {{ 'eliteFour.start' | translate }}
       </ion-button>
       @if (!teamService.activeReady()) {
-        <p class="ef-hint">Du brauchst ein kampfbereites aktives Team.</p>
+        <p class="ef-hint">{{ 'eliteFour.needReady' | translate }}</p>
       }
     </div>
   } @else {
     @if (run(); as r) {
       <h2 class="ef-region-title">
-        {{ runRegion()?.label }}@if (r.format === 'doubles') {
-          <span class="format-tag">Doppel</span>
+        {{ runRegion()?.label }}
+        @if (r.format === 'doubles') {
+          <span class="format-tag">{{ 'eliteFour.doublesTag' | translate }}</span>
         }
         @if (badgeCount(); as b) {
-          <span class="badge-count">Orden: {{ b.earned }} / {{ b.total }}</span>
+          <span class="badge-count">{{
+            'eliteFour.badges' | translate: { earned: b.earned, total: b.total }
+          }}</span>
         }
       </h2>
 
@@ -92,13 +95,25 @@
           <li class="track-row" [class]="'state-' + row.state">
             <span class="track-mark">
               @switch (row.state) {
-                @case ('beaten') { ✓ }
-                @case ('next') { ▶ }
-                @case ('lost') { ✕ }
-                @default { {{ i + 1 }} }
+                @case ('beaten') {
+                  ✓
+                }
+                @case ('next') {
+                  ▶
+                }
+                @case ('lost') {
+                  ✕
+                }
+                @default {
+                  {{ i + 1 }}
+                }
               }
             </span>
-            <img class="track-avatar" [src]="avatarPath(row.member.trainerId)" [alt]="row.member.name" />
+            <img
+              class="track-avatar"
+              [src]="avatarPath(row.member.trainerId)"
+              [alt]="row.member.name"
+            />
             <span class="track-id">
               <span class="track-name">{{ row.member.name }}</span>
               <span class="track-title">{{ row.member.title }}</span>
@@ -108,7 +123,11 @@
                 class="badge-chip"
                 [class.earned]="row.state === 'beaten'"
                 [style.--badge-color]="typeColor(leader.type)"
-                [title]="row.state === 'beaten' ? leader.badge + ' erhalten' : leader.badge"
+                [title]="
+                  row.state === 'beaten'
+                    ? ('eliteFour.badgeEarned' | translate: { badge: leader.badge })
+                    : leader.badge
+                "
                 >{{ leader.badge }}</span
               >
             }
@@ -120,25 +139,37 @@
         @case ('active') {
           <div class="ef-panel">
             @if (nextMember(); as m) {
-              <p class="panel-line">Nächster Kampf: <strong>{{ m.name }}</strong></p>
-              <ion-button expand="block" (click)="startNextFight()">Kampf starten</ion-button>
+              <p class="panel-line">{{ 'eliteFour.nextFight' | translate: { name: m.name } }}</p>
+              <ion-button expand="block" (click)="startNextFight()">{{
+                'eliteFour.startFight' | translate
+              }}</ion-button>
             }
-            <ion-button expand="block" fill="clear" color="medium" (click)="newRun()">Aufgeben</ion-button>
+            <ion-button expand="block" fill="clear" color="medium" (click)="newRun()">{{
+              'eliteFour.forfeit' | translate
+            }}</ion-button>
           </div>
         }
         @case ('won') {
           <div class="ef-panel win">
-            <p class="panel-headline">{{ fill(texts.won, runRegion()) }}</p>
-            <ion-button expand="block" (click)="restartRun()">Neue Runde</ion-button>
-            <ion-button expand="block" fill="outline" (click)="toMenu()">Zum Menü</ion-button>
+            <p class="panel-headline">{{ modeKey + '.won' | translate: wonParams() }}</p>
+            <ion-button expand="block" (click)="restartRun()">{{
+              'eliteFour.restart' | translate
+            }}</ion-button>
+            <ion-button expand="block" fill="outline" (click)="toMenu()">{{
+              'eliteFour.toMenu' | translate
+            }}</ion-button>
           </div>
         }
         @case ('lost') {
           <div class="ef-panel loss">
-            <p class="panel-headline">{{ r.lostTo }} hat dich besiegt.</p>
-            <p class="panel-line">{{ texts.lost }}</p>
-            <ion-button expand="block" (click)="restartRun()">Von vorn beginnen</ion-button>
-            <ion-button expand="block" fill="outline" (click)="toMenu()">Zum Menü</ion-button>
+            <p class="panel-headline">{{ 'eliteFour.lostTo' | translate: { name: r.lostTo } }}</p>
+            <p class="panel-line">{{ modeKey + '.lost' | translate }}</p>
+            <ion-button expand="block" (click)="restartRun()">{{
+              'eliteFour.restartAll' | translate
+            }}</ion-button>
+            <ion-button expand="block" fill="outline" (click)="toMenu()">{{
+              'eliteFour.toMenu' | translate
+            }}</ion-button>
           </div>
         }
       }

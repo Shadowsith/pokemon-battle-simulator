@@ -17,7 +17,7 @@ import {
   protectBlocks,
   protectSuccessChance,
   resolveTargets,
-  slotKey
+  slotKey,
 } from '../../../core/battle/battle-format';
 import {
   balloonPops,
@@ -29,7 +29,7 @@ import {
   lifeOrbRecoil,
   offenseMods,
   retaliation,
-  shellBellHeal
+  shellBellHeal,
 } from '../../../core/battle/item-effects';
 import { bellyDrumCost, canBellyDrum } from '../../../core/battle/belly-drum';
 import { NON_GHOST_CURSE, castsGhostCurse, curseCost } from '../../../core/battle/curse';
@@ -37,9 +37,15 @@ import { ENCORE_TURNS, canEncore } from '../../../core/battle/encore';
 import { TEAM_CURE_MOVES, cureTeamStatus } from '../../../core/battle/heal-bell';
 import { painSplitHp } from '../../../core/battle/pain-split';
 import { FUTURE_ATTACK_TURNS, FutureAttack, isFutureMove } from '../../../core/battle/future-sight';
-import { bypassesSubstitute, canAffordSubstitute, hitSubstitute, substituteCost } from '../../../core/battle/substitute';
+import {
+  bypassesSubstitute,
+  canAffordSubstitute,
+  hitSubstitute,
+  substituteCost,
+} from '../../../core/battle/substitute';
 import { AudioService } from '../../../core/services/audio.service';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
+import { LanguageService } from '../../../core/services/language.service';
 import { MoveAnimationService } from '../../../core/services/move-animation.service';
 import { StatChangeService } from '../../../core/services/stat-change.service';
 import { StatusService } from '../../../core/services/status.service';
@@ -75,6 +81,11 @@ export class MoveResolverService {
   private readonly statChange = inject(StatChangeService);
   private readonly animation = inject(MoveAnimationService);
   private readonly audio = inject(AudioService);
+  private readonly lang = inject(LanguageService);
+
+  /** Translator for log lines, also handed to the pure helpers (battle-messages, item-effects). */
+  private readonly t = (key: string, params?: Record<string, unknown>): string =>
+    this.lang.t(key, params);
 
   /**
    * Plays one move from `user`. Protection / support moves (Protect, Wide
@@ -94,7 +105,7 @@ export class MoveResolverService {
     // --- recharge turn: a move like Hyper Beam forces its user to sit out ---
     if (myCharge?.recharge) {
       s.setCharge(user, null);
-      s.log.set(`${attacker.name} muss sich von der Attacke erholen!`);
+      s.log.set(this.lang.t('battle.log.recharge', { name: attacker.name }));
       await this.stage.wait(900);
       return;
     }
@@ -127,7 +138,12 @@ export class MoveResolverService {
     const streakKey = s.streakKey(user);
     if (!PROTECT_MOVES.has(id)) s.protectStreak[streakKey] = 0;
 
-    if (PROTECT_MOVES.has(id) || SIDE_GUARD_MOVES.has(id) || id === 'helpinghand' || REDIRECT_MOVES.has(id)) {
+    if (
+      PROTECT_MOVES.has(id) ||
+      SIDE_GUARD_MOVES.has(id) ||
+      id === 'helpinghand' ||
+      REDIRECT_MOVES.has(id)
+    ) {
       await this.performSupportMove(move, user, streakKey);
       return;
     }
@@ -161,13 +177,13 @@ export class MoveResolverService {
     let aim = chosen;
     if (this.damageCalc.isChargeMove(move) && !myCharge && hasPowerHerb(attacker)) {
       s.consumeItem(user);
-      s.log.set(`${attacker.name} ist dank Energiekraut sofort bereit!`);
+      s.log.set(this.lang.t('battle.log.powerHerb', { name: attacker.name }));
       await this.stage.wait(800);
       phase = 'release';
     } else if (this.damageCalc.isChargeMove(move) && !myCharge) {
       const semiInvuln = this.damageCalc.isSemiInvulnMove(move);
       s.setCharge(user, { move, semiInvuln, target: chosen });
-      s.log.set(chargeMessage(attacker.name, move));
+      s.log.set(chargeMessage(this.t, attacker.name, move));
       this.audio.playMove(id);
       const foe = livingFoes(user, s.field())[0] ?? user;
       await this.animation.playMove(move, this.stage.refsFor(user, foe), 'charge');
@@ -188,14 +204,21 @@ export class MoveResolverService {
       await this.performSelfMove(move, user, phase);
       return;
     }
-    const targets = applyRedirection(res.targets, move, user, attacker.types, s.redirector[otherSide(side)], field);
+    const targets = applyRedirection(
+      res.targets,
+      move,
+      user,
+      attacker.types,
+      s.redirector[otherSide(side)],
+      field,
+    );
 
-    s.log.set(`${attacker.name} setzt ${move.name} ein...`);
+    s.log.set(this.lang.t('battle.log.usesMove', { name: attacker.name, move: move.name }));
     this.audio.playMove(id);
 
     if (!targets.length) {
       await this.stage.wait(650);
-      s.log.set('Aber es misslang!');
+      s.log.set(this.lang.t('battle.log.failed'));
       await this.stage.wait(700);
       this.queueRecharge(user, move);
       return;
@@ -209,7 +232,7 @@ export class MoveResolverService {
       const tm = s.monAt(t)!;
       if (s.chargeOf(t)?.semiInvuln) {
         await this.stage.wait(650);
-        s.log.set(`Doch ${tm.name} ist nicht zu sehen!`);
+        s.log.set(this.lang.t('battle.log.notVisible', { name: tm.name }));
         await this.stage.wait(700);
         continue;
       }
@@ -217,34 +240,38 @@ export class MoveResolverService {
       // Encore fails on a Pokémon that hasn't moved yet, is already encored, or last used an un-encorable move.
       if (id === 'encore' && !canEncore(s.lastMoves[slotKey(t)], !!s.encores[slotKey(t)])) {
         await this.stage.wait(500);
-        s.log.set('Aber es misslang!');
+        s.log.set(this.lang.t('battle.log.failed'));
         await this.stage.wait(700);
         continue;
       }
       // Whirlwind / Roar fail when there's nobody left to drag in.
       if (this.damageCalc.isStatusMove(move) && forcesSwitch(move) && !s.bench(t.side).length) {
         await this.stage.wait(500);
-        s.log.set('Aber es misslang!');
+        s.log.set(this.lang.t('battle.log.failed'));
         await this.stage.wait(700);
         continue;
       }
       if (this.damageCalc.isStatusMove(move) && this.behindSubstitute(move, user, t)) {
         await this.stage.wait(500);
-        s.log.set('Aber es misslang!');
+        s.log.set(this.lang.t('battle.log.failed'));
         await this.stage.wait(700);
         continue;
       }
       if (defenseMods(tm, move, this.damageCalc.effectiveness(move, tm)).immune) {
         s.patchSlot(t, { itemRevealed: true });
         await this.stage.wait(500);
-        s.log.set(`${tm.name} schwebt dank Luftballon über der Attacke!`);
+        s.log.set(this.lang.t('battle.log.airBalloonFloat', { name: tm.name }));
         await this.stage.wait(750);
         continue;
       }
       if (!this.damageCalc.rollHit(move, me(), tm)) {
         await this.stage.wait(480);
         await this.animation.playDodge(this.stage.spriteEl(t));
-        s.log.set(spread ? `${tm.name} weicht aus!` : `Die Attacke von ${attacker.name} ging daneben!`);
+        s.log.set(
+          spread
+            ? this.lang.t('battle.log.evaded', { name: tm.name })
+            : this.lang.t('battle.log.missed', { name: attacker.name }),
+        );
         await this.stage.wait(650);
         missed++;
         continue;
@@ -256,7 +283,7 @@ export class MoveResolverService {
       const crash = missed ? this.damageCalc.crashDamage(move, me()) : 0; // Jump Kick / Hi Jump Kick
       if (crash > 0) {
         s.applyHp(user, -crash);
-        s.log.set(`Die Attacke von ${attacker.name} ging daneben! ${attacker.name} verletzt sich dabei selbst!`);
+        s.log.set(this.lang.t('battle.log.crash', { name: attacker.name }));
         await this.stage.wait(650);
         await this.runBerryChecks([user]);
       }
@@ -265,7 +292,8 @@ export class MoveResolverService {
     }
 
     await this.animation.playMove(move, this.stage.refsFor(user, hits[0]), phase);
-    for (const t of hits.slice(1)) await this.animation.playHitFlash(this.stage.spriteEl(t), typeColor(move.type));
+    for (const t of hits.slice(1))
+      await this.animation.playHitFlash(this.stage.spriteEl(t), typeColor(move.type));
 
     // --- damage, status and stat changes per target ---
     const ctx: HitContext = {
@@ -273,16 +301,21 @@ export class MoveResolverService {
       helped: s.helpingHand.has(slotKey(user)),
       statLogs: [],
       itemLogs: [],
-      userChangesDone: false
+      userChangesDone: false,
     };
     const { statLogs, itemLogs } = ctx;
-    const results: { slot: Slot; dealt: number; statusMsg: string | null; sub?: 'hit' | 'broke' }[] = [];
+    const results: {
+      slot: Slot;
+      dealt: number;
+      statusMsg: string | null;
+      sub?: 'hit' | 'broke';
+    }[] = [];
     let totalDealt = 0;
 
     // A gem boosts the whole move (every target) and is used up afterwards.
     const gem = offenseMods(me(), move, 1).gem;
     if (gem) {
-      s.log.set(`Das ${gem.name} verstärkt ${move.name}!`);
+      s.log.set(this.lang.t('battle.log.gemBoost', { gem: gem.name, move: move.name }));
       await this.stage.wait(750);
     }
     let lifeOrb = false;
@@ -306,12 +339,12 @@ export class MoveResolverService {
       if (bell > 0 && me().currentHp < me().maxHp) {
         s.applyHp(user, bell);
         s.patchSlot(user, { itemRevealed: true });
-        itemLogs.push(`${me().name} füllt mit der Muschelglocke etwas KP auf.`);
+        itemLogs.push(this.lang.t('battle.log.shellBell', { name: me().name }));
       }
       if (lifeOrb) {
         s.applyHp(user, -lifeOrbRecoil(me()));
         s.patchSlot(user, { itemRevealed: true });
-        itemLogs.push(`${me().name} wird durch den Leben-Orb geschwächt.`);
+        itemLogs.push(this.lang.t('battle.log.lifeOrb', { name: me().name }));
       }
     }
 
@@ -320,24 +353,28 @@ export class MoveResolverService {
       const foe = s.monAt(r.slot)!;
       let line: string;
       if (r.sub) {
-        return `Der Delegator steckt den Treffer für ${foe.name} ein!`;
+        return this.lang.t('battle.log.subTakes', { name: foe.name });
       } else if (foe.currentHp <= 0) {
-        line = `${foe.name} wurde besiegt!`;
+        line = this.lang.t('battle.log.monFainted', { name: foe.name });
       } else if (recovery.kind === 'drain' && recovery.amount > 0) {
-        line = `${move.name} trifft ${foe.name}! ${me().name} saugt Energie ab.`;
+        line = this.lang.t('battle.log.drain', {
+          move: move.name,
+          name: foe.name,
+          user: me().name,
+        });
       } else if (r.dealt > 0) {
-        line = `${move.name} trifft ${foe.name}!`;
+        line = this.lang.t('battle.log.hit', { move: move.name, name: foe.name });
       } else if (r.statusMsg) {
         return r.statusMsg;
       } else if (id === 'encore') {
         s.encores[slotKey(r.slot)] = { move: s.lastMoves[slotKey(r.slot)], turns: ENCORE_TURNS };
-        return `${foe.name} gibt eine Zugabe!`;
+        return this.lang.t('battle.log.encoreStart', { name: foe.name });
       } else if (forcesSwitch(move)) {
         return ''; // Whirlwind / Roar: the drag-out below has its own line
       } else if (statLogs.length > 0) {
         line = statLogs.shift() as string; // a pure stat move - lead with the first change
       } else {
-        line = `${move.name} zeigt keine Wirkung …`;
+        line = this.lang.t('battle.log.noEffect', { move: move.name });
       }
       return r.statusMsg ? `${line} ${r.statusMsg}` : line;
     });
@@ -345,12 +382,12 @@ export class MoveResolverService {
 
     const anyAlive = results.some((r) => s.alive(r.slot));
     if (recoil.kind === 'selfKo' && anyAlive) {
-      line = `${me().name} setzt alles auf eine Karte!`;
+      line = this.lang.t('battle.log.finalGambit', { name: me().name });
     } else if (recoil.kind === 'recoil') {
       line +=
         me().currentHp <= 0
-          ? ` ${me().name} bricht durch den Rückstoß zusammen.`
-          : ` ${me().name} nimmt Rückstoß-Schaden.`;
+          ? this.lang.t('battle.log.recoilCrash', { name: me().name })
+          : this.lang.t('battle.log.recoil', { name: me().name });
     }
     if (line) s.log.set(line);
     // A multi-target summary needs a beat to be read before faint messages replace it.
@@ -360,7 +397,7 @@ export class MoveResolverService {
     for (const r of results.filter((x) => x.sub === 'broke')) {
       await this.stage.wait(750);
       await this.removeSubstitute(r.slot);
-      s.log.set(`Der Delegator von ${s.monAt(r.slot)!.name} verschwindet!`);
+      s.log.set(this.lang.t('battle.log.subGone', { name: s.monAt(r.slot)!.name }));
       await this.stage.wait(400);
     }
 
@@ -384,12 +421,7 @@ export class MoveResolverService {
    * reactions, status infliction or thaw, and stat-stage changes. Log lines
    * for items and stats go into `ctx`.
    */
-  private resolveHit(
-    move: Move,
-    user: Slot,
-    t: Slot,
-    ctx: HitContext
-  ): HitResult {
+  private resolveHit(move: Move, user: Slot, t: Slot, ctx: HitContext): HitResult {
     const s = this.state;
     const me = () => s.monAt(user)!;
     const defender = s.monAt(t)!;
@@ -397,7 +429,7 @@ export class MoveResolverService {
       const hp = painSplitHp(me(), defender);
       s.applyHp(user, hp.user - me().currentHp);
       s.applyHp(t, hp.target - defender.currentHp);
-      return { dealt: 0, statusMsg: 'Die Pokémon teilen ihre Schmerzen!', lifeOrb: false };
+      return { dealt: 0, statusMsg: this.lang.t('battle.log.painSplit'), lifeOrb: false };
     }
     const eff = this.damageCalc.effectiveness(move, defender);
     const om = offenseMods(me(), move, eff);
@@ -410,7 +442,7 @@ export class MoveResolverService {
       powerMult: om.powerMult,
       atkStatMult: om.atkStatMult,
       defStatMult: dm.defStatMult,
-      finalMult: om.finalMult * dm.finalMult
+      finalMult: om.finalMult * dm.finalMult,
     });
     // A Substitute takes the hit instead: no HP loss, items, status or stat drops on the target.
     if (this.behindSubstitute(move, user, t)) {
@@ -420,7 +452,12 @@ export class MoveResolverService {
         if (left > 0) s.setSubstitute(t, left); // a broken doll is removed after the log line
       }
       this.applyStatChanges(move, user, t, absorbed, ctx, false);
-      return { dealt: absorbed, statusMsg: null, lifeOrb: om.lifeOrb, sub: absorbed > 0 ? (left > 0 ? 'hit' : 'broke') : undefined };
+      return {
+        dealt: absorbed,
+        statusMsg: null,
+        lifeOrb: om.lifeOrb,
+        sub: absorbed > 0 ? (left > 0 ? 'hit' : 'broke') : undefined,
+      };
     }
 
     const sash = focusSashCap(defender, raw);
@@ -433,17 +470,19 @@ export class MoveResolverService {
     // --- defender items reacting to the hit ---
     if (dm.berry && dealt > 0) {
       s.consumeItem(t);
-      ctx.itemLogs.push(`${defender.name} isst seine ${dm.berry.name} und schwächt den Treffer ab!`);
+      ctx.itemLogs.push(
+        this.lang.t('battle.log.berryWeaken', { name: defender.name, berry: dm.berry.name }),
+      );
     }
     if (sash.used) {
       s.consumeItem(t);
-      ctx.itemLogs.push(`${defender.name} hält dank Fokusgurt durch!`);
+      ctx.itemLogs.push(this.lang.t('battle.log.focusSash', { name: defender.name }));
     }
     if (balloonPops(defender, dealt) && s.monAt(t)!.item === 'airballoon') {
       s.consumeItem(t);
-      ctx.itemLogs.push(`Der Luftballon von ${defender.name} ist geplatzt!`);
+      ctx.itemLogs.push(this.lang.t('battle.log.balloonPop', { name: defender.name }));
     }
-    const hurt = retaliation(me(), defender, move, dealt);
+    const hurt = retaliation(me(), defender, move, dealt, this.t);
     if (hurt) {
       s.applyHp(user, -hurt.damage);
       if (hurt.consumed) s.consumeItem(t);
@@ -457,7 +496,7 @@ export class MoveResolverService {
     if (now.currentHp > 0) {
       if (now.status.major === 'frz' && dealt > 0 && this.status.isFireMove(move)) {
         s.patchSlot(t, { status: { ...now.status, major: null } });
-        statusMsg = `${now.name} ist aufgetaut!`;
+        statusMsg = this.lang.t('battle.log.status.thawed', { name: now.name });
       } else {
         const inflicted = this.status.rollInfliction(move, now, dealt);
         if (inflicted) {
@@ -476,27 +515,36 @@ export class MoveResolverService {
    * The user's own changes apply once per move; the target's only when
    * `toTarget` (not when a Substitute took the hit).
    */
-  private applyStatChanges(move: Move, user: Slot, t: Slot, dealt: number, ctx: HitContext, toTarget: boolean): void {
+  private applyStatChanges(
+    move: Move,
+    user: Slot,
+    t: Slot,
+    dealt: number,
+    ctx: HitContext,
+    toTarget: boolean,
+  ): void {
     const s = this.state;
     const me = s.monAt(user)!;
     const sc = this.statChange.resolve(move, s.monAt(t)!.types, dealt);
     if (!ctx.userChangesDone && Object.keys(sc.toUser).length) {
       const res = this.statChange.apply(me.boosts, sc.toUser);
       s.patchSlot(user, { boosts: res.boosts });
-      for (const ch of res.changes) ctx.statLogs.push(statChangeMessage(me.name, ch));
+      for (const ch of res.changes) ctx.statLogs.push(statChangeMessage(this.t, me.name, ch));
       ctx.userChangesDone = true;
     }
     const tgt = s.monAt(t)!;
     if (toTarget && tgt.currentHp > 0 && Object.keys(sc.toTarget).length) {
       const res = this.statChange.apply(tgt.boosts, sc.toTarget);
       s.patchSlot(t, { boosts: res.boosts });
-      for (const ch of res.changes) ctx.statLogs.push(statChangeMessage(tgt.name, ch));
+      for (const ch of res.changes) ctx.statLogs.push(statChangeMessage(this.t, tgt.name, ch));
     }
   }
 
   /** `move` from `user` hits the Substitute standing in front of `t` (never the user's own). */
   private behindSubstitute(move: Move, user: Slot, t: Slot): boolean {
-    return slotKey(t) !== slotKey(user) && this.state.substituteOf(t) > 0 && !bypassesSubstitute(move);
+    return (
+      slotKey(t) !== slotKey(user) && this.state.substituteOf(t) > 0 && !bypassesSubstitute(move)
+    );
   }
 
   /**
@@ -504,16 +552,26 @@ export class MoveResolverService {
    * (and not shielded by a Substitute) is blown off the field; the flow then
    * drags a random reserve in. Without a reserve nothing happens.
    */
-  private async dragOut(move: Move, user: Slot, results: { slot: Slot; dealt: number; sub?: 'hit' | 'broke' }[]): Promise<void> {
+  private async dragOut(
+    move: Move,
+    user: Slot,
+    results: { slot: Slot; dealt: number; sub?: 'hit' | 'broke' }[],
+  ): Promise<void> {
     const s = this.state;
     const damaging = !this.damageCalc.isStatusMove(move);
     for (const r of results) {
-      if (!s.alive(r.slot) || r.sub || (damaging && r.dealt <= 0) || !s.bench(r.slot.side).length) continue;
+      if (!s.alive(r.slot) || r.sub || (damaging && r.dealt <= 0) || !s.bench(r.slot.side).length)
+        continue;
       const name = s.monAt(r.slot)!.name;
       await this.stage.wait(damaging ? 600 : 200);
       const away = r.slot.side === 'opponent' ? 1 : -1; // off its own screen edge
       await this.animation.playBlownAway(this.stage.spriteEl(r.slot), away);
-      s.log.set(move.showdownId === 'whirlwind' ? `${name} wurde weggeweht!` : `${name} wurde aus dem Kampf gedrängt!`);
+      s.log.set(
+        this.lang.t(
+          move.showdownId === 'whirlwind' ? 'battle.log.whirlwind' : 'battle.log.forcedOut',
+          { name },
+        ),
+      );
       await this.stage.wait(800);
       s.dragOuts.push(r.slot);
     }
@@ -522,8 +580,11 @@ export class MoveResolverService {
   /** A broken Substitute in `slot` fades away and the Pokémon behind it shows again. */
   private async removeSubstitute(slot: Slot): Promise<void> {
     if (this.state.substituteOf(slot) <= 0) return;
-    await this.animation.playSubstituteFade(this.stage.spriteEl(slot), this.stage.fxEl, this.stage.fieldEl, () =>
-      this.state.setSubstitute(slot, 0)
+    await this.animation.playSubstituteFade(
+      this.stage.spriteEl(slot),
+      this.stage.fxEl,
+      this.stage.fieldEl,
+      () => this.state.setSubstitute(slot, 0),
     );
   }
 
@@ -534,13 +595,13 @@ export class MoveResolverService {
   private async performFutureSight(move: Move, user: Slot, chosen: Slot | null): Promise<void> {
     const s = this.state;
     const name = s.monAt(user)!.name;
-    s.log.set(`${name} setzt ${move.name} ein...`);
+    s.log.set(this.lang.t('battle.log.usesMove', { name, move: move.name }));
     this.audio.playMove(move.showdownId);
     const res = resolveTargets(move, user, chosen, s.field());
     const target = res.kind === 'targets' ? res.targets[0] : undefined;
     if (!target || s.futureAttacks[slotKey(target)]) {
       await this.stage.wait(650);
-      s.log.set('Aber es misslang!');
+      s.log.set(this.lang.t('battle.log.failed'));
       await this.stage.wait(700);
       return;
     }
@@ -550,9 +611,14 @@ export class MoveResolverService {
       target,
       side: user.side,
       partyIdx: s.partyIdxAt(user),
-      turns: FUTURE_ATTACK_TURNS
+      turns: FUTURE_ATTACK_TURNS,
     };
-    s.log.set(move.showdownId === 'doomdesire' ? `${name} beschwört Kismetwunsch herauf!` : `${name} sah eine Attacke voraus!`);
+    s.log.set(
+      this.lang.t(
+        move.showdownId === 'doomdesire' ? 'battle.log.doomDesire' : 'battle.log.futureSight',
+        { name },
+      ),
+    );
     await this.stage.wait(850);
   }
 
@@ -569,11 +635,11 @@ export class MoveResolverService {
     if (!defender || defender.currentHp <= 0) return;
     const { move } = attack;
     const attacker = s.teamOf(attack.side)[attack.partyIdx];
-    s.log.set(`${defender.name} wird von ${move.name} getroffen!`);
+    s.log.set(this.lang.t('battle.log.hit', { move: move.name, name: defender.name }));
     const eff = this.damageCalc.effectiveness(move, defender);
     if (!attacker || eff === 0) {
       await this.stage.wait(650);
-      s.log.set(`${move.name} zeigt keine Wirkung …`);
+      s.log.set(this.lang.t('battle.log.noEffect', { move: move.name }));
       await this.stage.wait(750);
       return;
     }
@@ -582,7 +648,7 @@ export class MoveResolverService {
     const dm = defenseMods(defender, move, eff);
     const raw = this.damageCalc.calculateDamage(attacker, defender, move, {
       defStatMult: dm.defStatMult,
-      finalMult: dm.finalMult
+      finalMult: dm.finalMult,
     });
 
     // A Substitute takes the hit instead.
@@ -590,7 +656,7 @@ export class MoveResolverService {
       const { absorbed, left } = hitSubstitute(s.substituteOf(t), raw);
       if (absorbed <= 0) return;
       this.audio.playHit(eff);
-      s.log.set(`Der Delegator steckt den Treffer für ${defender.name} ein!`);
+      s.log.set(this.lang.t('battle.log.subTakes', { name: defender.name }));
       if (left > 0) {
         s.setSubstitute(t, left);
         await this.stage.wait(800);
@@ -598,7 +664,7 @@ export class MoveResolverService {
       }
       await this.stage.wait(750);
       await this.removeSubstitute(t);
-      s.log.set(`Der Delegator von ${defender.name} verschwindet!`);
+      s.log.set(this.lang.t('battle.log.subGone', { name: defender.name }));
       await this.stage.wait(600);
       return;
     }
@@ -612,13 +678,15 @@ export class MoveResolverService {
     const itemLogs: string[] = [];
     if (dm.berry && dealt > 0) {
       s.consumeItem(t);
-      itemLogs.push(`${defender.name} isst seine ${dm.berry.name} und schwächt den Treffer ab!`);
+      itemLogs.push(
+        this.lang.t('battle.log.berryWeaken', { name: defender.name, berry: dm.berry.name }),
+      );
     }
     if (sash.used) {
       s.consumeItem(t);
-      itemLogs.push(`${defender.name} hält dank Fokusgurt durch!`);
+      itemLogs.push(this.lang.t('battle.log.focusSash', { name: defender.name }));
     }
-    if (!s.alive(t)) s.log.set(`${defender.name} wurde besiegt!`);
+    if (!s.alive(t)) s.log.set(this.lang.t('battle.log.monFainted', { name: defender.name }));
     for (const msg of itemLogs) {
       await this.stage.wait(850);
       s.log.set(msg);
@@ -631,12 +699,12 @@ export class MoveResolverService {
   private async performDestinyBond(move: Move, user: Slot): Promise<void> {
     const s = this.state;
     const name = s.monAt(user)!.name;
-    s.log.set(`${name} setzt ${move.name} ein...`);
+    s.log.set(this.lang.t('battle.log.usesMove', { name, move: move.name }));
     this.audio.playMove(move.showdownId);
     const foe = livingFoes(user, s.field())[0] ?? user;
     await this.animation.playMove(move, this.stage.refsFor(user, foe));
     s.destinyBonds.add(slotKey(user));
-    s.log.set(`${name} will den Angreifer mit sich nehmen!`);
+    s.log.set(this.lang.t('battle.log.destinyBond', { name }));
     await this.stage.wait(800);
   }
 
@@ -645,11 +713,17 @@ export class MoveResolverService {
     const s = this.state;
     for (const r of results) {
       const key = slotKey(r.slot);
-      if (key === slotKey(user) || !s.destinyBonds.has(key) || s.alive(r.slot) || !s.alive(user)) continue;
+      if (key === slotKey(user) || !s.destinyBonds.has(key) || s.alive(r.slot) || !s.alive(user))
+        continue;
       s.destinyBonds.delete(key);
       await this.stage.wait(700);
       s.applyHp(user, -s.monAt(user)!.currentHp);
-      s.log.set(`${s.monAt(r.slot)!.name} nimmt ${s.monAt(user)!.name} mit sich!`);
+      s.log.set(
+        this.lang.t('battle.log.takesWith', {
+          name: s.monAt(r.slot)!.name,
+          user: s.monAt(user)!.name,
+        }),
+      );
       await this.stage.wait(900);
     }
   }
@@ -662,7 +736,7 @@ export class MoveResolverService {
   private async performCurse(move: Move, user: Slot, chosen: Slot | null): Promise<void> {
     const s = this.state;
     const mon = s.monAt(user)!;
-    s.log.set(`${mon.name} setzt ${move.name} ein...`);
+    s.log.set(this.lang.t('battle.log.usesMove', { name: mon.name, move: move.name }));
     this.audio.playMove(move.showdownId);
     const foes = livingFoes(user, s.field());
 
@@ -672,7 +746,7 @@ export class MoveResolverService {
       s.patchSlot(user, { boosts: res.boosts });
       for (const [i, ch] of res.changes.entries()) {
         if (i) await this.stage.wait(850);
-        s.log.set(statChangeMessage(mon.name, ch));
+        s.log.set(statChangeMessage(this.t, mon.name, ch));
       }
       await this.stage.wait(700);
       await this.runBerryChecks([user]); // White Herb resets the Speed drop
@@ -682,14 +756,14 @@ export class MoveResolverService {
     const t = chosen && chosen.side !== user.side && s.alive(chosen) ? chosen : (foes[0] ?? null);
     if (!t || s.cursed.has(slotKey(t))) {
       await this.stage.wait(500);
-      s.log.set('Aber es misslang!');
+      s.log.set(this.lang.t('battle.log.failed'));
       await this.stage.wait(700);
       return;
     }
     s.applyHp(user, -curseCost(mon));
     await this.animation.playMove(move, this.stage.refsFor(user, t));
     s.cursed.add(slotKey(t));
-    s.log.set(`${mon.name} halbiert seine KP und belegt ${s.monAt(t)!.name} mit einem Fluch!`);
+    s.log.set(this.lang.t('battle.log.curse', { name: mon.name, target: s.monAt(t)!.name }));
     await this.stage.wait(800);
     await this.runBerryChecks([user]);
   }
@@ -698,11 +772,11 @@ export class MoveResolverService {
   private async performBellyDrum(move: Move, user: Slot): Promise<void> {
     const s = this.state;
     const mon = s.monAt(user)!;
-    s.log.set(`${mon.name} setzt ${move.name} ein...`);
+    s.log.set(this.lang.t('battle.log.usesMove', { name: mon.name, move: move.name }));
     this.audio.playMove(move.showdownId);
     if (!canBellyDrum(mon)) {
       await this.stage.wait(500);
-      s.log.set('Aber es misslang!');
+      s.log.set(this.lang.t('battle.log.failed'));
       await this.stage.wait(700);
       return;
     }
@@ -710,7 +784,7 @@ export class MoveResolverService {
     const foe = livingFoes(user, s.field())[0] ?? user;
     await this.animation.playMove(move, this.stage.refsFor(user, foe));
     s.patchSlot(user, { boosts: { ...s.monAt(user)!.boosts, atk: 6 } });
-    s.log.set(`${mon.name} halbiert seine KP und maximiert seinen Angriff!`);
+    s.log.set(this.lang.t('battle.log.bellyDrum', { name: mon.name }));
     await this.stage.wait(800);
     await this.runBerryChecks([user]); // the HP cost can trigger a pinch berry
   }
@@ -722,11 +796,11 @@ export class MoveResolverService {
    */
   private async performBatonPass(move: Move, user: Slot): Promise<void> {
     const s = this.state;
-    s.log.set(`${s.monAt(user)!.name} setzt ${move.name} ein...`);
+    s.log.set(this.lang.t('battle.log.usesMove', { name: s.monAt(user)!.name, move: move.name }));
     this.audio.playMove(move.showdownId);
     if (!s.bench(user.side).length) {
       await this.stage.wait(500);
-      s.log.set('Aber es misslang!');
+      s.log.set(this.lang.t('battle.log.failed'));
       await this.stage.wait(700);
       return;
     }
@@ -742,12 +816,13 @@ export class MoveResolverService {
   private async performSubstitute(move: Move, user: Slot): Promise<void> {
     const s = this.state;
     const mon = s.monAt(user)!;
-    s.log.set(`${mon.name} setzt ${move.name} ein...`);
+    s.log.set(this.lang.t('battle.log.usesMove', { name: mon.name, move: move.name }));
     this.audio.playMove(move.showdownId);
 
     let fail: string | null = null;
-    if (s.substituteOf(user) > 0) fail = `${mon.name} hat bereits einen Delegator!`;
-    else if (!canAffordSubstitute(mon)) fail = `Aber ${mon.name} hat zu wenig KP für einen Delegator!`;
+    if (s.substituteOf(user) > 0) fail = this.lang.t('battle.log.subExists', { name: mon.name });
+    else if (!canAffordSubstitute(mon))
+      fail = this.lang.t('battle.log.subNoHp', { name: mon.name });
     if (fail) {
       await this.stage.wait(500);
       s.log.set(fail);
@@ -757,10 +832,13 @@ export class MoveResolverService {
 
     const cost = substituteCost(mon);
     s.applyHp(user, -cost);
-    await this.animation.playSubstitute(this.stage.spriteEl(user), this.stage.fxEl, this.stage.fieldEl, () =>
-      s.setSubstitute(user, cost)
+    await this.animation.playSubstitute(
+      this.stage.spriteEl(user),
+      this.stage.fxEl,
+      this.stage.fieldEl,
+      () => s.setSubstitute(user, cost),
     );
-    s.log.set(`${mon.name} setzt einen Delegator ein!`);
+    s.log.set(this.lang.t('battle.log.subSet', { name: mon.name }));
     await this.stage.wait(700);
     await this.runBerryChecks([user]); // the HP cost can trigger a pinch berry
   }
@@ -770,7 +848,7 @@ export class MoveResolverService {
     for (const slot of slots) {
       const mon = this.state.monAt(slot);
       if (!mon || mon.currentHp <= 0) continue;
-      const trigger = berryCheck(mon);
+      const trigger = berryCheck(mon, Math.random, this.t);
       if (!trigger) continue;
       this.state.patchSlot(slot, trigger.patch);
       await this.stage.wait(700);
@@ -791,22 +869,22 @@ export class MoveResolverService {
     let msg: string | null = null;
 
     if (prot && t.side !== user.side && protectBlocks(prot, move)) {
-      msg = `${tm.name} hat sich geschützt!`;
+      msg = this.lang.t('battle.log.protectUser', { name: tm.name });
       if (prot === 'kingsshield' && isContactMove(move)) {
         const atk = s.monAt(user)!;
         const res = this.statChange.apply(atk.boosts, { atk: -1 });
         s.patchSlot(user, { boosts: res.boosts });
-        for (const ch of res.changes) msg += ` ${statChangeMessage(atk.name, ch)}`;
+        for (const ch of res.changes) msg += ` ${statChangeMessage(this.t, atk.name, ch)}`;
       }
     } else if (guard.wide && isSpreadMove(move) && protectBlocks('wideguard', move)) {
-      msg = `Rundumschutz hat ${tm.name} geschützt!`;
+      msg = this.lang.t('battle.log.wideGuard', { name: tm.name });
     } else if (
       guard.quick &&
       t.side !== user.side &&
       this.damageCalc.movePriority(move) > 0 &&
       protectBlocks('quickguard', move)
     ) {
-      msg = `Rapidschutz hat ${tm.name} geschützt!`;
+      msg = this.lang.t('battle.log.quickGuard', { name: tm.name });
     }
     if (!msg) return false;
 
@@ -824,12 +902,12 @@ export class MoveResolverService {
     const name = s.monAt(user)!.name;
     const fx = this.stage.fxEl;
     const fieldEl = this.stage.fieldEl;
-    s.log.set(`${name} setzt ${move.name} ein...`);
+    s.log.set(this.lang.t('battle.log.usesMove', { name, move: move.name }));
     this.audio.playMove(id);
 
     const fail = async () => {
       await this.stage.wait(500);
-      s.log.set('Aber es misslang!');
+      s.log.set(this.lang.t('battle.log.failed'));
       await this.stage.wait(700);
     };
 
@@ -842,16 +920,19 @@ export class MoveResolverService {
       s.protectStreak[streakKey] = streak + 1;
       s.protectedSlots.set(slotKey(user), id);
       if (this.animation.hasCustomAnimation(move)) {
-        await this.animation.playMove(move, this.stage.refsFor(user, livingFoes(user, s.field())[0] ?? user));
+        await this.animation.playMove(
+          move,
+          this.stage.refsFor(user, livingFoes(user, s.field())[0] ?? user),
+        );
       } else {
         await this.animation.playShield(
           this.stage.spriteEl(user),
           fx,
           fieldEl,
-          id === 'kingsshield' ? '#c9b458' : '#7fd3ff'
+          id === 'kingsshield' ? '#c9b458' : '#7fd3ff',
         );
       }
-      s.log.set(`${name} schützt sich selbst!`);
+      s.log.set(this.lang.t('battle.log.protectSelf', { name }));
       await this.stage.wait(700);
       return;
     }
@@ -862,11 +943,18 @@ export class MoveResolverService {
       else s.sideGuards[user.side].quick = true;
       await Promise.all(
         livingSlots(user.side, s.field()).map((slot) =>
-          this.animation.playShield(this.stage.spriteEl(slot), fx, fieldEl, wide ? '#b98a4b' : '#e0703c')
-        )
+          this.animation.playShield(
+            this.stage.spriteEl(slot),
+            fx,
+            fieldEl,
+            wide ? '#b98a4b' : '#e0703c',
+          ),
+        ),
       );
-      const team = user.side === 'player' ? 'dein Team' : 'das gegnerische Team';
-      s.log.set(`${move.name} schützt ${team}!`);
+      const team = this.lang.t(
+        user.side === 'player' ? 'battle.log.teamPlayer' : 'battle.log.teamOpponent',
+      );
+      s.log.set(this.lang.t('battle.log.protectTeam', { move: move.name, team }));
       await this.stage.wait(700);
       return;
     }
@@ -876,7 +964,7 @@ export class MoveResolverService {
       if (!ally || s.moved.has(slotKey(ally))) return fail();
       s.helpingHand.add(slotKey(ally));
       await this.animation.playMove(move, this.stage.refsFor(user, ally));
-      s.log.set(`${name} möchte ${s.monAt(ally)!.name} helfen!`);
+      s.log.set(this.lang.t('battle.log.helpingHand', { name, ally: s.monAt(ally)!.name }));
       await this.stage.wait(700);
       return;
     }
@@ -885,15 +973,19 @@ export class MoveResolverService {
     if (!s.isDoubles()) return fail();
     s.redirector[user.side] = { slot: user, kind: id === 'ragepowder' ? 'ragepowder' : 'followme' };
     await this.animation.playMove(move, this.stage.refsFor(user, user));
-    s.log.set(`${name} zieht alle Aufmerksamkeit auf sich!`);
+    s.log.set(this.lang.t('battle.log.followMe', { name }));
     await this.stage.wait(700);
   }
 
   /** Moves that only affect the user or the field (Swords Dance, Recover, Rest, Spikes …). */
-  private async performSelfMove(move: Move, user: Slot, phase: 'release' | undefined): Promise<void> {
+  private async performSelfMove(
+    move: Move,
+    user: Slot,
+    phase: 'release' | undefined,
+  ): Promise<void> {
     const s = this.state;
     const me = () => s.monAt(user)!;
-    s.log.set(`${me().name} setzt ${move.name} ein...`);
+    s.log.set(this.lang.t('battle.log.usesMove', { name: me().name, move: move.name }));
     this.audio.playMove(move.showdownId);
     const foe = livingFoes(user, s.field())[0] ?? user;
     await this.animation.playMove(move, this.stage.refsFor(user, foe), phase);
@@ -911,8 +1003,10 @@ export class MoveResolverService {
     if (TEAM_CURE_MOVES.has(move.showdownId)) {
       const { team, cured } = cureTeamStatus(s.teamOf(user.side));
       s.setTeam(user.side, team);
-      const sound = move.showdownId === 'healbell' ? 'Ein Glockenläuten erklingt!' : 'Ein beruhigender Duft breitet sich aus!';
-      teamCure = cured ? `${sound} Das Team ist von allen Statusproblemen geheilt!` : sound;
+      const sound = this.lang.t(
+        move.showdownId === 'healbell' ? 'battle.log.healBell' : 'battle.log.aroma',
+      );
+      teamCure = cured ? `${sound} ${this.lang.t('battle.log.teamCured')}` : sound;
     }
 
     const statLogs: string[] = [];
@@ -920,15 +1014,16 @@ export class MoveResolverService {
     if (Object.keys(sc.toUser).length) {
       const res = this.statChange.apply(me().boosts, sc.toUser);
       s.patchSlot(user, { boosts: res.boosts });
-      for (const ch of res.changes) statLogs.push(statChangeMessage(me().name, ch));
+      for (const ch of res.changes) statLogs.push(statChangeMessage(this.t, me().name, ch));
     }
 
     let line: string;
     if (teamCure) line = teamCure;
-    else if (recovery.kind === 'selfHeal' && recovery.amount > 0) line = `${me().name} füllt seine KP auf!`;
-    else if (recovery.kind === 'selfHeal') line = 'Aber es misslang!';
+    else if (recovery.kind === 'selfHeal' && recovery.amount > 0)
+      line = this.lang.t('battle.log.selfHeal', { name: me().name });
+    else if (recovery.kind === 'selfHeal') line = this.lang.t('battle.log.failed');
     else if (statLogs.length) line = statLogs.shift() as string;
-    else line = `${move.name} zeigt keine Wirkung …`;
+    else line = this.lang.t('battle.log.noEffect', { move: move.name });
     s.log.set(line);
 
     for (const msg of statLogs) {

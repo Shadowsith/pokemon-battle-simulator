@@ -17,11 +17,29 @@ Put your own sound files under `public/assets/sounds/`, see
 ## Native build (Capacitor)
 
 ```bash
-npm run cap:add:ios       # or cap:add:android, once
-npm run cap:sync          # builds Angular + syncs to ios/ and android/
+npm run cap:add:ios       # or cap:add:android / cap:add:electron, once
+npm run cap:sync          # builds Angular + syncs to ios/, android/ and electron/
 npx cap open ios          # opens Xcode
-npx cap open android       # opens Android Studio
+npx cap open android      # opens Android Studio
 ```
+
+## Desktop build (Electron via Capawesome)
+
+The `electron/` platform project is scaffolded from
+[`@capawesome/capacitor-electron`](https://capawesome.io/docs/sdks/capacitor/electron/).
+Its dependencies install automatically via the root `postinstall` script
+(`cd electron && npm ci && npx install-electron`).
+
+```bash
+npm run cap:run:electron  # builds + syncs web assets, then launches the desktop app
+npm run cap:open:electron # same, without rebuilding first
+cd electron && npm run pack   # packages installers with electron-builder into electron/dist
+```
+
+Window size and other platform options live in
+`electron/capacitor.electron.config.ts`. Always pass the full package name to
+the Capacitor CLI for this platform (e.g. `npx cap sync @capawesome/capacitor-electron`)
+— a bare `npx cap sync electron` silently does nothing.
 
 ## Project structure
 

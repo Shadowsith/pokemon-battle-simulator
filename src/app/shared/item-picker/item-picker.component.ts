@@ -1,4 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { HeldItem, ITEM_CATEGORIES, ITEMS, ItemCategory } from '../../core/models/item.model';
 import { ItemIconComponent } from '../item-icon/item-icon.component';
 
@@ -10,9 +11,9 @@ import { ItemIconComponent } from '../item-icon/item-icon.component';
 @Component({
   selector: 'app-item-picker',
   standalone: true,
-  imports: [ItemIconComponent],
+  imports: [ItemIconComponent, TranslatePipe],
   templateUrl: './item-picker.component.html',
-  styleUrl: './item-picker.component.scss'
+  styleUrl: './item-picker.component.scss',
 })
 export class ItemPickerComponent {
   /** The item currently held, highlighted in the list. */
@@ -30,7 +31,7 @@ export class ItemPickerComponent {
     return ITEMS.filter(
       (i) =>
         (cat === 'all' || i.category === cat) &&
-        (!q || i.name.toLowerCase().includes(q) || i.desc.toLowerCase().includes(q))
+        (!q || i.name.toLowerCase().includes(q) || i.desc.toLowerCase().includes(q)),
     );
   });
 

@@ -1,4 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
+import { TranslatePipe } from '@ngx-translate/core';
 
 export interface SearchOption {
   id: string;
@@ -13,7 +14,11 @@ export interface SearchOption {
 export const SEARCH_SELECT_LIMIT = 50;
 
 /** Options whose label or hint contains `query` (case-insensitive), label-prefix matches first. */
-export function filterOptions(options: readonly SearchOption[], query: string, limit = SEARCH_SELECT_LIMIT): SearchOption[] {
+export function filterOptions(
+  options: readonly SearchOption[],
+  query: string,
+  limit = SEARCH_SELECT_LIMIT,
+): SearchOption[] {
   const q = query.trim().toLowerCase();
   if (!q) return options.slice(0, limit);
   const prefix: SearchOption[] = [];
@@ -33,14 +38,16 @@ export function filterOptions(options: readonly SearchOption[], query: string, l
 @Component({
   selector: 'app-search-select',
   standalone: true,
+  imports: [TranslatePipe],
   templateUrl: './search-select.component.html',
-  styleUrl: './search-select.component.scss'
+  styleUrl: './search-select.component.scss',
 })
 export class SearchSelectComponent {
   readonly options = input.required<readonly SearchOption[]>();
   /** Id of the selected option. */
   readonly value = input<string | null>(null);
-  readonly placeholder = input('Suchen …');
+  /** Placeholder text; defaults to the translated "Search …". */
+  readonly placeholder = input<string | null>(null);
   readonly selected = output<string>();
 
   readonly query = signal('');
@@ -48,7 +55,9 @@ export class SearchSelectComponent {
   readonly highlight = signal(0);
 
   readonly matches = computed(() => filterOptions(this.options(), this.query()));
-  readonly selectedLabel = computed(() => this.options().find((o) => o.id === this.value())?.label ?? '');
+  readonly selectedLabel = computed(
+    () => this.options().find((o) => o.id === this.value())?.label ?? '',
+  );
 
   onFocus(): void {
     this.query.set('');

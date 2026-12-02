@@ -1,4 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import {
+  provideTranslateLoader,
+  provideTranslateService,
+  TranslateNoOpLoader,
+} from '@ngx-translate/core';
 import { DexDataService } from '../services/dex-data.service';
 import { SessionService } from './session.service';
 
@@ -10,7 +15,7 @@ const mon = {
   name: 'Glurak',
   types: ['Fire', 'Flying'],
   moves: ['tackle'],
-  item: null
+  item: null,
 };
 
 describe('SessionService (BroadcastChannel dev transport)', () => {
@@ -20,10 +25,16 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    localStorage.setItem('pbs.teams', JSON.stringify([{ id: 't1', name: 'Testteam', pokemon: [mon] }]));
+    localStorage.setItem(
+      'pbs.teams',
+      JSON.stringify([{ id: 't1', name: 'Testteam', pokemon: [mon] }]),
+    );
     localStorage.setItem('pbs.activeTeamId', 't1');
     TestBed.configureTestingModule({
-      providers: [{ provide: DexDataService, useValue: { legalMoves: async () => ['tackle'] } }]
+      providers: [
+        { provide: DexDataService, useValue: { legalMoves: async () => ['tackle'] } },
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
+      ],
     });
     a = TestBed.inject(SessionService);
     b = TestBed.runInInjectionContext(() => new SessionService());
@@ -85,6 +96,7 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
     await sleep(100);
     await c.join(found[0]);
     expect(c.phase()).toBe('idle');
-    expect(c.error()).toBe('Session ist voll.');
+    // known protocol errors are translated (NoOp loader in tests returns the key)
+    expect(c.error()).toBe('multiplayer.error.sessionFull');
   });
 });

@@ -2,9 +2,9 @@
   <header class="cb-head">
     <ion-button fill="clear" class="back-link" routerLink="/team-select">
       <ion-icon slot="start" name="arrow-back" />
-      Zurück
+      {{ 'common.back' | translate }}
     </ion-button>
-    <h1>Turnier</h1>
+    <h1>{{ 'tournament.title' | translate }}</h1>
   </header>
 
   @if (tournament(); as t) {
@@ -16,14 +16,14 @@
         [nextKey]="nextKey()"
         (entrantSelected)="showEntrant($event)"
       />
-      <p class="cb-hint">Tippe auf einen Trainer, um sein Team zu sehen.</p>
+      <p class="cb-hint">{{ 'tournament.bracketHint' | translate }}</p>
     </section>
 
     @switch (t.status) {
       @case ('active') {
         <div class="t-panel">
           @if (opponent(); as o) {
-            <p class="panel-line">{{ nextRoundLabel() }} gegen</p>
+            <p class="panel-line">{{ 'tournament.vs' | translate: { round: nextRoundLabel() } }}</p>
             <div class="opponent">
               <img class="opponent-avatar" [src]="avatarPath(o.trainerId)" [alt]="o.name" />
               <strong>{{ o.name }}</strong>
@@ -33,44 +33,62 @@
                 <img [src]="spritePath(mon.speciesNum)" [alt]="mon.name" [title]="mon.name" />
               }
             </div>
-            <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="startFight()">
-              Kampf starten
+            <ion-button
+              expand="block"
+              [disabled]="!teamService.activeReady()"
+              (click)="startFight()"
+            >
+              {{ 'tournament.startFight' | translate }}
             </ion-button>
           }
-          <ion-button expand="block" fill="clear" color="medium" (click)="newTournament()">Aufgeben</ion-button>
+          <ion-button expand="block" fill="clear" color="medium" (click)="newTournament()">{{
+            'tournament.forfeit' | translate
+          }}</ion-button>
         </div>
       }
       @case ('won') {
         <div class="t-panel win">
-          <p class="panel-headline">🏆 Du hast das Turnier gewonnen!</p>
-          <ion-button expand="block" (click)="newTournament()">Neues Turnier</ion-button>
-          <ion-button expand="block" fill="outline" (click)="toMenu()">Zum Menü</ion-button>
+          <p class="panel-headline">{{ 'tournament.won' | translate }}</p>
+          <ion-button expand="block" (click)="newTournament()">{{
+            'tournament.newTournament' | translate
+          }}</ion-button>
+          <ion-button expand="block" fill="outline" (click)="toMenu()">{{
+            'tournament.toMenu' | translate
+          }}</ion-button>
         </div>
       }
       @case ('lost') {
         <div class="t-panel loss">
-          <p class="panel-headline">Ausgeschieden gegen {{ t.lostTo }}</p>
+          <p class="panel-headline">{{ 'tournament.lostTo' | translate: { name: t.lostTo } }}</p>
           @if (champion(); as c) {
-            <p class="panel-line">Turniersieger: <strong>{{ c.name }}</strong></p>
+            <p class="panel-line">{{ 'tournament.champion' | translate: { name: c.name } }}</p>
           }
-          <ion-button expand="block" (click)="newTournament()">Neues Turnier</ion-button>
-          <ion-button expand="block" fill="outline" (click)="toMenu()">Zum Menü</ion-button>
+          <ion-button expand="block" (click)="newTournament()">{{
+            'tournament.newTournament' | translate
+          }}</ion-button>
+          <ion-button expand="block" fill="outline" (click)="toMenu()">{{
+            'tournament.toMenu' | translate
+          }}</ion-button>
         </div>
       }
     }
   } @else {
     <!-- ---------- config ---------- -->
     <p class="cb-hint intro">
-      Tritt im K.-o.-System gegen zufällige NPC-Trainer an. Vor jedem Kampf wird dein Team vollständig
-      geheilt. Die Kämpfe der übrigen Trainer werden sofort entschieden – eine Niederlage scheidet dich aus.
+      {{ 'tournament.intro' | translate }}
     </p>
 
     <section class="cb-section">
-      <span class="cb-label">Teilnehmer</span>
+      <span class="cb-label">{{ 'tournament.entrants' | translate }}</span>
       <div class="cb-segment">
         @for (size of sizes; track size) {
-          <button type="button" class="seg-btn" [class.active]="config().size === size" (click)="setSize(size)">
-            {{ size }} Trainer
+          <button
+            type="button"
+            class="seg-btn"
+            [class.active]="config().size === size"
+            (click)="setSize(size)"
+          >
+            {{ 'tournament.sizes' | translate: { count: size } }}
           </button>
         }
       </div>
@@ -79,16 +97,20 @@
     <app-opponent-rules
       [rules]="config()"
       [canDouble]="canDouble()"
-      countLabel="Pokémon pro gegnerischem Team"
+      [countLabel]="'tournament.perTeam' | translate"
       (rulesChange)="setRules($event)"
     />
 
     <div class="cb-actions">
-      <ion-button expand="block" [disabled]="!teamService.activeReady() || creating()" (click)="start()">
-        {{ creating() ? 'Teams werden ausgelost…' : 'Turnier starten' }}
+      <ion-button
+        expand="block"
+        [disabled]="!teamService.activeReady() || creating()"
+        (click)="start()"
+      >
+        {{ (creating() ? 'tournament.starting' : 'tournament.start') | translate }}
       </ion-button>
       @if (!teamService.activeReady()) {
-        <p class="cb-hint">Du brauchst ein kampfbereites aktives Team.</p>
+        <p class="cb-hint">{{ 'tournament.needReady' | translate }}</p>
       }
     </div>
   }
@@ -100,7 +122,9 @@
         <div class="sheet-head">
           <img [src]="avatarPath(e.trainerId)" [alt]="e.name" width="48" height="48" />
           <strong>{{ e.name }}</strong>
-          <button type="button" class="cb-btn" (click)="shownId.set(null)">Schließen</button>
+          <button type="button" class="cb-btn" (click)="shownId.set(null)">
+            {{ 'tournament.close' | translate }}
+          </button>
         </div>
         <ul class="sheet-list">
           @for (mon of e.team; track $index) {

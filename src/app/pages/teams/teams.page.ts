@@ -5,29 +5,31 @@ import {
   ViewChild,
   computed,
   inject,
-  signal
+  signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonIcon } from '@ionic/angular/standalone';
+import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { ItemPickerComponent } from '../../shared/item-picker/item-picker.component';
 import { heldItem } from '../../core/models/item.model';
-import { frontSpritePath, germanTypeLabel, typeColor } from '../../core/models/pokemon.model';
+import { frontSpritePath, typeColor } from '../../core/models/pokemon.model';
 import {
   ImportedTeam,
   MAX_TEAM_SIZE,
   MOVES_PER_POKEMON,
   MoveInfo,
   SavedTeam,
-  SpeciesInfo
+  SpeciesInfo,
 } from '../../core/models/team.model';
 import {
   buildExportFile,
   exportFileName,
-  parseImportFile
+  parseImportFile,
 } from '../../core/models/team-transfer.model';
 import { DexDataService } from '../../core/services/dex-data.service';
+import { LanguageService } from '../../core/services/language.service';
 import { TeamFileService } from '../../core/services/team-file.service';
 import { TeamService } from '../../core/services/team.service';
 
@@ -45,15 +47,24 @@ interface ImportRow {
 @Component({
   selector: 'app-teams',
   standalone: true,
-  imports: [IonContent, IonButton, IonIcon, RouterLink, ItemIconComponent, ItemPickerComponent],
+  imports: [
+    IonContent,
+    IonButton,
+    IonIcon,
+    RouterLink,
+    TranslatePipe,
+    ItemIconComponent,
+    ItemPickerComponent,
+  ],
   templateUrl: './teams.page.html',
-  styleUrl: './teams.page.scss'
+  styleUrl: './teams.page.scss',
 })
 export class TeamsPage implements OnDestroy {
   @ViewChild('importInput') importInputRef?: ElementRef<HTMLInputElement>;
 
   private readonly dex = inject(DexDataService);
   private readonly teamFile = inject(TeamFileService);
+  private readonly lang = inject(LanguageService);
   readonly teamService = inject(TeamService);
 
   readonly maxTeam = MAX_TEAM_SIZE;
@@ -82,7 +93,6 @@ export class TeamsPage implements OnDestroy {
 
   readonly spritePath = frontSpritePath;
   readonly typeColor = typeColor;
-  readonly typeLabel = germanTypeLabel;
 
   readonly filteredSpecies = computed(() => {
     const q = this.search().trim().toLowerCase();
@@ -107,13 +117,13 @@ export class TeamsPage implements OnDestroy {
   readonly allExportSelected = computed(
     () =>
       this.teamService.teams().length > 0 &&
-      this.exportSelected().size === this.teamService.teams().length
+      this.exportSelected().size === this.teamService.teams().length,
   );
 
   /** Teams read from an import file, shown in the import dialog; null when closed. */
   readonly importRows = signal<ImportRow[] | null>(null);
   readonly importCount = computed(
-    () => (this.importRows() ?? []).filter((r) => r.choice !== 'skip').length
+    () => (this.importRows() ?? []).filter((r) => r.choice !== 'skip').length,
   );
   readonly allImportSelected = computed(() => {
     const rows = this.importRows() ?? [];
@@ -158,8 +168,8 @@ export class TeamsPage implements OnDestroy {
   }
 
   deleteTeam(id: string): void {
-    const name = this.teamService.team(id)?.name ?? 'dieses Team';
-    if (confirm(`„${name}" wirklich löschen?`)) this.teamService.deleteTeam(id);
+    const name = this.teamService.team(id)?.name ?? '';
+    if (confirm(this.lang.t('teams.deleteConfirm', { name }))) this.teamService.deleteTeam(id);
   }
 
   renameEditing(name: string): void {
@@ -193,7 +203,7 @@ export class TeamsPage implements OnDestroy {
 
   toggleAllExport(): void {
     this.exportSelected.set(
-      this.allExportSelected() ? new Set() : new Set(this.teamService.teams().map((t) => t.id))
+      this.allExportSelected() ? new Set() : new Set(this.teamService.teams().map((t) => t.id)),
     );
   }
 
@@ -214,10 +224,10 @@ export class TeamsPage implements OnDestroy {
     try {
       await this.teamFile.save(
         exportFileName(teams),
-        JSON.stringify(buildExportFile(teams), null, 2)
+        JSON.stringify(buildExportFile(teams), null, 2),
       );
     } catch {
-      alert('Export fehlgeschlagen.');
+      alert(this.lang.t('teams.exportFailed'));
     }
   }
 
@@ -237,25 +247,25 @@ export class TeamsPage implements OnDestroy {
     try {
       text = await this.teamFile.read(file);
     } catch {
-      alert('Die Datei konnte nicht gelesen werden.');
+      alert(this.lang.t('teams.readFailed'));
       return;
     }
     const { teams, error } = parseImportFile(text);
     if (error) {
-      alert(error);
+      alert(this.translateTransferError(error));
       return;
     }
     this.importRows.set(
       teams.map((team) => {
         const conflictId = this.teamService.findByName(team.name)?.id ?? null;
         return { team, conflictId, choice: 'new' as const };
-      })
+      }),
     );
   }
 
   setImportChoice(index: number, choice: ImportChoice): void {
     this.importRows.update(
-      (rows) => rows?.map((r, i) => (i === index ? { ...r, choice } : r)) ?? null
+      (rows) => rows?.map((r, i) => (i === index ? { ...r, choice } : r)) ?? null,
     );
   }
 
@@ -271,8 +281,8 @@ export class TeamsPage implements OnDestroy {
       (rows) =>
         rows?.map((r) => ({
           ...r,
-          choice: all ? ('skip' as const) : r.choice === 'skip' ? ('new' as const) : r.choice
-        })) ?? null
+          choice: all ? ('skip' as const) : r.choice === 'skip' ? ('new' as const) : r.choice,
+        })) ?? null,
     );
   }
 
@@ -288,11 +298,13 @@ export class TeamsPage implements OnDestroy {
         .map((r) =>
           r.choice === 'replace' && r.conflictId
             ? { team: r.team, mode: 'replace' as const, replaceId: r.conflictId }
-            : { team: r.team, mode: 'new' as const }
-        )
+            : { team: r.team, mode: 'new' as const },
+        ),
     );
     this.importRows.set(null);
-    this.showNotice(count === 1 ? '1 Team importiert' : `${count} Teams importiert`);
+    this.showNotice(
+      this.lang.t(count === 1 ? 'teams.importedOne' : 'teams.importedMany', { count }),
+    );
   }
 
   private showNotice(text: string): void {
@@ -397,7 +409,18 @@ export class TeamsPage implements OnDestroy {
   }
 
   catLabel(category: 'phys' | 'spec' | 'status'): string {
-    return category === 'phys' ? 'Physisch' : category === 'spec' ? 'Speziell' : 'Status';
+    return this.lang.t(`category.${category}`);
+  }
+
+  /** Map the pure transfer model's German error texts to translation keys. */
+  private translateTransferError(error: string): string {
+    const map: Record<string, string> = {
+      'Die Datei ist kein gültiges JSON.': 'transfer.invalidJson',
+      'Unbekanntes Dateiformat.': 'transfer.unknownFormat',
+      'Die Datei stammt aus einer neueren Version der App.': 'transfer.newerVersion',
+      'Die Datei enthält keine gültigen Teams.': 'transfer.noValidTeams',
+    };
+    return this.lang.t(map[error] ?? error);
   }
 
   isMoveTaken(moveId: string): boolean {

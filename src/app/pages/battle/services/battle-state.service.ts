@@ -12,21 +12,27 @@ import {
   Slot,
   SlotPos,
   positions,
-  slotKey
+  slotKey,
 } from '../../../core/battle/battle-format';
 import { blocksStatusMoves, isChoiceItem } from '../../../core/battle/item-effects';
 import { BattleBackground } from '../../../core/battle/battle-background';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
+import { LanguageService } from '../../../core/services/language.service';
 import { TeamService } from '../../../core/services/team.service';
 import { FutureAttack } from '../../../core/battle/future-sight';
 import { BattlePhase, ChargeState, Command, MenuState } from '../battle.types';
-import { derivePlayerTeam, fallbackOpponentMoves, makeGlurak, movesByIds } from '../battle-defaults';
+import {
+  derivePlayerTeam,
+  fallbackOpponentMoves,
+  makeGlurak,
+  movesByIds,
+} from '../battle-defaults';
 
 type SideGuards = Record<Side, { wide: boolean; quick: boolean }>;
 
 const freshGuards = (): SideGuards => ({
   player: { wide: false, quick: false },
-  opponent: { wide: false, quick: false }
+  opponent: { wide: false, quick: false },
 });
 
 /**
@@ -37,6 +43,7 @@ const freshGuards = (): SideGuards => ({
 export class BattleStateService {
   private readonly damageCalc = inject(DamageCalcService);
   private readonly teamService = inject(TeamService);
+  private readonly lang = inject(LanguageService);
 
   /**
    * Debug-Kampf (route data `debug`): singles, one dummy per side, the debug
@@ -90,7 +97,7 @@ export class BattleStateService {
 
   /** The opponent's first active Pokémon (singles: the only one). */
   readonly opponent = computed<BattlePokemon>(
-    () => this.opponentTeam()[this.activeOpponent()[0]] ?? this.opponentTeam()[0]
+    () => this.opponentTeam()[this.activeOpponent()[0]] ?? this.opponentTeam()[0],
   );
 
   /** Remaining PP per move, keyed "<party slot>:<showdownId>". Reset each battle. */
@@ -176,10 +183,12 @@ export class BattleStateService {
   moveLockReason(side: Side, partyIdx: number, mon: BattlePokemon, move: Move): string | null {
     const pos = this.activeOf(side).indexOf(partyIdx);
     const encore = pos >= 0 ? this.encores[slotKey({ side, pos: pos as SlotPos })] : undefined;
-    if (encore && encore.move !== move.showdownId) return 'Zugabe';
+    if (encore && encore.move !== move.showdownId) return this.lang.t('battle.lock.encore');
     const lock = this.choiceLocks()[`${side}:${partyIdx}`];
-    if (lock && lock !== move.showdownId && isChoiceItem(mon)) return 'Wahl-Item';
-    if (blocksStatusMoves(mon) && this.damageCalc.isStatusMove(move)) return 'Offensivweste';
+    if (lock && lock !== move.showdownId && isChoiceItem(mon))
+      return this.lang.t('battle.lock.choiceItem');
+    if (blocksStatusMoves(mon) && this.damageCalc.isStatusMove(move))
+      return this.lang.t('battle.lock.assaultVest');
     return null;
   }
 

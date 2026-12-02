@@ -5,15 +5,7 @@
  */
 
 export type SceneId =
-  | 'grass'
-  | 'forest'
-  | 'water'
-  | 'beach'
-  | 'city'
-  | 'arena'
-  | 'cave'
-  | 'indoor'
-  | 'elite-four';
+  'grass' | 'forest' | 'water' | 'beach' | 'city' | 'arena' | 'cave' | 'indoor' | 'elite-four';
 export type TimeOfDay = 'day' | 'night';
 
 export interface BattleBackground {
@@ -23,22 +15,21 @@ export interface BattleBackground {
 
 export interface SceneInfo {
   id: SceneId;
-  /** German name shown in the custom-battle and debug pickers. */
-  label: string;
   /** Outdoor scenes come in a day and a night version. */
   hasNight: boolean;
 }
 
+/** Scene names are translated via the `scene.<id>` keys (pickers use `scene.` + id). */
 export const SCENES: readonly SceneInfo[] = [
-  { id: 'grass', label: 'Wiese', hasNight: true },
-  { id: 'forest', label: 'Wald', hasNight: true },
-  { id: 'water', label: 'Auf dem Wasser', hasNight: true },
-  { id: 'beach', label: 'Strand', hasNight: true },
-  { id: 'city', label: 'Stadt', hasNight: true },
-  { id: 'arena', label: 'Arena (draußen)', hasNight: true },
-  { id: 'cave', label: 'Höhle', hasNight: false },
-  { id: 'indoor', label: 'Halle', hasNight: false },
-  { id: 'elite-four', label: 'Top-Vier-Halle', hasNight: false }
+  { id: 'grass', hasNight: true },
+  { id: 'forest', hasNight: true },
+  { id: 'water', hasNight: true },
+  { id: 'beach', hasNight: true },
+  { id: 'city', hasNight: true },
+  { id: 'arena', hasNight: true },
+  { id: 'cave', hasNight: false },
+  { id: 'indoor', hasNight: false },
+  { id: 'elite-four', hasNight: false },
 ];
 
 /** Scenes a random battle may roll. */
@@ -82,7 +73,7 @@ const GYM_TYPE_SCENES: Record<string, SceneId> = {
   Psychic: 'indoor',
   Fairy: 'indoor',
   Fire: 'indoor',
-  Flying: 'grass'
+  Flying: 'grass',
 };
 
 /** Scene for a gym leader's speciality type ("Water"); unknown types get grass. */

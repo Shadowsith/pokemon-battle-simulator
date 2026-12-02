@@ -4,20 +4,18 @@
     <header class="tb-head">
       <ion-button fill="clear" class="back-link" (click)="backToList()">
         <ion-icon slot="start" name="arrow-back" />
-        Teams
+        {{ 'teams.backToList' | translate }}
       </ion-button>
       <input
         class="team-name-input"
         [value]="team.name"
         (change)="renameEditing($any($event.target).value)"
-        aria-label="Teamname"
+        [attr.aria-label]="'teams.teamNameAria' | translate"
       />
     </header>
 
     <p class="tb-hint">
-      Bis zu {{ maxTeam }} Pokémon, je bis zu 4 Attacken – nur solche, die das Pokémon tatsächlich
-      erlernen kann und die es bis zur 5. Generation gibt. Ziehe die Karten oder nutze ‹ ›, um die
-      Reihenfolge zu ändern.
+      {{ 'teams.editHint' | translate: { max: maxTeam } }}
     </p>
 
     <div class="team-grid">
@@ -40,7 +38,7 @@
               class="pos-btn"
               (click)="movePokemon(i, -1)"
               [disabled]="i === 0"
-              aria-label="Nach vorn verschieben"
+              [attr.aria-label]="'teams.moveForwardAria' | translate"
             >
               ‹
             </button>
@@ -49,7 +47,7 @@
               class="pos-btn"
               (click)="movePokemon(i, 1)"
               [disabled]="i === count - 1"
-              aria-label="Nach hinten verschieben"
+              [attr.aria-label]="'teams.moveBackAria' | translate"
             >
               ›
             </button>
@@ -58,7 +56,7 @@
             type="button"
             class="mon-remove"
             (click)="removePokemon(i)"
-            aria-label="Entfernen"
+            [attr.aria-label]="'common.remove' | translate"
           >
             ×
           </button>
@@ -68,7 +66,9 @@
               <span class="mon-name">{{ mon.name }}</span>
               <span class="type-row">
                 @for (t of mon.types; track t) {
-                  <span class="type-tag" [style.background]="typeColor(t)">{{ typeLabel(t) }}</span>
+                  <span class="type-tag" [style.background]="typeColor(t)">{{
+                    'type.' + t | translate
+                  }}</span>
                 }
               </span>
             </div>
@@ -86,17 +86,22 @@
                   <span class="move-dot" [style.background]="typeColor(moveType(moveId))"></span>
                   <span class="move-name">{{ moveName(moveId) }}</span>
                 } @else {
-                  <span class="move-empty">+ Attacke</span>
+                  <span class="move-empty">{{ 'teams.addMove' | translate }}</span>
                 }
               </button>
             }
           </div>
-          <button type="button" class="item-slot" [class.set]="mon.item" (click)="openItemPicker(i)">
+          <button
+            type="button"
+            class="item-slot"
+            [class.set]="mon.item"
+            (click)="openItemPicker(i)"
+          >
             @if (heldItem(mon.item); as it) {
               <app-item-icon [itemId]="it.id" />
               <span class="item-name">{{ it.name }}</span>
             } @else {
-              <span class="item-empty">+ Item</span>
+              <span class="item-empty">{{ 'teams.addItem' | translate }}</span>
             }
           </button>
         </article>
@@ -105,15 +110,19 @@
       @if (team.pokemon.length < maxTeam) {
         <button type="button" class="mon-add" (click)="openSpeciesPicker()">
           <span class="plus">+</span>
-          <span>Pokémon</span>
+          <span>{{ 'teams.addPokemon' | translate }}</span>
         </button>
       }
     </div>
 
     <div class="tb-actions">
-      <button type="button" class="wide-btn primary" (click)="backToList()">Fertig</button>
+      <button type="button" class="wide-btn primary" (click)="backToList()">
+        {{ 'teams.done' | translate }}
+      </button>
       @if (team.pokemon.length) {
-        <button type="button" class="wide-btn ghost" (click)="clearEditing()">Team leeren</button>
+        <button type="button" class="wide-btn ghost" (click)="clearEditing()">
+          {{ 'teams.clearTeam' | translate }}
+        </button>
       }
     </div>
   } @else {
@@ -121,13 +130,13 @@
     <header class="tb-head">
       <ion-button fill="clear" class="back-link" routerLink="/team-select">
         <ion-icon slot="start" name="arrow-back" />
-        Zurück
+        {{ 'common.back' | translate }}
       </ion-button>
-      <h1>Team-Builder</h1>
+      <h1>{{ 'teams.title' | translate }}</h1>
     </header>
 
     <p class="tb-hint">
-      Erstelle mehrere Teams und wähle eines als aktiv – nur das aktive Team tritt im Testkampf an.
+      {{ 'teams.listHint' | translate }}
     </p>
 
     <div class="transfer-bar">
@@ -139,16 +148,18 @@
             [indeterminate]="exportSelected().size > 0 && !allExportSelected()"
             (change)="toggleAllExport()"
           />
-          Alle auswählen
+          {{ 'teams.selectAll' | translate }}
         </label>
-        <button type="button" (click)="cancelExportSelect()">Abbrechen</button>
+        <button type="button" (click)="cancelExportSelect()">
+          {{ 'common.cancel' | translate }}
+        </button>
         <button
           type="button"
           class="primary"
           [disabled]="!exportSelected().size"
           (click)="exportSelectedTeams()"
         >
-          Exportieren ({{ exportSelected().size }})
+          {{ 'teams.exportCount' | translate: { count: exportSelected().size } }}
         </button>
       } @else {
         <button
@@ -156,9 +167,9 @@
           [disabled]="!teamService.teams().length"
           (click)="startExportSelect()"
         >
-          Exportieren
+          {{ 'teams.export' | translate }}
         </button>
-        <button type="button" (click)="pickImportFile()">Importieren</button>
+        <button type="button" (click)="pickImportFile()">{{ 'teams.import' | translate }}</button>
       }
       <input
         #importInput
@@ -189,12 +200,12 @@
                 [checked]="exportSelected().has(t.id)"
                 (click)="$event.stopPropagation()"
                 (change)="toggleExport(t.id)"
-                [attr.aria-label]="t.name + ' exportieren'"
+                [attr.aria-label]="'teams.exportAria' | translate: { name: t.name }"
               />
             }
             <span class="saved-name">{{ t.name }}</span>
             @if (t.id === teamService.activeTeamId()) {
-              <span class="active-badge">AKTIV</span>
+              <span class="active-badge">{{ 'teams.activeBadge' | translate }}</span>
             }
           </div>
           <div class="saved-mons">
@@ -215,26 +226,34 @@
                 [disabled]="t.id === teamService.activeTeamId() || !teamService.isReady(t.id)"
                 (click)="useTeam(t.id)"
               >
-                {{ t.id === teamService.activeTeamId() ? 'Aktiv' : 'Verwenden' }}
+                {{
+                  (t.id === teamService.activeTeamId() ? 'teams.active' : 'teams.use') | translate
+                }}
               </button>
-              <button type="button" (click)="editTeam(t.id)">Bearbeiten</button>
-              <button type="button" (click)="duplicateTeam(t.id)">Duplizieren</button>
-              <button type="button" (click)="exportOne(t.id)">Exportieren</button>
-              <button type="button" class="danger" (click)="deleteTeam(t.id)">Löschen</button>
+              <button type="button" (click)="editTeam(t.id)">{{ 'teams.edit' | translate }}</button>
+              <button type="button" (click)="duplicateTeam(t.id)">
+                {{ 'teams.duplicate' | translate }}
+              </button>
+              <button type="button" (click)="exportOne(t.id)">
+                {{ 'teams.export' | translate }}
+              </button>
+              <button type="button" class="danger" (click)="deleteTeam(t.id)">
+                {{ 'teams.delete' | translate }}
+              </button>
             </div>
           }
           @if (!teamService.isReady(t.id)) {
-            <p class="saved-note">Braucht mindestens ein Pokémon mit einer Attacke.</p>
+            <p class="saved-note">{{ 'teams.notReady' | translate }}</p>
           }
         </article>
       } @empty {
-        <p class="picker-empty">Noch keine Teams. Lege dein erstes an.</p>
+        <p class="picker-empty">{{ 'teams.empty' | translate }}</p>
       }
 
       @if (!exportSelecting()) {
         <button type="button" class="mon-add" (click)="newTeam()">
           <span class="plus">+</span>
-          <span>Neues Team</span>
+          <span>{{ 'teams.newTeam' | translate }}</span>
         </button>
       }
     </div>
@@ -251,9 +270,11 @@
               [indeterminate]="importCount() > 0 && !allImportSelected()"
               (change)="toggleAllImport()"
             />
-            Alle auswählen
+            {{ 'teams.selectAll' | translate }}
           </label>
-          <button type="button" class="picker-close" (click)="closeImport()">Abbrechen</button>
+          <button type="button" class="picker-close" (click)="closeImport()">
+            {{ 'common.cancel' | translate }}
+          </button>
         </div>
 
         <div class="picker-list">
@@ -264,7 +285,7 @@
                   type="checkbox"
                   [checked]="r.choice !== 'skip'"
                   (change)="toggleImportRow(i)"
-                  [attr.aria-label]="r.team.name + ' importieren'"
+                  [attr.aria-label]="'teams.importAria' | translate: { name: r.team.name }"
                 />
                 <span class="import-name">{{ r.team.name }}</span>
               </label>
@@ -280,28 +301,32 @@
               </div>
               @if (r.conflictId) {
                 <div class="conflict">
-                  <span class="conflict-note">Ein Team mit diesem Namen existiert bereits.</span>
-                  <div class="segmented" role="radiogroup" aria-label="Namenskonflikt">
+                  <span class="conflict-note">{{ 'teams.conflictNote' | translate }}</span>
+                  <div
+                    class="segmented"
+                    role="radiogroup"
+                    [attr.aria-label]="'teams.conflictAria' | translate"
+                  >
                     <button
                       type="button"
                       [class.on]="r.choice === 'replace'"
                       (click)="setImportChoice(i, 'replace')"
                     >
-                      Ersetzen
+                      {{ 'teams.replace' | translate }}
                     </button>
                     <button
                       type="button"
                       [class.on]="r.choice === 'new'"
                       (click)="setImportChoice(i, 'new')"
                     >
-                      Als Kopie
+                      {{ 'teams.asCopy' | translate }}
                     </button>
                     <button
                       type="button"
                       [class.on]="r.choice === 'skip'"
                       (click)="setImportChoice(i, 'skip')"
                     >
-                      Überspringen
+                      {{ 'teams.skip' | translate }}
                     </button>
                   </div>
                 </div>
@@ -317,7 +342,7 @@
             [disabled]="!importCount()"
             (click)="confirmImport()"
           >
-            Importieren ({{ importCount() }})
+            {{ 'teams.importCount' | translate: { count: importCount() } }}
           </button>
         </div>
       </div>
@@ -339,11 +364,15 @@
           <input
             class="picker-search"
             type="text"
-            [placeholder]="p.kind === 'species' ? 'Pokémon suchen…' : 'Attacke suchen…'"
+            [placeholder]="
+              (p.kind === 'species' ? 'picker.speciesSearch' : 'picker.moveSearch') | translate
+            "
             [value]="search()"
             (input)="search.set($any($event.target).value)"
           />
-          <button type="button" class="picker-close" (click)="closePicker()">Fertig</button>
+          <button type="button" class="picker-close" (click)="closePicker()">
+            {{ 'picker.done' | translate }}
+          </button>
         </div>
 
         <div class="picker-list">
@@ -353,22 +382,24 @@
                 <img class="pick-sprite" [src]="spritePath(s.num)" [alt]="s.name" loading="lazy" />
                 <span class="pick-main">
                   <span class="pick-name">{{ s.name }}</span>
-                  <span class="pick-sub">Nr. {{ s.num }}</span>
+                  <span class="pick-sub">{{ 'common.number' | translate }} {{ s.num }}</span>
                 </span>
                 <span class="type-row">
                   @for (t of s.types; track t) {
                     <span class="type-tag" [style.background]="typeColor(t)">{{
-                      typeLabel(t)
+                      'type.' + t | translate
                     }}</span>
                   }
                 </span>
               </button>
             } @empty {
-              <p class="picker-empty">Kein Treffer.</p>
+              <p class="picker-empty">{{ 'picker.noHit' | translate }}</p>
             }
           } @else {
             <button type="button" class="pick-row clear" (click)="pickMove(null)">
-              <span class="pick-main"><span class="pick-name">— Attacke entfernen</span></span>
+              <span class="pick-main"
+                ><span class="pick-name">{{ 'picker.removeMove' | translate }}</span></span
+              >
             </button>
             @for (m of moveOptions(); track m.id) {
               <button
@@ -381,18 +412,18 @@
                 <span class="pick-main">
                   <span class="pick-name">{{ m.info.name }}</span>
                   <span class="pick-sub">
-                    {{ m.info.type }} · {{ catLabel(m.info.category) }}
+                    {{ 'type.' + m.info.type | translate }} · {{ catLabel(m.info.category) }}
                     @if (m.info.bp) {
-                      · {{ m.info.bp }} KP
+                      · {{ m.info.bp }} {{ 'common.hp' | translate }}
                     }
                   </span>
                 </span>
                 @if (isMoveTaken(m.id)) {
-                  <span class="pick-tag">gewählt</span>
+                  <span class="pick-tag">{{ 'picker.selectedTag' | translate }}</span>
                 }
               </button>
             } @empty {
-              <p class="picker-empty">Keine erlernbare Attacke gefunden.</p>
+              <p class="picker-empty">{{ 'picker.noLearnable' | translate }}</p>
             }
           }
         </div>

@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
+import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
 import { frontSpritePath } from '../../core/models/pokemon.model';
 import { trainerAvatarPath } from '../../core/models/trainer.model';
@@ -11,8 +12,9 @@ import {
   TournamentSize,
   clampTournamentConfig,
   defaultTournamentConfig,
-  roundLabel
+  roundLabelKey,
 } from '../../core/models/tournament.model';
+import { LanguageService } from '../../core/services/language.service';
 import { TeamService } from '../../core/services/team.service';
 import { TournamentService } from '../../core/services/tournament.service';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
@@ -22,12 +24,21 @@ import { TournamentBracketComponent } from './tournament-bracket/tournament-brac
 @Component({
   selector: 'app-tournament',
   standalone: true,
-  imports: [IonContent, IonButton, IonIcon, RouterLink, OpponentRulesComponent, TournamentBracketComponent],
+  imports: [
+    IonContent,
+    IonButton,
+    IonIcon,
+    RouterLink,
+    TranslatePipe,
+    OpponentRulesComponent,
+    TournamentBracketComponent,
+  ],
   templateUrl: './tournament.page.html',
-  styleUrl: './tournament.page.scss'
+  styleUrl: './tournament.page.scss',
 })
 export class TournamentPage {
   private readonly router = inject(Router);
+  private readonly lang = inject(LanguageService);
   readonly teamService = inject(TeamService);
   readonly svc = inject(TournamentService);
 
@@ -54,11 +65,12 @@ export class TournamentPage {
     return m ? `${m.round}:${m.index}` : null;
   });
 
-  /** "Viertelfinale" etc. for the player's next match. */
+  /** "Viertelfinale" etc. for the player's next match (recomputed on language change). */
   readonly nextRoundLabel = computed(() => {
+    this.lang.current();
     const m = this.svc.nextMatch();
     const b = this.bracket();
-    return m && b ? roundLabel(m.round, b.roundCount) : '';
+    return m && b ? this.lang.t(roundLabelKey(m.round, b.roundCount), { n: m.round + 1 }) : '';
   });
 
   readonly shown = computed(() => this.svc.entrant(this.shownId()));
@@ -78,7 +90,10 @@ export class TournamentPage {
     const c = this.config();
     this.creating.set(true);
     try {
-      await this.svc.create({ ...c, format: c.format === 'doubles' && this.canDouble() ? 'doubles' : 'singles' });
+      await this.svc.create({
+        ...c,
+        format: c.format === 'doubles' && this.canDouble() ? 'doubles' : 'singles',
+      });
     } finally {
       this.creating.set(false);
     }

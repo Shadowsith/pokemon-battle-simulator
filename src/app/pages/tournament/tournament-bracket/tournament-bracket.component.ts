@@ -1,7 +1,12 @@
 import { Component, computed, input, output } from '@angular/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import type { TournamentMatch } from '../../../core/battle/tournament-bracket';
 import { trainerAvatarPath } from '../../../core/models/trainer.model';
-import { PLAYER_ENTRANT_ID, TournamentEntrant, roundLabel } from '../../../core/models/tournament.model';
+import {
+  PLAYER_ENTRANT_ID,
+  TournamentEntrant,
+  roundLabelKey,
+} from '../../../core/models/tournament.model';
 
 interface MatchGroup {
   /** Two matches feeding the same next-round match (one for the final). */
@@ -15,8 +20,9 @@ interface MatchGroup {
 @Component({
   selector: 'app-tournament-bracket',
   standalone: true,
+  imports: [TranslatePipe],
   templateUrl: './tournament-bracket.component.html',
-  styleUrl: './tournament-bracket.component.scss'
+  styleUrl: './tournament-bracket.component.scss',
 })
 export class TournamentBracketComponent {
   readonly rounds = input.required<readonly (readonly Readonly<TournamentMatch>[])[]>();
@@ -37,10 +43,10 @@ export class TournamentBracketComponent {
       const step = matches.length > 1 ? 2 : 1;
       for (let i = 0; i < matches.length; i += step) {
         groups.push({
-          matches: matches.slice(i, i + step).map((match, k) => ({ match, index: i + k }))
+          matches: matches.slice(i, i + step).map((match, k) => ({ match, index: i + k })),
         });
       }
-      return { round, label: roundLabel(round, rounds.length), groups };
+      return { round, key: roundLabelKey(round, rounds.length), groups };
     });
   });
 

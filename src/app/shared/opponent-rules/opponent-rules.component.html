@@ -1,6 +1,6 @@
 <!-- ---------- format ---------- -->
 <section class="cb-section">
-  <span class="cb-label">Kampfart</span>
+  <span class="cb-label">{{ 'opponentRules.format' | translate }}</span>
   <div class="cb-segment">
     <button
       type="button"
@@ -8,7 +8,7 @@
       [class.active]="rules().format === 'singles'"
       (click)="setFormat('singles')"
     >
-      Einzelkampf
+      {{ 'format.singles' | translate }}
     </button>
     <button
       type="button"
@@ -17,40 +17,50 @@
       [disabled]="!canDouble()"
       (click)="setFormat('doubles')"
     >
-      Doppelkampf (2 vs 2)
+      {{ 'format.doublesVs' | translate }}
     </button>
   </div>
   @if (!canDouble()) {
-    <p class="cb-hint">Für Doppelkämpfe braucht dein aktives Team mindestens 2 Pokémon.</p>
+    <p class="cb-hint">{{ 'opponentRules.doublesNeed' | translate }}</p>
   }
 </section>
 
 <!-- ---------- background ---------- -->
 <section class="cb-section">
-  <label class="cb-label" for="or-background">Hintergrund</label>
+  <label class="cb-label" for="or-background">{{ 'opponentRules.background' | translate }}</label>
   <select
     id="or-background"
     class="cb-select"
     [value]="rules().background"
     (change)="setBackground($any($event.target).value)"
   >
-    <option value="random">Zufällig (draußen)</option>
+    <option value="random">{{ 'opponentRules.randomOutdoor' | translate }}</option>
     @for (s of scenes; track s.id) {
-      <option [value]="s.id">{{ s.label }}</option>
+      <option [value]="s.id">{{ 'scene.' + s.id | translate }}</option>
     }
   </select>
-  <p class="cb-hint">Tag oder Nacht richtet sich nach der Uhrzeit (Nacht von 20 bis 6 Uhr).</p>
+  <p class="cb-hint">{{ 'opponentRules.dayNightHint' | translate }}</p>
 </section>
 
 <!-- ---------- opponent count ---------- -->
 <section class="cb-section">
-  <span class="cb-label">{{ countLabel() }}</span>
+  <span class="cb-label">{{ countLabel() ?? ('opponentRules.countLabel' | translate) }}</span>
   <div class="cb-stepper">
-    <button type="button" class="cb-btn" [disabled]="rules().opponentCount <= minCount()" (click)="stepCount(-1)">
+    <button
+      type="button"
+      class="cb-btn"
+      [disabled]="rules().opponentCount <= minCount()"
+      (click)="stepCount(-1)"
+    >
       −
     </button>
     <span class="cb-count">{{ rules().opponentCount }}</span>
-    <button type="button" class="cb-btn" [disabled]="rules().opponentCount >= maxCount" (click)="stepCount(1)">
+    <button
+      type="button"
+      class="cb-btn"
+      [disabled]="rules().opponentCount >= maxCount"
+      (click)="stepCount(1)"
+    >
       +
     </button>
   </div>
@@ -67,13 +77,12 @@
         [checked]="rules().forceDistinctTypes"
         (change)="toggleForceDistinct($any($event.target).checked)"
       />
-      <span>Multitypen-Team erzwingen (jeder Haupttyp nur einmal)</span>
+      <span>{{ 'opponentRules.forceDistinct' | translate }}</span>
     </label>
 
     @if (rules().forceDistinctTypes) {
       <p class="cb-hint">
-        Optional: wähle bis zu {{ rules().opponentCount }} Haupttypen, die sicher vorkommen
-        sollen. Leer = beliebige Typen.
+        {{ 'opponentRules.distinctHint' | translate: { count: rules().opponentCount } }}
       </p>
       <div class="type-chips">
         @for (t of types; track t) {
@@ -85,7 +94,7 @@
             [disabled]="!canPickDistinctType(t)"
             (click)="toggleDistinctType(t)"
           >
-            {{ typeLabel(t) }}
+            {{ 'type.' + t | translate }}
           </button>
         }
       </div>
@@ -97,7 +106,7 @@
         [checked]="rules().forceSingleType"
         (change)="toggleForceSingle($any($event.target).checked)"
       />
-      <span>Monotyp-Team erzwingen (alle denselben Haupttyp)</span>
+      <span>{{ 'opponentRules.forceSingle' | translate }}</span>
     </label>
 
     @if (rules().forceSingleType) {
@@ -107,15 +116,14 @@
           [value]="rules().singleType ?? ''"
           (change)="setSingleType($any($event.target).value)"
         >
-          <option value="">(zufällig)</option>
+          <option value="">{{ 'common.randomOpt' | translate }}</option>
           @for (t of types; track t) {
-            <option [value]="t">{{ typeLabel(t) }}</option>
+            <option [value]="t">{{ 'type.' + t | translate }}</option>
           }
         </select>
       </div>
       <p class="cb-hint">
-        Es könnte weniger als {{ rules().opponentCount }} Pokémon geben, wenn der Typ selten ist –
-        der Kampf startet dann mit einem kleineren Team.
+        {{ 'opponentRules.singleTypeHint' | translate: { count: rules().opponentCount } }}
       </p>
     }
   </section>

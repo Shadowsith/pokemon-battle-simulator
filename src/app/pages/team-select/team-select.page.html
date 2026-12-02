@@ -1,14 +1,17 @@
 <ion-content class="ion-padding">
   <header class="hub-head">
-    <h1>Pokémon Battle Simulator</h1>
+    <h1>{{ 'app.title' | translate }}</h1>
     <button type="button" class="trainer-badge" (click)="goToSettings()">
       <img [src]="avatarPath()" [alt]="avatarLabel()" width="40" height="40" />
-      <span class="trainer-text"><small>Trainer</small>{{ avatarLabel() }}</span>
+      <span class="trainer-text"
+        ><small>{{ 'teamSelect.trainer' | translate }}</small
+        >{{ avatarLabel() }}</span
+      >
     </button>
   </header>
 
   <section class="active-team">
-    <h2>Aktives Team</h2>
+    <h2>{{ 'teamSelect.activeTeam' | translate }}</h2>
     @if (teamService.activeTeam(); as team) {
       <div class="active-card" [class.not-ready]="!teamService.activeReady()">
         <span class="active-name">{{ team.name }}</span>
@@ -23,35 +26,43 @@
           }
         </div>
         @if (!teamService.activeReady()) {
-          <p class="active-note">Dieses Team hat noch keine Attacken – im Team-Builder ergänzen.</p>
+          <p class="active-note">{{ 'teamSelect.activeNoMoves' | translate }}</p>
         }
       </div>
     } @else {
-      <p class="active-note">Kein Team ausgewählt. Erstelle eines im Team-Builder.</p>
+      <p class="active-note">{{ 'teamSelect.activeNone' | translate }}</p>
     }
   </section>
 
   <div class="hub-actions">
     <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="startBattle()">
-      Zufälligen Kampf starten
+      {{ 'teamSelect.startRandom' | translate }}
     </ion-button>
     <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToCustomBattle()">
-      Benutzerdefinierter Kampf
+      {{ 'teamSelect.customBattle' | translate }}
     </ion-button>
     <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToTournament()">
-      Turnier
+      {{ 'teamSelect.tournament' | translate }}
     </ion-button>
     <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToGyms()">
-      Arenaleiter-Herausforderung
+      {{ 'teamSelect.gymChallenge' | translate }}
     </ion-button>
     <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToEliteFour()">
-      Top-Vier-Herausforderung
+      {{ 'teamSelect.eliteFour' | translate }}
     </ion-button>
     @if (multiplayerAvailable) {
-      <ion-button expand="block" (click)="goToMultiplayer()">Mehrspieler (lokales Netzwerk)</ion-button>
+      <ion-button expand="block" (click)="goToMultiplayer()">{{
+        'teamSelect.multiplayer' | translate
+      }}</ion-button>
     }
-    <ion-button expand="block" fill="outline" (click)="goToTeams()">Team-Builder</ion-button>
-    <ion-button expand="block" fill="outline" color="medium" (click)="goToDebugBattle()">Debug-Kampf</ion-button>
-    <ion-button expand="block" fill="clear" color="medium" (click)="goToSettings()">Einstellungen</ion-button>
+    <ion-button expand="block" fill="outline" (click)="goToTeams()">{{
+      'teamSelect.teamBuilder' | translate
+    }}</ion-button>
+    <ion-button expand="block" fill="outline" color="medium" (click)="goToDebugBattle()">{{
+      'teamSelect.debugBattle' | translate
+    }}</ion-button>
+    <ion-button expand="block" fill="clear" color="medium" (click)="goToSettings()">{{
+      'teamSelect.settings' | translate
+    }}</ion-button>
   </div>
 </ion-content>

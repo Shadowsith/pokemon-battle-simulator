@@ -1,7 +1,7 @@
 <div class="bracket" [style.--rounds]="columns().length">
   @for (col of columns(); track col.round) {
     <div class="round" [class.first]="col.round === 0">
-      <h3 class="round-label">{{ col.label }}</h3>
+      <h3 class="round-label">{{ col.key | translate: { n: col.round + 1 } }}</h3>
       <div class="round-body">
         @for (group of col.groups; track $index) {
           <div class="group" [class.paired]="group.matches.length === 2">
@@ -26,7 +26,13 @@
                       (click)="select(id)"
                     >
                       @if (e) {
-                        <img class="slot-avatar" [src]="avatarPath(e.trainerId)" alt="" width="26" height="26" />
+                        <img
+                          class="slot-avatar"
+                          [src]="avatarPath(e.trainerId)"
+                          alt=""
+                          width="26"
+                          height="26"
+                        />
                         <span class="slot-name">{{ e.name }}</span>
                       } @else {
                         <span class="slot-name">—</span>

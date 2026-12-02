@@ -4,39 +4,60 @@
       <input
         class="picker-search"
         type="text"
-        placeholder="Item suchen…"
+        [placeholder]="'picker.itemSearch' | translate"
         [value]="search()"
         (input)="search.set($any($event.target).value)"
       />
-      <button type="button" class="picker-close" (click)="close()">Fertig</button>
+      <button type="button" class="picker-close" (click)="close()">
+        {{ 'picker.done' | translate }}
+      </button>
     </div>
 
     <div class="item-tabs" role="tablist">
-      <button type="button" class="tab" [class.on]="category() === 'all'" (click)="category.set('all')">Alle</button>
+      <button
+        type="button"
+        class="tab"
+        [class.on]="category() === 'all'"
+        (click)="category.set('all')"
+      >
+        {{ 'picker.all' | translate }}
+      </button>
       @for (c of categories; track c.id) {
-        <button type="button" class="tab" [class.on]="category() === c.id" (click)="category.set(c.id)">
-          {{ c.label }}
+        <button
+          type="button"
+          class="tab"
+          [class.on]="category() === c.id"
+          (click)="category.set(c.id)"
+        >
+          {{ 'itemCategory.' + c.id | translate }}
         </button>
       }
     </div>
 
     <div class="picker-list">
       <button type="button" class="pick-row clear" (click)="pick(null)">
-        <span class="pick-main"><span class="pick-name">— Kein Item</span></span>
+        <span class="pick-main"
+          ><span class="pick-name">{{ 'picker.noItem' | translate }}</span></span
+        >
       </button>
       @for (it of items(); track it.id) {
-        <button type="button" class="pick-row" [class.current]="it.id === current()" (click)="pick(it.id)">
+        <button
+          type="button"
+          class="pick-row"
+          [class.current]="it.id === current()"
+          (click)="pick(it.id)"
+        >
           <app-item-icon [itemId]="it.id" />
           <span class="pick-main">
             <span class="pick-name">{{ it.name }}</span>
             <span class="pick-sub">{{ it.desc }}</span>
           </span>
           @if (it.id === current()) {
-            <span class="pick-tag">gewählt</span>
+            <span class="pick-tag">{{ 'picker.selectedTag' | translate }}</span>
           }
         </button>
       } @empty {
-        <p class="picker-empty">Kein Item gefunden.</p>
+        <p class="picker-empty">{{ 'picker.noItemFound' | translate }}</p>
       }
     </div>
   </div>

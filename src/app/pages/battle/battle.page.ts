@@ -1,5 +1,14 @@
-import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  computed,
+  inject,
+} from '@angular/core';
 import { Router } from '@angular/router';
+import { TranslatePipe } from '@ngx-translate/core';
 import { TournamentService } from '../../core/services/tournament.service';
 import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
 import '../../shared/icons';
@@ -14,7 +23,7 @@ import {
   freshStatus,
   frontSpritePath,
   substituteSpritePath,
-  typeColor
+  typeColor,
 } from '../../core/models/pokemon.model';
 import { trainerAvatarPath } from '../../core/models/trainer.model';
 import { SpeciesInfo } from '../../core/models/team.model';
@@ -28,7 +37,7 @@ import {
   otherSide,
   positions,
   slotKey,
-  targetChoices
+  targetChoices,
 } from '../../core/battle/battle-format';
 import { heldItem } from '../../core/models/item.model';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
@@ -38,6 +47,7 @@ import { PartyBallsComponent } from './party-balls/party-balls.component';
 import { TrainerPanelComponent } from './trainer-panel/trainer-panel.component';
 import { AudioService } from '../../core/services/audio.service';
 import { DamageCalcService } from '../../core/services/damage-calc.service';
+import { LanguageService } from '../../core/services/language.service';
 import { MoveAnimationService } from '../../core/services/move-animation.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
@@ -55,10 +65,25 @@ import { MoveResolverService } from './services/move-resolver.service';
 @Component({
   selector: 'app-battle',
   standalone: true,
-  imports: [IonContent, IonButton, IonIcon, ItemIconComponent, DebugPanelComponent, PartyBallsComponent, TrainerPanelComponent],
-  providers: [BattleStateService, BattleStageService, BattleSetupService, MoveResolverService, BattleFlowService],
+  imports: [
+    IonContent,
+    IonButton,
+    IonIcon,
+    ItemIconComponent,
+    DebugPanelComponent,
+    PartyBallsComponent,
+    TrainerPanelComponent,
+    TranslatePipe,
+  ],
+  providers: [
+    BattleStateService,
+    BattleStageService,
+    BattleSetupService,
+    MoveResolverService,
+    BattleFlowService,
+  ],
   templateUrl: './battle.page.html',
-  styleUrls: ['./battle.page.scss', './battle-portrait.scss', './battle-backgrounds.scss']
+  styleUrls: ['./battle.page.scss', './battle-portrait.scss', './battle-backgrounds.scss'],
 })
 export class BattlePage implements OnInit, OnDestroy {
   @ViewChild('field', { static: true }) fieldRef!: ElementRef<HTMLElement>;
@@ -66,8 +91,10 @@ export class BattlePage implements OnInit, OnDestroy {
   @ViewChild('screenFx', { static: true }) screenFxRef!: ElementRef<HTMLElement>;
   @ViewChild('fieldSlot', { static: true }) fieldSlotRef!: ElementRef<HTMLElement>;
   @ViewChild('layout', { static: true }) layoutRef!: ElementRef<HTMLElement>;
-  @ViewChild('playerPanel', { static: true, read: ElementRef }) playerPanelRef!: ElementRef<HTMLElement>;
-  @ViewChild('opponentPanel', { static: true, read: ElementRef }) opponentPanelRef!: ElementRef<HTMLElement>;
+  @ViewChild('playerPanel', { static: true, read: ElementRef })
+  playerPanelRef!: ElementRef<HTMLElement>;
+  @ViewChild('opponentPanel', { static: true, read: ElementRef })
+  opponentPanelRef!: ElementRef<HTMLElement>;
 
   private readonly router = inject(Router);
   private readonly tournament = inject(TournamentService);
@@ -81,12 +108,28 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly setup = inject(BattleSetupService);
   private readonly resolver = inject(MoveResolverService);
   private readonly flow = inject(BattleFlowService);
+  private readonly lang = inject(LanguageService);
 
   readonly debug = this.state.debug;
   readonly inCustomBattle = this.setup.customBattle !== null;
   /** A run leg or tournament match: the result screen hands back to that mode's page. */
   readonly inRunBattle = this.setup.challenge !== null || this.setup.tournament !== null;
   readonly gymTitle = this.setup.gymTitle;
+
+  /** Intro overlay line: "Challenger X challenges you!" (gym title / doubles variants). */
+  readonly introText = computed(() => {
+    this.lang.current();
+    const name = this.npcName();
+    const title = this.gymTitle;
+    if (title) {
+      return this.isDoubles()
+        ? this.lang.t('battle.intro.gymChallengeDoubles', { title, name })
+        : this.lang.t('battle.intro.gymChallenge', { title, name });
+    }
+    return this.isDoubles()
+      ? this.lang.t('battle.intro.challengeDoubles', { name })
+      : this.lang.t('battle.intro.challenge', { name });
+  });
 
   /** Every Pokémon in this simulator battles at level 100. */
   readonly level = this.damageCalc.level;
@@ -122,7 +165,9 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly usingBuiltTeam = computed(() => this.teamService.activeReady());
 
   /** Moves shown in the fight menu for the acting Pokémon. */
-  readonly activeMoves = computed<Move[]>(() => this.state.movesFor('player', this.activePlayerIndex()));
+  readonly activeMoves = computed<Move[]>(() =>
+    this.state.movesFor('player', this.activePlayerIndex()),
+  );
 
   /** The fight menu's moves with PP and effectiveness hints vs the foe(s). */
   readonly activeMoveViews = computed(() => {
@@ -150,7 +195,7 @@ export class BattlePage implements OnInit, OnDestroy {
       slot,
       key: slotKey(slot),
       mon: this.state.monAt(slot)!,
-      ally: slot.side === 'player'
+      ally: slot.side === 'player',
     }));
   });
 
@@ -164,12 +209,23 @@ export class BattlePage implements OnInit, OnDestroy {
 
   /** Doubles: whose command is being chosen, shown above the menu. */
   readonly commandPrompt = computed(() => {
-    if (!this.isDoubles() || this.phase() !== 'fight' || this.isAnimating() || this.replacingPos() !== null) {
+    if (
+      !this.isDoubles() ||
+      this.phase() !== 'fight' ||
+      this.isAnimating() ||
+      this.replacingPos() !== null
+    ) {
       return null;
     }
-    const open = positions(this.format()).filter((pos) => this.state.alive({ side: 'player', pos })).length;
+    const open = positions(this.format()).filter((pos) =>
+      this.state.alive({ side: 'player', pos }),
+    ).length;
     const step = this.state.commandHistory().length + 1;
-    return open > 1 ? `${this.player().name} ist am Zug (${step}/${open})` : `${this.player().name} ist am Zug`;
+    this.lang.current();
+    const name = this.player().name;
+    return open > 1
+      ? this.lang.t('battle.commandPromptStep', { name, step, open })
+      : this.lang.t('battle.commandPrompt', { name });
   });
 
   readonly playerSlotViews = computed(() => this.slotViews('player'));
@@ -177,7 +233,9 @@ export class BattlePage implements OnInit, OnDestroy {
 
   /** Six Poké Ball emblems per side: owned / active / knocked-out. */
   readonly playerEmblems = computed(() => this.emblems(this.playerTeam(), this.activePlayer()));
-  readonly opponentEmblems = computed(() => this.emblems(this.opponentTeam(), this.activeOpponent()));
+  readonly opponentEmblems = computed(() =>
+    this.emblems(this.opponentTeam(), this.activeOpponent()),
+  );
 
   /** Trainer avatars shown on the intro and result screens. */
   readonly playerAvatar = computed(() => trainerAvatarPath(this.settings.trainerAvatar()));
@@ -187,10 +245,14 @@ export class BattlePage implements OnInit, OnDestroy {
   private logBeforeTarget = '';
 
   ngOnInit(): void {
-    this.stage.attach(this.fieldRef.nativeElement, this.fxRef.nativeElement, this.screenFxRef.nativeElement);
+    this.stage.attach(
+      this.fieldRef.nativeElement,
+      this.fxRef.nativeElement,
+      this.screenFxRef.nativeElement,
+    );
     this.stage.fitField(this.fieldSlotRef.nativeElement, this.layoutRef.nativeElement, [
       this.playerPanelRef.nativeElement,
-      this.opponentPanelRef.nativeElement
+      this.opponentPanelRef.nativeElement,
     ]);
     this.flow.startBattle();
   }
@@ -217,7 +279,7 @@ export class BattlePage implements OnInit, OnDestroy {
               slot,
               key: slotKey(slot),
               mon,
-              acting: commanding && side === 'player' && pos === this.actingPos()
+              acting: commanding && side === 'player' && pos === this.actingPos(),
             }
           : null;
       })
@@ -225,28 +287,48 @@ export class BattlePage implements OnInit, OnDestroy {
   }
 
   private moveHints(move: Move, foes: BattlePokemon[]): MoveHint[] {
+    this.lang.current();
     if (this.damageCalc.isStatusMove(move)) {
-      return [{ kind: 'status', label: 'Status', short: 'Status', foe: null }];
+      return [
+        {
+          kind: 'status',
+          label: this.lang.t('battle.hint.status'),
+          short: this.lang.t('battle.hint.status'),
+          foe: null,
+        },
+      ];
     }
     const hints = foes.map((foe) => {
       const e = this.damageCalc.effectiveness(move, foe);
-      const h: Omit<MoveHint, 'foe'> =
-        e === 0
-          ? { kind: 'immune', label: 'Wirkungslos', short: 'Keine' }
-          : e < 1
-            ? { kind: 'weak', label: 'Wenig Wirkung', short: 'Wenig' }
-            : e > 1
-              ? { kind: 'strong', label: 'Sehr effektiv', short: 'Sehr eff.' }
-              : { kind: 'neutral', label: 'Effektiv', short: 'Normal' };
-      return { ...h, foe: foe.name };
+      const kind: MoveHint['kind'] =
+        e === 0 ? 'immune' : e < 1 ? 'weak' : e > 1 ? 'strong' : 'neutral';
+      return {
+        kind,
+        label: this.lang.t(`battle.hint.${kind}`),
+        short: this.lang.t(`battle.hint.${kind}Short`),
+        foe: foe.name,
+      };
     });
-    return hints.length ? hints : [{ kind: 'neutral', label: 'Effektiv', short: 'Normal', foe: null }];
+    return hints.length
+      ? hints
+      : [
+          {
+            kind: 'neutral' as const,
+            label: this.lang.t('battle.hint.neutral'),
+            short: this.lang.t('battle.hint.neutralShort'),
+            foe: null,
+          },
+        ];
   }
 
   private emblems(team: BattlePokemon[], active: number[]): PartyEmblem[] {
     return Array.from({ length: 6 }, (_, i) => {
       const mon = team[i];
-      return { owned: !!mon, fainted: !!mon && mon.currentHp <= 0, active: !!mon && active.includes(i) };
+      return {
+        owned: !!mon,
+        fainted: !!mon && mon.currentHp <= 0,
+        active: !!mon && active.includes(i),
+      };
     });
   }
 
@@ -301,12 +383,23 @@ export class BattlePage implements OnInit, OnDestroy {
     const key = `${this.activePlayerIndex()}:${move.showdownId}`;
     const remaining = this.state.movePp()[key] ?? this.damageCalc.maxPp(move);
     if (remaining <= 0) {
-      this.log.set(`${move.name} hat keine AP mehr übrig!`);
+      this.log.set(this.lang.t('battle.log.noPp', { move: move.name }));
       return;
     }
-    const blocked = this.state.moveLockReason('player', this.activePlayerIndex(), this.player(), move);
+    const blocked = this.state.moveLockReason(
+      'player',
+      this.activePlayerIndex(),
+      this.player(),
+      move,
+    );
     if (blocked) {
-      this.log.set(`${this.player().name} kann ${move.name} wegen ${blocked} nicht einsetzen!`);
+      this.log.set(
+        this.lang.t('battle.log.lockedUse', {
+          name: this.player().name,
+          move: move.name,
+          reason: blocked,
+        }),
+      );
       return;
     }
     const user: Slot = { side: 'player', pos: this.actingPos() };
@@ -314,7 +407,7 @@ export class BattlePage implements OnInit, OnDestroy {
       this.pendingMove.set(move);
       this.menuState.set('target');
       this.logBeforeTarget = this.log();
-      this.log.set(`Welches Ziel soll ${this.player().name} angreifen?`);
+      this.log.set(this.lang.t('battle.log.targetAsk', { name: this.player().name }));
       return;
     }
     await this.flow.commit({ kind: 'move', move, target: null });
@@ -369,7 +462,12 @@ export class BattlePage implements OnInit, OnDestroy {
         await this.flow.switchOutsAfterMove();
         this.state.moved.add(slotKey(user));
       } else {
-        this.log.set(`${this.state.monAt(user)!.name} setzt ${e.move.name} ein...`);
+        this.log.set(
+          this.lang.t('battle.log.usesMove', {
+            name: this.state.monAt(user)!.name,
+            move: e.move.name,
+          }),
+        );
         this.audio.playMove(e.move.showdownId);
         const refs = this.stage.refsFor(user, foe);
         if (this.damageCalc.isChargeMove(e.move)) {
@@ -402,7 +500,7 @@ export class BattlePage implements OnInit, OnDestroy {
     const bench = this.state.partyIdxAt(slot) === 0 ? 1 : 0;
     const mon = toBattlePokemon(
       { speciesNum: e.species.num, name: e.species.name, types: e.species.types },
-      (dexId) => this.damageCalc.hpStat(dexId)
+      (dexId) => this.damageCalc.hpStat(dexId),
     );
     const put = (team: BattlePokemon[]) => {
       const next = [...team];
@@ -426,7 +524,11 @@ export class BattlePage implements OnInit, OnDestroy {
     this.state.patchSlot(slot, { item: e.item, itemRevealed: true });
     this.state.clearChoiceLock(slot);
     const mon = this.state.monAt(slot)!;
-    this.log.set(e.item ? `${mon.name} trägt jetzt ${heldItem(e.item)?.name ?? e.item}.` : `${mon.name} trägt kein Item.`);
+    this.log.set(
+      e.item
+        ? this.lang.t('battle.item.now', { name: mon.name, item: heldItem(e.item)?.name ?? e.item })
+        : this.lang.t('battle.item.none', { name: mon.name }),
+    );
   }
 
   /** Full HP, no status / stat changes / charge / Substitute / Choice lock on both sides. */
@@ -437,7 +539,7 @@ export class BattlePage implements OnInit, OnDestroy {
       this.state.patchSlot(slot, {
         currentHp: this.state.monAt(slot)!.maxHp,
         status: freshStatus(),
-        boosts: freshBoosts()
+        boosts: freshBoosts(),
       });
     }
     this.state.charge.set({});
@@ -450,7 +552,7 @@ export class BattlePage implements OnInit, OnDestroy {
     this.state.choiceLocks.set({});
     this.state.protectStreak = {};
     this.state.clearTurnVolatiles();
-    this.log.set('Beide Pokémon wurden zurückgesetzt.');
+    this.log.set(this.lang.t('battle.log.bothReset'));
   }
 
   debugPlayMusic(track: string): void {
@@ -490,7 +592,7 @@ export class BattlePage implements OnInit, OnDestroy {
 
   openBag(): void {
     if (this.isAnimating()) return;
-    this.log.set('Der Beutel ist in diesem Prototyp noch leer.');
+    this.log.set(this.lang.t('battle.bagEmpty'));
   }
 
   /** "Aufgeben": ask first; only allowed between turns, never mid-animation. */

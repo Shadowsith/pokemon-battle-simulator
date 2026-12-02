@@ -1,19 +1,48 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonIcon, IonRange } from '@ionic/angular/standalone';
+import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
+import { Language } from '../../core/models/language.model';
 import { TRAINER_AVATARS, trainerAvatarPath } from '../../core/models/trainer.model';
+import { LanguageService } from '../../core/services/language.service';
 import { SettingsService } from '../../core/services/settings.service';
+import { ThemeService } from '../../core/services/theme.service';
+import { Theme } from '../../core/models/theme.model';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [IonContent, IonRange, IonButton, IonIcon, RouterLink],
+  imports: [IonContent, IonRange, IonButton, IonIcon, RouterLink, TranslatePipe],
   templateUrl: './settings.page.html',
-  styleUrl: './settings.page.scss'
+  styleUrl: './settings.page.scss',
 })
 export class SettingsPage {
   private readonly settings = inject(SettingsService);
+  private readonly language = inject(LanguageService);
+  private readonly theme = inject(ThemeService);
+
+  readonly languages = this.language.languages;
+  readonly currentLanguage = this.language.current;
+
+  languageName(lang: Language): string {
+    return this.language.t(`languageName.${lang}`);
+  }
+
+  setLanguage(lang: Language): void {
+    this.language.setLanguage(lang);
+  }
+
+  readonly themes = this.theme.themes;
+  readonly currentTheme = this.theme.current;
+
+  themeName(theme: Theme): string {
+    return this.language.t(`settings.themeName.${theme}`);
+  }
+
+  setTheme(theme: Theme): void {
+    this.theme.setTheme(theme);
+  }
 
   readonly avatars = TRAINER_AVATARS;
   readonly selected = this.settings.trainerAvatar;

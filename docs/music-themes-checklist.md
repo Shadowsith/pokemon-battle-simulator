@@ -1,6 +1,6 @@
 # Checklist: free / self-made battle music
 
-**Goal:** replace all 18 tracks under `public/assets/sounds/music/` with free (CC0 / CC-BY) or self-made music. The current files are game rips.
+**Goal:** replace all 18 tracks under `public/assets/sounds/music/original/` with free (CC0 / CC-BY) or self-made music. The current files are game rips.
 
 ## Rules
 - **File name:** keep the names below. `MUSIC_TRACKS` in [audio.service.ts](../src/app/core/services/audio.service.ts) lists them, because the browser cannot read the folder.

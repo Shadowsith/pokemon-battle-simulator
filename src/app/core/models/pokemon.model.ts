@@ -31,7 +31,7 @@ export const STAT_META: Record<StatKey, { short: string; label: string }> = {
   spd: { short: 'SP-VER', label: 'Spezial-Verteidigung' },
   spe: { short: 'INI', label: 'Initiative' },
   accuracy: { short: 'GEN', label: 'Genauigkeit' },
-  evasion: { short: 'FLU', label: 'Fluchtwert' }
+  evasion: { short: 'FLU', label: 'Fluchtwert' },
 };
 
 export interface BattlePokemon {
@@ -50,13 +50,16 @@ export interface BattlePokemon {
 }
 
 /** Badge presentation per status: short code, background, text colour, full name. */
-export const STATUS_META: Record<MajorStatus, { short: string; bg: string; fg: string; label: string }> = {
+export const STATUS_META: Record<
+  MajorStatus,
+  { short: string; bg: string; fg: string; label: string }
+> = {
   brn: { short: 'BRN', bg: '#e8613c', fg: '#ffffff', label: 'Verbrennung' },
   psn: { short: 'PSN', bg: '#9a4bb0', fg: '#ffffff', label: 'Vergiftung' },
   tox: { short: 'PSN', bg: '#7e2f96', fg: '#ffffff', label: 'schwere Vergiftung' },
   par: { short: 'PAR', bg: '#e6c72e', fg: '#3a3300', label: 'Paralyse' },
   slp: { short: 'SLP', bg: '#e9e9e9', fg: '#3a3a3a', label: 'Schlaf' },
-  frz: { short: 'FRZ', bg: '#8ad4ec', fg: '#08333f', label: 'Gefroren' }
+  frz: { short: 'FRZ', bg: '#8ad4ec', fg: '#08333f', label: 'Gefroren' },
 };
 
 /** Builds the local asset path for a Showdown-style front sprite (used for the opponent). */
@@ -71,7 +74,9 @@ export function backSpritePath(dexId: number): string {
 
 /** The Substitute doll shown in place of a Pokémon hiding behind one (back view for the player's side). */
 export function substituteSpritePath(back: boolean): string {
-  return back ? 'assets/sprites/showdown/back/substitute.png' : 'assets/sprites/showdown/substitute.png';
+  return back
+    ? 'assets/sprites/showdown/back/substitute.png'
+    : 'assets/sprites/showdown/substitute.png';
 }
 
 /** Muted per-type colours for type tags / chips (keys are @pkmn/sim type names). */
@@ -93,16 +98,11 @@ export const POKEMON_TYPE_COLORS: Record<string, string> = {
   Dragon: '#4a3ca5',
   Dark: '#4a4048',
   Steel: '#7a8a99',
-  Fairy: '#c96fae'
+  Fairy: '#c96fae',
 };
 
 export function typeColor(type: string): string {
   return POKEMON_TYPE_COLORS[type] ?? '#9a9a86';
-}
-
-/** German label for a type name where it differs from the English one. */
-export function germanTypeLabel(type: string): string {
-  return type === 'Fairy' ? 'Fee' : type;
 }
 
 /** The 18 type names (Gen 1-6), in canonical order. */

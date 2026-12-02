@@ -1,12 +1,17 @@
 import { Dex } from '@pkmn/sim';
 import type { Move } from '../models/move.model';
-import { BattlePokemon, STAT_META, StatKey } from '../models/pokemon.model';
+import { Translator } from '../models/language.model';
+import { BattlePokemon, StatKey } from '../models/pokemon.model';
 import { BattleItemId, HeldItem, heldItem } from '../models/item.model';
+
+/** Used when no translator is supplied (unit tests): the key itself. */
+const FALLBACK_T: Translator = (key) => key;
 
 /**
  * What a held item does at each point of a move / turn. Pure functions over
  * BattlePokemon + Move: they return multipliers, HP deltas, patches and the
- * German log line, and the battle page applies them. Gen 6+ / Gen 8 values.
+ * translated log line (`t` builds it), and the battle page applies them.
+ * Gen 6+ / Gen 8 values.
  */
 
 const DEX = Dex.forGen(6);
@@ -26,7 +31,7 @@ function moveData(move: Move) {
     type: md?.type ?? move.type,
     category: md?.category ?? 'Status',
     damaging: !!md?.exists && md.category !== 'Status' && md.basePower > 0,
-    contact: !!md?.flags?.['contact']
+    contact: !!md?.flags?.['contact'],
   };
 }
 
@@ -56,8 +61,18 @@ export interface OffenseMods {
   lifeOrb: boolean;
 }
 
-export function offenseMods(attacker: BattlePokemon, move: Move, effectiveness: number): OffenseMods {
-  const mods: OffenseMods = { powerMult: 1, atkStatMult: 1, finalMult: 1, gem: null, lifeOrb: false };
+export function offenseMods(
+  attacker: BattlePokemon,
+  move: Move,
+  effectiveness: number,
+): OffenseMods {
+  const mods: OffenseMods = {
+    powerMult: 1,
+    atkStatMult: 1,
+    finalMult: 1,
+    gem: null,
+    lifeOrb: false,
+  };
   const item = itemOf(attacker);
   const md = moveData(move);
   if (!item || !md.damaging) return mods;
@@ -94,7 +109,11 @@ export interface DefenseMods {
   immune: boolean;
 }
 
-export function defenseMods(defender: BattlePokemon, move: Move, effectiveness: number): DefenseMods {
+export function defenseMods(
+  defender: BattlePokemon,
+  move: Move,
+  effectiveness: number,
+): DefenseMods {
   const mods: DefenseMods = { defStatMult: 1, finalMult: 1, berry: null, immune: false };
   const item = itemOf(defender);
   const md = moveData(move);
@@ -107,7 +126,11 @@ export function defenseMods(defender: BattlePokemon, move: Move, effectiveness: 
     if (e.id === 'assaultvest' && special) mods.defStatMult *= 1.5;
     if (e.id === 'eviolite' && canEvolve(defender.dexId)) mods.defStatMult *= 1.5;
   }
-  if (e.kind === 'resistBerry' && e.type === md.type && (e.type === 'Normal' || effectiveness > 1)) {
+  if (
+    e.kind === 'resistBerry' &&
+    e.type === md.type &&
+    (e.type === 'Normal' || effectiveness > 1)
+  ) {
     mods.finalMult *= 0.5;
     mods.berry = item;
   }
@@ -115,9 +138,13 @@ export function defenseMods(defender: BattlePokemon, move: Move, effectiveness: 
 }
 
 /** Focus Sash: a full-HP Pokémon survives a would-be KO with 1 HP (then the sash is gone). */
-export function focusSashCap(defender: BattlePokemon, damage: number): { damage: number; used: boolean } {
+export function focusSashCap(
+  defender: BattlePokemon,
+  damage: number,
+): { damage: number; used: boolean } {
   if (battleItem(defender) !== 'focussash') return { damage, used: false };
-  if (defender.currentHp !== defender.maxHp || damage < defender.currentHp) return { damage, used: false };
+  if (defender.currentHp !== defender.maxHp || damage < defender.currentHp)
+    return { damage, used: false };
   return { damage: defender.currentHp - 1, used: true };
 }
 
@@ -128,7 +155,8 @@ export function retaliation(
   attacker: BattlePokemon,
   defender: BattlePokemon,
   move: Move,
-  dealt: number
+  dealt: number,
+  t: Translator = FALLBACK_T,
 ): { damage: number; message: string; consumed: boolean } | null {
   const item = itemOf(defender);
   const md = moveData(move);
@@ -137,15 +165,19 @@ export function retaliation(
   if (e.kind === 'battle' && e.id === 'rockyhelmet' && md.contact) {
     return {
       damage: Math.max(1, Math.floor(attacker.maxHp / 6)),
-      message: `${attacker.name} wird durch den Beulenhelm verletzt!`,
-      consumed: false
+      message: t('battle.log.item.rockyHelmet', { name: attacker.name }),
+      consumed: false,
     };
   }
   if (e.kind === 'retaliateBerry' && e.category === md.category) {
     return {
       damage: Math.max(1, Math.floor(attacker.maxHp / 8)),
-      message: `${defender.name} isst seine ${item.name}! ${attacker.name} wird verletzt!`,
-      consumed: true
+      message: t('battle.log.item.berryHit', {
+        name: defender.name,
+        item: item.name,
+        attacker: attacker.name,
+      }),
+      consumed: true,
     };
   }
   return null;
@@ -181,7 +213,11 @@ const PINCH_STATS: StatKey[] = ['atk', 'def', 'spa', 'spd', 'spe'];
  * changes: heal at ≤ 50 %, pinch boost at ≤ 25 %, status cure, reset lowered
  * stats. Returns the first trigger (the item is then used up) or null.
  */
-export function berryCheck(mon: BattlePokemon, rng: () => number = Math.random): ItemTrigger | null {
+export function berryCheck(
+  mon: BattlePokemon,
+  rng: () => number = Math.random,
+  t: Translator = FALLBACK_T,
+): ItemTrigger | null {
   const item = itemOf(mon);
   if (!item || mon.currentHp <= 0) return null;
   const e = item.effect;
@@ -192,7 +228,7 @@ export function berryCheck(mon: BattlePokemon, rng: () => number = Math.random):
     const healed = Math.min(mon.maxHp, mon.currentHp + Math.max(1, amount));
     return {
       patch: { ...used, currentHp: healed },
-      message: `${mon.name} isst seine ${item.name} und füllt KP auf!`
+      message: t('battle.log.item.berryHeal', { name: mon.name, item: item.name }),
     };
   }
 
@@ -201,13 +237,13 @@ export function berryCheck(mon: BattlePokemon, rng: () => number = Math.random):
     if (major && e.cures.includes(major)) {
       return {
         patch: { ...used, status: { ...mon.status, major: null, toxicTurns: 0, sleepTurns: 0 } },
-        message: `${mon.name} isst seine ${item.name} und wird geheilt!`
+        message: t('battle.log.item.berryCure', { name: mon.name, item: item.name }),
       };
     }
     if (mon.status.confusionTurns > 0 && e.cures.includes('confusion')) {
       return {
         patch: { ...used, status: { ...mon.status, confusionTurns: 0 } },
-        message: `${mon.name} isst seine ${item.name} und ist nicht mehr verwirrt!`
+        message: t('battle.log.item.berryConfusion', { name: mon.name, item: item.name }),
       };
     }
   }
@@ -217,10 +253,15 @@ export function berryCheck(mon: BattlePokemon, rng: () => number = Math.random):
     const stat = e.stat === 'random' ? open[Math.floor(rng() * open.length)] : e.stat;
     if (!stat || mon.boosts[stat] >= 6) return null;
     const boosts = { ...mon.boosts, [stat]: Math.min(6, mon.boosts[stat] + e.stages) };
-    const verb = e.stages >= 2 ? 'steigt stark' : 'steigt';
+    const verb = t(e.stages >= 2 ? 'battle.log.statVerb.upStrong' : 'battle.log.statVerb.up');
     return {
       patch: { ...used, boosts },
-      message: `${mon.name} isst seine ${item.name}! ${mon.name}s ${STAT_META[stat].label} ${verb}!`
+      message: t('battle.log.item.berryStat', {
+        name: mon.name,
+        item: item.name,
+        stat: t(`stat.${stat}`),
+        verb,
+      }),
     };
   }
 
@@ -231,7 +272,7 @@ export function berryCheck(mon: BattlePokemon, rng: () => number = Math.random):
       for (const k of lowered) boosts[k] = 0;
       return {
         patch: { ...used, boosts },
-        message: `${mon.name} stellt mit dem Schlohkraut seine Statuswerte wieder her!`
+        message: t('battle.log.item.whiteHerb', { name: mon.name }),
       };
     }
   }
@@ -239,20 +280,26 @@ export function berryCheck(mon: BattlePokemon, rng: () => number = Math.random):
 }
 
 /** End-of-turn item HP change (Leftovers, Black Sludge). */
-export function residualItem(mon: BattlePokemon): { delta: number; message: string } | null {
+export function residualItem(
+  mon: BattlePokemon,
+  t: Translator = FALLBACK_T,
+): { delta: number; message: string } | null {
   const id = battleItem(mon);
   if (mon.currentHp <= 0) return null;
   const sixteenth = Math.max(1, Math.floor(mon.maxHp / 16));
   if (id === 'leftovers' && mon.currentHp < mon.maxHp) {
-    return { delta: sixteenth, message: `${mon.name} füllt mit Überreste etwas KP auf.` };
+    return { delta: sixteenth, message: t('battle.log.item.leftovers', { name: mon.name }) };
   }
   if (id === 'blacksludge') {
     if (mon.types.includes('poison')) {
       return mon.currentHp < mon.maxHp
-        ? { delta: sixteenth, message: `${mon.name} füllt mit Giftschleim etwas KP auf.` }
+        ? { delta: sixteenth, message: t('battle.log.item.blackSludgeHeal', { name: mon.name }) }
         : null;
     }
-    return { delta: -Math.max(1, Math.floor(mon.maxHp / 8)), message: `${mon.name} wird durch den Giftschleim verletzt!` };
+    return {
+      delta: -Math.max(1, Math.floor(mon.maxHp / 8)),
+      message: t('battle.log.item.blackSludgeHurt', { name: mon.name }),
+    };
   }
   return null;
 }

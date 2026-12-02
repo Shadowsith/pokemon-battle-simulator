@@ -6,7 +6,7 @@
     role="combobox"
     aria-autocomplete="list"
     [attr.aria-expanded]="open()"
-    [placeholder]="selectedLabel() || placeholder()"
+    [placeholder]="selectedLabel() || placeholder() || ('picker.searchPlaceholder' | translate)"
     [value]="open() ? query() : selectedLabel()"
     (focus)="onFocus()"
     (blur)="onBlur()"
@@ -28,11 +28,13 @@
         >
           <span class="label">{{ opt.label }}</span>
           @if (opt.hint) {
-            <span class="hint" [style.background]="opt.color ?? null" [class.chip]="!!opt.color">{{ opt.hint }}</span>
+            <span class="hint" [style.background]="opt.color ?? null" [class.chip]="!!opt.color">{{
+              opt.hint
+            }}</span>
           }
         </li>
       } @empty {
-        <li class="search-empty">Keine Treffer</li>
+        <li class="search-empty">{{ 'picker.noMatches' | translate }}</li>
       }
     </ul>
   }

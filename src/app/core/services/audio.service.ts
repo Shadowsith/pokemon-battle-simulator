@@ -6,10 +6,13 @@ export type BattleMusicTheme = 'arena' | 'elite4';
 
 const MUSIC_GENS = [1, 2, 3, 4, 5, 6];
 
-/** Battle themes under assets/sounds/music/; one is picked at random per normal battle. */
+/** Folder of the battle music (game rips; see its README before a public release). */
+const MUSIC_DIR = 'assets/sounds/music/original';
+
+/** Battle themes under MUSIC_DIR; one is picked at random per normal battle. */
 const BATTLE_TRACKS = MUSIC_GENS.map((g) => `battle_gen${g}`);
 
-/** Every track under assets/sounds/music/ (the browser can't list the folder). */
+/** Every track under MUSIC_DIR (the browser can't list the folder). */
 export const MUSIC_TRACKS: readonly string[] = [
   ...BATTLE_TRACKS,
   ...MUSIC_GENS.map((g) => `arena_gen${g}`),
@@ -70,7 +73,7 @@ export class AudioService {
   private playMusic(tracks: string[]): void {
     const [track, ...rest] = tracks;
     if (!track) return;
-    const audio = new Audio(`assets/sounds/music/${track}.mp3`);
+    const audio = new Audio(`${MUSIC_DIR}/${track}.mp3`);
     audio.loop = true;
     audio.volume = this.settings.musicVolume();
     audio.addEventListener('error', () => {

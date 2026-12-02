@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MOVE_LIBRARY, Move } from '../../../core/models/move.model';
 import { BattlePokemon } from '../../../core/models/pokemon.model';
 import { SpeciesInfo } from '../../../core/models/team.model';
@@ -6,9 +7,18 @@ import { heldItem } from '../../../core/models/item.model';
 import { germanSpeciesName } from '../../../core/models/species-names.de';
 import { DexDataService } from '../../../core/services/dex-data.service';
 import { MUSIC_TRACKS } from '../../../core/services/audio.service';
+import { LanguageService } from '../../../core/services/language.service';
 import type { Side } from '../../../core/battle/battle-format';
-import { BattleBackground, SCENES, SceneId, background } from '../../../core/battle/battle-background';
-import { SearchOption, SearchSelectComponent } from '../../../shared/search-select/search-select.component';
+import {
+  BattleBackground,
+  SCENES,
+  SceneId,
+  background,
+} from '../../../core/battle/battle-background';
+import {
+  SearchOption,
+  SearchSelectComponent,
+} from '../../../shared/search-select/search-select.component';
 import { ItemPickerComponent } from '../../../shared/item-picker/item-picker.component';
 import { ItemIconComponent } from '../../../shared/item-icon/item-icon.component';
 
@@ -25,12 +35,13 @@ const MOVE_OPTIONS: SearchOption[] = [...MOVE_LIBRARY]
 @Component({
   selector: 'app-debug-panel',
   standalone: true,
-  imports: [SearchSelectComponent, ItemPickerComponent, ItemIconComponent],
+  imports: [SearchSelectComponent, ItemPickerComponent, ItemIconComponent, TranslatePipe],
   templateUrl: './debug-panel.component.html',
-  styleUrl: './debug-panel.component.scss'
+  styleUrl: './debug-panel.component.scss',
 })
 export class DebugPanelComponent {
   private readonly dex = inject(DexDataService);
+  private readonly lang = inject(LanguageService);
 
   readonly player = input.required<BattlePokemon>();
   readonly opponent = input.required<BattlePokemon>();
@@ -47,9 +58,9 @@ export class DebugPanelComponent {
   readonly reset = output<void>();
   readonly leave = output<void>();
 
-  readonly sides: { side: Side; label: string }[] = [
-    { side: 'player', label: 'Ich' },
-    { side: 'opponent', label: 'Gegner' }
+  readonly sides: { side: Side; labelKey: string }[] = [
+    { side: 'player', labelKey: 'debug.side.player' },
+    { side: 'opponent', labelKey: 'debug.side.opponent' },
   ];
   readonly musicTracks = MUSIC_TRACKS;
   readonly scenes = SCENES;
@@ -64,7 +75,11 @@ export class DebugPanelComponent {
 
   private readonly species = signal<SpeciesInfo[]>([]);
   readonly speciesOptions = computed<SearchOption[]>(() =>
-    this.species().map((s) => ({ id: s.id, label: germanSpeciesName(s.num, s.name), hint: `#${s.num}` }))
+    this.species().map((s) => ({
+      id: s.id,
+      label: germanSpeciesName(s.num, s.name),
+      hint: `#${s.num}`,
+    })),
   );
 
   constructor() {
@@ -76,7 +91,7 @@ export class DebugPanelComponent {
   }
 
   itemName(side: Side): string {
-    return heldItem(this.monOf(side).item)?.name ?? 'Kein Item';
+    return heldItem(this.monOf(side).item)?.name ?? this.lang.t('debug.noItem');
   }
 
   pickMove(side: Side, id: string): void {
@@ -108,7 +123,9 @@ export class DebugPanelComponent {
   }
 
   /** Night only exists for outdoor scenes; the checkbox is disabled otherwise. */
-  readonly hasNight = computed(() => SCENES.find((s) => s.id === this.background().scene)?.hasNight ?? false);
+  readonly hasNight = computed(
+    () => SCENES.find((s) => s.id === this.background().scene)?.hasNight ?? false,
+  );
 
   pickNight(night: boolean): void {
     this.setBackground.emit(background(this.background().scene, night ? 'night' : 'day'));

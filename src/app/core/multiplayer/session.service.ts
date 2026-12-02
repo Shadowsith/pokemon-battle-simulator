@@ -5,6 +5,7 @@ import { BattleFormat } from '../battle/battle-format';
 import { EngineConfig } from '../battle/engine/events';
 import { trainerLabel } from '../models/trainer.model';
 import { DexDataService } from '../services/dex-data.service';
+import { LanguageService } from '../services/language.service';
 import { SettingsService } from '../services/settings.service';
 import { TeamService } from '../services/team.service';
 import { BroadcastChannelTransport } from './broadcast-channel-transport';
@@ -24,11 +25,49 @@ export type MultiplayerPhase = 'idle' | 'lobby' | 'battle';
 /** Matches package.json; both sides must run the same build to be accepted. */
 const APP_VERSION = '0.0.0';
 
+/** Known protocol/validation messages (German source strings) → translation keys with params. */
+const ERROR_KEYS: [RegExp, string, (m: RegExpExecArray) => Record<string, unknown>][] = [
+  [
+    /^LAN-Transport auf nativen Geräten folgt in Phase 3/,
+    'multiplayer.error.lanPhase3',
+    () => ({}),
+  ],
+  [/^Bitte beide Apps aktualisieren\.$/, 'multiplayer.error.versionMismatch', () => ({})],
+  [/^Session ist voll\.$/, 'multiplayer.error.sessionFull', () => ({})],
+  [/^Die Session hat bereits begonnen\.$/, 'multiplayer.error.sessionStarted', () => ({})],
+  [
+    /^(.+) hat noch kein gültiges Team\.$/,
+    'multiplayer.error.noValidTeam',
+    (m) => ({ name: m[1] }),
+  ],
+  [/^(.+) ist noch nicht bereit\.$/, 'multiplayer.error.notReady', (m) => ({ name: m[1] })],
+  [/^Kein Ziel-Session angegeben\.$/, 'multiplayer.error.noTarget', () => ({})],
+  [/^Session nicht gefunden/, 'multiplayer.error.sessionNotFound', () => ({})],
+  [/^Kein Team empfangen\.$/, 'multiplayer.validation.noTeam', () => ({})],
+  [/^Das Team braucht mindestens 1 Pokémon\.$/, 'multiplayer.validation.minOne', () => ({})],
+  [/^Maximal (\d+) Pokémon pro Team\.$/, 'multiplayer.validation.maxTeam', (m) => ({ max: m[1] })],
+  [/^Ein Pokémon im Team ist ungültig\.$/, 'multiplayer.validation.invalidMon', () => ({})],
+  [
+    /^(.+) ist kein bekanntes Pokémon\.$/,
+    'multiplayer.validation.unknownSpecies',
+    (m) => ({ id: m[1] }),
+  ],
+  [/^Unbekanntes Item bei (.+)\.$/, 'multiplayer.validation.unknownItem', (m) => ({ name: m[1] })],
+  [/^(.+) hat keine Attacken\.$/, 'multiplayer.validation.noMoves', (m) => ({ name: m[1] })],
+  [/^Unbekannte Attacke: (.+)\.$/, 'multiplayer.validation.unknownMove', (m) => ({ move: m[1] })],
+  [
+    /^(.+) ist nicht im Lernset von (.+)\.$/,
+    'multiplayer.validation.notLearnable',
+    (m) => ({ move: m[1], name: m[2] }),
+  ],
+];
+
 @Injectable({ providedIn: 'root' })
 export class SessionService implements OnDestroy {
   private readonly settings = inject(SettingsService);
   private readonly teams = inject(TeamService);
   private readonly dex = inject(DexDataService);
+  private readonly lang = inject(LanguageService);
 
   readonly phase = signal<MultiplayerPhase>('idle');
   readonly discovered = signal<SessionInfo[]>([]);
@@ -76,7 +115,11 @@ export class SessionService implements OnDestroy {
 
   /** Idle phase: list the sessions discoverable on the local network. */
   startDiscovery(): void {
-    this.subs.add(this.ensureTransport().discover().subscribe((list) => this.discovered.set(list)));
+    this.subs.add(
+      this.ensureTransport()
+        .discover()
+        .subscribe((list) => this.discovered.set(list)),
+    );
   }
 
   /** Host a 1-vs-1 session (LAN, singles or doubles). */
@@ -91,7 +134,7 @@ export class SessionService implements OnDestroy {
       mode: 'pvp-1v1',
       format,
       maxSeats: 2,
-      legalMoves: (speciesId) => this.dex.legalMoves(speciesId)
+      legalMoves: (speciesId) => this.dex.legalMoves(speciesId),
     });
     this.bind(session);
     this.session = session;
@@ -110,7 +153,7 @@ export class SessionService implements OnDestroy {
       name: this.playerName(),
       avatarId: this.settings.trainerAvatar(),
       appVersion: APP_VERSION,
-      target: info
+      target: info,
     });
     this.bind(session);
     this.session = session;
@@ -122,7 +165,7 @@ export class SessionService implements OnDestroy {
       this.pushLocalTeam();
     } catch (e) {
       await this.leave();
-      this.error.set(e instanceof Error ? e.message : String(e)); // after leave(): reset() clears it
+      this.setError(e instanceof Error ? e.message : String(e)); // after leave(): reset() clears it
     }
   }
 
@@ -130,7 +173,7 @@ export class SessionService implements OnDestroy {
   private pushLocalTeam(): void {
     const team = this.teams.activeTeam()?.pokemon ?? [];
     if (this.session instanceof HostSession) {
-      void this.session.setLocalTeam(team).then((err) => (err ? this.error.set(err) : null));
+      void this.session.setLocalTeam(team).then((err) => (err ? this.setError(err) : null));
     } else if (this.session instanceof ClientSession) {
       this.session.setTeam(team);
     }
@@ -148,7 +191,7 @@ export class SessionService implements OnDestroy {
     try {
       this.session.start();
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : String(e));
+      this.setError(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -160,6 +203,18 @@ export class SessionService implements OnDestroy {
 
   ngOnDestroy(): void {
     void this.leave();
+  }
+
+  /** Surface an error message, translating known protocol/validation texts. */
+  setError(message: string): void {
+    for (const [pattern, key, params] of ERROR_KEYS) {
+      const m = pattern.exec(message);
+      if (m) {
+        this.error.set(this.lang.t(key, params(m)));
+        return;
+      }
+    }
+    this.error.set(message);
   }
 
   private reset(): void {
@@ -182,15 +237,15 @@ export class SessionService implements OnDestroy {
       session.start$.subscribe((config) => {
         this.startConfig.set(config);
         this.phase.set('battle');
-      })
+      }),
     );
-    this.subs.add(session.reject$.subscribe((r) => this.error.set(r)));
-    this.subs.add(session.teamRejected$.subscribe((r) => this.error.set(r)));
+    this.subs.add(session.reject$.subscribe((r) => this.setError(r)));
+    this.subs.add(session.teamRejected$.subscribe((r) => this.setError(r)));
     this.subs.add(
       session.peerEvents$.subscribe((ev) => {
         if (ev.state === 'lost') this.connected.set(false);
         else this.connected.set(true);
-      })
+      }),
     );
   }
 }

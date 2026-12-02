@@ -1,13 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
+import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
+import { frontSpritePath, typeColor } from '../../core/models/pokemon.model';
 import {
-  frontSpritePath,
-  germanTypeLabel,
-  typeColor
-} from '../../core/models/pokemon.model';
-import { MOVES_PER_POKEMON, MoveInfo, SpeciesInfo, isBattleReady } from '../../core/models/team.model';
+  MOVES_PER_POKEMON,
+  MoveInfo,
+  SpeciesInfo,
+  isBattleReady,
+} from '../../core/models/team.model';
 import { germanSpeciesName } from '../../core/models/species-names.de';
 import { TRAINER_AVATARS, trainerAvatarPath } from '../../core/models/trainer.model';
 import {
@@ -15,9 +17,10 @@ import {
   OpponentMode,
   RandomOpponentRules,
   clampConfig,
-  defaultCustomBattleConfig
+  defaultCustomBattleConfig,
 } from '../../core/models/custom-battle.model';
 import { DexDataService } from '../../core/services/dex-data.service';
+import { LanguageService } from '../../core/services/language.service';
 import { TeamService } from '../../core/services/team.service';
 import { CustomBattleService } from '../../core/services/custom-battle.service';
 import { heldItem, knownItemId } from '../../core/models/item.model';
@@ -30,13 +33,23 @@ type Picker = { kind: 'species' } | { kind: 'move'; pokeIndex: number; slot: num
 @Component({
   selector: 'app-custom-battle',
   standalone: true,
-  imports: [IonContent, IonButton, IonIcon, RouterLink, ItemIconComponent, ItemPickerComponent, OpponentRulesComponent],
+  imports: [
+    IonContent,
+    IonButton,
+    IonIcon,
+    RouterLink,
+    TranslatePipe,
+    ItemIconComponent,
+    ItemPickerComponent,
+    OpponentRulesComponent,
+  ],
   templateUrl: './custom-battle.page.html',
-  styleUrl: './custom-battle.page.scss'
+  styleUrl: './custom-battle.page.scss',
 })
 export class CustomBattlePage {
   private readonly router = inject(Router);
   private readonly dex = inject(DexDataService);
+  private readonly lang = inject(LanguageService);
   readonly teamService = inject(TeamService);
   readonly customBattleSvc = inject(CustomBattleService);
 
@@ -44,7 +57,6 @@ export class CustomBattlePage {
   readonly avatarPath = trainerAvatarPath;
   readonly spritePath = frontSpritePath;
   readonly typeColor = typeColor;
-  readonly typeLabel = germanTypeLabel;
   readonly moveSlots = Array.from({ length: MOVES_PER_POKEMON }, (_, i) => i);
 
   readonly config = signal<CustomBattleConfig>(defaultCustomBattleConfig());
@@ -62,7 +74,7 @@ export class CustomBattlePage {
   private readonly legalMoveIds = signal<string[]>([]);
 
   readonly slotIndexes = computed(() =>
-    Array.from({ length: this.config().opponentCount }, (_, i) => i)
+    Array.from({ length: this.config().opponentCount }, (_, i) => i),
   );
 
   readonly canAddMon = computed(() => this.config().team.length < this.config().opponentCount);
@@ -143,7 +155,10 @@ export class CustomBattlePage {
   }
 
   toggleAvatar(on: boolean): void {
-    this.patch((c) => ({ ...c, avatarId: on ? (c.avatarId ?? this.avatars[0]?.id ?? null) : null }));
+    this.patch((c) => ({
+      ...c,
+      avatarId: on ? (c.avatarId ?? this.avatars[0]?.id ?? null) : null,
+    }));
   }
 
   chooseAvatar(id: string): void {
@@ -163,8 +178,8 @@ export class CustomBattlePage {
         name: p.name,
         types: [...p.types],
         moves: [...p.moves],
-        item: p.item ?? null
-      }))
+        item: p.item ?? null,
+      })),
     }));
   }
 
@@ -199,10 +214,10 @@ export class CustomBattlePage {
                 speciesId: s.id,
                 name: germanSpeciesName(s.num, s.name),
                 types: s.types,
-                moves: []
-              }
-            ]
-          }
+                moves: [],
+              },
+            ],
+          },
     );
     this.closePicker();
   }
@@ -222,7 +237,7 @@ export class CustomBattlePage {
           moves[p.slot] = moveId;
         }
         return { ...mon, moves: moves.filter(Boolean).slice(0, MOVES_PER_POKEMON) };
-      })
+      }),
     }));
     this.closePicker();
   }
@@ -232,7 +247,7 @@ export class CustomBattlePage {
     if (index !== null) {
       this.patch((c) => ({
         ...c,
-        team: c.team.map((mon, i) => (i === index ? { ...mon, item: knownItemId(itemId) } : mon))
+        team: c.team.map((mon, i) => (i === index ? { ...mon, item: knownItemId(itemId) } : mon)),
       }));
     }
     this.itemPickerIndex.set(null);
@@ -257,7 +272,7 @@ export class CustomBattlePage {
   }
 
   catLabel(category: 'phys' | 'spec' | 'status'): string {
-    return category === 'phys' ? 'Physisch' : category === 'spec' ? 'Speziell' : 'Status';
+    return this.lang.t(`category.${category}`);
   }
 
   // --- launch ------------------------------------------------

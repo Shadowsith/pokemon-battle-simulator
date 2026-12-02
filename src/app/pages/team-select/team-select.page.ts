@@ -1,6 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonContent, IonButton } from '@ionic/angular/standalone';
+import { TranslatePipe } from '@ngx-translate/core';
 import { frontSpritePath } from '../../core/models/pokemon.model';
 import { TRAINER_AVATARS, trainerAvatarPath } from '../../core/models/trainer.model';
 import { SessionService } from '../../core/multiplayer/session.service';
@@ -10,9 +11,9 @@ import { TeamService } from '../../core/services/team.service';
 @Component({
   selector: 'app-team-select',
   standalone: true,
-  imports: [IonContent, IonButton],
+  imports: [IonContent, IonButton, TranslatePipe],
   templateUrl: './team-select.page.html',
-  styleUrl: './team-select.page.scss'
+  styleUrl: './team-select.page.scss',
 })
 export class TeamSelectPage {
   private readonly router = inject(Router);
@@ -27,7 +28,7 @@ export class TeamSelectPage {
 
   readonly avatarPath = computed(() => trainerAvatarPath(this.settings.trainerAvatar()));
   readonly avatarLabel = computed(
-    () => TRAINER_AVATARS.find((a) => a.id === this.settings.trainerAvatar())?.label ?? ''
+    () => TRAINER_AVATARS.find((a) => a.id === this.settings.trainerAvatar())?.label ?? '',
   );
 
   startBattle(): void {

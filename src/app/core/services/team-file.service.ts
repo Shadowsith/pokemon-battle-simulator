@@ -1,7 +1,8 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { LanguageService } from './language.service';
 
 /**
  * Saves and reads team JSON files. In the browser a save is a normal download;
@@ -11,15 +12,17 @@ import { Share } from '@capacitor/share';
  */
 @Injectable({ providedIn: 'root' })
 export class TeamFileService {
+  private readonly lang = inject(LanguageService);
+
   async save(fileName: string, json: string): Promise<void> {
     if (Capacitor.isNativePlatform()) {
       const { uri } = await Filesystem.writeFile({
         path: fileName,
         data: json,
         directory: Directory.Cache,
-        encoding: Encoding.UTF8
+        encoding: Encoding.UTF8,
       });
-      await Share.share({ title: 'Pokémon-Teams', files: [uri] });
+      await Share.share({ title: this.lang.t('teams.shareTitle'), files: [uri] });
       return;
     }
 

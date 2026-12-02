@@ -3,8 +3,8 @@
     <div class="trainer-overlay intro" (click)="beginFight()">
       <div class="vs-row">
         <figure class="vs-trainer">
-          <img class="flip" [src]="playerAvatar()" alt="Dein Trainer" />
-          <figcaption>Du</figcaption>
+          <img class="flip" [src]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
+          <figcaption>{{ 'battle.you' | translate }}</figcaption>
         </figure>
         <span class="vs-badge">VS</span>
         <figure class="vs-trainer">
@@ -12,17 +12,9 @@
           <figcaption>{{ npcName() }}</figcaption>
         </figure>
       </div>
-      <p class="trainer-text">
-        @if (gymTitle) {
-          {{ gymTitle }} {{ npcName() }} fordert dich{{ isDoubles() ? ' zu einem Doppelkampf' : '' }} heraus!
-        } @else if (isDoubles()) {
-          {{ npcName() }} fordert dich zu einem Doppelkampf heraus!
-        } @else {
-          Herausforderer {{ npcName() }} fordert dich heraus!
-        }
-      </p>
+      <p class="trainer-text">{{ introText() }}</p>
       <button type="button" class="trainer-cta" (click)="beginFight(); $event.stopPropagation()">
-        Los geht's!
+        {{ 'battle.go' | translate }}
       </button>
     </div>
   }
@@ -31,23 +23,31 @@
     <div class="trainer-overlay result">
       <div class="vs-row">
         <figure class="vs-trainer" [class.dim]="outcome() === 'loss'">
-          <img class="flip" [src]="playerAvatar()" alt="Dein Trainer" />
-          <figcaption>Du</figcaption>
+          <img class="flip" [src]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
+          <figcaption>{{ 'battle.you' | translate }}</figcaption>
         </figure>
         <figure class="vs-trainer" [class.dim]="outcome() === 'win'">
           <img [src]="npcAvatar()" [alt]="npcName()" />
           <figcaption>{{ npcName() }}</figcaption>
         </figure>
       </div>
-      <h2 class="result-headline" [class.win]="outcome() === 'win'" [class.loss]="outcome() === 'loss'">
-        {{ outcome() === 'win' ? 'Du hast gewonnen!' : 'Du wurdest besiegt!' }}
+      <h2
+        class="result-headline"
+        [class.win]="outcome() === 'win'"
+        [class.loss]="outcome() === 'loss'"
+      >
+        {{ (outcome() === 'win' ? 'battle.result.win' : 'battle.result.loss') | translate }}
       </h2>
       <div class="trainer-actions">
         @if (inRunBattle) {
-          <ion-button (click)="continueRun()">Weiter</ion-button>
+          <ion-button (click)="continueRun()">{{
+            'battle.result.continue' | translate
+          }}</ion-button>
         } @else {
-          <ion-button (click)="resetBattle()">Nochmal</ion-button>
-          <ion-button fill="outline" (click)="toTeamSelect()">Zur Auswahl</ion-button>
+          <ion-button (click)="resetBattle()">{{ 'battle.result.rematch' | translate }}</ion-button>
+          <ion-button fill="outline" (click)="toTeamSelect()">{{
+            'battle.result.toSelect' | translate
+          }}</ion-button>
         }
       </div>
     </div>
@@ -55,7 +55,13 @@
 
   <div class="battle-layout" #layout>
     <div class="field-slot" #fieldSlot>
-      <app-trainer-panel #playerPanel side="player" name="Du" [avatar]="playerAvatar()" [emblems]="playerEmblems()" />
+      <app-trainer-panel
+        #playerPanel
+        side="player"
+        [name]="'battle.you' | translate"
+        [avatar]="playerAvatar()"
+        [emblems]="playerEmblems()"
+      />
       <div class="field-frame">
         <div
           class="field"
@@ -75,10 +81,14 @@
           <app-party-balls class="party-indicator opp" [emblems]="opponentEmblems()" />
 
           @for (v of opponentSlotViews(); track v.key) {
-            <div class="hud opponent-hud pos{{ v.slot.pos }}" [class.acting]="v.acting" [class.down]="v.mon.currentHp <= 0">
+            <div
+              class="hud opponent-hud pos{{ v.slot.pos }}"
+              [class.acting]="v.acting"
+              [class.down]="v.mon.currentHp <= 0"
+            >
               <div class="name">
                 <span class="mon-label">{{ v.mon.name }}</span>
-                <span class="mon-lv">Lv. {{ level }}</span>
+                <span class="mon-lv">{{ 'battle.level' | translate: { level: level } }}</span>
                 @if (v.mon.item && (v.slot.side === 'player' || v.mon.itemRevealed)) {
                   <app-item-icon class="hud-item" [itemId]="v.mon.item" />
                 }
@@ -87,16 +97,20 @@
                     class="status-badge"
                     [style.background]="statusMeta[st].bg"
                     [style.color]="statusMeta[st].fg"
-                    [title]="statusMeta[st].label"
+                    [title]="'status.' + st | translate"
                     >{{ statusMeta[st].short }}</span
                   >
                 }
                 @if (v.mon.status.confusionTurns > 0) {
-                  <span class="status-badge cnf" title="Verwirrung">CNF</span>
+                  <span class="status-badge cnf" [title]="'status.confusion' | translate">CNF</span>
                 }
               </div>
               <div class="hp-track">
-                <div class="hp-fill" [style.width.%]="hpPercent(v.mon)" [style.background]="hpColor(v.mon)"></div>
+                <div
+                  class="hp-fill"
+                  [style.width.%]="hpPercent(v.mon)"
+                  [style.background]="hpColor(v.mon)"
+                ></div>
               </div>
               @if (boostChips(v.mon).length) {
                 <div class="boost-row">
@@ -105,7 +119,7 @@
                       class="boost-chip"
                       [class.up]="c.stage > 0"
                       [class.down]="c.stage < 0"
-                      [title]="statMeta[c.stat].label"
+                      [title]="'stat.' + c.stat | translate"
                       >{{ statMeta[c.stat].short }} {{ c.stage > 0 ? '+' : '' }}{{ c.stage }}</span
                     >
                   }
@@ -122,10 +136,14 @@
           }
 
           @for (v of playerSlotViews(); track v.key) {
-            <div class="hud player-hud pos{{ v.slot.pos }}" [class.acting]="v.acting" [class.down]="v.mon.currentHp <= 0">
+            <div
+              class="hud player-hud pos{{ v.slot.pos }}"
+              [class.acting]="v.acting"
+              [class.down]="v.mon.currentHp <= 0"
+            >
               <div class="name">
                 <span class="mon-label">{{ v.mon.name }}</span>
-                <span class="mon-lv">Lv. {{ level }}</span>
+                <span class="mon-lv">{{ 'battle.level' | translate: { level: level } }}</span>
                 @if (v.mon.item && (v.slot.side === 'player' || v.mon.itemRevealed)) {
                   <app-item-icon class="hud-item" [itemId]="v.mon.item" />
                 }
@@ -134,17 +152,23 @@
                     class="status-badge"
                     [style.background]="statusMeta[st].bg"
                     [style.color]="statusMeta[st].fg"
-                    [title]="statusMeta[st].label"
+                    [title]="'status.' + st | translate"
                     >{{ statusMeta[st].short }}</span
                   >
                 }
                 @if (v.mon.status.confusionTurns > 0) {
-                  <span class="status-badge cnf" title="Verwirrung">CNF</span>
+                  <span class="status-badge cnf" [title]="'status.confusion' | translate">CNF</span>
                 }
               </div>
               <div class="hp-track">
-                <div class="hp-fill" [style.width.%]="hpPercent(v.mon)" [style.background]="hpColor(v.mon)"></div>
-                <span class="hp-text">{{ v.mon.currentHp }} / {{ v.mon.maxHp }} HP</span>
+                <div
+                  class="hp-fill"
+                  [style.width.%]="hpPercent(v.mon)"
+                  [style.background]="hpColor(v.mon)"
+                ></div>
+                <span class="hp-text">{{
+                  'battle.hpLine' | translate: { cur: v.mon.currentHp, max: v.mon.maxHp }
+                }}</span>
               </div>
               @if (boostChips(v.mon).length) {
                 <div class="boost-row">
@@ -153,7 +177,7 @@
                       class="boost-chip"
                       [class.up]="c.stage > 0"
                       [class.down]="c.stage < 0"
-                      [title]="statMeta[c.stat].label"
+                      [title]="'stat.' + c.stat | translate"
                       >{{ statMeta[c.stat].short }} {{ c.stage > 0 ? '+' : '' }}{{ c.stage }}</span
                     >
                   }
@@ -208,152 +232,215 @@
             (leave)="toTeamSelect()"
           />
         } @else {
-        @switch (menuState()) {
-          @case ('main') {
-            @if (undoTarget(); as prev) {
-              <ion-button fill="clear" expand="block" class="undo-btn" [disabled]="isAnimating()" (click)="undoCommand()">
-                <ion-icon slot="start" name="arrow-back" />
-                Zurück zu {{ prev.name }}
-              </ion-button>
-            }
-            <div class="menu-grid">
-              <button type="button" class="menu-btn" [disabled]="isAnimating() || isActiveFainted()" (click)="openFightMenu()">
-                <span class="menu-title">KAMPF</span>
-                <span class="menu-subtitle">Wähle deinen Angriff.</span>
-              </button>
-              <button type="button" class="menu-btn" [disabled]="isAnimating()" (click)="openBag()">
-                <span class="menu-title">BEUTEL</span>
-                <span class="menu-subtitle">Items verwenden.</span>
-              </button>
-              <button type="button" class="menu-btn" [disabled]="isAnimating()" (click)="openPokemonMenu()">
-                <span class="menu-title">POKÉMON</span>
-                <span class="menu-subtitle">Pokémon wechseln.</span>
-              </button>
-              <button type="button" class="menu-btn" [disabled]="isAnimating()" (click)="openForfeit()">
-                <span class="menu-title">AUFGEBEN</span>
-                <span class="menu-subtitle">Den Kampf verloren geben.</span>
-              </button>
-            </div>
-          }
-          @case ('forfeit') {
-            <div class="forfeit-confirm">
-              <p class="forfeit-question">Willst du den Kampf beenden und aufgeben?</p>
-              <div class="forfeit-actions">
-                <button type="button" class="forfeit-btn" (click)="confirmForfeit()">Ja</button>
-                <button type="button" class="forfeit-btn" (click)="backToMain()">Nein</button>
+          @switch (menuState()) {
+            @case ('main') {
+              @if (undoTarget(); as prev) {
+                <ion-button
+                  fill="clear"
+                  expand="block"
+                  class="undo-btn"
+                  [disabled]="isAnimating()"
+                  (click)="undoCommand()"
+                >
+                  <ion-icon slot="start" name="arrow-back" />
+                  {{ 'battle.undo' | translate: { name: prev.name } }}
+                </ion-button>
+              }
+              <div class="menu-grid">
+                <button
+                  type="button"
+                  class="menu-btn"
+                  [disabled]="isAnimating() || isActiveFainted()"
+                  (click)="openFightMenu()"
+                >
+                  <span class="menu-title">{{ 'battle.menu.fight' | translate }}</span>
+                  <span class="menu-subtitle">{{ 'battle.menu.fightSub' | translate }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="menu-btn"
+                  [disabled]="isAnimating()"
+                  (click)="openBag()"
+                >
+                  <span class="menu-title">{{ 'battle.menu.bag' | translate }}</span>
+                  <span class="menu-subtitle">{{ 'battle.menu.bagSub' | translate }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="menu-btn"
+                  [disabled]="isAnimating()"
+                  (click)="openPokemonMenu()"
+                >
+                  <span class="menu-title">{{ 'battle.menu.pokemon' | translate }}</span>
+                  <span class="menu-subtitle">{{ 'battle.menu.pokemonSub' | translate }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="menu-btn"
+                  [disabled]="isAnimating()"
+                  (click)="openForfeit()"
+                >
+                  <span class="menu-title">{{ 'battle.menu.forfeit' | translate }}</span>
+                  <span class="menu-subtitle">{{ 'battle.menu.forfeitSub' | translate }}</span>
+                </button>
               </div>
-            </div>
-          }
-          @case ('fight') {
-            <div class="submenu">
-              <div class="move-grid">
-                @for (mv of activeMoveViews(); track mv.move.id) {
-                  <button
-                    type="button"
-                    class="move-btn"
-                    [class.depleted]="mv.cur === 0 || !!mv.locked"
-                    [style.background]="moveGradient(mv.move.type)"
-                    [disabled]="isAnimating() || mv.cur === 0 || !!mv.locked"
-                    (click)="useMove(mv.move)"
-                  >
-                    <span class="move-btn-name">{{ mv.move.name }}</span>
-                    <span class="move-btn-pp">AP {{ mv.cur }} / {{ mv.max }}</span>
-                    @if (mv.locked) {
-                      <span class="move-btn-hint immune">{{ mv.locked }}</span>
-                    } @else if (mv.hints.length === 1) {
-                      <span class="move-btn-hint" [class]="mv.hints[0].kind">{{ mv.hints[0].label }}</span>
-                    } @else {
-                      <span class="move-btn-hints">
-                        @for (h of mv.hints; track $index) {
-                          <span class="move-btn-hint mini" [class]="h.kind" [title]="h.foe + ': ' + h.label"
-                            >{{ h.foe }}: {{ h.short }}</span
+            }
+            @case ('forfeit') {
+              <div class="forfeit-confirm">
+                <p class="forfeit-question">{{ 'battle.forfeitQuestion' | translate }}</p>
+                <div class="forfeit-actions">
+                  <button type="button" class="forfeit-btn" (click)="confirmForfeit()">
+                    {{ 'common.yes' | translate }}
+                  </button>
+                  <button type="button" class="forfeit-btn" (click)="backToMain()">
+                    {{ 'common.no' | translate }}
+                  </button>
+                </div>
+              </div>
+            }
+            @case ('fight') {
+              <div class="submenu">
+                <div class="move-grid">
+                  @for (mv of activeMoveViews(); track mv.move.id) {
+                    <button
+                      type="button"
+                      class="move-btn"
+                      [class.depleted]="mv.cur === 0 || !!mv.locked"
+                      [style.background]="moveGradient(mv.move.type)"
+                      [disabled]="isAnimating() || mv.cur === 0 || !!mv.locked"
+                      (click)="useMove(mv.move)"
+                    >
+                      <span class="move-btn-name">{{ mv.move.name }}</span>
+                      <span class="move-btn-pp">{{
+                        'battle.pp' | translate: { cur: mv.cur, max: mv.max }
+                      }}</span>
+                      @if (mv.locked) {
+                        <span class="move-btn-hint immune">{{ mv.locked }}</span>
+                      } @else if (mv.hints.length === 1) {
+                        <span class="move-btn-hint" [class]="mv.hints[0].kind">{{
+                          mv.hints[0].label
+                        }}</span>
+                      } @else {
+                        <span class="move-btn-hints">
+                          @for (h of mv.hints; track $index) {
+                            <span
+                              class="move-btn-hint mini"
+                              [class]="h.kind"
+                              [title]="h.foe + ': ' + h.label"
+                              >{{ h.foe }}: {{ h.short }}</span
+                            >
+                          }
+                        </span>
+                      }
+                    </button>
+                  } @empty {
+                    <p class="move-empty-note">
+                      {{ 'battle.noMoves' | translate: { name: player().name } }}
+                    </p>
+                  }
+                </div>
+                <ion-button
+                  fill="clear"
+                  expand="block"
+                  class="back-btn"
+                  [disabled]="isAnimating()"
+                  (click)="backToMain()"
+                >
+                  <ion-icon slot="start" name="arrow-back" />
+                  {{ 'common.back' | translate }}
+                </ion-button>
+              </div>
+            }
+            @case ('target') {
+              <div class="submenu">
+                <div class="party-list">
+                  @for (t of targetOptions(); track t.key) {
+                    <button
+                      type="button"
+                      class="party-entry target-entry"
+                      [class.ally]="t.ally"
+                      [disabled]="isAnimating()"
+                      (click)="chooseTarget(t.slot)"
+                    >
+                      <img [src]="partySpriteSrc(t.mon)" [alt]="t.mon.name" class="party-sprite" />
+                      <span class="party-name">
+                        {{ t.mon.name }}
+                        @if (t.ally) {
+                          <span class="target-tag">{{ 'battle.partner' | translate }}</span>
+                        }
+                      </span>
+                      <div class="party-hp-track">
+                        <div
+                          class="party-hp-fill"
+                          [style.width.%]="hpPercent(t.mon)"
+                          [style.background]="hpColor(t.mon)"
+                        ></div>
+                      </div>
+                    </button>
+                  }
+                </div>
+                <ion-button
+                  fill="clear"
+                  expand="block"
+                  class="back-btn"
+                  [disabled]="isAnimating()"
+                  (click)="backToMain()"
+                >
+                  <ion-icon slot="start" name="arrow-back" />
+                  {{ 'common.back' | translate }}
+                </ion-button>
+              </div>
+            }
+            @case ('pokemon') {
+              <div class="submenu">
+                <div class="party-list">
+                  @for (pokemon of playerTeam(); track pokemon.dexId; let i = $index) {
+                    <button
+                      type="button"
+                      class="party-entry"
+                      [class.active]="isPartyActive(i)"
+                      [class.fainted]="pokemon.currentHp <= 0"
+                      [disabled]="isAnimating() || !canSwitchTo(i)"
+                      (click)="switchPokemon(i)"
+                    >
+                      <img
+                        [src]="partySpriteSrc(pokemon)"
+                        [alt]="pokemon.name"
+                        class="party-sprite"
+                      />
+                      <span class="party-name">
+                        {{ pokemon.name }}
+                        @if (pokemon.item) {
+                          <app-item-icon [itemId]="pokemon.item" />
+                        }
+                        @if (pokemon.status.major; as st) {
+                          <span
+                            class="status-badge"
+                            [style.background]="statusMeta[st].bg"
+                            [style.color]="statusMeta[st].fg"
+                            >{{ statusMeta[st].short }}</span
                           >
                         }
                       </span>
-                    }
-                  </button>
-                } @empty {
-                  <p class="move-empty-note">{{ player().name }} kennt keine Attacken.</p>
+                      <div class="party-hp-track">
+                        <div
+                          class="party-hp-fill"
+                          [style.width.%]="hpPercent(pokemon)"
+                          [style.background]="hpColor(pokemon)"
+                        ></div>
+                      </div>
+                    </button>
+                  }
+                </div>
+                @if (replacingPos() === null) {
+                  <ion-button fill="clear" expand="block" class="back-btn" (click)="backToMain()">
+                    <ion-icon slot="start" name="arrow-back" />
+                    {{ 'common.back' | translate }}
+                  </ion-button>
                 }
               </div>
-              <ion-button fill="clear" expand="block" class="back-btn" [disabled]="isAnimating()" (click)="backToMain()">
-                <ion-icon slot="start" name="arrow-back" />
-                Zurück
-              </ion-button>
-            </div>
+            }
           }
-          @case ('target') {
-            <div class="submenu">
-              <div class="party-list">
-                @for (t of targetOptions(); track t.key) {
-                  <button
-                    type="button"
-                    class="party-entry target-entry"
-                    [class.ally]="t.ally"
-                    [disabled]="isAnimating()"
-                    (click)="chooseTarget(t.slot)"
-                  >
-                    <img [src]="partySpriteSrc(t.mon)" [alt]="t.mon.name" class="party-sprite" />
-                    <span class="party-name">
-                      {{ t.mon.name }}
-                      @if (t.ally) {
-                        <span class="target-tag">Partner</span>
-                      }
-                    </span>
-                    <div class="party-hp-track">
-                      <div class="party-hp-fill" [style.width.%]="hpPercent(t.mon)" [style.background]="hpColor(t.mon)"></div>
-                    </div>
-                  </button>
-                }
-              </div>
-              <ion-button fill="clear" expand="block" class="back-btn" [disabled]="isAnimating()" (click)="backToMain()">
-                <ion-icon slot="start" name="arrow-back" />
-                Zurück
-              </ion-button>
-            </div>
-          }
-          @case ('pokemon') {
-            <div class="submenu">
-              <div class="party-list">
-                @for (pokemon of playerTeam(); track pokemon.dexId; let i = $index) {
-                  <button
-                    type="button"
-                    class="party-entry"
-                    [class.active]="isPartyActive(i)"
-                    [class.fainted]="pokemon.currentHp <= 0"
-                    [disabled]="isAnimating() || !canSwitchTo(i)"
-                    (click)="switchPokemon(i)"
-                  >
-                    <img [src]="partySpriteSrc(pokemon)" [alt]="pokemon.name" class="party-sprite" />
-                    <span class="party-name">
-                      {{ pokemon.name }}
-                      @if (pokemon.item) {
-                        <app-item-icon [itemId]="pokemon.item" />
-                      }
-                      @if (pokemon.status.major; as st) {
-                        <span
-                          class="status-badge"
-                          [style.background]="statusMeta[st].bg"
-                          [style.color]="statusMeta[st].fg"
-                          >{{ statusMeta[st].short }}</span
-                        >
-                      }
-                    </span>
-                    <div class="party-hp-track">
-                      <div class="party-hp-fill" [style.width.%]="hpPercent(pokemon)" [style.background]="hpColor(pokemon)"></div>
-                    </div>
-                  </button>
-                }
-              </div>
-              @if (replacingPos() === null) {
-                <ion-button fill="clear" expand="block" class="back-btn" (click)="backToMain()">
-                  <ion-icon slot="start" name="arrow-back" />
-                  Zurück
-                </ion-button>
-              }
-            </div>
-          }
-        }
         }
       </div>
     </div>

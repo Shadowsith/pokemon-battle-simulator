@@ -38,7 +38,7 @@ export abstract class TrainerRunService<M extends RunMember = RunMember> {
   protected abstract lookupRegion(id: string): RunRegion<M> | undefined;
   /** Page that shows this mode's run (the battle screen returns here). */
   abstract readonly route: string;
-  /** Music theme for this mode's fights (assets/sounds/music/<theme>_gen<N>.mp3). */
+  /** Music theme for this mode's fights (assets/sounds/music/original/<theme>_gen<N>.mp3). */
   abstract readonly musicTheme: BattleMusicTheme;
 
   private readonly _run = signal<TrainerRun | null>(this.load());

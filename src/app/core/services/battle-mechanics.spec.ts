@@ -1,4 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import {
+  provideTranslateLoader,
+  provideTranslateService,
+  TranslateNoOpLoader,
+} from '@ngx-translate/core';
 import { DamageCalcService } from './damage-calc.service';
 import { StatusService } from './status.service';
 import { MOVE_LIBRARY, Move } from '../models/move.model';
@@ -15,7 +20,7 @@ function mon(dexId: number, patch: Partial<BattlePokemon> = {}): BattlePokemon {
     types: [],
     status: freshStatus(),
     boosts: freshBoosts(),
-    ...patch
+    ...patch,
   };
 }
 
@@ -24,7 +29,9 @@ describe('Gen 8 battle mechanics', () => {
   let status: StatusService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({
+      providers: [provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) })],
+    });
     calc = TestBed.inject(DamageCalcService);
     status = TestBed.inject(StatusService);
   });
@@ -80,6 +87,9 @@ describe('Gen 8 battle mechanics', () => {
     const surf = move('surf');
     const base = calc.calculateDamage(atk, def, surf, {}, 1);
     expect(calc.calculateDamage(atk, def, surf, { spread: true }, 1) / base).toBeCloseTo(0.75, 1);
-    expect(calc.calculateDamage(atk, def, surf, { helpingHand: true }, 1) / base).toBeCloseTo(1.5, 1);
+    expect(calc.calculateDamage(atk, def, surf, { helpingHand: true }, 1) / base).toBeCloseTo(
+      1.5,
+      1,
+    );
   });
 });

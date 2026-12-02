@@ -1,5 +1,6 @@
 import { Component, input, output } from '@angular/core';
-import { POKEMON_TYPES, germanTypeLabel, typeColor } from '../../core/models/pokemon.model';
+import { TranslatePipe } from '@ngx-translate/core';
+import { POKEMON_TYPES, typeColor } from '../../core/models/pokemon.model';
 import { MAX_TEAM_SIZE } from '../../core/models/team.model';
 import { RandomOpponentRules, clampRules } from '../../core/models/custom-battle.model';
 import { SCENES, SceneId, isSceneId } from '../../core/battle/battle-background';
@@ -14,8 +15,9 @@ import type { BattleFormat } from '../../core/battle/battle-format';
 @Component({
   selector: 'app-opponent-rules',
   standalone: true,
+  imports: [TranslatePipe],
   templateUrl: './opponent-rules.component.html',
-  styleUrl: './opponent-rules.component.scss'
+  styleUrl: './opponent-rules.component.scss',
 })
 export class OpponentRulesComponent {
   readonly rules = input.required<RandomOpponentRules>();
@@ -23,15 +25,14 @@ export class OpponentRulesComponent {
   readonly canDouble = input(true);
   /** Hide the type rules (Custom Battle with a hand-built opponent team). */
   readonly showTypeRules = input(true);
-  /** Label above the team size stepper. */
-  readonly countLabel = input('Anzahl gegnerischer Pokémon');
+  /** Label above the team size stepper; defaults to the translated label. */
+  readonly countLabel = input<string | null>(null);
   readonly rulesChange = output<RandomOpponentRules>();
 
   readonly types = POKEMON_TYPES;
   readonly scenes = SCENES;
   readonly maxCount = MAX_TEAM_SIZE;
   readonly typeColor = typeColor;
-  readonly typeLabel = germanTypeLabel;
 
   private patch(change: Partial<RandomOpponentRules>): void {
     this.rulesChange.emit(clampRules({ ...this.rules(), ...change }));
@@ -56,11 +57,17 @@ export class OpponentRulesComponent {
   }
 
   toggleForceDistinct(on: boolean): void {
-    this.patch({ forceDistinctTypes: on, forceSingleType: on ? false : this.rules().forceSingleType });
+    this.patch({
+      forceDistinctTypes: on,
+      forceSingleType: on ? false : this.rules().forceSingleType,
+    });
   }
 
   toggleForceSingle(on: boolean): void {
-    this.patch({ forceSingleType: on, forceDistinctTypes: on ? false : this.rules().forceDistinctTypes });
+    this.patch({
+      forceSingleType: on,
+      forceDistinctTypes: on ? false : this.rules().forceDistinctTypes,
+    });
   }
 
   isDistinctType(t: string): boolean {

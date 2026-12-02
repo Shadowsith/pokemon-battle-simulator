@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { Dex } from '@pkmn/sim';
+import { LanguageService } from './language.service';
 import { BattlePokemon, MajorStatus, StatusState } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
 
@@ -38,6 +39,7 @@ function secondaries(md: ReturnType<typeof MOVEDEX.moves.get>) {
  */
 @Injectable({ providedIn: 'root' })
 export class StatusService {
+  private readonly lang = inject(LanguageService);
   /** Effects that fire before `mon` moves. */
   resolvePreMove(mon: BattlePokemon): PreMove {
     const s: StatusState = { ...mon.status };
@@ -46,9 +48,14 @@ export class StatusService {
     if (s.major === 'frz') {
       if (rollPct(20)) {
         s.major = null;
-        message = `${mon.name} ist aufgetaut!`;
+        message = this.lang.t('battle.log.status.thawed', { name: mon.name });
       } else {
-        return { canAct: false, status: s, message: `${mon.name} ist eingefroren und kann nicht angreifen!`, confusionSelfHit: false };
+        return {
+          canAct: false,
+          status: s,
+          message: this.lang.t('battle.log.status.frozen', { name: mon.name }),
+          confusionSelfHit: false,
+        };
       }
     }
 
@@ -57,24 +64,42 @@ export class StatusService {
       if (s.sleepTurns <= 0) {
         s.major = null;
         s.sleepTurns = 0;
-        message = merge(message, `${mon.name} ist aufgewacht!`); // Gen 5: wakes and still moves this turn
+        message = merge(message, this.lang.t('battle.log.status.wokeUp', { name: mon.name })); // Gen 5: wakes and still moves this turn
       } else {
-        return { canAct: false, status: s, message: merge(message, `${mon.name} schläft tief und fest.`), confusionSelfHit: false };
+        return {
+          canAct: false,
+          status: s,
+          message: merge(message, this.lang.t('battle.log.status.sleeping', { name: mon.name })),
+          confusionSelfHit: false,
+        };
       }
     }
 
     if (s.confusionTurns > 0) {
       s.confusionTurns -= 1;
       if (s.confusionTurns === 0) {
-        message = merge(message, `${mon.name} ist nicht mehr verwirrt!`);
+        message = merge(message, this.lang.t('battle.log.status.notConfused', { name: mon.name }));
       } else if (rollPct(33)) {
         // Gen 7+: 33 % self-hit chance (was 50 % up to Gen 6).
-        return { canAct: false, status: s, message: merge(message, `${mon.name} ist so verwirrt, dass es sich selbst verletzt!`), confusionSelfHit: true };
+        return {
+          canAct: false,
+          status: s,
+          message: merge(
+            message,
+            this.lang.t('battle.log.status.confusedSelfHit', { name: mon.name }),
+          ),
+          confusionSelfHit: true,
+        };
       }
     }
 
     if (s.major === 'par' && rollPct(25)) {
-      return { canAct: false, status: s, message: merge(message, `${mon.name} ist paralysiert! Es kann nicht angreifen!`), confusionSelfHit: false };
+      return {
+        canAct: false,
+        status: s,
+        message: merge(message, this.lang.t('battle.log.status.paralyzed', { name: mon.name })),
+        confusionSelfHit: false,
+      };
     }
 
     return { canAct: true, status: s, message, confusionSelfHit: false };
@@ -136,22 +161,7 @@ export class StatusService {
   }
 
   inflictionMessage(name: string, inflicted: Inflicted): string {
-    switch (inflicted) {
-      case 'brn':
-        return `${name} erleidet Verbrennungen!`;
-      case 'psn':
-        return `${name} wurde vergiftet!`;
-      case 'tox':
-        return `${name} wurde schwer vergiftet!`;
-      case 'par':
-        return `${name} wurde paralysiert!`;
-      case 'slp':
-        return `${name} ist eingeschlafen!`;
-      case 'frz':
-        return `${name} wurde eingefroren!`;
-      case 'confusion':
-        return `${name} ist verwirrt!`;
-    }
+    return this.lang.t(`battle.log.status.inflict.${inflicted}`, { name });
   }
 
   /** End-of-turn burn / poison / toxic damage. */
@@ -161,15 +171,27 @@ export class StatusService {
 
     if (s.major === 'brn') {
       // Gen 7+: burn chips 1/16 max HP (was 1/8 up to Gen 6).
-      return { damage: chip(mon.maxHp, 1, 16), status: s, message: `${mon.name} leidet unter seiner Verbrennung!` };
+      return {
+        damage: chip(mon.maxHp, 1, 16),
+        status: s,
+        message: this.lang.t('battle.log.status.burnHurt', { name: mon.name }),
+      };
     }
     if (s.major === 'psn') {
-      return { damage: chip(mon.maxHp, 1, 8), status: s, message: `${mon.name} leidet unter der Vergiftung!` };
+      return {
+        damage: chip(mon.maxHp, 1, 8),
+        status: s,
+        message: this.lang.t('battle.log.status.poisonHurt', { name: mon.name }),
+      };
     }
     if (s.major === 'tox') {
       const damage = chip(mon.maxHp, Math.min(s.toxicTurns, 15), 16);
       s.toxicTurns += 1;
-      return { damage, status: s, message: `${mon.name} leidet unter der Vergiftung!` };
+      return {
+        damage,
+        status: s,
+        message: this.lang.t('battle.log.status.poisonHurt', { name: mon.name }),
+      };
     }
     return { damage: 0, status: s, message: null };
   }

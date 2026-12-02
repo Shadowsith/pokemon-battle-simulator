@@ -3,34 +3,57 @@
     @for (s of sides; track s.side) {
       @let mon = monOf(s.side);
       <section class="debug-side">
-        <h3>{{ s.label }} <small>{{ mon.name }} · {{ mon.currentHp }}/{{ mon.maxHp }} KP</small></h3>
+        <h3>
+          {{ s.labelKey | translate }}
+          <small
+            >{{ mon.name }} ·
+            {{ 'debug.hpLine' | translate: { cur: mon.currentHp, max: mon.maxHp } }}</small
+          >
+        </h3>
 
-        <label class="field-label">Pokémon</label>
+        <label class="field-label">{{ 'debug.pokemon' | translate }}</label>
         <div class="row">
           <app-search-select
             [options]="speciesOptions()"
             [value]="speciesId()[s.side]"
-            placeholder="Pokémon suchen …"
+            [placeholder]="'debug.searchPokemon' | translate"
             (selected)="pickSpecies(s.side, $event)"
           />
-          <button type="button" class="dbg-btn" [disabled]="busy() || !speciesId()[s.side]" (click)="swapIn(s.side)">
-            Einwechseln
+          <button
+            type="button"
+            class="dbg-btn"
+            [disabled]="busy() || !speciesId()[s.side]"
+            (click)="swapIn(s.side)"
+          >
+            {{ 'debug.swapIn' | translate }}
           </button>
         </div>
 
-        <label class="field-label">Attacke</label>
+        <label class="field-label">{{ 'debug.move' | translate }}</label>
         <div class="row">
           <app-search-select
             [options]="moveOptions"
             [value]="moveId()[s.side]"
-            placeholder="Attacke suchen …"
+            [placeholder]="'debug.searchMove' | translate"
             (selected)="pickMove(s.side, $event)"
           />
-          <button type="button" class="dbg-btn primary" [disabled]="busy()" (click)="attack(s.side)">Angriff</button>
+          <button
+            type="button"
+            class="dbg-btn primary"
+            [disabled]="busy()"
+            (click)="attack(s.side)"
+          >
+            {{ 'debug.attack' | translate }}
+          </button>
         </div>
 
-        <label class="field-label">Item</label>
-        <button type="button" class="dbg-btn item-btn" [disabled]="busy()" (click)="itemPickerFor.set(s.side)">
+        <label class="field-label">{{ 'debug.item' | translate }}</label>
+        <button
+          type="button"
+          class="dbg-btn item-btn"
+          [disabled]="busy()"
+          (click)="itemPickerFor.set(s.side)"
+        >
           <app-item-icon [itemId]="mon.item" />
           <span>{{ itemName(s.side) }}</span>
         </button>
@@ -40,15 +63,19 @@
 
   <div class="debug-global">
     <label class="check">
-      <input type="checkbox" [checked]="useLogic()" (change)="useLogic.set($any($event.target).checked)" />
-      Kampflogik nutzen
+      <input
+        type="checkbox"
+        [checked]="useLogic()"
+        (change)="useLogic.set($any($event.target).checked)"
+      />
+      {{ 'debug.useLogic' | translate }}
     </label>
 
     <label class="music">
-      Hintergrund
+      {{ 'debug.background' | translate }}
       <select [value]="background().scene" (change)="pickScene($any($event.target).value)">
         @for (sc of scenes; track sc.id) {
-          <option [value]="sc.id">{{ sc.label }}</option>
+          <option [value]="sc.id">{{ 'scene.' + sc.id | translate }}</option>
         }
       </select>
     </label>
@@ -60,13 +87,13 @@
         [disabled]="!hasNight()"
         (change)="pickNight($any($event.target).checked)"
       />
-      Nacht
+      {{ 'debug.night' | translate }}
     </label>
 
     <label class="music">
-      Musik
+      {{ 'debug.music' | translate }}
       <select [value]="music()" (change)="pickMusic($any($event.target).value)">
-        <option value="">— wählen —</option>
+        <option value="">{{ 'common.choose' | translate }}</option>
         @for (t of musicTracks; track t) {
           <option [value]="t">{{ t }}</option>
         }
@@ -74,12 +101,20 @@
     </label>
 
     <div class="row">
-      <button type="button" class="dbg-btn" [disabled]="busy()" (click)="reset.emit()">Zurücksetzen</button>
-      <button type="button" class="dbg-btn leave" (click)="leave.emit()">Debug verlassen</button>
+      <button type="button" class="dbg-btn" [disabled]="busy()" (click)="reset.emit()">
+        {{ 'debug.reset' | translate }}
+      </button>
+      <button type="button" class="dbg-btn leave" (click)="leave.emit()">
+        {{ 'debug.leave' | translate }}
+      </button>
     </div>
   </div>
 </div>
 
 @if (itemPickerFor(); as side) {
-  <app-item-picker [current]="monOf(side).item" (picked)="pickItem($event)" (closed)="itemPickerFor.set(null)" />
+  <app-item-picker
+    [current]="monOf(side).item"
+    (picked)="pickItem($event)"
+    (closed)="itemPickerFor.set(null)"
+  />
 }

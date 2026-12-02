@@ -2,16 +2,52 @@
   <header class="page-head">
     <ion-button fill="clear" class="back-link" routerLink="/team-select">
       <ion-icon slot="start" name="arrow-back" />
-      Zurück
+      {{ 'common.back' | translate }}
     </ion-button>
-    <h1>Einstellungen</h1>
+    <h1>{{ 'settings.title' | translate }}</h1>
   </header>
 
   <section class="setting">
-    <h2>Lautstärke</h2>
-    <p class="hint">Grundlautstärke für Soundeffekte und Pokémon-Schreie – aktuell {{ volumePct() }}%.</p>
+    <h2>{{ 'settings.language' | translate }}</h2>
+    <p class="hint">{{ 'settings.languageHint' | translate }}</p>
+    <div class="seg-switch" role="radiogroup" [attr.aria-label]="'settings.language' | translate">
+      @for (lang of languages; track lang) {
+        <button
+          type="button"
+          class="seg-btn"
+          [class.active]="lang === currentLanguage()"
+          [attr.aria-pressed]="lang === currentLanguage()"
+          (click)="setLanguage(lang)"
+        >
+          {{ languageName(lang) }}
+        </button>
+      }
+    </div>
+  </section>
+
+  <section class="setting">
+    <h2>{{ 'settings.theme' | translate }}</h2>
+    <p class="hint">{{ 'settings.themeHint' | translate }}</p>
+    <div class="seg-switch" role="radiogroup" [attr.aria-label]="'settings.theme' | translate">
+      @for (theme of themes; track theme) {
+        <button
+          type="button"
+          class="seg-btn"
+          [class.active]="theme === currentTheme()"
+          [attr.aria-pressed]="theme === currentTheme()"
+          (click)="setTheme(theme)"
+        >
+          {{ themeName(theme) }}
+        </button>
+      }
+    </div>
+  </section>
+
+  <section class="setting">
+    <h2>{{ 'settings.volume' | translate }}</h2>
+    <p class="hint">{{ 'settings.volumeHint' | translate: { pct: volumePct() } }}</p>
     <ion-range
-      aria-label="Lautstärke Soundeffekte"
+      [attr.aria-label]="'settings.volumeAria' | translate"
       [value]="volume() * 100"
       [min]="0"
       [max]="100"
@@ -27,10 +63,10 @@
   </section>
 
   <section class="setting">
-    <h2>Musik</h2>
-    <p class="hint">Lautstärke des Kampf-Themes – aktuell {{ musicVolumePct() }}%.</p>
+    <h2>{{ 'settings.music' | translate }}</h2>
+    <p class="hint">{{ 'settings.musicHint' | translate: { pct: musicVolumePct() } }}</p>
     <ion-range
-      aria-label="Lautstärke Musik"
+      [attr.aria-label]="'settings.musicAria' | translate"
       [value]="musicVolume() * 100"
       [min]="0"
       [max]="100"
@@ -46,18 +82,11 @@
   </section>
 
   <section class="setting">
-    <h2>Zufallskämpfe</h2>
-    <p class="hint">
-      Ob der zufällige NPC-Gegner legendäre Pokémon einsetzen darf und ob ein Zufallskampf auch
-      als Doppelkampf (2 gegen 2) starten kann.
-    </p>
+    <h2>{{ 'settings.randomBattles' | translate }}</h2>
+    <p class="hint">{{ 'settings.randomBattlesHint' | translate }}</p>
     <label class="check-row">
-      <input
-        type="checkbox"
-        [checked]="allowLegendaries()"
-        (change)="onAllowLegendaries($event)"
-      />
-      <span>Legendäre Pokémon erlauben</span>
+      <input type="checkbox" [checked]="allowLegendaries()" (change)="onAllowLegendaries($event)" />
+      <span>{{ 'settings.allowLegendaries' | translate }}</span>
     </label>
     <label class="check-row">
       <input
@@ -65,13 +94,13 @@
         [checked]="allowDoubleBattles()"
         (change)="onAllowDoubleBattles($event)"
       />
-      <span>Doppelkämpfe erlauben (50 % Chance)</span>
+      <span>{{ 'settings.allowDoubles' | translate }}</span>
     </label>
   </section>
 
   <section class="setting">
-    <h2>Trainer-Avatar</h2>
-    <p class="hint">Wähle das Bild, das deinen Trainer repräsentiert.</p>
+    <h2>{{ 'settings.avatar' | translate }}</h2>
+    <p class="hint">{{ 'settings.avatarHint' | translate }}</p>
 
     <div class="avatar-grid">
       @for (avatar of avatars; track avatar.id) {

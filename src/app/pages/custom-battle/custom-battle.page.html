@@ -2,14 +2,14 @@
   <header class="cb-head">
     <ion-button fill="clear" class="back-link" routerLink="/team-select">
       <ion-icon slot="start" name="arrow-back" />
-      Zurück
+      {{ 'common.back' | translate }}
     </ion-button>
-    <h1>Benutzerdefinierter Kampf</h1>
+    <h1>{{ 'customBattle.title' | translate }}</h1>
   </header>
 
   <!-- ---------- preset load ---------- -->
   <section class="cb-section">
-    <label class="cb-label" for="cb-preset">Gespeicherte Konfiguration laden</label>
+    <label class="cb-label" for="cb-preset">{{ 'customBattle.loadPreset' | translate }}</label>
     <div class="cb-row">
       <select
         id="cb-preset"
@@ -17,18 +17,13 @@
         [value]="presetId()"
         (change)="loadPreset($any($event.target).value)"
       >
-        <option value="">— Neu —</option>
+        <option value="">{{ 'customBattle.newPreset' | translate }}</option>
         @for (p of customBattleSvc.saved(); track p.id) {
           <option [value]="p.id">{{ p.name }}</option>
         }
       </select>
-      <button
-        type="button"
-        class="cb-btn ghost"
-        [disabled]="!presetId()"
-        (click)="deletePreset()"
-      >
-        Löschen
+      <button type="button" class="cb-btn ghost" [disabled]="!presetId()" (click)="deletePreset()">
+        {{ 'customBattle.delete' | translate }}
       </button>
     </div>
   </section>
@@ -41,7 +36,7 @@
   >
     <!-- ---------- mode ---------- -->
     <section class="cb-section">
-      <span class="cb-label">Gegner-Team</span>
+      <span class="cb-label">{{ 'customBattle.opponentTeam' | translate }}</span>
       <div class="cb-segment">
         <button
           type="button"
@@ -49,7 +44,7 @@
           [class.active]="config().mode === 'random'"
           (click)="setMode('random')"
         >
-          Zufällige Auswahl
+          {{ 'customBattle.randomMode' | translate }}
         </button>
         <button
           type="button"
@@ -57,7 +52,7 @@
           [class.active]="config().mode === 'team'"
           (click)="setMode('team')"
         >
-          Vorgegebenes Team
+          {{ 'customBattle.teamMode' | translate }}
         </button>
       </div>
     </section>
@@ -66,14 +61,14 @@
   @if (config().mode === 'team') {
     <!-- ---------- predefined opponent team ---------- -->
     <section class="cb-section">
-      <label class="cb-label" for="cb-copy">Spieler-Team kopieren</label>
+      <label class="cb-label" for="cb-copy">{{ 'customBattle.copyPlayerTeam' | translate }}</label>
       <select
         id="cb-copy"
         class="cb-select"
         [value]="''"
         (change)="copyPlayerTeam($any($event.target).value); $any($event.target).value = ''"
       >
-        <option value="" disabled>Team wählen…</option>
+        <option value="" disabled>{{ 'customBattle.chooseTeam' | translate }}</option>
         @for (t of teamService.teams(); track t.id) {
           <option [value]="t.id">{{ t.name }} ({{ t.pokemon.length }})</option>
         }
@@ -84,14 +79,23 @@
           @let mon = config().team[i];
           @if (mon) {
             <article class="mon-card">
-              <button type="button" class="mon-remove" (click)="removeMon(i)" aria-label="Entfernen">×</button>
+              <button
+                type="button"
+                class="mon-remove"
+                (click)="removeMon(i)"
+                [attr.aria-label]="'common.remove' | translate"
+              >
+                ×
+              </button>
               <div class="mon-head">
                 <img class="mon-sprite" [src]="spritePath(mon.speciesNum)" [alt]="mon.name" />
                 <div class="mon-id">
                   <span class="mon-name">{{ mon.name }}</span>
                   <span class="type-row">
                     @for (t of mon.types; track t) {
-                      <span class="type-tag" [style.background]="typeColor(t)">{{ typeLabel(t) }}</span>
+                      <span class="type-tag" [style.background]="typeColor(t)">{{
+                        'type.' + t | translate
+                      }}</span>
                     }
                   </span>
                 </div>
@@ -99,35 +103,48 @@
               <div class="move-list">
                 @for (slot of moveSlots; track slot) {
                   @let moveId = mon.moves[slot];
-                  <button type="button" class="move-slot" [class.set]="moveId" (click)="openMovePicker(i, slot)">
+                  <button
+                    type="button"
+                    class="move-slot"
+                    [class.set]="moveId"
+                    (click)="openMovePicker(i, slot)"
+                  >
                     @if (moveId) {
-                      <span class="move-dot" [style.background]="typeColor(moveType(moveId))"></span>
+                      <span
+                        class="move-dot"
+                        [style.background]="typeColor(moveType(moveId))"
+                      ></span>
                       <span class="move-name">{{ moveName(moveId) }}</span>
                     } @else {
-                      <span class="move-empty">+ Attacke</span>
+                      <span class="move-empty">{{ 'teams.addMove' | translate }}</span>
                     }
                   </button>
                 }
               </div>
-              <button type="button" class="item-slot" [class.set]="mon.item" (click)="itemPickerIndex.set(i)">
+              <button
+                type="button"
+                class="item-slot"
+                [class.set]="mon.item"
+                (click)="itemPickerIndex.set(i)"
+              >
                 @if (heldItem(mon.item); as it) {
                   <app-item-icon [itemId]="it.id" />
                   <span class="item-name">{{ it.name }}</span>
                 } @else {
-                  <span class="item-empty">+ Item</span>
+                  <span class="item-empty">{{ 'teams.addItem' | translate }}</span>
                 }
               </button>
             </article>
           } @else {
             <button type="button" class="mon-add" (click)="openSpeciesPicker()">
               <span class="plus">+</span>
-              <span>Pokémon</span>
+              <span>{{ 'teams.addPokemon' | translate }}</span>
             </button>
           }
         }
       </div>
       @if (!canStart()) {
-        <p class="cb-hint">Jedes Pokémon im Team braucht mindestens eine Attacke.</p>
+        <p class="cb-hint">{{ 'customBattle.needMove' | translate }}</p>
       }
     </section>
   }
@@ -135,8 +152,12 @@
   <!-- ---------- optional avatar ---------- -->
   <section class="cb-section">
     <label class="check-row">
-      <input type="checkbox" [checked]="avatarEnabled" (change)="toggleAvatar($any($event.target).checked)" />
-      <span>NPC-Avatar festlegen</span>
+      <input
+        type="checkbox"
+        [checked]="avatarEnabled"
+        (change)="toggleAvatar($any($event.target).checked)"
+      />
+      <span>{{ 'customBattle.setAvatar' | translate }}</span>
     </label>
     @if (avatarEnabled) {
       <div class="avatar-grid">
@@ -148,7 +169,13 @@
             [title]="avatar.label"
             (click)="chooseAvatar(avatar.id)"
           >
-            <img [src]="avatarPath(avatar.id)" [alt]="avatar.label" width="72" height="72" loading="lazy" />
+            <img
+              [src]="avatarPath(avatar.id)"
+              [alt]="avatar.label"
+              width="72"
+              height="72"
+              loading="lazy"
+            />
             <span class="avatar-label">{{ avatar.label }}</span>
           </button>
         }
@@ -158,24 +185,26 @@
 
   <!-- ---------- save ---------- -->
   <section class="cb-section">
-    <label class="cb-label" for="cb-name">Konfiguration speichern</label>
+    <label class="cb-label" for="cb-name">{{ 'customBattle.saveConfig' | translate }}</label>
     <div class="cb-row">
       <input
         id="cb-name"
         class="cb-input grow"
         type="text"
-        placeholder="Name…"
+        [placeholder]="'customBattle.namePlaceholder' | translate"
         [value]="saveName()"
         (input)="saveName.set($any($event.target).value)"
       />
       <button type="button" class="cb-btn" [disabled]="!saveName().trim()" (click)="savePreset()">
-        Speichern
+        {{ 'customBattle.save' | translate }}
       </button>
     </div>
   </section>
 
   <div class="cb-actions">
-    <ion-button expand="block" [disabled]="!canStart()" (click)="start()">Kampf starten</ion-button>
+    <ion-button expand="block" [disabled]="!canStart()" (click)="start()">{{
+      'customBattle.start' | translate
+    }}</ion-button>
   </div>
 
   <!-- ---------- species / move picker ---------- -->
@@ -194,11 +223,15 @@
           <input
             class="picker-search"
             type="text"
-            [placeholder]="p.kind === 'species' ? 'Pokémon suchen…' : 'Attacke suchen…'"
+            [placeholder]="
+              (p.kind === 'species' ? 'picker.speciesSearch' : 'picker.moveSearch') | translate
+            "
             [value]="search()"
             (input)="search.set($any($event.target).value)"
           />
-          <button type="button" class="picker-close" (click)="closePicker()">Fertig</button>
+          <button type="button" class="picker-close" (click)="closePicker()">
+            {{ 'picker.done' | translate }}
+          </button>
         </div>
 
         <div class="picker-list">
@@ -208,20 +241,24 @@
                 <img class="pick-sprite" [src]="spritePath(s.num)" [alt]="s.name" loading="lazy" />
                 <span class="pick-main">
                   <span class="pick-name">{{ s.name }}</span>
-                  <span class="pick-sub">Nr. {{ s.num }}</span>
+                  <span class="pick-sub">{{ 'common.number' | translate }} {{ s.num }}</span>
                 </span>
                 <span class="type-row">
                   @for (t of s.types; track t) {
-                    <span class="type-tag" [style.background]="typeColor(t)">{{ typeLabel(t) }}</span>
+                    <span class="type-tag" [style.background]="typeColor(t)">{{
+                      'type.' + t | translate
+                    }}</span>
                   }
                 </span>
               </button>
             } @empty {
-              <p class="picker-empty">Kein Treffer.</p>
+              <p class="picker-empty">{{ 'picker.noHit' | translate }}</p>
             }
           } @else {
             <button type="button" class="pick-row clear" (click)="pickMove(null)">
-              <span class="pick-main"><span class="pick-name">— Attacke entfernen</span></span>
+              <span class="pick-main"
+                ><span class="pick-name">{{ 'picker.removeMove' | translate }}</span></span
+              >
             </button>
             @for (m of moveOptions(); track m.id) {
               <button
@@ -234,13 +271,18 @@
                 <span class="pick-main">
                   <span class="pick-name">{{ m.info.name }}</span>
                   <span class="pick-sub">
-                    {{ m.info.type }} · {{ catLabel(m.info.category) }}@if (m.info.bp) { · {{ m.info.bp }} KP }
+                    {{ 'type.' + m.info.type | translate }} · {{ catLabel(m.info.category) }}
+                    @if (m.info.bp) {
+                      · {{ m.info.bp }} {{ 'common.hp' | translate }}
+                    }
                   </span>
                 </span>
-                @if (isMoveTaken(m.id)) { <span class="pick-tag">gewählt</span> }
+                @if (isMoveTaken(m.id)) {
+                  <span class="pick-tag">{{ 'picker.selectedTag' | translate }}</span>
+                }
               </button>
             } @empty {
-              <p class="picker-empty">Keine erlernbare Attacke gefunden.</p>
+              <p class="picker-empty">{{ 'picker.noLearnable' | translate }}</p>
             }
           }
         </div>

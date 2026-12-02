@@ -1,9 +1,11 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonButton, IonContent, IonSelect, IonSelectOption } from '@ionic/angular/standalone';
+import { TranslatePipe } from '@ngx-translate/core';
 import { BattleFormat } from '../../core/battle/battle-format';
 import { frontSpritePath } from '../../core/models/pokemon.model';
 import { trainerAvatarPath } from '../../core/models/trainer.model';
+import { LanguageService } from '../../core/services/language.service';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { SessionService } from '../../core/multiplayer/session.service';
 import { SessionInfo } from '../../core/multiplayer/transport';
@@ -17,12 +19,13 @@ import { SessionInfo } from '../../core/multiplayer/transport';
 @Component({
   selector: 'app-multiplayer',
   standalone: true,
-  imports: [IonContent, IonButton, IonSelect, IonSelectOption, ItemIconComponent],
+  imports: [IonContent, IonButton, IonSelect, IonSelectOption, ItemIconComponent, TranslatePipe],
   templateUrl: './multiplayer.page.html',
-  styleUrl: './multiplayer.page.scss'
+  styleUrl: './multiplayer.page.scss',
 })
 export class MultiplayerPage implements OnInit {
   private readonly router = inject(Router);
+  private readonly lang = inject(LanguageService);
   readonly session = inject(SessionService);
 
   readonly spritePath = frontSpritePath;
@@ -39,7 +42,7 @@ export class MultiplayerPage implements OnInit {
     try {
       await this.session.host(this.format());
     } catch (e) {
-      this.session.error.set(e instanceof Error ? e.message : String(e));
+      this.session.setError(e instanceof Error ? e.message : String(e));
     } finally {
       this.busy.set(false);
     }
@@ -73,6 +76,6 @@ export class MultiplayerPage implements OnInit {
   }
 
   formatLabel(f: BattleFormat): string {
-    return f === 'singles' ? 'Einzel' : 'Doppel';
+    return this.lang.t(f === 'singles' ? 'format.singlesShort' : 'format.doublesShort');
   }
 }

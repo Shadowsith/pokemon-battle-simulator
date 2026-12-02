@@ -58,18 +58,18 @@ export interface Tournament {
 /** Id of the player's entrant. */
 export const PLAYER_ENTRANT_ID = 'player';
 
-/** German name of a round, counted back from the final. */
-export function roundLabel(round: number, roundCount: number): string {
+/** Translation key for a round's label, counted back from the final (`n` = round + 1 for the generic case). */
+export function roundLabelKey(round: number, roundCount: number): string {
   switch (roundCount - round) {
     case 1:
-      return 'Finale';
+      return 'tournament.round.final';
     case 2:
-      return 'Halbfinale';
+      return 'tournament.round.semi';
     case 3:
-      return 'Viertelfinale';
+      return 'tournament.round.quarter';
     case 4:
-      return 'Achtelfinale';
+      return 'tournament.round.round16';
     default:
-      return `Runde ${round + 1}`;
+      return 'tournament.round.generic';
   }
 }

@@ -1,4 +1,6 @@
 import { Injectable, signal } from '@angular/core';
+import { Language, browserLanguage, isLanguage } from '../models/language.model';
+import { DEFAULT_THEME, Theme, isTheme } from '../models/theme.model';
 import { DEFAULT_TRAINER_AVATAR, isTrainerAvatarId } from '../models/trainer.model';
 
 const TRAINER_AVATAR_KEY = 'pbs.settings.trainerAvatar';
@@ -6,6 +8,8 @@ const VOLUME_KEY = 'pbs.settings.volume';
 const MUSIC_VOLUME_KEY = 'pbs.settings.musicVolume';
 const ALLOW_LEGENDARIES_KEY = 'pbs.settings.allowLegendaries';
 const ALLOW_DOUBLES_KEY = 'pbs.settings.allowDoubles';
+const LANGUAGE_KEY = 'pbs.settings.language';
+const THEME_KEY = 'pbs.settings.theme';
 const DEFAULT_VOLUME = 0.5;
 
 /**
@@ -20,6 +24,8 @@ export class SettingsService {
   private readonly _musicVolume = signal<number>(this.loadVolume(MUSIC_VOLUME_KEY));
   private readonly _allowLegendaries = signal<boolean>(this.loadFlag(ALLOW_LEGENDARIES_KEY, true));
   private readonly _allowDoubleBattles = signal<boolean>(this.loadFlag(ALLOW_DOUBLES_KEY, true));
+  private readonly _language = signal<Language>(this.loadLanguage());
+  private readonly _theme = signal<Theme>(this.loadTheme());
 
   /** Showdown sprite id of the player's chosen trainer avatar. */
   readonly trainerAvatar = this._trainerAvatar.asReadonly();
@@ -35,6 +41,52 @@ export class SettingsService {
 
   /** Whether a random battle may roll a double battle (50 % chance). */
   readonly allowDoubleBattles = this._allowDoubleBattles.asReadonly();
+
+  /** Active UI language ('de' | 'en'). */
+  readonly language = this._language.asReadonly();
+
+  /** UI theme choice ('light' | 'dark' | 'system'). */
+  readonly theme = this._theme.asReadonly();
+
+  setLanguage(value: Language): void {
+    if (!isLanguage(value)) return;
+    this._language.set(value);
+    try {
+      localStorage.setItem(LANGUAGE_KEY, value);
+    } catch {
+      /* storage unavailable - keep the choice in memory for this session */
+    }
+  }
+
+  setTheme(value: Theme): void {
+    if (!isTheme(value)) return;
+    this._theme.set(value);
+    try {
+      localStorage.setItem(THEME_KEY, value);
+    } catch {
+      /* storage unavailable - keep the choice in memory for this session */
+    }
+  }
+
+  private loadTheme(): Theme {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (isTheme(saved)) return saved;
+    } catch {
+      /* ignore - use the default */
+    }
+    return DEFAULT_THEME;
+  }
+
+  private loadLanguage(): Language {
+    try {
+      const saved = localStorage.getItem(LANGUAGE_KEY);
+      if (isLanguage(saved)) return saved;
+    } catch {
+      /* ignore - use the default */
+    }
+    return browserLanguage();
+  }
 
   setAllowLegendaries(value: boolean): void {
     this._allowLegendaries.set(value);
