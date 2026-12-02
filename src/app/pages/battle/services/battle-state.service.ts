@@ -18,10 +18,10 @@ import { blocksStatusMoves, isChoiceItem } from '../../../core/battle/item-effec
 import { BattleBackground } from '../../../core/battle/battle-background';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
 import { GameNameService } from '../../../core/services/game-name.service';
-import { LanguageService } from '../../../core/services/language.service';
 import { TeamService } from '../../../core/services/team.service';
 import { FutureAttack } from '../../../core/battle/future-sight';
 import { Rng, randomSeed, seededRng } from '../../../core/battle/engine/rng';
+import { LogLine } from '../../../core/battle/log-line';
 import { BattlePhase, ChargeState, Command, MenuState } from '../battle.types';
 import {
   derivePlayerTeam,
@@ -45,7 +45,6 @@ const freshGuards = (): SideGuards => ({
 export class BattleStateService {
   private readonly damageCalc = inject(DamageCalcService);
   private readonly teamService = inject(TeamService);
-  private readonly lang = inject(LanguageService);
   private readonly gn = inject(GameNameService);
 
   /** Localized species / move names for the UI language active when the battle starts. */
@@ -58,7 +57,8 @@ export class BattleStateService {
    */
   readonly debug = inject(ActivatedRoute).snapshot.data['debug'] === true;
 
-  readonly log = signal('');
+  /** The current battle log line; rendered in the viewer's language by the page. */
+  readonly log = signal<LogLine | null>(null);
   readonly isAnimating = signal(false);
   readonly menuState = signal<MenuState>('main');
 
@@ -202,17 +202,17 @@ export class BattleStateService {
   /**
    * Why `move` is forbidden right now: an Encore locking the Pokémon into
    * another move, a Choice item locked into another move, or an Assault Vest
-   * blocking status moves. null when it's allowed.
+   * blocking status moves, as an i18n key. null when it's allowed.
    */
   moveLockReason(side: Side, partyIdx: number, mon: BattlePokemon, move: Move): string | null {
     const pos = this.activeOf(side).indexOf(partyIdx);
     const encore = pos >= 0 ? this.encores[slotKey({ side, pos: pos as SlotPos })] : undefined;
-    if (encore && encore.move !== move.showdownId) return this.lang.t('battle.lock.encore');
+    if (encore && encore.move !== move.showdownId) return 'battle.lock.encore';
     const lock = this.choiceLocks()[`${side}:${partyIdx}`];
     if (lock && lock !== move.showdownId && isChoiceItem(mon))
-      return this.lang.t('battle.lock.choiceItem');
+      return 'battle.lock.choiceItem';
     if (blocksStatusMoves(mon) && this.damageCalc.isStatusMove(move))
-      return this.lang.t('battle.lock.assaultVest');
+      return 'battle.lock.assaultVest';
     return null;
   }
 

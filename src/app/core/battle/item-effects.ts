@@ -1,14 +1,8 @@
 import { Dex } from '@pkmn/sim';
 import type { Move } from '../models/move.model';
-import { Translator } from '../models/language.model';
 import { BattlePokemon, StatKey } from '../models/pokemon.model';
 import { BattleItemId, HeldItem, heldItem } from '../models/item.model';
-
-/** Used when no translator is supplied (unit tests): the key itself. */
-const FALLBACK_T: Translator = (key) => key;
-
-/** Default item-name lookup (canonical German name) when none is supplied. */
-const defaultItemName = (id: string): string => heldItem(id)?.name ?? id;
+import { L, LogLine, itemRef, monRef } from './log-line';
 
 /**
  * What a held item does at each point of a move / turn. Pure functions over
@@ -159,9 +153,7 @@ export function retaliation(
   defender: BattlePokemon,
   move: Move,
   dealt: number,
-  t: Translator = FALLBACK_T,
-  itemName: (id: string) => string = defaultItemName,
-): { damage: number; message: string; consumed: boolean } | null {
+): { damage: number; message: LogLine; consumed: boolean } | null {
   const item = itemOf(defender);
   const md = moveData(move);
   if (!item || dealt <= 0) return null;
@@ -169,17 +161,17 @@ export function retaliation(
   if (e.kind === 'battle' && e.id === 'rockyhelmet' && md.contact) {
     return {
       damage: Math.max(1, Math.floor(attacker.maxHp / 6)),
-      message: t('battle.log.item.rockyHelmet', { name: attacker.name }),
+      message: L('battle.log.item.rockyHelmet', { name: monRef(attacker) }),
       consumed: false,
     };
   }
   if (e.kind === 'retaliateBerry' && e.category === md.category) {
     return {
       damage: Math.max(1, Math.floor(attacker.maxHp / 8)),
-      message: t('battle.log.item.berryHit', {
-        name: defender.name,
-        item: itemName(item.id),
-        attacker: attacker.name,
+      message: L('battle.log.item.berryHit', {
+        name: monRef(defender),
+        item: itemRef(item.id),
+        attacker: monRef(attacker),
       }),
       consumed: true,
     };
@@ -207,7 +199,7 @@ export function balloonPops(defender: BattlePokemon, dealt: number): boolean {
 export interface ItemTrigger {
   /** Changes for the holder (item removed when consumed). */
   patch: Partial<BattlePokemon>;
-  message: string;
+  message: LogLine;
 }
 
 const PINCH_STATS: StatKey[] = ['atk', 'def', 'spa', 'spd', 'spe'];
@@ -220,8 +212,6 @@ const PINCH_STATS: StatKey[] = ['atk', 'def', 'spa', 'spd', 'spe'];
 export function berryCheck(
   mon: BattlePokemon,
   rng: () => number = Math.random,
-  t: Translator = FALLBACK_T,
-  itemName: (id: string) => string = defaultItemName,
 ): ItemTrigger | null {
   const item = itemOf(mon);
   if (!item || mon.currentHp <= 0) return null;
@@ -233,7 +223,7 @@ export function berryCheck(
     const healed = Math.min(mon.maxHp, mon.currentHp + Math.max(1, amount));
     return {
       patch: { ...used, currentHp: healed },
-      message: t('battle.log.item.berryHeal', { name: mon.name, item: itemName(item.id) }),
+      message: L('battle.log.item.berryHeal', { name: monRef(mon), item: itemRef(item.id) }),
     };
   }
 
@@ -242,13 +232,13 @@ export function berryCheck(
     if (major && e.cures.includes(major)) {
       return {
         patch: { ...used, status: { ...mon.status, major: null, toxicTurns: 0, sleepTurns: 0 } },
-        message: t('battle.log.item.berryCure', { name: mon.name, item: itemName(item.id) }),
+        message: L('battle.log.item.berryCure', { name: monRef(mon), item: itemRef(item.id) }),
       };
     }
     if (mon.status.confusionTurns > 0 && e.cures.includes('confusion')) {
       return {
         patch: { ...used, status: { ...mon.status, confusionTurns: 0 } },
-        message: t('battle.log.item.berryConfusion', { name: mon.name, item: itemName(item.id) }),
+        message: L('battle.log.item.berryConfusion', { name: monRef(mon), item: itemRef(item.id) }),
       };
     }
   }
@@ -258,13 +248,13 @@ export function berryCheck(
     const stat = e.stat === 'random' ? open[Math.floor(rng() * open.length)] : e.stat;
     if (!stat || mon.boosts[stat] >= 6) return null;
     const boosts = { ...mon.boosts, [stat]: Math.min(6, mon.boosts[stat] + e.stages) };
-    const verb = t(e.stages >= 2 ? 'battle.log.statVerb.upStrong' : 'battle.log.statVerb.up');
+    const verb = L(e.stages >= 2 ? 'battle.log.statVerb.upStrong' : 'battle.log.statVerb.up');
     return {
       patch: { ...used, boosts },
-      message: t('battle.log.item.berryStat', {
-        name: mon.name,
-        item: itemName(item.id),
-        stat: t(`stat.${stat}`),
+      message: L('battle.log.item.berryStat', {
+        name: monRef(mon),
+        item: itemRef(item.id),
+        stat: L(`stat.${stat}`),
         verb,
       }),
     };
@@ -277,7 +267,7 @@ export function berryCheck(
       for (const k of lowered) boosts[k] = 0;
       return {
         patch: { ...used, boosts },
-        message: t('battle.log.item.whiteHerb', { name: mon.name }),
+        message: L('battle.log.item.whiteHerb', { name: monRef(mon) }),
       };
     }
   }
@@ -287,23 +277,22 @@ export function berryCheck(
 /** End-of-turn item HP change (Leftovers, Black Sludge). */
 export function residualItem(
   mon: BattlePokemon,
-  t: Translator = FALLBACK_T,
-): { delta: number; message: string } | null {
+): { delta: number; message: LogLine } | null {
   const id = battleItem(mon);
   if (mon.currentHp <= 0) return null;
   const sixteenth = Math.max(1, Math.floor(mon.maxHp / 16));
   if (id === 'leftovers' && mon.currentHp < mon.maxHp) {
-    return { delta: sixteenth, message: t('battle.log.item.leftovers', { name: mon.name }) };
+    return { delta: sixteenth, message: L('battle.log.item.leftovers', { name: monRef(mon) }) };
   }
   if (id === 'blacksludge') {
     if (mon.types.includes('poison')) {
       return mon.currentHp < mon.maxHp
-        ? { delta: sixteenth, message: t('battle.log.item.blackSludgeHeal', { name: mon.name }) }
+        ? { delta: sixteenth, message: L('battle.log.item.blackSludgeHeal', { name: monRef(mon) }) }
         : null;
     }
     return {
       delta: -Math.max(1, Math.floor(mon.maxHp / 8)),
-      message: t('battle.log.item.blackSludgeHurt', { name: mon.name }),
+      message: L('battle.log.item.blackSludgeHurt', { name: monRef(mon) }),
     };
   }
   return null;

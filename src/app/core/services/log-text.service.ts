@@ -1,0 +1,27 @@
+import { Injectable, inject } from '@angular/core';
+import { LogLine, LogTextDeps, renderLog } from '../battle/log-line';
+import { GameNameService } from './game-name.service';
+import { LanguageService } from './language.service';
+
+/**
+ * Renders battle {@link LogLine}s in the active UI language. Reads the
+ * language signal, so a `computed` around {@link render} re-renders the
+ * current line when the player switches language.
+ */
+@Injectable({ providedIn: 'root' })
+export class LogTextService {
+  private readonly lang = inject(LanguageService);
+  private readonly gn = inject(GameNameService);
+
+  private readonly deps: LogTextDeps = {
+    t: (key, params) => this.lang.t(key, params),
+    species: (num, fallback) => this.gn.species(num, fallback),
+    move: (id, fallback) => this.gn.move(id, fallback),
+    item: (id) => this.gn.item(id),
+  };
+
+  render(line: LogLine | null): string {
+    this.lang.current(); // dependency for computed(), also for lines without names
+    return renderLog(line, this.deps);
+  }
+}

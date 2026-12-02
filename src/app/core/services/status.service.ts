@@ -1,6 +1,6 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { Dex } from '@pkmn/sim';
-import { LanguageService } from './language.service';
+import { L, LogLine, LogRef, joinLines, monRef } from '../battle/log-line';
 import { BattlePokemon, MajorStatus, StatusState } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
 import { Rng } from '../battle/engine/rng';
@@ -15,7 +15,7 @@ export interface PreMove {
   /** New status state to write back (sleep decremented, thaw roll, snap-out). */
   status: StatusState;
   /** Message to show when a status fires (prevents the move, thaws, wakes …). */
-  message: string | null;
+  message: LogLine | null;
   /** The Pokémon hit itself in its confusion - its action is over. */
   confusionSelfHit: boolean;
 }
@@ -40,21 +40,20 @@ function secondaries(md: ReturnType<typeof MOVEDEX.moves.get>) {
  */
 @Injectable({ providedIn: 'root' })
 export class StatusService {
-  private readonly lang = inject(LanguageService);
   /** Effects that fire before `mon` moves. */
   resolvePreMove(mon: BattlePokemon, rng: Rng = Math.random): PreMove {
     const s: StatusState = { ...mon.status };
-    let message: string | null = null;
+    let message: LogLine | null = null;
 
     if (s.major === 'frz') {
       if (rollPct(20, rng)) {
         s.major = null;
-        message = this.lang.t('battle.log.status.thawed', { name: mon.name });
+        message = L('battle.log.status.thawed', { name: monRef(mon) });
       } else {
         return {
           canAct: false,
           status: s,
-          message: this.lang.t('battle.log.status.frozen', { name: mon.name }),
+          message: L('battle.log.status.frozen', { name: monRef(mon) }),
           confusionSelfHit: false,
         };
       }
@@ -65,12 +64,12 @@ export class StatusService {
       if (s.sleepTurns <= 0) {
         s.major = null;
         s.sleepTurns = 0;
-        message = merge(message, this.lang.t('battle.log.status.wokeUp', { name: mon.name })); // Gen 5: wakes and still moves this turn
+        message = joinLines(message, L('battle.log.status.wokeUp', { name: monRef(mon) })); // Gen 5: wakes and still moves this turn
       } else {
         return {
           canAct: false,
           status: s,
-          message: merge(message, this.lang.t('battle.log.status.sleeping', { name: mon.name })),
+          message: joinLines(message, L('battle.log.status.sleeping', { name: monRef(mon) })),
           confusionSelfHit: false,
         };
       }
@@ -79,15 +78,15 @@ export class StatusService {
     if (s.confusionTurns > 0) {
       s.confusionTurns -= 1;
       if (s.confusionTurns === 0) {
-        message = merge(message, this.lang.t('battle.log.status.notConfused', { name: mon.name }));
+        message = joinLines(message, L('battle.log.status.notConfused', { name: monRef(mon) }));
       } else if (rollPct(33, rng)) {
         // Gen 7+: 33 % self-hit chance (was 50 % up to Gen 6).
         return {
           canAct: false,
           status: s,
-          message: merge(
+          message: joinLines(
             message,
-            this.lang.t('battle.log.status.confusedSelfHit', { name: mon.name }),
+            L('battle.log.status.confusedSelfHit', { name: monRef(mon) }),
           ),
           confusionSelfHit: true,
         };
@@ -98,7 +97,7 @@ export class StatusService {
       return {
         canAct: false,
         status: s,
-        message: merge(message, this.lang.t('battle.log.status.paralyzed', { name: mon.name })),
+        message: joinLines(message, L('battle.log.status.paralyzed', { name: monRef(mon) })),
         confusionSelfHit: false,
       };
     }
@@ -161,12 +160,12 @@ export class StatusService {
     return s;
   }
 
-  inflictionMessage(name: string, inflicted: Inflicted): string {
-    return this.lang.t(`battle.log.status.inflict.${inflicted}`, { name });
+  inflictionMessage(name: LogRef, inflicted: Inflicted): LogLine {
+    return L(`battle.log.status.inflict.${inflicted}`, { name });
   }
 
   /** End-of-turn burn / poison / toxic damage. */
-  residual(mon: BattlePokemon): { damage: number; status: StatusState; message: string | null } {
+  residual(mon: BattlePokemon): { damage: number; status: StatusState; message: LogLine | null } {
     const s: StatusState = { ...mon.status };
     if (mon.currentHp <= 0 || !s.major) return { damage: 0, status: s, message: null };
 
@@ -175,14 +174,14 @@ export class StatusService {
       return {
         damage: chip(mon.maxHp, 1, 16),
         status: s,
-        message: this.lang.t('battle.log.status.burnHurt', { name: mon.name }),
+        message: L('battle.log.status.burnHurt', { name: monRef(mon) }),
       };
     }
     if (s.major === 'psn') {
       return {
         damage: chip(mon.maxHp, 1, 8),
         status: s,
-        message: this.lang.t('battle.log.status.poisonHurt', { name: mon.name }),
+        message: L('battle.log.status.poisonHurt', { name: monRef(mon) }),
       };
     }
     if (s.major === 'tox') {
@@ -191,7 +190,7 @@ export class StatusService {
       return {
         damage,
         status: s,
-        message: this.lang.t('battle.log.status.poisonHurt', { name: mon.name }),
+        message: L('battle.log.status.poisonHurt', { name: monRef(mon) }),
       };
     }
     return { damage: 0, status: s, message: null };
@@ -203,6 +202,3 @@ export class StatusService {
   }
 }
 
-function merge(a: string | null, b: string): string {
-  return a ? `${a} ${b}` : b;
-}

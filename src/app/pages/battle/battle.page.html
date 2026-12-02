@@ -210,7 +210,7 @@
       <div class="field-caption">
         <app-party-balls class="party-indicator" [emblems]="playerEmblems()" />
 
-        <p class="battle-log">{{ log() }}</p>
+        <p class="battle-log">{{ logText() }}</p>
         @if (commandPrompt(); as prompt) {
           <p class="command-prompt">{{ prompt }}</p>
         }
@@ -315,7 +315,7 @@
                         'battle.pp' | translate: { cur: mv.cur, max: mv.max }
                       }}</span>
                       @if (mv.locked) {
-                        <span class="move-btn-hint immune">{{ mv.locked }}</span>
+                        <span class="move-btn-hint immune">{{ mv.locked | translate }}</span>
                       } @else if (mv.hints.length === 1) {
                         <span class="move-btn-hint" [class]="mv.hints[0].kind">{{
                           mv.hints[0].label

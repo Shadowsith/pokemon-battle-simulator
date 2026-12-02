@@ -47,6 +47,7 @@ import { TrainerPanelComponent } from './trainer-panel/trainer-panel.component';
 import { AudioService } from '../../core/services/audio.service';
 import { DamageCalcService } from '../../core/services/damage-calc.service';
 import { LanguageService } from '../../core/services/language.service';
+import { LogTextService } from '../../core/services/log-text.service';
 import { MoveAnimationService } from '../../core/services/move-animation.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
@@ -57,6 +58,7 @@ import { BattleStageService } from './services/battle-stage.service';
 import { BattleStateService } from './services/battle-state.service';
 import { MoveResolverService } from './services/move-resolver.service';
 import { TrainerImageService } from '../../core/services/trainer-image.service';
+import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line';
 
 /**
  * The battle screen: view models for the template and the player's input.
@@ -111,6 +113,7 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly flow = inject(BattleFlowService);
   private readonly lang = inject(LanguageService);
   private readonly gn = inject(GameNameService);
+  private readonly logTexts = inject(LogTextService);
 
   readonly debug = this.state.debug;
   readonly inCustomBattle = this.setup.customBattle !== null;
@@ -142,6 +145,8 @@ export class BattlePage implements OnInit, OnDestroy {
 
   // --- battle state, as read by the template ---
   readonly log = this.state.log;
+  /** The log line in the player's UI language. */
+  readonly logText = computed(() => this.logTexts.render(this.log()));
   readonly isAnimating = this.state.isAnimating;
   readonly menuState = this.state.menuState;
   readonly phase = this.state.phase;
@@ -244,7 +249,7 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly npcAvatar = computed(() => this.trainerImages.path(this.state.npcAvatarId()));
 
   /** The log line the target question replaced, restored when the menu closes. */
-  private logBeforeTarget = '';
+  private logBeforeTarget: LogLine | null = null;
 
   ngOnInit(): void {
     this.stage.attach(
@@ -385,7 +390,7 @@ export class BattlePage implements OnInit, OnDestroy {
     const key = `${this.activePlayerIndex()}:${move.showdownId}`;
     const remaining = this.state.movePp()[key] ?? this.damageCalc.maxPp(move);
     if (remaining <= 0) {
-      this.log.set(this.lang.t('battle.log.noPp', { move: move.name }));
+      this.log.set(L('battle.log.noPp', { move: moveRef(move) }));
       return;
     }
     const blocked = this.state.moveLockReason(
@@ -396,10 +401,10 @@ export class BattlePage implements OnInit, OnDestroy {
     );
     if (blocked) {
       this.log.set(
-        this.lang.t('battle.log.lockedUse', {
-          name: this.player().name,
-          move: move.name,
-          reason: blocked,
+        L('battle.log.lockedUse', {
+          name: monRef(this.player()),
+          move: moveRef(move),
+          reason: L(blocked),
         }),
       );
       return;
@@ -409,7 +414,7 @@ export class BattlePage implements OnInit, OnDestroy {
       this.pendingMove.set(move);
       this.menuState.set('target');
       this.logBeforeTarget = this.log();
-      this.log.set(this.lang.t('battle.log.targetAsk', { name: this.player().name }));
+      this.log.set(L('battle.log.targetAsk', { name: monRef(this.player()) }));
       return;
     }
     await this.flow.commit({ kind: 'move', move, target: null });
@@ -465,9 +470,9 @@ export class BattlePage implements OnInit, OnDestroy {
         this.state.moved.add(slotKey(user));
       } else {
         this.log.set(
-          this.lang.t('battle.log.usesMove', {
-            name: this.state.monAt(user)!.name,
-            move: e.move.name,
+          L('battle.log.usesMove', {
+            name: monRef(this.state.monAt(user)!),
+            move: moveRef(e.move),
           }),
         );
         this.audio.playMove(e.move.showdownId);
@@ -528,8 +533,8 @@ export class BattlePage implements OnInit, OnDestroy {
     const mon = this.state.monAt(slot)!;
     this.log.set(
       e.item
-        ? this.lang.t('battle.item.now', { name: mon.name, item: this.gn.item(e.item) })
-        : this.lang.t('battle.item.none', { name: mon.name }),
+        ? L('battle.item.now', { name: monRef(mon), item: itemRef(e.item) })
+        : L('battle.item.none', { name: monRef(mon) }),
     );
   }
 
@@ -554,7 +559,7 @@ export class BattlePage implements OnInit, OnDestroy {
     this.state.choiceLocks.set({});
     this.state.protectStreak = {};
     this.state.clearTurnVolatiles();
-    this.log.set(this.lang.t('battle.log.bothReset'));
+    this.log.set(L('battle.log.bothReset'));
   }
 
   debugPlayMusic(track: string): void {
@@ -594,7 +599,7 @@ export class BattlePage implements OnInit, OnDestroy {
 
   openBag(): void {
     if (this.isAnimating()) return;
-    this.log.set(this.lang.t('battle.bagEmpty'));
+    this.log.set(L('battle.bagEmpty'));
   }
 
   /** "Aufgeben": ask first; only allowed between turns, never mid-animation. */

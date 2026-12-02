@@ -84,7 +84,7 @@ export class BattleSetupService {
     s.background.set(this.pickBackground());
     this.resetTeams();
     s.outcome.set(null);
-    s.log.set('');
+    s.log.set(null);
     s.phase.set('intro');
     // Gym leader / Elite Four fights get their generation's theme; others a random one.
     const challengeGen = this.challenge?.svc.region()?.gen;

@@ -1,5 +1,5 @@
 import { Move } from '../../core/models/move.model';
-import { Translator } from '../../core/models/language.model';
+import { L, LogLine, LogRef, moveRef } from '../../core/battle/log-line';
 import { StatChange } from '../../core/services/stat-change.service';
 
 const CHARGE_KEYS: Record<string, string> = {
@@ -19,18 +19,18 @@ const CHARGE_KEYS: Record<string, string> = {
 };
 
 /** Log line for turn 1 of a two-turn move. */
-export function chargeMessage(t: Translator, name: string, move: Move): string {
+export function chargeMessage(name: LogRef, move: Move): LogLine {
   const key = CHARGE_KEYS[move.showdownId];
   return key
-    ? t(`battle.log.charge.${key}`, { name })
-    : t('battle.log.charge.generic', { name, move: move.name });
+    ? L(`battle.log.charge.${key}`, { name })
+    : L('battle.log.charge.generic', { name, move: moveRef(move) });
 }
 
 /** Log line for one stat-stage change ("Glurak's Angriff steigt stark!"). */
-export function statChangeMessage(t: Translator, name: string, ch: StatChange): string {
-  const stat = t(`stat.${ch.stat}`);
+export function statChangeMessage(name: LogRef, ch: StatChange): LogLine {
+  const stat = L(`stat.${ch.stat}`);
   if (ch.capped) {
-    return t(ch.delta > 0 ? 'battle.log.stat.cappedUp' : 'battle.log.stat.cappedDown', {
+    return L(ch.delta > 0 ? 'battle.log.stat.cappedUp' : 'battle.log.stat.cappedDown', {
       name,
       stat,
     });
@@ -38,5 +38,5 @@ export function statChangeMessage(t: Translator, name: string, ch: StatChange): 
   const mag = Math.abs(ch.delta);
   const suffix = mag >= 3 ? 'Extreme' : mag === 2 ? 'Strong' : '';
   const dir = ch.delta > 0 ? 'up' : 'down';
-  return t(`battle.log.stat.${dir}${suffix}`, { name, stat });
+  return L(`battle.log.stat.${dir}${suffix}`, { name, stat });
 }

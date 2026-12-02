@@ -15,7 +15,6 @@ import { residualItem } from '../../../core/battle/item-effects';
 import { curseDamage } from '../../../core/battle/curse';
 import { AudioService } from '../../../core/services/audio.service';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
-import { LanguageService } from '../../../core/services/language.service';
 import { MoveAnimationService } from '../../../core/services/move-animation.service';
 import { StatusService } from '../../../core/services/status.service';
 import { Command, TurnAction } from '../battle.types';
@@ -23,6 +22,7 @@ import { BattleSetupService } from './battle-setup.service';
 import { BattleStageService } from './battle-stage.service';
 import { BattleStateService } from './battle-state.service';
 import { MoveResolverService } from './move-resolver.service';
+import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../../core/battle/log-line';
 
 /**
  * The battle's course: intro and send-out, collecting commands, running each
@@ -38,11 +38,7 @@ export class BattleFlowService {
   private readonly status = inject(StatusService);
   private readonly animation = inject(MoveAnimationService);
   private readonly audio = inject(AudioService);
-  private readonly lang = inject(LanguageService);
 
-  /** Translator handed to the pure core (item-effects) for its log lines. */
-  private readonly t = (key: string, params?: Record<string, unknown>): string =>
-    this.lang.t(key, params);
 
   private introTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -85,9 +81,8 @@ export class BattleFlowService {
     const playerSlots = livingSlots('player', s.field());
     for (const slot of [...oppSlots, ...playerSlots]) this.stage.spriteEl(slot).style.opacity = '0';
 
-    const names = (slots: Slot[]) =>
-      slots.map((slot) => s.monAt(slot)!.name).join(this.lang.t('battle.log.and'));
-    s.log.set(this.lang.t('battle.log.sendOutNpc', { npc: s.npcName(), names: names(oppSlots) }));
+    const names = (slots: Slot[]) => ({ list: slots.map((slot) => monRef(s.monAt(slot)!)) });
+    s.log.set(L('battle.log.sendOutNpc', { npc: s.npcName(), names: names(oppSlots) }));
     for (const slot of oppSlots) {
       await this.animation.playSendOut(this.stage.spriteEl(slot), fx, field, 'opponent');
       await this.stage.wait(150);
@@ -95,7 +90,7 @@ export class BattleFlowService {
       await this.stage.wait(oppSlots.length > 1 ? 350 : 550);
     }
 
-    s.log.set(this.lang.t('battle.log.goPlayer', { names: names(playerSlots) }));
+    s.log.set(L('battle.log.goPlayer', { names: names(playerSlots) }));
     for (const slot of playerSlots) {
       await this.animation.playSendOut(this.stage.spriteEl(slot), fx, field, 'player');
       await this.stage.wait(150);
@@ -109,7 +104,7 @@ export class BattleFlowService {
   /** The player gives up: the battle is lost on the spot. */
   forfeit(): void {
     this.endBattle('loss');
-    this.state.log.set(this.lang.t('battle.log.forfeit'));
+    this.state.log.set(L('battle.log.forfeit'));
   }
 
   private endBattle(outcome: 'win' | 'loss'): void {
@@ -121,10 +116,10 @@ export class BattleFlowService {
     s.replacingPos.set(null);
     s.log.set(
       outcome === 'win'
-        ? this.lang.t('battle.log.npcFainted', { npc: s.npcName() })
-        : this.lang.t(
+        ? L('battle.log.npcFainted', { npc: s.npcName() })
+        : L(
             s.isDoubles() ? 'battle.log.teamFainted' : 'battle.log.monFainted',
-            s.isDoubles() ? {} : { name: s.player().name },
+            s.isDoubles() ? {} : { name: monRef(s.player()) },
           ),
     );
     s.phase.set('result');
@@ -162,7 +157,7 @@ export class BattleFlowService {
     }
     s.actingPos.set(first);
     s.menuState.set('main');
-    if (announce) s.log.set(this.lang.t('battle.log.whatWillDo', { name: s.player().name }));
+    if (announce) s.log.set(L('battle.log.whatWillDo', { name: monRef(s.player()) }));
     s.isAnimating.set(false);
   }
 
@@ -348,12 +343,12 @@ export class BattleFlowService {
       // A Ghost's Curse.
       if (s.cursed.has(slotKey(slot)) && s.alive(slot)) {
         s.applyHp(slot, -curseDamage(mon));
-        s.log.set(this.lang.t('battle.log.cursed', { name: mon.name }));
+        s.log.set(L('battle.log.cursed', { name: monRef(mon) }));
         await this.stage.wait(800);
       }
       // Leftovers / Black Sludge.
       const now = s.monAt(slot);
-      const item = now ? residualItem(now, this.t) : null;
+      const item = now ? residualItem(now) : null;
       if (item) {
         s.applyHp(slot, item.delta);
         s.patchSlot(slot, { itemRevealed: true });
@@ -392,7 +387,7 @@ export class BattleFlowService {
         pos: Number(key.slice(1)) as SlotPos,
       });
       if (mon && mon.currentHp > 0) {
-        s.log.set(this.lang.t('battle.log.encoreEnd', { name: mon.name }));
+        s.log.set(L('battle.log.encoreEnd', { name: monRef(mon) }));
         await this.stage.wait(800);
       }
     }
@@ -414,7 +409,7 @@ export class BattleFlowService {
         delete s.lastMoves[key];
         delete s.encores[key];
         await this.dropSubstitute(slot); // …and its Substitute, so the Pokémon itself faints
-        s.log.set(this.lang.t('battle.log.monFainted', { name: mon.name }));
+        s.log.set(L('battle.log.monFainted', { name: monRef(mon) }));
         await this.stage.wait(250);
         this.audio.playCry(mon.dexId, true);
         await this.animation.playFaint(this.stage.spriteEl(slot));
@@ -457,7 +452,7 @@ export class BattleFlowService {
     }
     s.replacingPos.set(pos);
     s.menuState.set('pokemon');
-    s.log.set(this.lang.t('battle.log.switchInAsk'));
+    s.log.set(L('battle.log.switchInAsk'));
     s.isAnimating.set(false);
   }
 
@@ -480,10 +475,10 @@ export class BattleFlowService {
     const mon = s.monAt(slot)!;
     s.log.set(
       dragged
-        ? this.lang.t('battle.log.draggedIn', { name: mon.name })
+        ? L('battle.log.draggedIn', { name: monRef(mon) })
         : slot.side === 'player'
-          ? this.lang.t('battle.log.goAlone', { name: mon.name })
-          : this.lang.t('battle.log.sendOutNpc', { npc: s.npcName(), names: mon.name }),
+          ? L('battle.log.goAlone', { name: monRef(mon) })
+          : L('battle.log.sendOutNpc', { npc: s.npcName(), names: monRef(mon) }),
     );
     await this.animation.playSendOut(el, this.stage.fxEl, this.stage.fieldEl, slot.side);
     await this.stage.wait(120);
@@ -498,7 +493,7 @@ export class BattleFlowService {
     if (!out || s.teamOf(slot.side)[to]?.currentHp <= 0 || s.activeOf(slot.side).includes(to))
       return;
     await this.leaveField(slot);
-    s.log.set(this.lang.t('battle.log.recall', { name: out.name }));
+    s.log.set(L('battle.log.recall', { name: monRef(out) }));
     await this.animation.playRecall(
       this.stage.spriteEl(slot),
       this.stage.fxEl,
@@ -538,7 +533,7 @@ export class BattleFlowService {
       };
       const to = slot.side === 'player' ? await this.askBatonTaker(slot) : this.npcBatonTaker();
       await this.leaveField(slot);
-      s.log.set(this.lang.t('battle.log.recall', { name: out.name }));
+      s.log.set(L('battle.log.recall', { name: monRef(out) }));
       await this.animation.playRecall(
         this.stage.spriteEl(slot),
         this.stage.fxEl,
@@ -560,7 +555,7 @@ export class BattleFlowService {
           () => s.setSubstitute(slot, passed.sub),
         );
       }
-      s.log.set(this.lang.t('battle.log.batonPass', { name: taker.name }));
+      s.log.set(L('battle.log.batonPass', { name: monRef(taker) }));
       await this.stage.wait(700);
     }
   }
@@ -575,7 +570,7 @@ export class BattleFlowService {
       };
       s.replacingPos.set(slot.pos);
       s.menuState.set('pokemon');
-      s.log.set(this.lang.t('battle.log.batonPassAsk'));
+      s.log.set(L('battle.log.batonPassAsk'));
       s.isAnimating.set(false);
     });
   }
