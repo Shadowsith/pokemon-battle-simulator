@@ -137,6 +137,20 @@ describe('multiplayer session over loopback', () => {
     await client.close();
   });
 
+  it('host seat is ready once its team is valid (the host has no ready toggle)', async () => {
+    const { host, client } = await setup();
+    await client.join();
+    expect(await host.setLocalTeam(team)).toBeNull();
+    client.setTeam(team);
+    await sleep(0);
+    client.setReady(true);
+    await sleep(0);
+    expect(host.seatList.find((s) => s.seat === 0)!.ready).toBeTrue();
+    expect(() => host.start()).not.toThrow();
+    await host.close();
+    await client.close();
+  });
+
   it('start refuses while a seat is not ready', async () => {
     const { host, client } = await setup();
     await client.join();

@@ -409,13 +409,17 @@ export class HostSession extends MultiplayerSession {
     this.lobbySub.next(msg); // the host's own UI reads the same stream
   }
 
-  /** The host's own team (validated locally before it enters the lobby). */
+  /**
+   * The host's own team (validated locally before it enters the lobby). The
+   * host has no ready toggle — pressing Start is its confirmation — so a valid
+   * team makes its seat ready.
+   */
   async setLocalTeam(team: TeamPokemon[]): Promise<string | null> {
     const res = await validateTeam(team, this.opts.legalMoves);
     if (!res.ok) return res.reason;
     const seat = this.seats.get(0)!;
     seat.team = res.team;
-    seat.ready = false;
+    seat.ready = true;
     this.broadcastLobby();
     return null;
   }
