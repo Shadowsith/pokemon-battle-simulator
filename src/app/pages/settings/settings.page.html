@@ -82,6 +82,50 @@
   </section>
 
   <section class="setting">
+    <h2>{{ 'settings.musicSource' | translate }}</h2>
+    <p class="hint">{{ 'settings.musicSourceHint' | translate }}</p>
+    <div class="seg-switch" role="radiogroup" [attr.aria-label]="'settings.musicSource' | translate">
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="musicSource() === 'original'"
+        [attr.aria-pressed]="musicSource() === 'original'"
+        (click)="selectOriginalMusic()"
+      >
+        {{ 'settings.musicSourceName.original' | translate }}
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="freeMusicActive()"
+        [attr.aria-pressed]="freeMusicActive()"
+        (click)="selectFreeMusic()"
+      >
+        {{ 'settings.musicSourceName.free' | translate }}
+      </button>
+    </div>
+    @if (freeMusicActive()) {
+      <div
+        class="seg-switch"
+        role="radiogroup"
+        [attr.aria-label]="'settings.musicSourceName.free' | translate"
+      >
+        @for (source of freeMusicSources; track source) {
+          <button
+            type="button"
+            class="seg-btn"
+            [class.active]="musicSource() === source"
+            [attr.aria-pressed]="musicSource() === source"
+            (click)="setMusicSource(source)"
+          >
+            {{ musicSourceName(source) }}
+          </button>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="setting">
     <h2>{{ 'settings.randomBattles' | translate }}</h2>
     <p class="hint">{{ 'settings.randomBattlesHint' | translate }}</p>
     <label class="check-row">

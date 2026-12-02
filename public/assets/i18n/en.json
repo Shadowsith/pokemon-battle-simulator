@@ -129,6 +129,14 @@
     "music": "Music",
     "musicHint": "Volume of the battle theme – currently {{pct}}%.",
     "musicAria": "Music volume",
+    "musicSource": "Battle music",
+    "musicSourceHint": "Which battle theme to play. 'Free' uses self-made replacements instead of the original game music; when 'Free' is selected, pick between the MIDI and the AI-generated version.",
+    "musicSourceName": {
+      "original": "Original",
+      "free": "Free",
+      "free-midi": "MIDI",
+      "free-ai": "AI-generated"
+    },
     "randomBattles": "Random battles",
     "randomBattlesHint": "Whether the random NPC opponent may use legendary Pokémon and whether a random battle can also start as a double battle (2 vs 2).",
     "allowLegendaries": "Allow legendary Pokémon",

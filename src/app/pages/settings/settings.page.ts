@@ -4,6 +4,7 @@ import { IonButton, IonContent, IonIcon, IonRange } from '@ionic/angular/standal
 import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
 import { Language } from '../../core/models/language.model';
+import { MusicSource, isFreeMusicSource } from '../../core/models/music-source.model';
 import { TRAINER_AVATARS, trainerAvatarPath } from '../../core/models/trainer.model';
 import { LanguageService } from '../../core/services/language.service';
 import { SettingsService } from '../../core/services/settings.service';
@@ -53,6 +54,27 @@ export class SettingsPage {
   readonly musicVolume = this.settings.musicVolume;
   readonly musicVolumePct = computed(() => Math.round(this.settings.musicVolume() * 100));
   readonly volumePin = (value: number): string => `${Math.round(value)}%`;
+
+  readonly musicSource = this.settings.musicSource;
+  readonly freeMusicSources: readonly MusicSource[] = ['free-midi', 'free-ai'];
+  readonly freeMusicActive = computed(() => isFreeMusicSource(this.musicSource()));
+
+  musicSourceName(source: MusicSource): string {
+    return this.language.t(`settings.musicSourceName.${source}`);
+  }
+
+  selectOriginalMusic(): void {
+    this.settings.setMusicSource('original');
+  }
+
+  selectFreeMusic(): void {
+    const current = this.musicSource();
+    this.settings.setMusicSource(isFreeMusicSource(current) ? current : 'free-midi');
+  }
+
+  setMusicSource(source: MusicSource): void {
+    this.settings.setMusicSource(source);
+  }
 
   readonly allowLegendaries = this.settings.allowLegendaries;
   readonly allowDoubleBattles = this.settings.allowDoubleBattles;

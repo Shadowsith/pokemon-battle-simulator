@@ -121,6 +121,10 @@
   overflow: hidden;
   margin-top: 6px;
 
+  & + .seg-switch {
+    margin-top: 10px;
+  }
+
   .seg-btn {
     border: none;
     background: var(--app-surface-alt);

@@ -1,11 +1,13 @@
 import { Injectable, signal } from '@angular/core';
 import { Language, browserLanguage, isLanguage } from '../models/language.model';
+import { DEFAULT_MUSIC_SOURCE, MusicSource, isMusicSource } from '../models/music-source.model';
 import { DEFAULT_THEME, Theme, isTheme } from '../models/theme.model';
 import { DEFAULT_TRAINER_AVATAR, isTrainerAvatarId } from '../models/trainer.model';
 
 const TRAINER_AVATAR_KEY = 'pbs.settings.trainerAvatar';
 const VOLUME_KEY = 'pbs.settings.volume';
 const MUSIC_VOLUME_KEY = 'pbs.settings.musicVolume';
+const MUSIC_SOURCE_KEY = 'pbs.settings.musicSource';
 const ALLOW_LEGENDARIES_KEY = 'pbs.settings.allowLegendaries';
 const ALLOW_DOUBLES_KEY = 'pbs.settings.allowDoubles';
 const LANGUAGE_KEY = 'pbs.settings.language';
@@ -22,6 +24,7 @@ export class SettingsService {
   private readonly _trainerAvatar = signal<string>(this.loadTrainerAvatar());
   private readonly _volume = signal<number>(this.loadVolume(VOLUME_KEY));
   private readonly _musicVolume = signal<number>(this.loadVolume(MUSIC_VOLUME_KEY));
+  private readonly _musicSource = signal<MusicSource>(this.loadMusicSource());
   private readonly _allowLegendaries = signal<boolean>(this.loadFlag(ALLOW_LEGENDARIES_KEY, true));
   private readonly _allowDoubleBattles = signal<boolean>(this.loadFlag(ALLOW_DOUBLES_KEY, true));
   private readonly _language = signal<Language>(this.loadLanguage());
@@ -35,6 +38,9 @@ export class SettingsService {
 
   /** Volume (0-1) for the looping battle music. */
   readonly musicVolume = this._musicVolume.asReadonly();
+
+  /** Which battle music folder is used ('original' | 'free-midi' | 'free-ai'). */
+  readonly musicSource = this._musicSource.asReadonly();
 
   /** Whether the random NPC opponent may field Legendary / Mythical Pokémon. */
   readonly allowLegendaries = this._allowLegendaries.asReadonly();
@@ -122,6 +128,26 @@ export class SettingsService {
 
   setMusicVolume(value: number): void {
     this._musicVolume.set(this.persistVolume(MUSIC_VOLUME_KEY, value));
+  }
+
+  setMusicSource(value: MusicSource): void {
+    if (!isMusicSource(value)) return;
+    this._musicSource.set(value);
+    try {
+      localStorage.setItem(MUSIC_SOURCE_KEY, value);
+    } catch {
+      /* storage unavailable - keep the choice in memory for this session */
+    }
+  }
+
+  private loadMusicSource(): MusicSource {
+    try {
+      const saved = localStorage.getItem(MUSIC_SOURCE_KEY);
+      if (isMusicSource(saved)) return saved;
+    } catch {
+      /* ignore - use the default */
+    }
+    return DEFAULT_MUSIC_SOURCE;
   }
 
   private persistVolume(key: string, value: number): number {

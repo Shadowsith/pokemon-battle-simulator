@@ -129,6 +129,14 @@
     "music": "Musik",
     "musicHint": "Lautstärke des Kampf-Themes – aktuell {{pct}}%.",
     "musicAria": "Lautstärke Musik",
+    "musicSource": "Kampfmusik",
+    "musicSourceHint": "Welches Kampf-Thema abgespielt wird. „Free“ verwendet selbst erstellte Ersatzmusiken statt der Original-Spielmusiken; bei „Free“ kann zwischen der MIDI- und der KI-generierten Version gewählt werden.",
+    "musicSourceName": {
+      "original": "Original",
+      "free": "Free",
+      "free-midi": "MIDI",
+      "free-ai": "KI-generiert"
+    },
     "randomBattles": "Zufallskämpfe",
     "randomBattlesHint": "Ob der zufällige NPC-Gegner legendäre Pokémon einsetzen darf und ob ein Zufallskampf auch als Doppelkampf (2 gegen 2) starten kann.",
     "allowLegendaries": "Legendäre Pokémon erlauben",

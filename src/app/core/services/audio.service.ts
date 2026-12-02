@@ -1,18 +1,26 @@
 import { Injectable, effect, inject } from '@angular/core';
+import { MusicSource } from '../models/music-source.model';
 import { SettingsService } from './settings.service';
 
-/** Special-fight music: arena_gen<N>.mp3 (gym leaders), elite4_gen<N>.mp3 (Elite Four). */
+/** Special-fight music: arena_gen<N> (gym leaders), elite4_gen<N> (Elite Four). */
 export type BattleMusicTheme = 'arena' | 'elite4';
 
 const MUSIC_GENS = [1, 2, 3, 4, 5, 6];
 
-/** Folder of the battle music (game rips; see its README before a public release). */
-const MUSIC_DIR = 'assets/sounds/music/original';
+/** Folder of the battle music per music source (see the original folder's README before a public release). */
+const MUSIC_DIRS: Record<MusicSource, string> = {
+  original: 'assets/sounds/music/original',
+  'free-midi': 'assets/sounds/music/free/midi',
+  'free-ai': 'assets/sounds/music/free/ai-generated',
+};
 
-/** Battle themes under MUSIC_DIR; one is picked at random per normal battle. */
+/** File-name suffix the AI-generated tracks carry in their folder. */
+const AI_FILE_SUFFIX = '_ai_suno';
+
+/** Battle themes (one is picked at random per normal battle); resolved under the active music source's folder. */
 const BATTLE_TRACKS = MUSIC_GENS.map((g) => `battle_gen${g}`);
 
-/** Every track under MUSIC_DIR (the browser can't list the folder). */
+/** Every track name; the browser can't list the music folders, so they are hardcoded here. */
 export const MUSIC_TRACKS: readonly string[] = [
   ...BATTLE_TRACKS,
   ...MUSIC_GENS.map((g) => `arena_gen${g}`),
@@ -36,6 +44,9 @@ export class AudioService {
   /** The currently looping battle theme, if any. */
   private music: HTMLAudioElement | null = null;
 
+  /** The track list the current music was started with, so a source switch can restart it. */
+  private musicTracks: string[] = [];
+
   /** Clip files that failed to load; skipped on later plays. */
   private readonly missing = new Set<string>();
 
@@ -44,6 +55,11 @@ export class AudioService {
     effect(() => {
       const v = this.settings.musicVolume();
       if (this.music) this.music.volume = v;
+    });
+    // Restart a playing track in the newly selected music folder.
+    effect(() => {
+      this.settings.musicSource();
+      if (this.music && this.musicTracks.length) this.playMusic(this.musicTracks);
     });
   }
 
@@ -71,9 +87,10 @@ export class AudioService {
 
   /** Loop the first track of `tracks` that loads, moving on when a file is missing. */
   private playMusic(tracks: string[]): void {
+    this.musicTracks = tracks;
     const [track, ...rest] = tracks;
     if (!track) return;
-    const audio = new Audio(`${MUSIC_DIR}/${track}.mp3`);
+    const audio = new Audio(this.musicUrl(track));
     audio.loop = true;
     audio.volume = this.settings.musicVolume();
     audio.addEventListener('error', () => {
@@ -85,12 +102,20 @@ export class AudioService {
     });
   }
 
+  /** Full URL of a track under the active music source's folder. */
+  private musicUrl(track: string): string {
+    const source = this.settings.musicSource();
+    const file = source === 'free-ai' ? `${track}${AI_FILE_SUFFIX}.mp3` : `${track}.mp3`;
+    return `${MUSIC_DIRS[source]}/${file}`;
+  }
+
   /** Stop and release the looping battle theme. */
   stopBattleMusic(): void {
     if (!this.music) return;
     this.music.pause();
     this.music.src = '';
     this.music = null;
+    this.musicTracks = [];
   }
 
   playMove(showdownId?: string): void {
