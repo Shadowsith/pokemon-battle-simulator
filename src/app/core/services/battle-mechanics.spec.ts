@@ -4,7 +4,8 @@ import {
   provideTranslateService,
   TranslateNoOpLoader,
 } from '@ngx-translate/core';
-import { DamageCalcService } from './damage-calc.service';
+import { DamageCalcService, damageRoll } from './damage-calc.service';
+import { seededRng } from '../battle/engine/rng';
 import { StatusService } from './status.service';
 import { MOVE_LIBRARY, Move } from '../models/move.model';
 import { BattlePokemon, freshBoosts, freshStatus } from '../models/pokemon.model';
@@ -62,6 +63,36 @@ describe('Gen 8 battle mechanics', () => {
 
   // Both of a defender's types must count - a resisted primary type must not
   // hide an immune secondary type, and vice versa.
+  describe('injected rng', () => {
+    const always = (v: number) => () => v;
+
+    it('damageRoll spans 85-100 %', () => {
+      expect(damageRoll(always(0))).toBe(0.85);
+      expect(damageRoll(always(0.9999))).toBe(1);
+    });
+
+    it('rollHit uses the given rng', () => {
+      const hydroPump = move('hydropump'); // 80 % accuracy
+      expect(calc.rollHit(hydroPump, mon(9), mon(6), always(0))).toBe(true);
+      expect(calc.rollHit(hydroPump, mon(9), mon(6), always(0.95))).toBe(false);
+    });
+
+    it('sleep length comes from the given rng', () => {
+      expect(status.applyInfliction(mon(6), 'slp', always(0)).sleepTurns).toBe(2);
+      expect(status.applyInfliction(mon(6), 'slp', always(0.99)).sleepTurns).toBe(4);
+    });
+
+    it('the same seed replays the same damage rolls', () => {
+      const roll = (seed: string) => {
+        const rng = seededRng(seed);
+        return [0, 1, 2, 3].map(() =>
+          calc.calculateDamage(mon(6), mon(3), move('flamethrower'), {}, damageRoll(rng)),
+        );
+      };
+      expect(roll('abc')).toEqual(roll('abc'));
+    });
+  });
+
   describe('dual-type effectiveness', () => {
     it('Electric is useless against Steelix (Steel / Ground)', () => {
       expect(calc.effectiveness(move('thunderbolt'), mon(208))).toBe(0);

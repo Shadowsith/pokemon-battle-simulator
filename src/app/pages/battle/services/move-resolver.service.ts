@@ -44,7 +44,7 @@ import {
   substituteCost,
 } from '../../../core/battle/substitute';
 import { AudioService } from '../../../core/services/audio.service';
-import { DamageCalcService } from '../../../core/services/damage-calc.service';
+import { DamageCalcService, damageRoll } from '../../../core/services/damage-calc.service';
 import { GameNameService } from '../../../core/services/game-name.service';
 import { LanguageService } from '../../../core/services/language.service';
 import { MoveAnimationService } from '../../../core/services/move-animation.service';
@@ -116,14 +116,14 @@ export class MoveResolverService {
     s.destinyBonds.delete(slotKey(user));
 
     // --- status gate: sleep / freeze / paralysis / confusion may stop the move ---
-    const pre = this.status.resolvePreMove(attacker);
+    const pre = this.status.resolvePreMove(attacker, s.rng);
     s.patchSlot(user, { status: pre.status });
     if (pre.message) {
       s.log.set(pre.message);
       await this.stage.wait(950);
     }
     if (pre.confusionSelfHit) {
-      s.applyHp(user, -this.damageCalc.confusionSelfDamage(attacker));
+      s.applyHp(user, -this.damageCalc.confusionSelfDamage(attacker, s.rng));
       await this.runBerryChecks([user]);
       return;
     }
@@ -201,7 +201,7 @@ export class MoveResolverService {
     }
 
     const field = s.field();
-    const res = resolveTargets(move, user, aim, field);
+    const res = resolveTargets(move, user, aim, field, s.rng);
     if (res.kind === 'self') {
       await this.performSelfMove(move, user, phase);
       return;
@@ -266,7 +266,7 @@ export class MoveResolverService {
         await this.stage.wait(750);
         continue;
       }
-      if (!this.damageCalc.rollHit(move, me(), tm)) {
+      if (!this.damageCalc.rollHit(move, me(), tm, s.rng)) {
         await this.stage.wait(480);
         await this.animation.playDodge(this.stage.spriteEl(t));
         s.log.set(
@@ -447,7 +447,7 @@ export class MoveResolverService {
       atkStatMult: om.atkStatMult,
       defStatMult: dm.defStatMult,
       finalMult: om.finalMult * dm.finalMult,
-    });
+    }, damageRoll(s.rng));
     // A Substitute takes the hit instead: no HP loss, items, status or stat drops on the target.
     if (this.behindSubstitute(move, user, t)) {
       const { absorbed, left } = hitSubstitute(s.substituteOf(t), raw);
@@ -502,9 +502,9 @@ export class MoveResolverService {
         s.patchSlot(t, { status: { ...now.status, major: null } });
         statusMsg = this.lang.t('battle.log.status.thawed', { name: now.name });
       } else {
-        const inflicted = this.status.rollInfliction(move, now, dealt);
+        const inflicted = this.status.rollInfliction(move, now, dealt, s.rng);
         if (inflicted) {
-          s.patchSlot(t, { status: this.status.applyInfliction(now, inflicted) });
+          s.patchSlot(t, { status: this.status.applyInfliction(now, inflicted, s.rng) });
           statusMsg = this.status.inflictionMessage(now.name, inflicted);
         }
       }
@@ -529,7 +529,7 @@ export class MoveResolverService {
   ): void {
     const s = this.state;
     const me = s.monAt(user)!;
-    const sc = this.statChange.resolve(move, s.monAt(t)!.types, dealt);
+    const sc = this.statChange.resolve(move, s.monAt(t)!.types, dealt, s.rng);
     if (!ctx.userChangesDone && Object.keys(sc.toUser).length) {
       const res = this.statChange.apply(me.boosts, sc.toUser);
       s.patchSlot(user, { boosts: res.boosts });
@@ -601,7 +601,7 @@ export class MoveResolverService {
     const name = s.monAt(user)!.name;
     s.log.set(this.lang.t('battle.log.usesMove', { name, move: move.name }));
     this.audio.playMove(move.showdownId);
-    const res = resolveTargets(move, user, chosen, s.field());
+    const res = resolveTargets(move, user, chosen, s.field(), s.rng);
     const target = res.kind === 'targets' ? res.targets[0] : undefined;
     if (!target || s.futureAttacks[slotKey(target)]) {
       await this.stage.wait(650);
@@ -653,7 +653,7 @@ export class MoveResolverService {
     const raw = this.damageCalc.calculateDamage(attacker, defender, move, {
       defStatMult: dm.defStatMult,
       finalMult: dm.finalMult,
-    });
+    }, damageRoll(s.rng));
 
     // A Substitute takes the hit instead.
     if (s.substituteOf(t) > 0 && !bypassesSubstitute(move)) {
@@ -852,7 +852,7 @@ export class MoveResolverService {
     for (const slot of slots) {
       const mon = this.state.monAt(slot);
       if (!mon || mon.currentHp <= 0) continue;
-      const trigger = berryCheck(mon, Math.random, this.t, (id) => this.gn.item(id));
+      const trigger = berryCheck(mon, this.state.rng, this.t, (id) => this.gn.item(id));
       if (!trigger) continue;
       this.state.patchSlot(slot, trigger.patch);
       await this.stage.wait(700);
@@ -917,7 +917,7 @@ export class MoveResolverService {
 
     if (PROTECT_MOVES.has(id)) {
       const streak = s.protectStreak[streakKey] ?? 0;
-      if (Math.random() >= protectSuccessChance(streak)) {
+      if (s.rng() >= protectSuccessChance(streak)) {
         s.protectStreak[streakKey] = 0;
         return fail();
       }
@@ -1014,7 +1014,7 @@ export class MoveResolverService {
     }
 
     const statLogs: string[] = [];
-    const sc = this.statChange.resolve(move, me().types, 0);
+    const sc = this.statChange.resolve(move, me().types, 0, s.rng);
     if (Object.keys(sc.toUser).length) {
       const res = this.statChange.apply(me().boosts, sc.toUser);
       s.patchSlot(user, { boosts: res.boosts });

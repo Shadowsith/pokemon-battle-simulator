@@ -79,6 +79,7 @@ export class BattleSetupService {
    */
   async prepare(): Promise<number> {
     const s = this.state;
+    s.reseed();
     s.format.set(this.pickFormat());
     s.background.set(this.pickBackground());
     this.resetTeams();

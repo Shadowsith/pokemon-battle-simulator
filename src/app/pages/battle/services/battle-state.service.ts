@@ -21,6 +21,7 @@ import { GameNameService } from '../../../core/services/game-name.service';
 import { LanguageService } from '../../../core/services/language.service';
 import { TeamService } from '../../../core/services/team.service';
 import { FutureAttack } from '../../../core/battle/future-sight';
+import { Rng, randomSeed, seededRng } from '../../../core/battle/engine/rng';
 import { BattlePhase, ChargeState, Command, MenuState } from '../battle.types';
 import {
   derivePlayerTeam,
@@ -114,6 +115,19 @@ export class BattleStateService {
 
   /** HP left on each slot's Substitute doll, keyed by slot ("p0", "o1" …); missing = none. */
   readonly substitutes = signal<Record<string, number>>({});
+
+  /**
+   * The battle's only random source for rule decisions (damage rolls,
+   * accuracy, status chances, NPC choices …). Seeded per battle by
+   * {@link reseed}, so a seed plus the same commands replays the battle.
+   * Animations keep `Math.random`; they never affect the outcome.
+   */
+  rng: Rng = seededRng(randomSeed());
+
+  /** Start a fresh random sequence for a new battle. */
+  reseed(seed: string = randomSeed()): void {
+    this.rng = seededRng(seed);
+  }
 
   /** Successful protection moves in a row, keyed "<side>:<party index>". */
   protectStreak: Record<string, number> = {};

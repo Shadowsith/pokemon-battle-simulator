@@ -4,6 +4,7 @@ import { BattlePokemon } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
 import { accuracyStageMultiplier, stageMultiplier } from './stat-change.service';
 import { accuracyMult, speedMult } from '../battle/item-effects';
+import { Rng } from '../battle/engine/rng';
 
 /** Every Pokémon in this simulator is level 100. */
 const LEVEL = 100;
@@ -50,6 +51,11 @@ function calcStat(base: number, isHp: boolean): number {
  * power/category/type, type chart) using the standard damage formula, against the
  * defender's real level-100 HP total.
  */
+/** The damage formula's random factor: 85-100 %, in whole percent steps. */
+export function damageRoll(rng: Rng): number {
+  return (85 + Math.floor(rng() * 16)) / 100;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DamageCalcService {
   private speciesByDexId: Map<number, { baseStats: StatsTable; types: string[] }> | null = null;
@@ -124,8 +130,8 @@ export class DamageCalcService {
   }
 
   /** Roll {@link hitChance}: `true` when the move lands this time. */
-  rollHit(move: Move, attacker: BattlePokemon, defender: BattlePokemon): boolean {
-    return Math.random() < this.hitChance(move, attacker, defender);
+  rollHit(move: Move, attacker: BattlePokemon, defender: BattlePokemon, rng: Rng = Math.random): boolean {
+    return rng() < this.hitChance(move, attacker, defender);
   }
 
   /**
@@ -190,7 +196,7 @@ export class DamageCalcService {
     defender: BattlePokemon,
     move: Move,
     mods: DamageMods = {},
-    randomFactor = (85 + Math.floor(Math.random() * 16)) / 100
+    randomFactor = damageRoll(Math.random)
   ): number {
     const moveData = Dex.moves.get(move.showdownId);
     if (!moveData?.exists || !moveData.basePower) return 0;
@@ -301,12 +307,12 @@ export class DamageCalcService {
   }
 
   /** Damage a confused Pokémon does to itself: a 40-BP typeless physical hit. */
-  confusionSelfDamage(mon: BattlePokemon): number {
+  confusionSelfDamage(mon: BattlePokemon, rng: Rng = Math.random): number {
     const species = this.lookupSpecies(mon.dexId);
     if (!species) return Math.max(1, Math.round(mon.maxHp * 0.1));
     const atk = calcStat(species.baseStats['atk'], false);
     const def = calcStat(species.baseStats['def'], false);
-    const randomFactor = (85 + Math.floor(Math.random() * 16)) / 100;
+    const randomFactor = damageRoll(rng);
     const raw = (((2 * LEVEL) / 5 + 2) * 40 * (atk / def)) / 50 + 2;
     return Math.max(1, Math.floor(raw * randomFactor));
   }

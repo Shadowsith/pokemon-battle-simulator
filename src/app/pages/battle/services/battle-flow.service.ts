@@ -208,6 +208,7 @@ export class BattleFlowService {
       foreseen: new Set(Object.keys(s.futureAttacks)),
       foeReserves: s.bench('player').length,
       ownReserves: s.bench('opponent').length,
+      rng: s.rng,
     });
     return this.moveAction(slot, choice.move, choice.target);
   }
@@ -275,7 +276,7 @@ export class BattleFlowService {
     s.commandHistory.set([]);
 
     let first = true;
-    for (const a of orderActions(actions)) {
+    for (const a of orderActions(actions, s.rng)) {
       if (s.battleDecided()) break;
       if (s.partyIdxAt(a.slot) !== a.partyIdx || !s.alive(a.slot)) continue; // KO'd or switched out
       if (!first) await this.stage.wait(550);
@@ -521,7 +522,7 @@ export class BattleFlowService {
       const bench = s.bench(slot.side);
       if (!bench.length) continue;
       await this.leaveField(slot);
-      await this.sendIn(slot, bench[Math.floor(Math.random() * bench.length)], true);
+      await this.sendIn(slot, bench[Math.floor(s.rng() * bench.length)], true);
     }
 
     const passes = s.batonPasses;

@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Dex } from '@pkmn/sim';
 import { Boosts, StatKey } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
+import { Rng } from '../battle/engine/rng';
 
 /** Move data (boosts, secondary effects, type immunities) at Gen 6. */
 const MOVEDEX = Dex.forGen(6);
@@ -41,7 +42,8 @@ export class StatChangeService {
   resolve(
     move: Move,
     targetTypes: string[],
-    dealtDamage: number
+    dealtDamage: number,
+    rng: Rng = Math.random
   ): { toUser: Partial<Boosts>; toTarget: Partial<Boosts> } {
     const md = MOVEDEX.moves.get(move.showdownId);
     const toUser: Partial<Boosts> = {};
@@ -69,7 +71,7 @@ export class StatChangeService {
         (s): s is NonNullable<typeof s> => !!s
       );
       for (const sec of secs) {
-        if (!roll(sec.chance ?? 100)) continue;
+        if (!roll(sec.chance ?? 100, rng)) continue;
         if (sec.boosts) merge(toTarget, sec.boosts);
         if (sec.self?.boosts) merge(toUser, sec.self.boosts);
       }
@@ -101,4 +103,4 @@ function merge(acc: Partial<Boosts>, add: Partial<Record<string, number>>): void
   }
 }
 
-const roll = (chance: number): boolean => Math.random() * 100 < chance;
+const roll = (chance: number, rng: Rng): boolean => rng() * 100 < chance;

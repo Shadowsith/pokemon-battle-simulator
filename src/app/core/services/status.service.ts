@@ -3,6 +3,7 @@ import { Dex } from '@pkmn/sim';
 import { LanguageService } from './language.service';
 import { BattlePokemon, MajorStatus, StatusState } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
+import { Rng } from '../battle/engine/rng';
 
 /** Move data (types, effect chances, immunities) at Gen 6 - Fairy exists. */
 const MOVEDEX = Dex.forGen(6);
@@ -19,7 +20,7 @@ export interface PreMove {
   confusionSelfHit: boolean;
 }
 
-const rollPct = (chance: number): boolean => Math.random() * 100 < chance;
+const rollPct = (chance: number, rng: Rng): boolean => rng() * 100 < chance;
 const chip = (maxHp: number, num: number, den: number): number =>
   Math.max(1, Math.floor((maxHp * num) / den));
 
@@ -41,12 +42,12 @@ function secondaries(md: ReturnType<typeof MOVEDEX.moves.get>) {
 export class StatusService {
   private readonly lang = inject(LanguageService);
   /** Effects that fire before `mon` moves. */
-  resolvePreMove(mon: BattlePokemon): PreMove {
+  resolvePreMove(mon: BattlePokemon, rng: Rng = Math.random): PreMove {
     const s: StatusState = { ...mon.status };
     let message: string | null = null;
 
     if (s.major === 'frz') {
-      if (rollPct(20)) {
+      if (rollPct(20, rng)) {
         s.major = null;
         message = this.lang.t('battle.log.status.thawed', { name: mon.name });
       } else {
@@ -79,7 +80,7 @@ export class StatusService {
       s.confusionTurns -= 1;
       if (s.confusionTurns === 0) {
         message = merge(message, this.lang.t('battle.log.status.notConfused', { name: mon.name }));
-      } else if (rollPct(33)) {
+      } else if (rollPct(33, rng)) {
         // Gen 7+: 33 % self-hit chance (was 50 % up to Gen 6).
         return {
           canAct: false,
@@ -93,7 +94,7 @@ export class StatusService {
       }
     }
 
-    if (s.major === 'par' && rollPct(25)) {
+    if (s.major === 'par' && rollPct(25, rng)) {
       return {
         canAct: false,
         status: s,
@@ -106,7 +107,7 @@ export class StatusService {
   }
 
   /** What status (if any) `move` inflicts on `target` this time. Rolls RNG. */
-  rollInfliction(move: Move, target: BattlePokemon, damageDealt: number): Inflicted | null {
+  rollInfliction(move: Move, target: BattlePokemon, damageDealt: number, rng: Rng = Math.random): Inflicted | null {
     const md = MOVEDEX.moves.get(move.showdownId);
     if (!md?.exists) return null;
     const isStatusMove = md.category === 'Status';
@@ -122,7 +123,7 @@ export class StatusService {
       md.volatileStatus === 'confusion'
         ? 100
         : (secondaries(md).find((s) => s.volatileStatus === 'confusion')?.chance ?? 0);
-    if (confChance && target.status.confusionTurns === 0 && rollPct(confChance)) {
+    if (confChance && target.status.confusionTurns === 0 && rollPct(confChance, rng)) {
       return 'confusion';
     }
 
@@ -138,7 +139,7 @@ export class StatusService {
     }
     if (!statusId) return null;
     if (target.status.major) return null; // only one major status at a time
-    if (!rollPct(chance)) return null;
+    if (!rollPct(chance, rng)) return null;
 
     const immunityKey = statusId === 'tox' ? 'psn' : statusId;
     if (!MOVEDEX.getImmunity(immunityKey, target.types)) return null; // Fire/brn, Ice/frz, Poison·Steel/psn
@@ -146,16 +147,16 @@ export class StatusService {
   }
 
   /** The StatusState to write onto a target that was just inflicted. */
-  applyInfliction(target: BattlePokemon, inflicted: Inflicted): StatusState {
+  applyInfliction(target: BattlePokemon, inflicted: Inflicted, rng: Rng = Math.random): StatusState {
     const s: StatusState = { ...target.status };
     if (inflicted === 'confusion') {
-      s.confusionTurns = 2 + Math.floor(Math.random() * 4); // 2-5 turns
+      s.confusionTurns = 2 + Math.floor(rng() * 4); // 2-5 turns
       return s;
     }
     s.major = inflicted;
     // sleepTurns counts down once per turn; the Pokémon misses (sleepTurns - 1)
     // turns, i.e. 1-3, then wakes and moves.
-    if (inflicted === 'slp') s.sleepTurns = 2 + Math.floor(Math.random() * 3);
+    if (inflicted === 'slp') s.sleepTurns = 2 + Math.floor(rng() * 3);
     if (inflicted === 'tox') s.toxicTurns = 1;
     return s;
   }

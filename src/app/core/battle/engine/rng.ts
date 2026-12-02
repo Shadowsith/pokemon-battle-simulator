@@ -5,6 +5,9 @@
  * replays, and the host-authoritative multiplayer sync all rely on this).
  */
 
+/** A random source with `Math.random`'s contract: floats in [0, 1). */
+export type Rng = () => number;
+
 /** FNV-1a hash of a string, used to turn a text seed into a 32-bit number. */
 export function hashSeed(seed: string): number {
   let h = 0x811c9dc5;
