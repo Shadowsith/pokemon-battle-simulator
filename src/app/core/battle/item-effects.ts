@@ -7,6 +7,9 @@ import { BattleItemId, HeldItem, heldItem } from '../models/item.model';
 /** Used when no translator is supplied (unit tests): the key itself. */
 const FALLBACK_T: Translator = (key) => key;
 
+/** Default item-name lookup (canonical German name) when none is supplied. */
+const defaultItemName = (id: string): string => heldItem(id)?.name ?? id;
+
 /**
  * What a held item does at each point of a move / turn. Pure functions over
  * BattlePokemon + Move: they return multipliers, HP deltas, patches and the
@@ -157,6 +160,7 @@ export function retaliation(
   move: Move,
   dealt: number,
   t: Translator = FALLBACK_T,
+  itemName: (id: string) => string = defaultItemName,
 ): { damage: number; message: string; consumed: boolean } | null {
   const item = itemOf(defender);
   const md = moveData(move);
@@ -174,7 +178,7 @@ export function retaliation(
       damage: Math.max(1, Math.floor(attacker.maxHp / 8)),
       message: t('battle.log.item.berryHit', {
         name: defender.name,
-        item: item.name,
+        item: itemName(item.id),
         attacker: attacker.name,
       }),
       consumed: true,
@@ -217,6 +221,7 @@ export function berryCheck(
   mon: BattlePokemon,
   rng: () => number = Math.random,
   t: Translator = FALLBACK_T,
+  itemName: (id: string) => string = defaultItemName,
 ): ItemTrigger | null {
   const item = itemOf(mon);
   if (!item || mon.currentHp <= 0) return null;
@@ -228,7 +233,7 @@ export function berryCheck(
     const healed = Math.min(mon.maxHp, mon.currentHp + Math.max(1, amount));
     return {
       patch: { ...used, currentHp: healed },
-      message: t('battle.log.item.berryHeal', { name: mon.name, item: item.name }),
+      message: t('battle.log.item.berryHeal', { name: mon.name, item: itemName(item.id) }),
     };
   }
 
@@ -237,13 +242,13 @@ export function berryCheck(
     if (major && e.cures.includes(major)) {
       return {
         patch: { ...used, status: { ...mon.status, major: null, toxicTurns: 0, sleepTurns: 0 } },
-        message: t('battle.log.item.berryCure', { name: mon.name, item: item.name }),
+        message: t('battle.log.item.berryCure', { name: mon.name, item: itemName(item.id) }),
       };
     }
     if (mon.status.confusionTurns > 0 && e.cures.includes('confusion')) {
       return {
         patch: { ...used, status: { ...mon.status, confusionTurns: 0 } },
-        message: t('battle.log.item.berryConfusion', { name: mon.name, item: item.name }),
+        message: t('battle.log.item.berryConfusion', { name: mon.name, item: itemName(item.id) }),
       };
     }
   }
@@ -258,7 +263,7 @@ export function berryCheck(
       patch: { ...used, boosts },
       message: t('battle.log.item.berryStat', {
         name: mon.name,
-        item: item.name,
+        item: itemName(item.id),
         stat: t(`stat.${stat}`),
         verb,
       }),

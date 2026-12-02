@@ -3,10 +3,9 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { MOVE_LIBRARY, Move } from '../../../core/models/move.model';
 import { BattlePokemon } from '../../../core/models/pokemon.model';
 import { SpeciesInfo } from '../../../core/models/team.model';
-import { heldItem } from '../../../core/models/item.model';
-import { germanSpeciesName } from '../../../core/models/species-names.de';
 import { DexDataService } from '../../../core/services/dex-data.service';
 import { MUSIC_TRACKS } from '../../../core/services/audio.service';
+import { GameNameService } from '../../../core/services/game-name.service';
 import { LanguageService } from '../../../core/services/language.service';
 import type { Side } from '../../../core/battle/battle-format';
 import {
@@ -22,9 +21,10 @@ import {
 import { ItemPickerComponent } from '../../../shared/item-picker/item-picker.component';
 import { ItemIconComponent } from '../../../shared/item-icon/item-icon.component';
 
-const MOVE_OPTIONS: SearchOption[] = [...MOVE_LIBRARY]
-  .sort((a, b) => a.name.localeCompare(b.name, 'de'))
-  .map((m) => ({ id: m.showdownId, label: m.name, hint: m.type, color: m.color }));
+/** Move options sorted by their German name (stable order across languages). */
+const MOVE_OPTIONS_SORTED: Move[] = [...MOVE_LIBRARY].sort((a, b) =>
+  a.name.localeCompare(b.name, 'de')
+);
 
 /**
  * Controls of the Debug-Kampf, shown below the field instead of the battle
@@ -42,6 +42,7 @@ const MOVE_OPTIONS: SearchOption[] = [...MOVE_LIBRARY]
 export class DebugPanelComponent {
   private readonly dex = inject(DexDataService);
   private readonly lang = inject(LanguageService);
+  private readonly gn = inject(GameNameService);
 
   readonly player = input.required<BattlePokemon>();
   readonly opponent = input.required<BattlePokemon>();
@@ -64,7 +65,15 @@ export class DebugPanelComponent {
   ];
   readonly musicTracks = MUSIC_TRACKS;
   readonly scenes = SCENES;
-  readonly moveOptions = MOVE_OPTIONS;
+  /** Move picker options with names in the active UI language. */
+  readonly moveOptions = computed<SearchOption[]>(() =>
+    MOVE_OPTIONS_SORTED.map((m) => ({
+      id: m.showdownId,
+      label: this.gn.move(m.showdownId, m.name),
+      hint: m.type,
+      color: m.color,
+    })),
+  );
 
   readonly useLogic = signal(false);
   readonly music = signal('');
@@ -77,7 +86,7 @@ export class DebugPanelComponent {
   readonly speciesOptions = computed<SearchOption[]>(() =>
     this.species().map((s) => ({
       id: s.id,
-      label: germanSpeciesName(s.num, s.name),
+      label: this.gn.species(s.num, s.name),
       hint: `#${s.num}`,
     })),
   );
@@ -91,7 +100,8 @@ export class DebugPanelComponent {
   }
 
   itemName(side: Side): string {
-    return heldItem(this.monOf(side).item)?.name ?? this.lang.t('debug.noItem');
+    const id = this.monOf(side).item;
+    return id ? this.gn.item(id) : this.lang.t('debug.noItem');
   }
 
   pickMove(side: Side, id: string): void {
@@ -104,7 +114,12 @@ export class DebugPanelComponent {
 
   attack(side: Side): void {
     const move = MOVE_LIBRARY.find((m) => m.showdownId === this.moveId()[side]);
-    if (move) this.useMove.emit({ side, move, logic: this.useLogic() });
+    if (move)
+      this.useMove.emit({
+        side,
+        move: { ...move, name: this.gn.move(move.showdownId, move.name) },
+        logic: this.useLogic(),
+      });
   }
 
   swapIn(side: Side): void {

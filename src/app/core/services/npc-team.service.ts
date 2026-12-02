@@ -1,9 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { MOVE_LIBRARY, Move } from '../models/move.model';
 import { MoveInfo, SpeciesInfo } from '../models/team.model';
-import { germanSpeciesName } from '../models/species-names.de';
 import { DamageCalcService } from './damage-calc.service';
 import { DexDataService } from './dex-data.service';
+import { GameNameService } from './game-name.service';
 import { SettingsService } from './settings.service';
 import { pickNpcItem } from '../battle/npc-items';
 
@@ -77,6 +77,7 @@ export class NpcTeamService {
   private readonly dex = inject(DexDataService);
   private readonly damageCalc = inject(DamageCalcService);
   private readonly settings = inject(SettingsService);
+  private readonly gn = inject(GameNameService);
   private readonly moveById = new Map(MOVE_LIBRARY.map((m) => [m.showdownId, m] as const));
 
   async generate(size: number, opts: NpcTeamOptions = {}): Promise<NpcPokemon[]> {
@@ -102,7 +103,7 @@ export class NpcTeamService {
         { types: s.types, stats: this.damageCalc.statLine(s.num), moves },
         new Set(team.map((m) => m.item).filter((i): i is string => !!i))
       );
-      team.push({ dexId: s.num, name: germanSpeciesName(s.num, s.name), types: s.types, moves, item });
+      team.push({ dexId: s.num, name: this.gn.species(s.num, s.name), types: s.types, moves, item });
       usedTypes.add(primaryType(s));
       return true;
     };

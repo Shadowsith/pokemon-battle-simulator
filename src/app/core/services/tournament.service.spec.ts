@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideTranslateLoader, provideTranslateService, TranslateNoOpLoader } from '@ngx-translate/core';
 import { TournamentBracket } from '../battle/tournament-bracket';
 import { PLAYER_ENTRANT_ID, Tournament, TournamentEntrant, defaultTournamentConfig } from '../models/tournament.model';
 import { TournamentService, sanitizeTournament } from './tournament.service';
@@ -29,7 +30,9 @@ function stored(): Tournament {
 function freshService(t: Tournament): TournamentService {
   localStorage.setItem('pbs.tournament', JSON.stringify(t));
   TestBed.resetTestingModule();
-  TestBed.configureTestingModule({});
+  TestBed.configureTestingModule({
+    providers: [provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) })],
+  });
   return TestBed.inject(TournamentService);
 }
 

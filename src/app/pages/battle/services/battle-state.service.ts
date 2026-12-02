@@ -17,6 +17,7 @@ import {
 import { blocksStatusMoves, isChoiceItem } from '../../../core/battle/item-effects';
 import { BattleBackground } from '../../../core/battle/battle-background';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
+import { GameNameService } from '../../../core/services/game-name.service';
 import { LanguageService } from '../../../core/services/language.service';
 import { TeamService } from '../../../core/services/team.service';
 import { FutureAttack } from '../../../core/battle/future-sight';
@@ -44,6 +45,11 @@ export class BattleStateService {
   private readonly damageCalc = inject(DamageCalcService);
   private readonly teamService = inject(TeamService);
   private readonly lang = inject(LanguageService);
+  private readonly gn = inject(GameNameService);
+
+  /** Localized species / move names for the UI language active when the battle starts. */
+  private readonly nameFor = (num: number, fallback?: string): string => this.gn.species(num, fallback);
+  private readonly moveNameFor = (id: string, fallback?: string): string => this.gn.move(id, fallback);
 
   /**
    * Debug-Kampf (route data `debug`): singles, one dummy per side, the debug
@@ -158,7 +164,11 @@ export class BattleStateService {
   }
 
   derivePlayerTeam(): BattlePokemon[] {
-    return derivePlayerTeam(this.teamService.activeTeam()?.pokemon ?? [], (d) => this.hp(d));
+    return derivePlayerTeam(
+      this.teamService.activeTeam()?.pokemon ?? [],
+      (d) => this.hp(d),
+      this.nameFor
+    );
   }
 
   /** A party member's moves: the player's built picks (or the whole library when
@@ -167,12 +177,12 @@ export class BattleStateService {
     if (partyIdx < 0) return [];
     if (side === 'opponent') {
       const set = this.opponentMovesets()[partyIdx] ?? [];
-      return set.length ? set : fallbackOpponentMoves();
+      return set.length ? set : fallbackOpponentMoves(this.moveNameFor);
     }
     const built = this.teamService.activeTeam()?.pokemon ?? [];
-    if (!isBattleReady(built)) return MOVE_LIBRARY;
+    if (!isBattleReady(built)) return MOVE_LIBRARY.map((m) => ({ ...m, name: this.moveNameFor(m.showdownId, m.name) }));
     const mon = built[partyIdx];
-    return mon ? movesByIds(mon.moves) : [];
+    return mon ? movesByIds(mon.moves, this.moveNameFor) : [];
   }
 
   /**

@@ -32,7 +32,7 @@
         <label class="field-label">{{ 'debug.move' | translate }}</label>
         <div class="row">
           <app-search-select
-            [options]="moveOptions"
+            [options]="moveOptions()"
             [value]="moveId()[s.side]"
             [placeholder]="'debug.searchMove' | translate"
             (selected)="pickMove(s.side, $event)"

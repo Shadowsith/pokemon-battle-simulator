@@ -19,7 +19,7 @@
           @for (slot of slotIndexes; track slot) {
             @let mon = team.pokemon[slot];
             @if (mon) {
-              <img [src]="spritePath(mon.speciesNum)" [alt]="mon.name" [title]="mon.name" />
+              <img [src]="spritePath(mon.speciesNum)" [alt]="monName(mon)" [title]="monName(mon)" />
             } @else {
               <span class="empty-slot"></span>
             }

@@ -107,12 +107,12 @@ export class AudioService {
 
   /** The pop of a Poké Ball springing open as a Pokémon is released. */
   playBallOpen(): void {
-    this.play(['assets/sounds/misc/ball_open.mp3']);
+    this.play(this.miscSources('ball_open'));
   }
 
   /** The whir of a Poké Ball recalling a Pokémon to its ball. */
   playBallReturn(): void {
-    this.play(['assets/sounds/misc/ball_return.mp3']);
+    this.play(this.miscSources('ball_return'));
   }
 
   /**
@@ -129,6 +129,11 @@ export class AudioService {
             ? 'hit-normal-damage'
             : null;
     if (file) this.play(this.moveSources(file));
+  }
+
+  /** A misc clip: the self-made free version first, the regular clip as fallback. */
+  private miscSources(file: string): string[] {
+    return [`assets/sounds/misc/free/${file}.mp3`, `assets/sounds/misc/${file}.mp3`];
   }
 
   /** A move clip: the self-made free version first, the regular clip as fallback. */

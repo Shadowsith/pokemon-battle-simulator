@@ -47,6 +47,10 @@
     color: var(--app-text);
     cursor: pointer;
 
+    + .check-row {
+      margin-top: 14px;
+    }
+
     input {
       width: 18px;
       height: 18px;

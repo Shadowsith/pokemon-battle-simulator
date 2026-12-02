@@ -45,6 +45,7 @@ import {
 } from '../../../core/battle/substitute';
 import { AudioService } from '../../../core/services/audio.service';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
+import { GameNameService } from '../../../core/services/game-name.service';
 import { LanguageService } from '../../../core/services/language.service';
 import { MoveAnimationService } from '../../../core/services/move-animation.service';
 import { StatChangeService } from '../../../core/services/stat-change.service';
@@ -82,6 +83,7 @@ export class MoveResolverService {
   private readonly animation = inject(MoveAnimationService);
   private readonly audio = inject(AudioService);
   private readonly lang = inject(LanguageService);
+  private readonly gn = inject(GameNameService);
 
   /** Translator for log lines, also handed to the pure helpers (battle-messages, item-effects). */
   private readonly t = (key: string, params?: Record<string, unknown>): string =>
@@ -315,7 +317,9 @@ export class MoveResolverService {
     // A gem boosts the whole move (every target) and is used up afterwards.
     const gem = offenseMods(me(), move, 1).gem;
     if (gem) {
-      s.log.set(this.lang.t('battle.log.gemBoost', { gem: gem.name, move: move.name }));
+      s.log.set(
+        this.lang.t('battle.log.gemBoost', { gem: this.gn.item(gem.id), move: move.name }),
+      );
       await this.stage.wait(750);
     }
     let lifeOrb = false;
@@ -471,7 +475,7 @@ export class MoveResolverService {
     if (dm.berry && dealt > 0) {
       s.consumeItem(t);
       ctx.itemLogs.push(
-        this.lang.t('battle.log.berryWeaken', { name: defender.name, berry: dm.berry.name }),
+        this.lang.t('battle.log.berryWeaken', { name: defender.name, berry: this.gn.item(dm.berry.id) }),
       );
     }
     if (sash.used) {
@@ -482,7 +486,7 @@ export class MoveResolverService {
       s.consumeItem(t);
       ctx.itemLogs.push(this.lang.t('battle.log.balloonPop', { name: defender.name }));
     }
-    const hurt = retaliation(me(), defender, move, dealt, this.t);
+    const hurt = retaliation(me(), defender, move, dealt, this.t, (id) => this.gn.item(id));
     if (hurt) {
       s.applyHp(user, -hurt.damage);
       if (hurt.consumed) s.consumeItem(t);
@@ -679,7 +683,7 @@ export class MoveResolverService {
     if (dm.berry && dealt > 0) {
       s.consumeItem(t);
       itemLogs.push(
-        this.lang.t('battle.log.berryWeaken', { name: defender.name, berry: dm.berry.name }),
+        this.lang.t('battle.log.berryWeaken', { name: defender.name, berry: this.gn.item(dm.berry.id) }),
       );
     }
     if (sash.used) {
@@ -848,7 +852,7 @@ export class MoveResolverService {
     for (const slot of slots) {
       const mon = this.state.monAt(slot);
       if (!mon || mon.currentHp <= 0) continue;
-      const trigger = berryCheck(mon, Math.random, this.t);
+      const trigger = berryCheck(mon, Math.random, this.t, (id) => this.gn.item(id));
       if (!trigger) continue;
       this.state.patchSlot(slot, trigger.patch);
       await this.stage.wait(700);

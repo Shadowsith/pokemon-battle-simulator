@@ -5,6 +5,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { frontSpritePath } from '../../core/models/pokemon.model';
 import { TRAINER_AVATARS, trainerAvatarPath } from '../../core/models/trainer.model';
 import { SessionService } from '../../core/multiplayer/session.service';
+import { GameNameService } from '../../core/services/game-name.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
 
@@ -18,6 +19,7 @@ import { TeamService } from '../../core/services/team.service';
 export class TeamSelectPage {
   private readonly router = inject(Router);
   private readonly settings = inject(SettingsService);
+  private readonly gn = inject(GameNameService);
   readonly teamService = inject(TeamService);
 
   /** Local multiplayer exists in the native apps and in dev builds (two tabs). */
@@ -25,6 +27,11 @@ export class TeamSelectPage {
 
   readonly spritePath = frontSpritePath;
   readonly slotIndexes = [0, 1, 2, 3, 4, 5];
+
+  /** Species name of a team slot in the active UI language (stored name is German). */
+  monName(mon: { speciesNum: number; name: string }): string {
+    return this.gn.species(mon.speciesNum, mon.name);
+  }
 
   readonly avatarPath = computed(() => trainerAvatarPath(this.settings.trainerAvatar()));
   readonly avatarLabel = computed(

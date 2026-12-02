@@ -15,6 +15,7 @@ import type { GymLeader, RunMember } from '../../../core/models/trainer-run.mode
 import { AudioService } from '../../../core/services/audio.service';
 import { CustomBattleService } from '../../../core/services/custom-battle.service';
 import { EliteFourRunService } from '../../../core/services/elite-four-run.service';
+import { GameNameService } from '../../../core/services/game-name.service';
 import { GymRunService } from '../../../core/services/gym-run.service';
 import { NpcPokemon, NpcTeamService } from '../../../core/services/npc-team.service';
 import { SettingsService } from '../../../core/services/settings.service';
@@ -42,6 +43,11 @@ export class BattleSetupService {
   private readonly audio = inject(AudioService);
   private readonly e4Svc = inject(EliteFourRunService);
   private readonly gymSvc = inject(GymRunService);
+  private readonly gn = inject(GameNameService);
+
+  /** Localized species / move names for the UI language active when the battle starts. */
+  private readonly nameFor = (num: number, fallback?: string): string => this.gn.species(num, fallback);
+  private readonly moveNameFor = (id: string, fallback?: string): string => this.gn.move(id, fallback);
 
   /** Set when this battle was launched from the Custom Battle config page. */
   readonly customBattle: CustomBattleConfig | null = inject(CustomBattleService).take();
@@ -88,7 +94,7 @@ export class BattleSetupService {
     if (s.debug) {
       s.playerTeam.set([s.derivePlayerTeam()[0]]);
       s.activePlayer.set([0]);
-      s.opponentTeam.set([makeGlurak((d) => s.hp(d))]);
+      s.opponentTeam.set([makeGlurak((d) => s.hp(d), this.nameFor)]);
       s.activeOpponent.set([0]);
       this.opponentRoll = null;
       return 0; // no VS intro, straight to send-out
@@ -172,8 +178,8 @@ export class BattleSetupService {
     mons: { speciesNum: number; name: string; types: string[]; moves: string[]; item?: string | null }[]
   ): void {
     const s = this.state;
-    s.opponentTeam.set(mons.map((m) => toBattlePokemon(m, (d) => s.hp(d))));
-    s.opponentMovesets.set(mons.map((m) => movesByIds(m.moves)));
+    s.opponentTeam.set(mons.map((m) => toBattlePokemon(m, (d) => s.hp(d), this.nameFor)));
+    s.opponentMovesets.set(mons.map((m) => movesByIds(m.moves, this.moveNameFor)));
     s.activeOpponent.set(s.initialActive(mons.length));
   }
 
@@ -192,15 +198,15 @@ export class BattleSetupService {
     }
 
     if (!rolled.length) {
-      s.opponentTeam.set([makeGlurak((d) => s.hp(d))]);
-      s.opponentMovesets.set([fallbackOpponentMoves()]);
+      s.opponentTeam.set([makeGlurak((d) => s.hp(d), this.nameFor)]);
+      s.opponentMovesets.set([fallbackOpponentMoves(this.moveNameFor)]);
     } else {
       s.opponentTeam.set(
         rolled.map((r) => {
           const maxHp = s.hp(r.dexId);
           return {
             dexId: r.dexId,
-            name: r.name,
+            name: this.nameFor(r.dexId, r.name),
             maxHp,
             currentHp: maxHp,
             types: r.types.map((t) => t.toLowerCase()),
@@ -211,7 +217,9 @@ export class BattleSetupService {
           };
         })
       );
-      s.opponentMovesets.set(rolled.map((r) => r.moves));
+      s.opponentMovesets.set(
+        rolled.map((r) => r.moves.map((m) => ({ ...m, name: this.moveNameFor(m.showdownId, m.name) })))
+      );
     }
     s.activeOpponent.set(s.initialActive(s.opponentTeam().length));
   }

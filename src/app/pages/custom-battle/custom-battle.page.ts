@@ -20,6 +20,7 @@ import {
   defaultCustomBattleConfig,
 } from '../../core/models/custom-battle.model';
 import { DexDataService } from '../../core/services/dex-data.service';
+import { GameNameService } from '../../core/services/game-name.service';
 import { LanguageService } from '../../core/services/language.service';
 import { TeamService } from '../../core/services/team.service';
 import { CustomBattleService } from '../../core/services/custom-battle.service';
@@ -50,6 +51,7 @@ export class CustomBattlePage {
   private readonly router = inject(Router);
   private readonly dex = inject(DexDataService);
   private readonly lang = inject(LanguageService);
+  private readonly gn = inject(GameNameService);
   readonly teamService = inject(TeamService);
   readonly customBattleSvc = inject(CustomBattleService);
 
@@ -87,9 +89,15 @@ export class CustomBattlePage {
 
   readonly filteredSpecies = computed(() => {
     const q = this.search().trim().toLowerCase();
-    const list = this.species();
+    // Render the species name in the active UI language (search covers both languages).
+    const list = this.species().map((s) => ({ ...s, name: this.gn.species(s.num, s.name) }));
     if (!q) return list;
-    return list.filter((s) => s.name.toLowerCase().includes(q) || String(s.num) === q);
+    return list.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        this.gn.speciesVariants(s.num).some((n) => n.toLowerCase().includes(q)) ||
+        String(s.num) === q,
+    );
   });
 
   readonly moveOptions = computed(() => {
@@ -98,7 +106,13 @@ export class CustomBattlePage {
     return this.legalMoveIds()
       .map((id) => ({ id, info: byId[id] }))
       .filter((m): m is { id: string; info: MoveInfo } => !!m.info)
-      .filter((m) => !q || m.info.name.toLowerCase().includes(q))
+      .map((m) => ({ ...m, info: { ...m.info, name: this.gn.move(m.id, m.info.name) } }))
+      .filter(
+        (m) =>
+          !q ||
+          m.info.name.toLowerCase().includes(q) ||
+          this.gn.moveVariants(m.id).some((n) => n.toLowerCase().includes(q)),
+      )
       .sort((a, b) => a.info.name.localeCompare(b.info.name));
   });
 
@@ -264,7 +278,17 @@ export class CustomBattlePage {
   }
 
   moveName(id: string): string {
-    return this.movesById()[id]?.name ?? id;
+    return this.gn.move(id, this.movesById()[id]?.name ?? id);
+  }
+
+  /** Species name of a team slot in the active UI language (stored name is German). */
+  monName(mon: { speciesNum: number; name: string }): string {
+    return this.gn.species(mon.speciesNum, mon.name);
+  }
+
+  /** Item name in the active UI language. */
+  itemName(id: string): string {
+    return this.gn.item(id);
   }
 
   moveType(id: string): string {

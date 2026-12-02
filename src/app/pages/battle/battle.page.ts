@@ -39,7 +39,7 @@ import {
   slotKey,
   targetChoices,
 } from '../../core/battle/battle-format';
-import { heldItem } from '../../core/models/item.model';
+import { GameNameService } from '../../core/services/game-name.service';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { BattleBackground, backgroundUrl } from '../../core/battle/battle-background';
 import { DebugPanelComponent } from './debug-panel/debug-panel.component';
@@ -109,6 +109,7 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly resolver = inject(MoveResolverService);
   private readonly flow = inject(BattleFlowService);
   private readonly lang = inject(LanguageService);
+  private readonly gn = inject(GameNameService);
 
   readonly debug = this.state.debug;
   readonly inCustomBattle = this.setup.customBattle !== null;
@@ -526,7 +527,7 @@ export class BattlePage implements OnInit, OnDestroy {
     const mon = this.state.monAt(slot)!;
     this.log.set(
       e.item
-        ? this.lang.t('battle.item.now', { name: mon.name, item: heldItem(e.item)?.name ?? e.item })
+        ? this.lang.t('battle.item.now', { name: mon.name, item: this.gn.item(e.item) })
         : this.lang.t('battle.item.none', { name: mon.name }),
     );
   }

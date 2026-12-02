@@ -61,9 +61,9 @@
             ×
           </button>
           <div class="mon-head">
-            <img class="mon-sprite" [src]="spritePath(mon.speciesNum)" [alt]="mon.name" />
+            <img class="mon-sprite" [src]="spritePath(mon.speciesNum)" [alt]="monName(mon)" />
             <div class="mon-id">
-              <span class="mon-name">{{ mon.name }}</span>
+              <span class="mon-name">{{ monName(mon) }}</span>
               <span class="type-row">
                 @for (t of mon.types; track t) {
                   <span class="type-tag" [style.background]="typeColor(t)">{{
@@ -99,7 +99,7 @@
           >
             @if (heldItem(mon.item); as it) {
               <app-item-icon [itemId]="it.id" />
-              <span class="item-name">{{ it.name }}</span>
+              <span class="item-name">{{ itemName(it.id) }}</span>
             } @else {
               <span class="item-empty">{{ 'teams.addItem' | translate }}</span>
             }
@@ -212,7 +212,7 @@
             @for (slot of slotIndexes; track slot) {
               @let mon = t.pokemon[slot];
               @if (mon) {
-                <img [src]="spritePath(mon.speciesNum)" [alt]="mon.name" [title]="mon.name" />
+                <img [src]="spritePath(mon.speciesNum)" [alt]="monName(mon)" [title]="monName(mon)" />
               } @else {
                 <span class="empty-slot"></span>
               }
@@ -293,7 +293,7 @@
                 @for (slot of slotIndexes; track slot) {
                   @let mon = r.team.pokemon[slot];
                   @if (mon) {
-                    <img [src]="spritePath(mon.speciesNum)" [alt]="mon.name" [title]="mon.name" />
+                    <img [src]="spritePath(mon.speciesNum)" [alt]="monName(mon)" [title]="monName(mon)" />
                   } @else {
                     <span class="empty-slot"></span>
                   }

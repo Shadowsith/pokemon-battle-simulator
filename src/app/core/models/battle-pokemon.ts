@@ -15,12 +15,17 @@ export interface SpeciesSlot {
  * custom teams) so the conversion lives in one place.
  *
  * @param hpStat resolves a species' real level-100 max HP (DamageCalcService.hpStat)
+ * @param nameFor localizes the display name (defaults to the canonical German name)
  */
-export function toBattlePokemon(slot: SpeciesSlot, hpStat: (dexId: number) => number): BattlePokemon {
+export function toBattlePokemon(
+  slot: SpeciesSlot,
+  hpStat: (dexId: number) => number,
+  nameFor: (num: number, fallback?: string) => string = germanSpeciesName
+): BattlePokemon {
   const maxHp = hpStat(slot.speciesNum);
   return {
     dexId: slot.speciesNum,
-    name: germanSpeciesName(slot.speciesNum, slot.name),
+    name: nameFor(slot.speciesNum, slot.name),
     maxHp,
     currentHp: maxHp,
     types: slot.types.map((t) => t.toLowerCase()),
