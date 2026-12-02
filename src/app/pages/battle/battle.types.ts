@@ -13,8 +13,7 @@ export type BattlePhase = 'intro' | 'fight' | 'result';
  */
 export type ChargeState = { move: Move; semiInvuln: boolean; recharge?: boolean; target?: Slot | null };
 
-/** A player command waiting for the turn to start. */
-export type Command = { kind: 'move'; move: Move; target: Slot | null } | { kind: 'switch'; to: number };
+export type { Command } from '../../core/battle/engine/controller';
 
 /** One queued action of a round, ordered by `orderActions`. */
 export interface TurnAction {

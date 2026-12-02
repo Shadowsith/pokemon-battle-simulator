@@ -153,8 +153,6 @@ export class BattleStateService {
   dragOuts: Slot[] = [];
   /** Slots whose Pokémon just used Baton Pass; the flow switches it for a chosen reserve. */
   batonPasses: Slot[] = [];
-  /** Set while the player picks who takes the baton; the party menu hands the pick to it. */
-  passPicker: ((partyIdx: number) => void) | null = null;
 
   /** Which slot's active sprite has already played its faint animation. */
   faintDone: Record<string, boolean> = {};

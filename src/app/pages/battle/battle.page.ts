@@ -49,6 +49,7 @@ import { DamageCalcService } from '../../core/services/damage-calc.service';
 import { LanguageService } from '../../core/services/language.service';
 import { LogTextService } from '../../core/services/log-text.service';
 import { BATTLE_PRESENTER, DomPresenter } from './services/dom-presenter.service';
+import { LocalController } from './services/local-controller.service';
 import { MoveAnimationService } from '../../core/services/move-animation.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
@@ -86,6 +87,7 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     BattleFlowService,
     DomPresenter,
     { provide: BATTLE_PRESENTER, useExisting: DomPresenter },
+    LocalController,
   ],
   templateUrl: './battle.page.html',
   styleUrls: ['./battle.page.scss', './battle-portrait.scss', './battle-backgrounds.scss'],
@@ -117,6 +119,7 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly lang = inject(LanguageService);
   private readonly gn = inject(GameNameService);
   private readonly logTexts = inject(LogTextService);
+  private readonly local = inject(LocalController);
 
   readonly debug = this.state.debug;
   readonly inCustomBattle = this.setup.customBattle !== null;
@@ -420,7 +423,7 @@ export class BattlePage implements OnInit, OnDestroy {
       this.log.set(L('battle.log.targetAsk', { name: monRef(this.player()) }));
       return;
     }
-    await this.flow.commit({ kind: 'move', move, target: null });
+    this.local.commit({ kind: 'move', move, target: null });
   }
 
   async chooseTarget(slot: Slot): Promise<void> {
@@ -428,19 +431,13 @@ export class BattlePage implements OnInit, OnDestroy {
     if (!move || !this.canCommand()) return;
     this.pendingMove.set(null);
     this.log.set(this.logBeforeTarget);
-    await this.flow.commit({ kind: 'move', move, target: slot });
+    this.local.commit({ kind: 'move', move, target: slot });
   }
 
   /** Doubles: take back the previous Pokémon's command. */
   undoCommand(): void {
-    const hist = this.state.commandHistory();
-    if (!hist.length || !this.canCommand()) return;
-    const pos = hist[hist.length - 1];
-    this.state.commandHistory.set(hist.slice(0, -1));
-    this.state.commands.update((c) => c.map((cmd, i) => (i === pos ? null : cmd)));
-    this.pendingMove.set(null);
-    this.actingPos.set(pos);
-    this.menuState.set('main');
+    if (!this.canCommand()) return;
+    this.local.undo();
   }
 
   // --- Debug-Kampf (driven by the debug panel; singles, position 0 only) ---
@@ -647,27 +644,14 @@ export class BattlePage implements OnInit, OnDestroy {
   async switchPokemon(index: number): Promise<void> {
     if (this.isAnimating() || !this.canSwitchTo(index)) return;
 
-    const pos = this.replacingPos();
-    if (pos !== null && this.state.passPicker) {
-      // Baton Pass: this Pokémon takes the baton mid-turn.
-      this.isAnimating.set(true);
-      this.menuState.set('main');
-      this.replacingPos.set(null);
-      this.state.passPicker(index);
-      return;
-    }
-    if (pos !== null) {
-      // Refill a fainted position (free, doesn't use a turn).
-      this.isAnimating.set(true);
-      this.menuState.set('main');
-      this.replacingPos.set(null);
-      await this.flow.sendIn({ side: 'player', pos }, index);
-      await this.flow.startReplacements(true);
+    // Refill a fainted position (free, doesn't use a turn) or take the baton mid-turn.
+    if (this.local.picking) {
+      this.local.pick(index);
       return;
     }
 
     if (!this.canCommand()) return;
-    await this.flow.commit({ kind: 'switch', to: index });
+    this.local.commit({ kind: 'switch', to: index });
   }
 
   hpPercent(pokemon: BattlePokemon): number {

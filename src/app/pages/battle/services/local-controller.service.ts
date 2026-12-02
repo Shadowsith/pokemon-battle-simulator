@@ -1,0 +1,101 @@
+import { Injectable, inject } from '@angular/core';
+import { Slot } from '../../../core/battle/battle-format';
+import { Command, CommandRequest, SideController } from '../../../core/battle/engine/controller';
+import { L, monRef } from '../../../core/battle/log-line';
+import { BattleStateService } from './battle-state.service';
+
+/**
+ * The player on this device: answers the battle's requests through the
+ * battle menu. The flow awaits a request; the page's menu handlers call
+ * {@link commit}, {@link undo} and {@link pick}, which resolve it.
+ * Provided by the battle page.
+ */
+@Injectable()
+export class LocalController implements SideController {
+  private readonly state = inject(BattleStateService);
+
+  private requests: CommandRequest[] = [];
+  private resolveCommands: ((cmds: (Command | null)[]) => void) | null = null;
+  private resolvePick: ((partyIdx: number) => void) | null = null;
+
+  chooseCommands(requests: CommandRequest[], announce: boolean): Promise<(Command | null)[]> {
+    const s = this.state;
+    this.requests = requests;
+    s.commands.set([]);
+    s.commandHistory.set([]);
+    s.pendingMove.set(null);
+    s.actingPos.set(requests[0].slot.pos);
+    s.menuState.set('main');
+    if (announce) s.log.set(L('battle.log.whatWillDo', { name: monRef(s.player()) }));
+    s.isAnimating.set(false);
+    return new Promise((resolve) => (this.resolveCommands = resolve));
+  }
+
+  chooseReplacement(slot: Slot): Promise<number> {
+    return this.askPick(slot, 'battle.log.switchInAsk');
+  }
+
+  chooseBatonTaker(slot: Slot): Promise<number> {
+    return this.askPick(slot, 'battle.log.batonPassAsk');
+  }
+
+  /** Whether the menu is waiting for a Pokémon pick (replacement / Baton Pass). */
+  get picking(): boolean {
+    return this.resolvePick !== null;
+  }
+
+  /** Record the acting Pokémon's command; ask the next one or hand the turn's commands over. */
+  commit(cmd: Command): void {
+    const s = this.state;
+    const pos = s.actingPos();
+    s.commands.update((c) => {
+      const next = [...c];
+      next[pos] = cmd;
+      return next;
+    });
+    s.commandHistory.update((h) => [...h, pos]);
+    const next = this.requests.find((r) => r.slot.pos > pos);
+    if (next) {
+      s.actingPos.set(next.slot.pos);
+      s.menuState.set('main');
+      return;
+    }
+    const resolve = this.resolveCommands;
+    this.resolveCommands = null;
+    resolve?.(s.commands());
+  }
+
+  /** Doubles: take back the previous Pokémon's command. */
+  undo(): void {
+    const s = this.state;
+    const hist = s.commandHistory();
+    if (!hist.length) return;
+    const pos = hist[hist.length - 1];
+    s.commandHistory.set(hist.slice(0, -1));
+    s.commands.update((c) => c.map((cmd, i) => (i === pos ? null : cmd)));
+    s.pendingMove.set(null);
+    s.actingPos.set(pos);
+    s.menuState.set('main');
+  }
+
+  /** The player picked a Pokémon for the pending replacement / Baton Pass. */
+  pick(partyIdx: number): void {
+    const s = this.state;
+    const resolve = this.resolvePick;
+    if (!resolve) return;
+    this.resolvePick = null;
+    s.isAnimating.set(true);
+    s.menuState.set('main');
+    s.replacingPos.set(null);
+    resolve(partyIdx);
+  }
+
+  private askPick(slot: Slot, logKey: string): Promise<number> {
+    const s = this.state;
+    s.replacingPos.set(slot.pos);
+    s.menuState.set('pokemon');
+    s.log.set(L(logKey));
+    s.isAnimating.set(false);
+    return new Promise((resolve) => (this.resolvePick = resolve));
+  }
+}
