@@ -123,6 +123,23 @@
       "dark": "Dark",
       "system": "System"
     },
+    "buttonColor": "Button color",
+    "buttonColorHint": "Color of the colored action buttons and the \"back\" buttons.",
+    "buttonColorName": {
+      "green": "Green",
+      "blue": "Blue",
+      "red": "Red",
+      "yellow": "Yellow",
+      "silver": "Silver",
+      "gold": "Gold",
+      "ruby": "Ruby",
+      "sapphire": "Sapphire",
+      "emerald": "Emerald",
+      "diamond": "Diamond",
+      "pearl": "Pearl",
+      "black": "Black",
+      "white": "White"
+    },
     "volume": "Volume",
     "volumeHint": "Base volume for sound effects and cries – currently {{pct}}%.",
     "volumeAria": "Sound effects volume",

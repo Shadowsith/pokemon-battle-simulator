@@ -3,9 +3,14 @@ import { RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonIcon, IonRange } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
+import {
+  BUTTON_COLOR_SWATCH,
+  ButtonColor,
+} from '../../core/models/button-color.model';
 import { Language } from '../../core/models/language.model';
 import { MusicSource, isFreeMusicSource } from '../../core/models/music-source.model';
 import { TRAINER_AVATARS } from '../../core/models/trainer.model';
+import { ButtonColorService } from '../../core/services/button-color.service';
 import { LanguageService } from '../../core/services/language.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { ThemeService } from '../../core/services/theme.service';
@@ -23,6 +28,7 @@ export class SettingsPage {
   private readonly settings = inject(SettingsService);
   private readonly language = inject(LanguageService);
   private readonly theme = inject(ThemeService);
+  private readonly buttonColor = inject(ButtonColorService);
 
   readonly languages = this.language.languages;
   readonly currentLanguage = this.language.current;
@@ -44,6 +50,18 @@ export class SettingsPage {
 
   setTheme(theme: Theme): void {
     this.theme.setTheme(theme);
+  }
+
+  readonly buttonColors = this.buttonColor.colors;
+  readonly currentButtonColor = this.buttonColor.current;
+  readonly buttonColorSwatch = (color: ButtonColor): string => BUTTON_COLOR_SWATCH[color];
+
+  buttonColorName(color: ButtonColor): string {
+    return this.language.t(`settings.buttonColorName.${color}`);
+  }
+
+  setButtonColor(color: ButtonColor): void {
+    this.buttonColor.setColor(color);
   }
 
   readonly avatars = TRAINER_AVATARS;

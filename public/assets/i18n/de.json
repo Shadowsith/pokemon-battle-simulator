@@ -123,6 +123,23 @@
       "dark": "Dunkel",
       "system": "System"
     },
+    "buttonColor": "Button-Farbe",
+    "buttonColorHint": "Farbe der farbigen Aktions-Buttons und der „Zurück“-Buttons.",
+    "buttonColorName": {
+      "green": "Grün",
+      "blue": "Blau",
+      "red": "Rot",
+      "yellow": "Gelb",
+      "silver": "Silber",
+      "gold": "Gold",
+      "ruby": "Rubinrot",
+      "sapphire": "Saphirblau",
+      "emerald": "Smaragdgrün",
+      "diamond": "Diamantgelb",
+      "pearl": "Perlmutt",
+      "black": "Schwarz",
+      "white": "Weiß"
+    },
     "volume": "Lautstärke",
     "volumeHint": "Grundlautstärke für Soundeffekte und Pokémon-Schreie – aktuell {{pct}}%.",
     "volumeAria": "Lautstärke Soundeffekte",

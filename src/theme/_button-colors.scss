@@ -1,0 +1,82 @@
+@use 'sass:map';
+
+/* Accent palettes for the colored (solid primary) buttons and the "back"
+   buttons. `ButtonColorService` puts a `button-color-<id>` class on <html>;
+   these rules override the `--ion-color-primary*` variables from
+   variables.scss for both light and dark mode. Each palette needs the six
+   Ionic primary variables: base, base-rgb, contrast, contrast-rgb, shade,
+   tint. */
+
+@mixin button-color-palette($palette) {
+  --ion-color-primary: #{map.get($palette, base)};
+  --ion-color-primary-rgb: #{map.get($palette, base-rgb)};
+  --ion-color-primary-contrast: #{map.get($palette, contrast)};
+  --ion-color-primary-contrast-rgb: #{map.get($palette, contrast-rgb)};
+  --ion-color-primary-shade: #{map.get($palette, shade)};
+  --ion-color-primary-tint: #{map.get($palette, tint)};
+}
+
+$button-color-palettes: (
+  'green': (
+    light: (base: #3b6d11, base-rgb: (59, 109, 17), shade: #34600f, tint: #4f7c29, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+    dark: (base: #6aa84f, base-rgb: (106, 168, 79), shade: #5e9445, tint: #7fbf63, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+  ),
+  'blue': (
+    light: (base: #3c6cb4, base-rgb: (60, 108, 180), shade: #34619e, tint: #5580c4, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+    dark: (base: #7aa7e8, base-rgb: (122, 167, 232), shade: #6b96d9, tint: #93baf0, contrast: #10233d, contrast-rgb: (16, 35, 61)),
+  ),
+  'red': (
+    light: (base: #c0392b, base-rgb: (192, 57, 43), shade: #a93226, tint: #d4574a, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+    dark: (base: #e05a4b, base-rgb: (224, 90, 75), shade: #c94e40, tint: #e87a6c, contrast: #2b0f0c, contrast-rgb: (43, 15, 12)),
+  ),
+  'yellow': (
+    light: (base: #d4a017, base-rgb: (212, 160, 23), shade: #b8891a, tint: #e3b845, contrast: #241d04, contrast-rgb: (36, 29, 4)),
+    dark: (base: #e8bc3f, base-rgb: (232, 188, 63), shade: #d4a832, tint: #f0cd6b, contrast: #2a2106, contrast-rgb: (42, 33, 6)),
+  ),
+  'silver': (
+    light: (base: #9aa5b1, base-rgb: (154, 165, 177), shade: #8792a0, tint: #b4bdc8, contrast: #10151c, contrast-rgb: (16, 21, 28)),
+    dark: (base: #b4bdc8, base-rgb: (180, 189, 200), shade: #9aa5b1, tint: #ccd4dd, contrast: #10151c, contrast-rgb: (16, 21, 28)),
+  ),
+  'gold': (
+    light: (base: #d4af37, base-rgb: (212, 175, 55), shade: #b8942e, tint: #e3c566, contrast: #2a2205, contrast-rgb: (42, 34, 5)),
+    dark: (base: #e3c566, base-rgb: (227, 197, 102), shade: #d4af37, tint: #eed88a, contrast: #2a2205, contrast-rgb: (42, 34, 5)),
+  ),
+  'ruby': (
+    light: (base: #9b111e, base-rgb: (155, 17, 30), shade: #840d19, tint: #b8253a, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+    dark: (base: #cf2b42, base-rgb: (207, 43, 66), shade: #b52438, tint: #dd5268, contrast: #2b060c, contrast-rgb: (43, 6, 12)),
+  ),
+  'sapphire': (
+    light: (base: #0f52ba, base-rgb: (15, 82, 186), shade: #0d4599, tint: #2f6fd0, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+    dark: (base: #3d7be0, base-rgb: (61, 123, 224), shade: #2f6bc9, tint: #5f93e8, contrast: #06122b, contrast-rgb: (6, 18, 43)),
+  ),
+  'emerald': (
+    light: (base: #046a38, base-rgb: (4, 106, 56), shade: #035a30, tint: #1d8352, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+    dark: (base: #12a35f, base-rgb: (18, 163, 95), shade: #0e8a51, tint: #35b87e, contrast: #04170e, contrast-rgb: (4, 23, 14)),
+  ),
+  'diamond': (
+    light: (base: #e6dfae, base-rgb: (230, 223, 174), shade: #d1c98f, tint: #f2edd0, contrast: #3a3517, contrast-rgb: (58, 53, 23)),
+    dark: (base: #f2edd0, base-rgb: (242, 237, 208), shade: #e6dfae, tint: #faf6e4, contrast: #3a3517, contrast-rgb: (58, 53, 23)),
+  ),
+  'pearl': (
+    light: (base: #e8dcc8, base-rgb: (232, 220, 200), shade: #cfc0a6, tint: #f2e9da, contrast: #3a3125, contrast-rgb: (58, 49, 37)),
+    dark: (base: #f2e9da, base-rgb: (242, 233, 218), shade: #e8dcc8, tint: #faf4ea, contrast: #3a3125, contrast-rgb: (58, 49, 37)),
+  ),
+  'black': (
+    light: (base: #1a1a1a, base-rgb: (26, 26, 26), shade: #000000, tint: #333333, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+    dark: (base: #2e2e2e, base-rgb: (46, 46, 46), shade: #1a1a1a, tint: #474747, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+  ),
+  'white': (
+    light: (base: #ffffff, base-rgb: (255, 255, 255), shade: #e0e0e0, tint: #ffffff, contrast: #1a1a1a, contrast-rgb: (26, 26, 26)),
+    dark: (base: #f2f2f2, base-rgb: (242, 242, 242), shade: #e0e0e0, tint: #ffffff, contrast: #1a1a1a, contrast-rgb: (26, 26, 26)),
+  ),
+);
+
+@each $name, $modes in $button-color-palettes {
+  html.button-color-#{$name} {
+    @include button-color-palette(map.get($modes, light));
+  }
+
+  html.ion-palette-dark.button-color-#{$name} {
+    @include button-color-palette(map.get($modes, dark));
+  }
+}

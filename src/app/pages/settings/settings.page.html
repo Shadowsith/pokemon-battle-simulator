@@ -44,6 +44,30 @@
   </section>
 
   <section class="setting">
+    <h2>{{ 'settings.buttonColor' | translate }}</h2>
+    <p class="hint">{{ 'settings.buttonColorHint' | translate }}</p>
+    <div
+      class="color-grid"
+      role="radiogroup"
+      [attr.aria-label]="'settings.buttonColor' | translate"
+    >
+      @for (color of buttonColors; track color) {
+        <button
+          type="button"
+          class="color-cell"
+          [class.selected]="color === currentButtonColor()"
+          [attr.aria-pressed]="color === currentButtonColor()"
+          [title]="buttonColorName(color)"
+          (click)="setButtonColor(color)"
+        >
+          <span class="color-swatch" [style.background]="buttonColorSwatch(color)"></span>
+          <span class="color-label">{{ buttonColorName(color) }}</span>
+        </button>
+      }
+    </div>
+  </section>
+
+  <section class="setting">
     <h2>{{ 'settings.volume' | translate }}</h2>
     <p class="hint">{{ 'settings.volumeHint' | translate: { pct: volumePct() } }}</p>
     <ion-range

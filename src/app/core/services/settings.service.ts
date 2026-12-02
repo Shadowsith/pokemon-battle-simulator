@@ -1,4 +1,9 @@
 import { Injectable, signal } from '@angular/core';
+import {
+  DEFAULT_BUTTON_COLOR,
+  ButtonColor,
+  isButtonColor,
+} from '../models/button-color.model';
 import { Language, browserLanguage, isLanguage } from '../models/language.model';
 import { DEFAULT_MUSIC_SOURCE, MusicSource, isMusicSource } from '../models/music-source.model';
 import { DEFAULT_THEME, Theme, isTheme } from '../models/theme.model';
@@ -13,6 +18,7 @@ const ALLOW_DOUBLES_KEY = 'pbs.settings.allowDoubles';
 const TRAINER_ARTWORK_KEY = 'pbs.settings.trainerArtwork';
 const LANGUAGE_KEY = 'pbs.settings.language';
 const THEME_KEY = 'pbs.settings.theme';
+const BUTTON_COLOR_KEY = 'pbs.settings.buttonColor';
 const DEFAULT_VOLUME = 0.5;
 
 /**
@@ -31,6 +37,7 @@ export class SettingsService {
   private readonly _trainerArtwork = signal<boolean>(this.loadFlag(TRAINER_ARTWORK_KEY, false));
   private readonly _language = signal<Language>(this.loadLanguage());
   private readonly _theme = signal<Theme>(this.loadTheme());
+  private readonly _buttonColor = signal<ButtonColor>(this.loadButtonColor());
 
   /** Showdown sprite id of the player's chosen trainer avatar. */
   readonly trainerAvatar = this._trainerAvatar.asReadonly();
@@ -58,6 +65,9 @@ export class SettingsService {
 
   /** UI theme choice ('light' | 'dark' | 'system'). */
   readonly theme = this._theme.asReadonly();
+
+  /** Accent color for the colored buttons and "back" buttons. */
+  readonly buttonColor = this._buttonColor.asReadonly();
 
   setLanguage(value: Language): void {
     if (!isLanguage(value)) return;
@@ -87,6 +97,26 @@ export class SettingsService {
       /* ignore - use the default */
     }
     return DEFAULT_THEME;
+  }
+
+  setButtonColor(value: ButtonColor): void {
+    if (!isButtonColor(value)) return;
+    this._buttonColor.set(value);
+    try {
+      localStorage.setItem(BUTTON_COLOR_KEY, value);
+    } catch {
+      /* storage unavailable - keep the choice in memory for this session */
+    }
+  }
+
+  private loadButtonColor(): ButtonColor {
+    try {
+      const saved = localStorage.getItem(BUTTON_COLOR_KEY);
+      if (isButtonColor(saved)) return saved;
+    } catch {
+      /* ignore - use the default */
+    }
+    return DEFAULT_BUTTON_COLOR;
   }
 
   private loadLanguage(): Language {
