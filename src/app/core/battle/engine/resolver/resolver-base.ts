@@ -1,0 +1,152 @@
+import { Move } from '../../../models/move.model';
+import { Slot, isContactMove, isSpreadMove, protectBlocks, slotKey } from '../../battle-format';
+import { berryCheck } from '../../item-effects';
+import { bypassesSubstitute } from '../../substitute';
+import { DamageCalcService } from '../../../services/damage-calc.service';
+import { StatChangeService } from '../../../services/stat-change.service';
+import { StatusService } from '../../../services/status.service';
+import { statChangeMessage } from '../battle-messages';
+import { BattleState } from '../battle-state';
+import { BattlePresenter } from '../presenter';
+import { L, LogLine, joinLines, monRef } from '../../log-line';
+
+/** Shared bookkeeping while one move hits its targets. */
+export interface HitContext {
+  spread: boolean;
+  helped: boolean;
+  statLogs: LogLine[];
+  itemLogs: LogLine[];
+  /** The user's own stat changes (Overheat …) apply once, not per target. */
+  userChangesDone: boolean;
+}
+
+/** What one target took from a hit; `sub` is set when its Substitute soaked it up. */
+export interface HitResult {
+  dealt: number;
+  statusMsg: LogLine | null;
+  lifeOrb: boolean;
+  sub?: 'hit' | 'broke';
+}
+
+/**
+ * Shared ground of the move resolver: its dependencies and the helpers every
+ * kind of move uses (stat changes, Substitute checks, berries, protection,
+ * recharge). The resolver is split by kind of move into a chain of classes:
+ * {@link ResolverBase} → `SpecialMoveResolver` → `SupportMoveResolver` →
+ * `MoveResolver`. Plain classes, no DI.
+ */
+export class ResolverBase {
+  constructor(
+    protected readonly state: BattleState,
+    protected readonly presenter: BattlePresenter,
+    protected readonly damageCalc: DamageCalcService,
+    protected readonly status: StatusService,
+    protected readonly statChange: StatChangeService,
+  ) {}
+
+  /**
+   * Stat-stage changes of a hit (Growl, Crunch's chance, Overheat's own drop …).
+   * The user's own changes apply once per move; the target's only when
+   * `toTarget` (not when a Substitute took the hit).
+   */
+  protected applyStatChanges(
+    move: Move,
+    user: Slot,
+    t: Slot,
+    dealt: number,
+    ctx: HitContext,
+    toTarget: boolean,
+  ): void {
+    const s = this.state;
+    const me = s.monAt(user)!;
+    const sc = this.statChange.resolve(move, s.monAt(t)!.types, dealt, s.rng);
+    if (!ctx.userChangesDone && Object.keys(sc.toUser).length) {
+      const res = this.statChange.apply(me.boosts, sc.toUser);
+      s.patchSlot(user, { boosts: res.boosts });
+      for (const ch of res.changes) ctx.statLogs.push(statChangeMessage(monRef(me), ch));
+      ctx.userChangesDone = true;
+    }
+    const tgt = s.monAt(t)!;
+    if (toTarget && tgt.currentHp > 0 && Object.keys(sc.toTarget).length) {
+      const res = this.statChange.apply(tgt.boosts, sc.toTarget);
+      s.patchSlot(t, { boosts: res.boosts });
+      for (const ch of res.changes) ctx.statLogs.push(statChangeMessage(monRef(tgt), ch));
+    }
+  }
+
+  /** `move` from `user` hits the Substitute standing in front of `t` (never the user's own). */
+
+  protected behindSubstitute(move: Move, user: Slot, t: Slot): boolean {
+    return (
+      slotKey(t) !== slotKey(user) && this.state.substituteOf(t) > 0 && !bypassesSubstitute(move)
+    );
+  }
+
+  protected async removeSubstitute(slot: Slot): Promise<void> {
+    if (this.state.substituteOf(slot) <= 0) return;
+    await this.presenter.substituteFade(slot, () => this.state.setSubstitute(slot, 0));
+  }
+
+  async runBerryChecks(slots: Slot[]): Promise<void> {
+    for (const slot of slots) {
+      const mon = this.state.monAt(slot);
+      if (!mon || mon.currentHp <= 0) continue;
+      const trigger = berryCheck(mon, this.state.rng);
+      if (!trigger) continue;
+      this.state.patchSlot(slot, trigger.patch);
+      await this.presenter.wait(700);
+      this.state.log.set(trigger.message);
+      await this.presenter.wait(850);
+    }
+  }
+
+  /**
+   * Protect / Detect / King's Shield on the target, or Wide / Quick Guard on its
+   * side, stop `move`. Plays the block and returns true when it's stopped.
+   */
+  protected async blockedByProtection(move: Move, user: Slot, t: Slot): Promise<boolean> {
+    const s = this.state;
+    const tm = s.monAt(t)!;
+    const prot = s.protectedSlots.get(slotKey(t));
+    const guard = s.sideGuards[t.side];
+    let msg: LogLine | null = null;
+
+    if (prot && t.side !== user.side && protectBlocks(prot, move)) {
+      msg = L('battle.log.protectUser', { name: monRef(tm) });
+      if (prot === 'kingsshield' && isContactMove(move)) {
+        const atk = s.monAt(user)!;
+        const res = this.statChange.apply(atk.boosts, { atk: -1 });
+        s.patchSlot(user, { boosts: res.boosts });
+        for (const ch of res.changes) msg = joinLines(msg, statChangeMessage(monRef(atk), ch));
+      }
+    } else if (guard.wide && isSpreadMove(move) && protectBlocks('wideguard', move)) {
+      msg = L('battle.log.wideGuard', { name: monRef(tm) });
+    } else if (
+      guard.quick &&
+      t.side !== user.side &&
+      this.damageCalc.movePriority(move) > 0 &&
+      protectBlocks('quickguard', move)
+    ) {
+      msg = L('battle.log.quickGuard', { name: monRef(tm) });
+    }
+    if (!msg) return false;
+
+    await this.presenter.wait(400);
+    await this.presenter.blocked(t);
+    s.log.set(msg);
+    await this.presenter.wait(700);
+    return true;
+  }
+
+  /** Protect family, Wide / Quick Guard, Helping Hand, Follow Me / Rage Powder. */
+
+  /**
+   * If `move` is a recharge move (Hyper Beam …), park it on the acting slot so
+   * the next round plays out the mandatory rest turn. Cleared when the Pokémon
+   * faints or switches out.
+   */
+  protected queueRecharge(slot: Slot, move: Move): void {
+    if (!this.damageCalc.needsRecharge(move)) return;
+    this.state.setCharge(slot, { move, semiInvuln: false, recharge: true });
+  }
+}

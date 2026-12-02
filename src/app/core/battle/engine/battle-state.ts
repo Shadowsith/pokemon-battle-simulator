@@ -1,0 +1,303 @@
+import { computed, signal } from '@angular/core';
+import { Move } from '../../models/move.model';
+import { BattlePokemon } from '../../models/pokemon.model';
+import { DEFAULT_TRAINER_AVATAR, trainerLabel } from '../../models/trainer.model';
+import { DamageCalcService } from '../../services/damage-calc.service';
+import {
+  BattleFormat,
+  FieldView,
+  Redirector,
+  Side,
+  Slot,
+  SlotPos,
+  positions,
+  slotKey,
+} from '../battle-format';
+import { FutureAttack } from '../future-sight';
+import { blocksStatusMoves, isChoiceItem } from '../item-effects';
+import { LogLine } from '../log-line';
+import { Rng, randomSeed, seededRng } from './rng';
+import { BattlePhase, ChargeState } from './types';
+
+type SideGuards = Record<Side, { wide: boolean; quick: boolean }>;
+
+const freshGuards = (): SideGuards => ({
+  player: { wide: false, quick: false },
+  opponent: { wide: false, quick: false },
+});
+
+/**
+ * Everything the battle rules read and write for one battle: parties,
+ * active slots, movesets, PP, volatiles, the log line, phase and the seeded
+ * rng, plus the slot helpers on top. Plain class (no DI); the values are
+ * Angular signals so the battle page can bind to them directly.
+ *
+ * The battle page extends it with its menu state ({@link BattleStateService}).
+ */
+export class BattleState {
+  constructor(protected readonly calc: DamageCalcService) {}
+
+  /**
+   * Debug-Kampf: Pokémon can't faint (a knock-out restores full HP instead).
+   * Set by the battle page from its route.
+   */
+  readonly debug: boolean = false;
+
+  /** The current battle log line; rendered in the viewer's language by the page. */
+  readonly log = signal<LogLine | null>(null);
+  /** True while the battle plays out; false while it waits for a decision. */
+  readonly isAnimating = signal(false);
+
+  readonly phase = signal<BattlePhase>('intro');
+  readonly outcome = signal<'win' | 'loss' | null>(null);
+
+  /** Singles (1 vs 1) or doubles (2 vs 2); decided at the start of each battle. */
+  readonly format = signal<BattleFormat>('singles');
+  readonly isDoubles = computed(() => this.format() === 'doubles');
+
+  readonly playerTeam = signal<BattlePokemon[]>([]);
+  /** Party index standing in each player position (−1 = empty). */
+  readonly activePlayer = signal<number[]>([0]);
+  /** The player's per-slot movesets, parallel to {@link playerTeam}. */
+  readonly playerMovesets = signal<Move[][]>([]);
+
+  /** The opponent's party: 1-6 Pokémon. */
+  readonly opponentTeam = signal<BattlePokemon[]>([]);
+  /** Party index standing in each opponent position (−1 = empty). */
+  readonly activeOpponent = signal<number[]>([0]);
+  /** The opponent's per-slot movesets, parallel to {@link opponentTeam}. */
+  readonly opponentMovesets = signal<Move[][]>([]);
+
+  /** The opponent's first active Pokémon (singles: the only one). */
+  readonly opponent = computed<BattlePokemon>(
+    () => this.opponentTeam()[this.activeOpponent()[0]] ?? this.opponentTeam()[0],
+  );
+
+  /** Trainer avatar id of the opponent, shown on the intro and result screens. */
+  readonly npcAvatarId = signal<string>(DEFAULT_TRAINER_AVATAR);
+  /** An authored opponent's name (Top 4, tournament); overrides the sprite-derived label. */
+  readonly npcNameOverride = signal<string | null>(null);
+  readonly npcName = computed(() => this.npcNameOverride() ?? trainerLabel(this.npcAvatarId()));
+
+  /** Remaining PP per move, keyed "<party slot>:<showdownId>". Reset each battle. */
+  readonly movePp = signal<Record<string, number>>({});
+
+  /** Two-turn / recharge locks, keyed by slot ("p0", "o1" …). */
+  readonly charge = signal<Record<string, ChargeState | null>>({});
+
+  /** HP left on each slot's Substitute doll, keyed by slot ("p0", "o1" …); missing = none. */
+  readonly substitutes = signal<Record<string, number>>({});
+
+  /**
+   * The battle's only random source for rule decisions (damage rolls,
+   * accuracy, status chances, NPC choices …). Seeded per battle by
+   * {@link reseed}, so a seed plus the same commands replays the battle.
+   * Animations keep `Math.random`; they never affect the outcome.
+   */
+  rng: Rng = seededRng(randomSeed());
+
+  /** Start a fresh random sequence for a new battle. */
+  reseed(seed: string = randomSeed()): void {
+    this.rng = seededRng(seed);
+  }
+
+  /** Successful protection moves in a row, keyed "<side>:<party index>". */
+  protectStreak: Record<string, number> = {};
+
+  /** Choice Band / Specs / Scarf: the move each holder is locked into, keyed "<side>:<party index>". */
+  readonly choiceLocks = signal<Record<string, string>>({});
+
+  /** The move each active Pokémon used last (Encore repeats it), keyed by slot "p0", "o1" … */
+  lastMoves: Record<string, string> = {};
+  /** Encored slots: the move they're locked into and the turns left, keyed by slot. */
+  encores: Record<string, { move: string; turns: number }> = {};
+
+  /** Slots whose Pokémon is under Destiny Bond until its next move, keyed "p0", "o1" … */
+  destinyBonds = new Set<string>();
+
+  /** Slots whose Pokémon is cursed by a Ghost's Curse (loses ¼ max HP each turn), keyed "p0", "o1" … */
+  cursed = new Set<string>();
+
+  /** Future Sight / Doom Desire on their way, keyed by the targeted slot "p0", "o1" … */
+  futureAttacks: Record<string, FutureAttack> = {};
+
+  /** Slots whose Pokémon was just blown / dragged out (Whirlwind …); the flow sends a random reserve in. */
+  dragOuts: Slot[] = [];
+  /** Slots whose Pokémon just used Baton Pass; the flow switches it for a chosen reserve. */
+  batonPasses: Slot[] = [];
+
+  /** Which slot's active sprite has already played its faint animation. */
+  faintDone: Record<string, boolean> = {};
+
+  // --- per-turn volatiles (cleared at the start of each round) ---
+  protectedSlots = new Map<string, string>();
+  sideGuards: SideGuards = freshGuards();
+  helpingHand = new Set<string>();
+  redirector: Partial<Record<Side, Redirector>> = {};
+  moved = new Set<string>();
+
+  /** Max HP of a species at the simulator's level. */
+  hp(dexId: number): number {
+    return this.calc.hpStat(dexId);
+  }
+
+  /** A party member's moves. */
+  movesFor(side: Side, partyIdx: number): Move[] {
+    if (partyIdx < 0) return [];
+    const sets = side === 'player' ? this.playerMovesets() : this.opponentMovesets();
+    return sets[partyIdx] ?? [];
+  }
+
+  /**
+   * Why `move` is forbidden right now: an Encore locking the Pokémon into
+   * another move, a Choice item locked into another move, or an Assault Vest
+   * blocking status moves, as an i18n key. null when it's allowed.
+   */
+  moveLockReason(side: Side, partyIdx: number, mon: BattlePokemon, move: Move): string | null {
+    const pos = this.activeOf(side).indexOf(partyIdx);
+    const encore = pos >= 0 ? this.encores[slotKey({ side, pos: pos as SlotPos })] : undefined;
+    if (encore && encore.move !== move.showdownId) return 'battle.lock.encore';
+    const lock = this.choiceLocks()[`${side}:${partyIdx}`];
+    if (lock && lock !== move.showdownId && isChoiceItem(mon)) return 'battle.lock.choiceItem';
+    if (blocksStatusMoves(mon) && this.calc.isStatusMove(move)) return 'battle.lock.assaultVest';
+    return null;
+  }
+
+  /** Clear everything left over from the previous battle (teams and PP are set by the caller). */
+  resetVolatiles(): void {
+    this.charge.set({});
+    this.substitutes.set({});
+    this.cursed = new Set();
+    this.futureAttacks = {};
+    this.destinyBonds = new Set();
+    this.lastMoves = {};
+    this.encores = {};
+    this.protectStreak = {};
+    this.choiceLocks.set({});
+    this.dragOuts = [];
+    this.batonPasses = [];
+    this.clearTurnVolatiles();
+    this.isAnimating.set(false);
+    this.faintDone = {};
+  }
+
+  // --- slot helpers ------------------------------------------------------
+
+  activeOf(side: Side): number[] {
+    return side === 'player' ? this.activePlayer() : this.activeOpponent();
+  }
+
+  teamOf(side: Side): BattlePokemon[] {
+    return side === 'player' ? this.playerTeam() : this.opponentTeam();
+  }
+
+  /** Party index standing in a slot, or −1. */
+  partyIdxAt(slot: Slot): number {
+    return this.activeOf(slot.side)[slot.pos] ?? -1;
+  }
+
+  monAt(slot: Slot): BattlePokemon | null {
+    const idx = this.partyIdxAt(slot);
+    return idx >= 0 ? (this.teamOf(slot.side)[idx] ?? null) : null;
+  }
+
+  alive(slot: Slot): boolean {
+    return (this.monAt(slot)?.currentHp ?? 0) > 0;
+  }
+
+  field(): FieldView {
+    return { format: this.format(), alive: (s) => this.alive(s) };
+  }
+
+  setActive(side: Side, pos: SlotPos, partyIdx: number): void {
+    const upd = (a: number[]) => a.map((v, i) => (i === pos ? partyIdx : v));
+    if (side === 'player') this.activePlayer.update(upd);
+    else this.activeOpponent.update(upd);
+  }
+
+  /** Leads for a party of `n`: positions 0..(1) take party slots 0..(1). */
+  initialActive(n: number): number[] {
+    return positions(this.format()).map((p) => (p < n ? p : -1));
+  }
+
+  /** Shallow-merge a patch onto the Pokémon in a slot. */
+  patchSlot(slot: Slot, patch: Partial<BattlePokemon>): void {
+    const idx = this.partyIdxAt(slot);
+    if (idx < 0) return;
+    const upd = (team: BattlePokemon[]) => team.map((p, i) => (i === idx ? { ...p, ...patch } : p));
+    if (slot.side === 'player') this.playerTeam.update(upd);
+    else this.opponentTeam.update(upd);
+  }
+
+  /** Replace a whole party (Heal Bell curing everyone, benched included). */
+  setTeam(side: Side, team: BattlePokemon[]): void {
+    if (side === 'player') this.playerTeam.set(team);
+    else this.opponentTeam.set(team);
+  }
+
+  /** Add (heal) or subtract (damage) HP on the Pokémon in a slot, clamped. */
+  applyHp(slot: Slot, delta: number): void {
+    const mon = this.monAt(slot);
+    if (!mon) return;
+    const hp = Math.max(0, Math.min(mon.maxHp, mon.currentHp + delta));
+    // Debug-Kampf: nobody faints - a knock-out restores full HP instead.
+    this.patchSlot(slot, { currentHp: this.debug && hp === 0 ? mon.maxHp : hp });
+  }
+
+  /** The Pokémon in `slot` uses up its item (berry eaten, gem spent …). */
+  consumeItem(slot: Slot): void {
+    this.patchSlot(slot, { item: null, itemRevealed: true });
+  }
+
+  chargeOf(slot: Slot): ChargeState | null {
+    return this.charge()[slotKey(slot)] ?? null;
+  }
+
+  setCharge(slot: Slot, state: ChargeState | null): void {
+    this.charge.update((c) => ({ ...c, [slotKey(slot)]: state }));
+  }
+
+  /** HP left on the Substitute in `slot` (0 = none). */
+  substituteOf(slot: Slot): number {
+    return this.substitutes()[slotKey(slot)] ?? 0;
+  }
+
+  /** Put up, wear down (hp > 0) or remove (hp 0) the Substitute in `slot`. */
+  setSubstitute(slot: Slot, hp: number): void {
+    const key = slotKey(slot);
+    this.substitutes.update(({ [key]: _old, ...rest }) => (hp > 0 ? { ...rest, [key]: hp } : rest));
+  }
+
+  /** Key for per-Pokémon counters ("<side>:<party index>"). */
+  streakKey(slot: Slot): string {
+    return `${slot.side}:${this.partyIdxAt(slot)}`;
+  }
+
+  clearChoiceLock(slot: Slot): void {
+    const key = this.streakKey(slot);
+    this.choiceLocks.update(({ [key]: _gone, ...rest }) => rest);
+  }
+
+  /** Party indices of healthy Pokémon on the bench of `side`. */
+  bench(side: Side): number[] {
+    const active = this.activeOf(side);
+    return this.teamOf(side)
+      .map((p, i) => (p.currentHp > 0 && !active.includes(i) ? i : -1))
+      .filter((i) => i >= 0);
+  }
+
+  battleDecided(): boolean {
+    return (
+      this.opponentTeam().every((p) => p.currentHp <= 0) ||
+      this.playerTeam().every((p) => p.currentHp <= 0)
+    );
+  }
+
+  clearTurnVolatiles(): void {
+    this.protectedSlots = new Map();
+    this.sideGuards = freshGuards();
+    this.helpingHand = new Set();
+    this.redirector = {};
+    this.moved = new Set();
+  }
+}

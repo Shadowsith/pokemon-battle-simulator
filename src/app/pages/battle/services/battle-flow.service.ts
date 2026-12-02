@@ -1,58 +1,50 @@
 import { Injectable, inject } from '@angular/core';
-import { Move } from '../../../core/models/move.model';
-import { freshBoosts } from '../../../core/models/pokemon.model';
-import {
-  Side,
-  Slot,
-  SlotPos,
-  livingAlly,
-  livingSlots,
-  orderActions,
-  positions,
-  slotKey,
-} from '../../../core/battle/battle-format';
-import { residualItem } from '../../../core/battle/item-effects';
-import { curseDamage } from '../../../core/battle/curse';
+import { Slot } from '../../../core/battle/battle-format';
+import { BattleEngine } from '../../../core/battle/engine/battle-engine';
+import { NpcController } from '../../../core/battle/engine/npc-controller';
+import { MoveResolver } from '../../../core/battle/engine/resolver/move-resolver';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
+import { StatChangeService } from '../../../core/services/stat-change.service';
 import { StatusService } from '../../../core/services/status.service';
-import { TurnAction } from '../battle.types';
-import {
-  Command,
-  CommandRequest,
-  SideController,
-  isValidCommand,
-} from '../../../core/battle/engine/controller';
-import { LocalController } from './local-controller.service';
-import { NpcController } from './npc-controller';
 import { BattleSetupService } from './battle-setup.service';
 import { BATTLE_PRESENTER } from './dom-presenter.service';
 import { BattleStateService } from './battle-state.service';
-import { MoveResolverService } from './move-resolver.service';
-import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../../core/battle/log-line';
+import { LocalController } from './local-controller.service';
 
 /**
- * The battle's course: intro and send-out, collecting commands, running each
- * round in turn order, end-of-turn effects, faints, replacements and the result.
+ * The battle page's side of a battle: sets it up, shows the VS intro, then
+ * hands the fight to the {@link BattleEngine} (the player through the menu,
+ * the NPC through the AI) and tidies the menu once it is decided.
  */
 @Injectable()
 export class BattleFlowService {
   private readonly state = inject(BattleStateService);
   private readonly presenter = inject(BATTLE_PRESENTER);
   private readonly setup = inject(BattleSetupService);
-  private readonly resolver = inject(MoveResolverService);
-  private readonly damageCalc = inject(DamageCalcService);
-  private readonly status = inject(StatusService);
 
-  /** Who decides for each side: the player through the menu, the NPC through the AI. */
-  private readonly controllers: Record<Side, SideController> = {
-    player: inject(LocalController),
-    opponent: new NpcController(this.state, this.damageCalc, 'opponent', (ms) => this.presenter.wait(ms)),
-  };
-
+  readonly engine: BattleEngine;
 
   private introTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // --- battle lifecycle -------------------------------------------------
+  constructor() {
+    const calc = inject(DamageCalcService);
+    this.engine = new BattleEngine(
+      this.state,
+      this.presenter,
+      {
+        player: inject(LocalController),
+        opponent: new NpcController(this.state, calc, 'opponent', (ms) => this.presenter.wait(ms)),
+      },
+      calc,
+      inject(StatusService),
+      inject(StatChangeService),
+    );
+  }
+
+  /** Plays out single moves (the debug panel uses it directly). */
+  get resolver(): MoveResolver {
+    return this.engine.resolver;
+  }
 
   /** Set up a fresh battle and show the VS intro. */
   async startBattle(): Promise<void> {
@@ -67,10 +59,7 @@ export class BattleFlowService {
     this.presenter.stopMusic();
   }
 
-  /**
-   * Dismiss the intro and stage the send-out: the opponent throws their ball(s)
-   * first (cry after each ball animation), then the player throws theirs.
-   */
+  /** Dismiss the intro and fight it out. */
   async beginFight(): Promise<void> {
     const s = this.state;
     if (this.introTimer) {
@@ -81,470 +70,29 @@ export class BattleFlowService {
 
     s.isAnimating.set(true);
     s.phase.set('fight');
-
     if (this.setup.opponentRoll) await this.setup.opponentRoll; // the NPC party must be rolled before send-out
-    await this.presenter.wait(30); // let the slot sprites render
-
-    const oppSlots = livingSlots('opponent', s.field());
-    const playerSlots = livingSlots('player', s.field());
-    this.presenter.hide([...oppSlots, ...playerSlots]);
-
-    const names = (slots: Slot[]) => ({ list: slots.map((slot) => monRef(s.monAt(slot)!)) });
-    s.log.set(L('battle.log.sendOutNpc', { npc: s.npcName(), names: names(oppSlots) }));
-    for (const slot of oppSlots) {
-      await this.presenter.sendOut(slot);
-      await this.presenter.wait(150);
-      this.presenter.cry(s.monAt(slot)!.dexId);
-      await this.presenter.wait(oppSlots.length > 1 ? 350 : 550);
-    }
-
-    s.log.set(L('battle.log.goPlayer', { names: names(playerSlots) }));
-    for (const slot of playerSlots) {
-      await this.presenter.sendOut(slot);
-      await this.presenter.wait(150);
-      this.presenter.cry(s.monAt(slot)!.dexId);
-      await this.presenter.wait(playerSlots.length > 1 ? 250 : 300);
-    }
-
-    await this.runTurns(true);
+    await this.engine.run();
+    if (s.phase() === 'result') this.closeMenu();
   }
 
   /** The player gives up: the battle is lost on the spot. */
   forfeit(): void {
-    this.endBattle('loss');
-    this.state.log.set(L('battle.log.forfeit'));
+    this.engine.forfeit();
+    this.closeMenu();
   }
 
-  private endBattle(outcome: 'win' | 'loss'): void {
-    const s = this.state;
-    this.presenter.stopMusic();
-    s.outcome.set(outcome);
-    s.isAnimating.set(false);
-    s.menuState.set('main');
-    s.replacingPos.set(null);
-    s.log.set(
-      outcome === 'win'
-        ? L('battle.log.npcFainted', { npc: s.npcName() })
-        : L(
-            s.isDoubles() ? 'battle.log.teamFainted' : 'battle.log.monFainted',
-            s.isDoubles() ? {} : { name: monRef(s.player()) },
-          ),
-    );
-    s.phase.set('result');
+  /** A voluntary switch (debug panel). */
+  switchSlot(slot: Slot, to: number): Promise<void> {
+    return this.engine.switchSlot(slot, to);
   }
 
-  // --- command phase ------------------------------------------------------
-
-  /**
-   * The battle loop: collect every side's commands, run the round, settle its
-   * end and refill fainted positions, until the battle is decided (or left).
-   * `announce` puts "Was wird X tun?" in the log; after a normal round the
-   * last result line stays readable instead (doubles shows whose turn it is
-   * above the menu).
-   */
-  private async runTurns(announce: boolean): Promise<void> {
-    const s = this.state;
-    while (s.phase() === 'fight') {
-      const commands = await this.collectCommands(announce);
-      if (s.phase() !== 'fight') return; // forfeited while choosing
-      await this.executeTurn(commands);
-      if (await this.finishRound()) return;
-      announce = await this.replaceFainted();
-    }
+  /** Switches a move asked for (debug panel). */
+  switchOutsAfterMove(): Promise<void> {
+    return this.engine.switchOutsAfterMove();
   }
 
-  /** Ask each side's controller for its commands; invalid answers fall back to the AI's pick. */
-  private async collectCommands(announce: boolean): Promise<Record<Side, (Command | null)[]>> {
-    const s = this.state;
-    const requests = {
-      player: this.requestsFor('player'),
-      opponent: this.requestsFor('opponent'),
-    };
-    // Every living player Pokémon is locked into a charge / recharge turn.
-    if (!requests.player.length) await this.presenter.wait(650);
-    const ask = (side: Side) =>
-      requests[side].length
-        ? this.controllers[side].chooseCommands(requests[side], announce)
-        : Promise.resolve([]);
-    const [player, opponent] = await Promise.all([ask('player'), ask('opponent')]);
-    const answers = { player, opponent };
-    for (const side of ['player', 'opponent'] as const) {
-      const chosen = new Set<number>();
-      for (const req of requests[side]) {
-        const cmd = answers[side][req.slot.pos] ?? null;
-        const valid =
-          isValidCommand(req, cmd, s.field()) && !(cmd!.kind === 'switch' && chosen.has(cmd!.to));
-        if (cmd?.kind === 'switch' && valid) chosen.add(cmd.to);
-        if (!valid) answers[side][req.slot.pos] = this.fallbackAi(side).chooseMove(req);
-      }
-    }
-    return answers;
-  }
-
-  /** What each living, unlocked position of `side` may do this turn. */
-  private requestsFor(side: Side): CommandRequest[] {
-    const s = this.state;
-    const requests: CommandRequest[] = [];
-    for (const pos of positions(s.format())) {
-      const slot: Slot = { side, pos };
-      if (!s.alive(slot) || s.chargeOf(slot)) continue;
-      const idx = s.partyIdxAt(slot);
-      const mon = s.monAt(slot)!;
-      const moves = s.movesFor(side, idx).map((move) => ({
-        move,
-        pp: side === 'player' ? (s.movePp()[`${idx}:${move.showdownId}`] ?? this.damageCalc.maxPp(move)) : null,
-        locked: s.moveLockReason(side, idx, mon, move),
-      }));
-      requests.push({ slot, moves, switches: s.bench(side) });
-    }
-    return requests;
-  }
-
-  /** The AI that stands in for an invalid command (a buggy or tampered controller). */
-  private fallbackAi(side: Side): NpcController {
-    return new NpcController(this.state, this.damageCalc, side, (ms) => this.presenter.wait(ms));
-  }
-
-  private moveAction(slot: Slot, move: Move, target: Slot | null): TurnAction {
-    return {
-      slot,
-      partyIdx: this.state.partyIdxAt(slot),
-      kind: 'move',
-      move,
-      target,
-      priority: this.damageCalc.movePriority(move),
-      speed: this.damageCalc.effectiveSpeed(this.state.monAt(slot)!),
-    };
-  }
-
-  /**
-   * One round: collect every active Pokémon's action (player commands, NPC
-   * picks, locked charge / recharge turns), run them in turn order, then
-   * {@link finishRound}.
-   */
-  private async executeTurn(cmds: Record<Side, (Command | null)[]>): Promise<void> {
-    const s = this.state;
-    s.isAnimating.set(true);
-    s.menuState.set('main');
-    s.pendingMove.set(null);
-    s.clearTurnVolatiles();
-
-    const actions: TurnAction[] = [];
-    for (const side of ['player', 'opponent'] as const) {
-      for (const pos of positions(s.format())) {
-        const slot: Slot = { side, pos };
-        if (!s.alive(slot)) continue;
-        const locked = s.chargeOf(slot);
-        if (locked) {
-          actions.push(this.moveAction(slot, locked.move, locked.target ?? null));
-          continue;
-        }
-        const cmd = cmds[side][pos];
-        if (!cmd) continue;
-        if (cmd.kind === 'switch') {
-          actions.push({
-            slot,
-            partyIdx: s.partyIdxAt(slot),
-            kind: 'switch',
-            switchTo: cmd.to,
-            priority: 0,
-            speed: this.damageCalc.effectiveSpeed(s.monAt(slot)!),
-          });
-        } else {
-          // PP is spent when the move is committed (the charge turn), not on release.
-          // Only the player's PP is tracked; the NPC's moves don't run out.
-          if (side === 'player') {
-            const key = `${s.partyIdxAt(slot)}:${cmd.move.showdownId}`;
-            const remaining = s.movePp()[key] ?? this.damageCalc.maxPp(cmd.move);
-            s.movePp.update((m) => ({ ...m, [key]: remaining - 1 }));
-          }
-          actions.push(this.moveAction(slot, cmd.move, cmd.target));
-        }
-      }
-    }
-    s.commands.set([]);
-    s.commandHistory.set([]);
-
-    let first = true;
-    for (const a of orderActions(actions, s.rng)) {
-      if (s.battleDecided()) break;
-      if (s.partyIdxAt(a.slot) !== a.partyIdx || !s.alive(a.slot)) continue; // KO'd or switched out
-      if (!first) await this.presenter.wait(550);
-      first = false;
-      if (a.kind === 'switch') {
-        await this.switchSlot(a.slot, a.switchTo!);
-      } else {
-        await this.resolver.performMove(a.move!, a.slot, a.target ?? null);
-        await this.switchOutsAfterMove();
-      }
-      s.moved.add(slotKey(a.slot));
-      await this.settleFaints();
-    }
-  }
-
-  /** End-of-turn foreseen attacks, status damage and Encore; true when the battle is decided. */
-  private async finishRound(): Promise<boolean> {
-    await this.settleFaints();
-    if (await this.checkEnd()) return true;
-
-    await this.landFutureAttacks();
-    await this.settleFaints();
-    if (await this.checkEnd()) return true;
-
-    await this.applyResiduals();
-    await this.settleFaints();
-    if (await this.checkEnd()) return true;
-    await this.tickEncores();
-    return false;
-  }
-
-  private async checkEnd(): Promise<boolean> {
-    if (this.state.opponentTeam().every((p) => p.currentHp <= 0)) {
-      await this.presenter.wait(350);
-      this.endBattle('win');
-      return true;
-    }
-    if (this.state.playerTeam().every((p) => p.currentHp <= 0)) {
-      await this.presenter.wait(350);
-      this.endBattle('loss');
-      return true;
-    }
-    return false;
-  }
-
-  /** End-of-turn burn / poison / toxic damage on every active Pokémon, fastest first. */
-  private async applyResiduals(): Promise<void> {
-    const s = this.state;
-    const slots = [...livingSlots('player', s.field()), ...livingSlots('opponent', s.field())].sort(
-      (a, b) =>
-        this.damageCalc.effectiveSpeed(s.monAt(b)!) - this.damageCalc.effectiveSpeed(s.monAt(a)!),
-    );
-    for (const slot of slots) {
-      const mon = s.monAt(slot);
-      if (!mon || mon.currentHp <= 0) continue;
-      if (mon.status.major) {
-        const r = this.status.residual(mon);
-        s.patchSlot(slot, { status: r.status });
-        if (r.damage > 0) {
-          s.applyHp(slot, -r.damage);
-          if (r.message) s.log.set(r.message);
-          await this.presenter.wait(800);
-        }
-      }
-      // A Ghost's Curse.
-      if (s.cursed.has(slotKey(slot)) && s.alive(slot)) {
-        s.applyHp(slot, -curseDamage(mon));
-        s.log.set(L('battle.log.cursed', { name: monRef(mon) }));
-        await this.presenter.wait(800);
-      }
-      // Leftovers / Black Sludge.
-      const now = s.monAt(slot);
-      const item = now ? residualItem(now) : null;
-      if (item) {
-        s.applyHp(slot, item.delta);
-        s.patchSlot(slot, { itemRevealed: true });
-        s.log.set(item.message);
-        await this.presenter.wait(800);
-      }
-      await this.resolver.runBerryChecks([slot]);
-    }
-  }
-
-  /** Foreseen attacks (Future Sight, Doom Desire) count down at the end of each round and land at 0. */
-  private async landFutureAttacks(): Promise<void> {
-    const s = this.state;
-    for (const [key, attack] of Object.entries(s.futureAttacks)) {
-      if (attack.turns > 1) {
-        s.futureAttacks[key] = { ...attack, turns: attack.turns - 1 };
-        continue;
-      }
-      delete s.futureAttacks[key];
-      if (s.battleDecided()) continue;
-      await this.resolver.performFutureHit(attack);
-    }
-  }
-
-  /** Encores count down at the end of each round; the lock lifts after the last one. */
-  private async tickEncores(): Promise<void> {
-    const s = this.state;
-    for (const [key, enc] of Object.entries(s.encores)) {
-      if (enc.turns > 1) {
-        s.encores[key] = { ...enc, turns: enc.turns - 1 };
-        continue;
-      }
-      delete s.encores[key];
-      const mon = s.monAt({
-        side: key.startsWith('p') ? 'player' : 'opponent',
-        pos: Number(key.slice(1)) as SlotPos,
-      });
-      if (mon && mon.currentHp > 0) {
-        s.log.set(L('battle.log.encoreEnd', { name: monRef(mon) }));
-        await this.presenter.wait(800);
-      }
-    }
-  }
-
-  /** Play the faint drop for any active Pokémon that just hit 0 HP (once). */
-  private async settleFaints(): Promise<void> {
-    const s = this.state;
-    for (const side of ['player', 'opponent'] as const) {
-      for (const pos of positions(s.format())) {
-        const slot: Slot = { side, pos };
-        const mon = s.monAt(slot);
-        const key = slotKey(slot);
-        if (!mon || mon.currentHp > 0 || s.faintDone[key]) continue;
-        s.faintDone[key] = true;
-        s.setCharge(slot, null); // a fainted Pokémon drops any charge
-        s.cursed.delete(key);
-        s.destinyBonds.delete(key);
-        delete s.lastMoves[key];
-        delete s.encores[key];
-        await this.dropSubstitute(slot); // …and its Substitute, so the Pokémon itself faints
-        s.log.set(L('battle.log.monFainted', { name: monRef(mon) }));
-        await this.presenter.wait(250);
-        this.presenter.cry(mon.dexId, true);
-        await this.presenter.faint(slot);
-      }
-    }
-  }
-
-  // --- switching ------------------------------------------------------
-
-  /**
-   * Refill fainted positions, the opponent's first, each from its side's
-   * controller. True when the player sent someone in (the next command
-   * phase then asks "Was wird X tun?").
-   */
-  private async replaceFainted(): Promise<boolean> {
-    const s = this.state;
-    let playerSentIn = false;
-    for (const side of ['opponent', 'player'] as const) {
-      for (const pos of positions(s.format())) {
-        const slot: Slot = { side, pos };
-        const bench = s.bench(side);
-        if (s.alive(slot) || !bench.length) continue; // nobody left - the position stays empty
-        const next = await this.controllers[side].chooseReplacement(slot, bench);
-        s.setCharge(slot, null);
-        await this.sendIn(slot, bench.includes(next) ? next : bench[0]);
-        if (side === 'player') playerSentIn = true;
-      }
-    }
-    return playerSentIn;
-  }
-
-  /** Bring a fresh Pokémon into a slot whose occupant fainted or was dragged out (no recall). */
-  async sendIn(slot: Slot, partyIdx: number, dragged = false): Promise<void> {
-    const s = this.state;
-    s.setActive(slot.side, slot.pos, partyIdx);
-    s.setSubstitute(slot, 0);
-    s.cursed.delete(slotKey(slot));
-    s.destinyBonds.delete(slotKey(slot));
-    delete s.lastMoves[slotKey(slot)];
-    delete s.encores[slotKey(slot)];
-    s.faintDone[slotKey(slot)] = false;
-    await this.presenter.prepareSendOut(slot);
-    const mon = s.monAt(slot)!;
-    s.log.set(
-      dragged
-        ? L('battle.log.draggedIn', { name: monRef(mon) })
-        : slot.side === 'player'
-          ? L('battle.log.goAlone', { name: monRef(mon) })
-          : L('battle.log.sendOutNpc', { npc: s.npcName(), names: monRef(mon) }),
-    );
-    await this.presenter.sendOut(slot);
-    await this.presenter.wait(120);
-    this.presenter.cry(mon.dexId);
-    await this.presenter.wait(250);
-  }
-
-  /** A voluntary switch during a turn: recall the current Pokémon, send in `to`. */
-  async switchSlot(slot: Slot, to: number): Promise<void> {
-    const s = this.state;
-    const out = s.monAt(slot);
-    if (!out || s.teamOf(slot.side)[to]?.currentHp <= 0 || s.activeOf(slot.side).includes(to))
-      return;
-    await this.leaveField(slot);
-    s.log.set(L('battle.log.recall', { name: monRef(out) }));
-    await this.presenter.recall(slot);
-    await this.sendIn(slot, to);
-  }
-
-  /**
-   * Switches a move asked for: Pokémon blown / dragged out (Whirlwind …) are
-   * replaced by a random healthy reserve (their sprite is already off-screen);
-   * a Baton Pass user is recalled and a reserve - the player's pick, the
-   * NPC's best matchup - takes over its stat stages, confusion and Substitute.
-   */
-  async switchOutsAfterMove(): Promise<void> {
-    const s = this.state;
-    const drags = s.dragOuts;
-    s.dragOuts = [];
-    for (const slot of drags) {
-      const bench = s.bench(slot.side);
-      if (!bench.length) continue;
-      await this.leaveField(slot);
-      await this.sendIn(slot, bench[Math.floor(s.rng() * bench.length)], true);
-    }
-
-    const passes = s.batonPasses;
-    s.batonPasses = [];
-    for (const slot of passes) {
-      const out = s.monAt(slot);
-      if (!out || out.currentHp <= 0 || !s.bench(slot.side).length) continue;
-      const passed = {
-        boosts: out.boosts,
-        confusionTurns: out.status.confusionTurns,
-        sub: s.substituteOf(slot),
-        cursed: s.cursed.has(slotKey(slot)),
-      };
-      const bench = s.bench(slot.side);
-      const picked = await this.controllers[slot.side].chooseBatonTaker(slot, bench);
-      const to = bench.includes(picked) ? picked : bench[0];
-      await this.leaveField(slot);
-      s.log.set(L('battle.log.recall', { name: monRef(out) }));
-      await this.presenter.recall(slot);
-      await this.sendIn(slot, to);
-      const taker = s.monAt(slot)!;
-      s.patchSlot(slot, {
-        boosts: passed.boosts,
-        status: { ...taker.status, confusionTurns: passed.confusionTurns },
-      });
-      if (passed.cursed) s.cursed.add(slotKey(slot));
-      if (passed.sub > 0) {
-        await this.presenter.substitute(slot, () => s.setSubstitute(slot, passed.sub));
-      }
-      s.log.set(L('battle.log.batonPass', { name: monRef(taker) }));
-      await this.presenter.wait(700);
-    }
-  }
-
-  /**
-   * Leaving the field clears volatiles: confusion ends, the toxic counter
-   * resets, all stat stages are lost, a two-turn move is cancelled, a curse
-   * ends and a Substitute is dropped.
-   */
-  private async leaveField(slot: Slot): Promise<void> {
-    const s = this.state;
-    const out = s.monAt(slot);
-    if (!out) return;
-    s.patchSlot(slot, {
-      status: { ...out.status, confusionTurns: 0, toxicTurns: out.status.major === 'tox' ? 1 : 0 },
-      boosts: freshBoosts(),
-    });
-    s.protectStreak[s.streakKey(slot)] = 0;
-    s.clearChoiceLock(slot);
-    s.setCharge(slot, null);
-    s.cursed.delete(slotKey(slot));
-    s.destinyBonds.delete(slotKey(slot));
-    delete s.lastMoves[slotKey(slot)];
-    delete s.encores[slotKey(slot)];
-    await this.dropSubstitute(slot);
-  }
-
-  /** Take down a Substitute without its fade (the Pokémon is leaving or fainting anyway). */
-  private async dropSubstitute(slot: Slot): Promise<void> {
-    if (this.state.substituteOf(slot) <= 0) return;
-    this.state.setSubstitute(slot, 0);
-    await this.presenter.wait(60); // let the sprite src rebind to the Pokémon
+  private closeMenu(): void {
+    this.state.menuState.set('main');
+    this.state.replacingPos.set(null);
   }
 }

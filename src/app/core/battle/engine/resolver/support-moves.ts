@@ -1,0 +1,135 @@
+import { Move } from '../../../models/move.model';
+import {
+  PROTECT_MOVES,
+  SIDE_GUARD_MOVES,
+  Slot,
+  livingAlly,
+  livingFoes,
+  livingSlots,
+  protectSuccessChance,
+  slotKey,
+} from '../../battle-format';
+import { TEAM_CURE_MOVES, cureTeamStatus } from '../../heal-bell';
+import { statChangeMessage } from '../battle-messages';
+import { L, LogLine, joinLines, monRef, moveRef } from '../../log-line';
+import { SpecialMoveResolver } from './special-moves';
+
+
+/** Protection / support moves and moves that only affect the user or the field. */
+export class SupportMoveResolver extends SpecialMoveResolver {
+  protected async performSupportMove(move: Move, user: Slot, streakKey: string): Promise<void> {
+    const s = this.state;
+    const id = move.showdownId;
+    const name = monRef(s.monAt(user)!);
+    s.log.set(L('battle.log.usesMove', { name, move: moveRef(move) }));
+    this.presenter.moveSound(move);
+
+    const fail = async () => {
+      await this.presenter.wait(500);
+      s.log.set(L('battle.log.failed'));
+      await this.presenter.wait(700);
+    };
+
+    if (PROTECT_MOVES.has(id)) {
+      const streak = s.protectStreak[streakKey] ?? 0;
+      if (s.rng() >= protectSuccessChance(streak)) {
+        s.protectStreak[streakKey] = 0;
+        return fail();
+      }
+      s.protectStreak[streakKey] = streak + 1;
+      s.protectedSlots.set(slotKey(user), id);
+      await this.presenter.protect(move, user, livingFoes(user, s.field())[0] ?? user);
+      s.log.set(L('battle.log.protectSelf', { name }));
+      await this.presenter.wait(700);
+      return;
+    }
+
+    if (SIDE_GUARD_MOVES.has(id)) {
+      const wide = id === 'wideguard';
+      if (wide) s.sideGuards[user.side].wide = true;
+      else s.sideGuards[user.side].quick = true;
+      await this.presenter.guard(move, livingSlots(user.side, s.field()));
+      const team = L(
+        user.side === 'player' ? 'battle.log.teamPlayer' : 'battle.log.teamOpponent',
+      );
+      s.log.set(L('battle.log.protectTeam', { move: moveRef(move), team }));
+      await this.presenter.wait(700);
+      return;
+    }
+
+    if (id === 'helpinghand') {
+      const ally = livingAlly(user, s.field());
+      if (!ally || s.moved.has(slotKey(ally))) return fail();
+      s.helpingHand.add(slotKey(ally));
+      await this.presenter.playMove(move, user, ally);
+      s.log.set(L('battle.log.helpingHand', { name, ally: monRef(s.monAt(ally)!) }));
+      await this.presenter.wait(700);
+      return;
+    }
+
+    // Follow Me / Rage Powder: only meaningful with a partner to shield.
+    if (!s.isDoubles()) return fail();
+    s.redirector[user.side] = { slot: user, kind: id === 'ragepowder' ? 'ragepowder' : 'followme' };
+    await this.presenter.playMove(move, user, user);
+    s.log.set(L('battle.log.followMe', { name }));
+    await this.presenter.wait(700);
+  }
+
+  /** Moves that only affect the user or the field (Swords Dance, Recover, Rest, Spikes …). */
+
+  protected async performSelfMove(
+    move: Move,
+    user: Slot,
+    phase: 'release' | undefined,
+  ): Promise<void> {
+    const s = this.state;
+    const me = () => s.monAt(user)!;
+    s.log.set(L('battle.log.usesMove', { name: monRef(me()), move: moveRef(move) }));
+    this.presenter.moveSound(move);
+    const foe = livingFoes(user, s.field())[0] ?? user;
+    await this.presenter.playMove(move, user, foe, phase);
+
+    const recovery = this.damageCalc.calculateRecovery(move, me(), 0);
+    if (recovery.amount > 0) s.applyHp(user, recovery.amount);
+
+    // Rest also puts the user to sleep for two turns.
+    if (move.showdownId === 'rest' && recovery.amount > 0) {
+      s.patchSlot(user, { status: { ...me().status, major: 'slp', sleepTurns: 3, toxicTurns: 0 } });
+    }
+
+    // Heal Bell / Aromatherapy: the whole party's status is cured.
+    let teamCure: LogLine | null = null;
+    if (TEAM_CURE_MOVES.has(move.showdownId)) {
+      const { team, cured } = cureTeamStatus(s.teamOf(user.side));
+      s.setTeam(user.side, team);
+      const sound = L(
+        move.showdownId === 'healbell' ? 'battle.log.healBell' : 'battle.log.aroma',
+      );
+      teamCure = cured ? joinLines(sound, L('battle.log.teamCured')) : sound;
+    }
+
+    const statLogs: LogLine[] = [];
+    const sc = this.statChange.resolve(move, me().types, 0, s.rng);
+    if (Object.keys(sc.toUser).length) {
+      const res = this.statChange.apply(me().boosts, sc.toUser);
+      s.patchSlot(user, { boosts: res.boosts });
+      for (const ch of res.changes) statLogs.push(statChangeMessage(monRef(me()), ch));
+    }
+
+    let line: LogLine;
+    if (teamCure) line = teamCure;
+    else if (recovery.kind === 'selfHeal' && recovery.amount > 0)
+      line = L('battle.log.selfHeal', { name: monRef(me()) });
+    else if (recovery.kind === 'selfHeal') line = L('battle.log.failed');
+    else if (statLogs.length) line = statLogs.shift() as LogLine;
+    else line = L('battle.log.noEffect', { move: moveRef(move) });
+    s.log.set(line);
+
+    for (const msg of statLogs) {
+      await this.presenter.wait(850);
+      s.log.set(msg);
+    }
+    await this.runBerryChecks([user]); // Rest + Chesto Berry, Curse + White Herb …
+    this.queueRecharge(user, move);
+  }
+}

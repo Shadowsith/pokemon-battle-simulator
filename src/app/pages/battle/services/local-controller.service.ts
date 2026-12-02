@@ -60,9 +60,15 @@ export class LocalController implements SideController {
       s.menuState.set('main');
       return;
     }
+    // The turn starts: hand the commands over and close the menu.
     const resolve = this.resolveCommands;
+    const commands = s.commands();
     this.resolveCommands = null;
-    resolve?.(s.commands());
+    s.commands.set([]);
+    s.commandHistory.set([]);
+    s.pendingMove.set(null);
+    s.menuState.set('main');
+    resolve?.(commands);
   }
 
   /** Doubles: take back the previous Pokémon's command. */

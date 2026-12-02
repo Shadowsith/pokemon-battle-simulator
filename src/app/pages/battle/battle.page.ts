@@ -58,7 +58,6 @@ import { BattleFlowService } from './services/battle-flow.service';
 import { BattleSetupService } from './services/battle-setup.service';
 import { BattleStageService } from './services/battle-stage.service';
 import { BattleStateService } from './services/battle-state.service';
-import { MoveResolverService } from './services/move-resolver.service';
 import { TrainerImageService } from '../../core/services/trainer-image.service';
 import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line';
 
@@ -83,7 +82,6 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     BattleStateService,
     BattleStageService,
     BattleSetupService,
-    MoveResolverService,
     BattleFlowService,
     DomPresenter,
     { provide: BATTLE_PRESENTER, useExisting: DomPresenter },
@@ -114,7 +112,6 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly state = inject(BattleStateService);
   private readonly stage = inject(BattleStageService);
   private readonly setup = inject(BattleSetupService);
-  private readonly resolver = inject(MoveResolverService);
   private readonly flow = inject(BattleFlowService);
   private readonly lang = inject(LanguageService);
   private readonly gn = inject(GameNameService);
@@ -465,7 +462,7 @@ export class BattlePage implements OnInit, OnDestroy {
       if (e.logic) {
         // Each side acting once makes a turn: Protect, Helping Hand … end when a side acts again.
         if (this.state.moved.has(slotKey(user))) this.state.clearTurnVolatiles();
-        await this.resolver.performMove(this.state.chargeOf(user)?.move ?? e.move, user, foe);
+        await this.flow.resolver.performMove(this.state.chargeOf(user)?.move ?? e.move, user, foe);
         await this.flow.switchOutsAfterMove();
         this.state.moved.add(slotKey(user));
       } else {

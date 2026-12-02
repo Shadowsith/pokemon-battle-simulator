@@ -1,5 +1,5 @@
-import { MOVE_LIBRARY, Move } from '../../core/models/move.model';
-import { L, LogLine, LogTextDeps, joinLines, renderLog } from '../../core/battle/log-line';
+import { MOVE_LIBRARY, Move } from '../../models/move.model';
+import { L, LogLine, LogTextDeps, joinLines, renderLog } from '../log-line';
 import { chargeMessage, statChangeMessage } from './battle-messages';
 
 const move = (id: string): Move => MOVE_LIBRARY.find((m) => m.showdownId === id)!;

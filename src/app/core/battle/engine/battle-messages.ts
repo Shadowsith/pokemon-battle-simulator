@@ -1,6 +1,6 @@
-import { Move } from '../../core/models/move.model';
-import { L, LogLine, LogRef, moveRef } from '../../core/battle/log-line';
-import { StatChange } from '../../core/services/stat-change.service';
+import { Move } from '../../models/move.model';
+import { L, LogLine, LogRef, moveRef } from '../log-line';
+import { StatChange } from '../../services/stat-change.service';
 
 const CHARGE_KEYS: Record<string, string> = {
   fly: 'fly',

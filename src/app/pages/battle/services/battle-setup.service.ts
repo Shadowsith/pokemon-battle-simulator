@@ -23,6 +23,7 @@ import { TournamentFight, TournamentService } from '../../../core/services/tourn
 import { TrainerRosterService } from '../../../core/services/trainer-roster.service';
 import { RunCarry, TrainerRunService } from '../../../core/services/trainer-run.service';
 import { fallbackOpponentMoves, makeGlurak, movesByIds } from '../battle-defaults';
+import { Move } from '../../../core/models/move.model';
 import { BattleStageService } from './battle-stage.service';
 import { BattleStateService } from './battle-state.service';
 
@@ -97,6 +98,7 @@ export class BattleSetupService {
       s.activePlayer.set([0]);
       s.opponentTeam.set([makeGlurak((d) => s.hp(d), this.nameFor)]);
       s.activeOpponent.set([0]);
+      s.opponentMovesets.set([fallbackOpponentMoves(this.moveNameFor)]);
       this.opponentRoll = null;
       return 0; // no VS intro, straight to send-out
     }
@@ -180,7 +182,7 @@ export class BattleSetupService {
   ): void {
     const s = this.state;
     s.opponentTeam.set(mons.map((m) => toBattlePokemon(m, (d) => s.hp(d), this.nameFor)));
-    s.opponentMovesets.set(mons.map((m) => movesByIds(m.moves, this.moveNameFor)));
+    s.opponentMovesets.set(mons.map((m) => this.npcMoveset(movesByIds(m.moves, this.moveNameFor))));
     s.activeOpponent.set(s.initialActive(mons.length));
   }
 
@@ -219,10 +221,17 @@ export class BattleSetupService {
         })
       );
       s.opponentMovesets.set(
-        rolled.map((r) => r.moves.map((m) => ({ ...m, name: this.moveNameFor(m.showdownId, m.name) })))
+        rolled.map((r) =>
+          this.npcMoveset(r.moves.map((m) => ({ ...m, name: this.moveNameFor(m.showdownId, m.name) }))),
+        )
       );
     }
     s.activeOpponent.set(s.initialActive(s.opponentTeam().length));
+  }
+
+  /** An NPC moveset, or the fallback set when none of its moves are known. */
+  private npcMoveset(moves: Move[]): Move[] {
+    return moves.length ? moves : fallbackOpponentMoves(this.moveNameFor);
   }
 
   private resetTeams(): void {
@@ -233,27 +242,12 @@ export class BattleSetupService {
     );
     s.activeOpponent.set(s.initialActive(s.opponentTeam().length));
     s.playerTeam.set(s.derivePlayerTeam());
+    s.playerMovesets.set(s.derivePlayerMovesets());
     s.activePlayer.set(s.initialActive(s.playerTeam().length));
     s.movePp.set({});
     this.applyRunCarry();
-    s.charge.set({});
-    s.substitutes.set({});
-    s.cursed = new Set();
-    s.futureAttacks = {};
-    s.destinyBonds = new Set();
-    s.lastMoves = {};
-    s.encores = {};
-    s.protectStreak = {};
-    s.choiceLocks.set({});
-    s.clearTurnVolatiles();
-    s.commands.set([]);
-    s.commandHistory.set([]);
-    s.pendingMove.set(null);
-    s.replacingPos.set(null);
-    s.actingPos.set(0);
-    s.menuState.set('main');
-    s.isAnimating.set(false);
-    s.faintDone = {};
+    s.resetVolatiles();
+    s.resetMenu();
     this.stage.resetSprites();
   }
 

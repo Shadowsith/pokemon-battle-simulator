@@ -1,8 +1,8 @@
-import { Side, Slot, livingAlly, livingSlots, otherSide } from '../../../core/battle/battle-format';
-import { Command, CommandRequest, SideController, usableMoves } from '../../../core/battle/engine/controller';
-import { chooseNpcMove, pickSwitchIn } from '../../../core/battle/npc-ai';
-import { DamageCalcService } from '../../../core/services/damage-calc.service';
-import { BattleStateService } from './battle-state.service';
+import { Side, Slot, livingAlly, livingSlots, otherSide } from '../battle-format';
+import { Command, CommandRequest, SideController, usableMoves } from './controller';
+import { chooseNpcMove, pickSwitchIn } from '../npc-ai';
+import { DamageCalcService } from '../../services/damage-calc.service';
+import { BattleState } from './battle-state';
 
 /**
  * The NPC trainer driving one side: moves from the battle AI, replacements
@@ -10,7 +10,7 @@ import { BattleStateService } from './battle-state.service';
  */
 export class NpcController implements SideController {
   constructor(
-    private readonly state: BattleStateService,
+    private readonly state: BattleState,
     private readonly calc: DamageCalcService,
     private readonly side: Side,
     /** Pacing pause before a send-in, so the trainer seems to pick. */

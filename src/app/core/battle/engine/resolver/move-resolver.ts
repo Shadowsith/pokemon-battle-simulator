@@ -1,0 +1,495 @@
+import { Move } from '../../../models/move.model';
+import {
+  PROTECT_MOVES,
+  REDIRECT_MOVES,
+  SIDE_GUARD_MOVES,
+  Slot,
+  applyRedirection,
+  forcesSwitch,
+  livingFoes,
+  otherSide,
+  resolveTargets,
+  slotKey,
+} from '../../battle-format';
+import {
+  balloonPops,
+  defenseMods,
+  focusSashCap,
+  hasPowerHerb,
+  isChoiceItem,
+  lifeOrbRecoil,
+  offenseMods,
+  retaliation,
+  shellBellHeal,
+} from '../../item-effects';
+import { ENCORE_TURNS, canEncore } from '../../encore';
+import { painSplitHp } from '../../pain-split';
+import { isFutureMove } from '../../future-sight';
+import { hitSubstitute } from '../../substitute';
+import { damageRoll } from '../../../services/damage-calc.service';
+import { chargeMessage } from '../battle-messages';
+import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../log-line';
+import { SupportMoveResolver } from './support-moves';
+import { HitContext, HitResult } from './resolver-base';
+
+
+/** Plays out a single move: gates, animation, damage, items, status, stats and log lines. */
+export class MoveResolver extends SupportMoveResolver {
+  /**
+   * Plays one move from `user`. Protection / support moves (Protect, Wide
+   * Guard, Helping Hand, Follow Me) set up this turn's volatiles; everything
+   * else resolves its targets now (retargeting and redirection included) and
+   * hits each one: Protect / guard check, accuracy, damage (0.75× when it hits
+   * several targets, 1.5× after Helping Hand), status and stat changes.
+   */
+  async performMove(move: Move, user: Slot, chosen: Slot | null): Promise<void> {
+    const s = this.state;
+    const side = user.side;
+    const attacker = s.monAt(user)!;
+    const me = () => s.monAt(user)!;
+    const id = move.showdownId;
+    const myCharge = s.chargeOf(user);
+
+    // --- recharge turn: a move like Hyper Beam forces its user to sit out ---
+    if (myCharge?.recharge) {
+      s.setCharge(user, null);
+      s.log.set(L('battle.log.recharge', { name: monRef(attacker) }));
+      await this.presenter.wait(900);
+      return;
+    }
+
+    // Destiny Bond only lasts until its user moves again.
+    s.destinyBonds.delete(slotKey(user));
+
+    // --- status gate: sleep / freeze / paralysis / confusion may stop the move ---
+    const pre = this.status.resolvePreMove(attacker, s.rng);
+    s.patchSlot(user, { status: pre.status });
+    if (pre.message) {
+      s.log.set(pre.message);
+      await this.presenter.wait(950);
+    }
+    if (pre.confusionSelfHit) {
+      s.applyHp(user, -this.damageCalc.confusionSelfDamage(attacker, s.rng));
+      await this.runBerryChecks([user]);
+      return;
+    }
+    if (!pre.canAct) return;
+    s.lastMoves[slotKey(user)] = id; // the move Encore would lock in
+
+    // A Choice item locks its holder into the first move it uses.
+    const lockKey = s.streakKey(user);
+    if (isChoiceItem(attacker) && !s.choiceLocks()[lockKey]) {
+      s.choiceLocks.update((l) => ({ ...l, [lockKey]: id }));
+    }
+
+    // Any move other than a protection move resets the consecutive-use counter.
+    const streakKey = s.streakKey(user);
+    if (!PROTECT_MOVES.has(id)) s.protectStreak[streakKey] = 0;
+
+    if (
+      PROTECT_MOVES.has(id) ||
+      SIDE_GUARD_MOVES.has(id) ||
+      id === 'helpinghand' ||
+      REDIRECT_MOVES.has(id)
+    ) {
+      await this.performSupportMove(move, user, streakKey);
+      return;
+    }
+    if (id === 'substitute') {
+      await this.performSubstitute(move, user);
+      return;
+    }
+    if (id === 'batonpass') {
+      await this.performBatonPass(move, user);
+      return;
+    }
+    if (id === 'bellydrum') {
+      await this.performBellyDrum(move, user);
+      return;
+    }
+    if (id === 'curse') {
+      await this.performCurse(move, user, chosen);
+      return;
+    }
+    if (id === 'destinybond') {
+      await this.performDestinyBond(move, user);
+      return;
+    }
+    if (isFutureMove(move)) {
+      await this.performFutureSight(move, user, chosen);
+      return;
+    }
+
+    // --- two-turn move, turn 1: start charging, deal nothing (Power Herb skips it) ---
+    let phase: 'release' | undefined;
+    let aim = chosen;
+    if (this.damageCalc.isChargeMove(move) && !myCharge && hasPowerHerb(attacker)) {
+      s.consumeItem(user);
+      s.log.set(L('battle.log.powerHerb', { name: monRef(attacker) }));
+      await this.presenter.wait(800);
+      phase = 'release';
+    } else if (this.damageCalc.isChargeMove(move) && !myCharge) {
+      const semiInvuln = this.damageCalc.isSemiInvulnMove(move);
+      s.setCharge(user, { move, semiInvuln, target: chosen });
+      s.log.set(chargeMessage(monRef(attacker), move));
+      this.presenter.moveSound(move);
+      const foe = livingFoes(user, s.field())[0] ?? user;
+      await this.presenter.playMove(move, user, foe, 'charge');
+      await this.presenter.wait(350);
+      return;
+    }
+
+    // --- two-turn move, turn 2: release (skip the charge visual, then hit) ---
+    if (myCharge && myCharge.move.showdownId === id) {
+      s.setCharge(user, null);
+      phase = 'release';
+      aim = myCharge.target ?? chosen;
+    }
+
+    const field = s.field();
+    const res = resolveTargets(move, user, aim, field, s.rng);
+    if (res.kind === 'self') {
+      await this.performSelfMove(move, user, phase);
+      return;
+    }
+    const targets = applyRedirection(
+      res.targets,
+      move,
+      user,
+      attacker.types,
+      s.redirector[otherSide(side)],
+      field,
+    );
+
+    s.log.set(L('battle.log.usesMove', { name: monRef(attacker), move: moveRef(move) }));
+    this.presenter.moveSound(move);
+
+    if (!targets.length) {
+      await this.presenter.wait(650);
+      s.log.set(L('battle.log.failed'));
+      await this.presenter.wait(700);
+      this.queueRecharge(user, move);
+      return;
+    }
+
+    // --- per-target gates: off the field, Protect, Wide / Quick Guard, accuracy ---
+    const spread = targets.length > 1;
+    const hits: Slot[] = [];
+    let missed = 0;
+    for (const t of targets) {
+      const tm = s.monAt(t)!;
+      if (s.chargeOf(t)?.semiInvuln) {
+        await this.presenter.wait(650);
+        s.log.set(L('battle.log.notVisible', { name: monRef(tm) }));
+        await this.presenter.wait(700);
+        continue;
+      }
+      if (await this.blockedByProtection(move, user, t)) continue;
+      // Encore fails on a Pokémon that hasn't moved yet, is already encored, or last used an un-encorable move.
+      if (id === 'encore' && !canEncore(s.lastMoves[slotKey(t)], !!s.encores[slotKey(t)])) {
+        await this.presenter.wait(500);
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        continue;
+      }
+      // Whirlwind / Roar fail when there's nobody left to drag in.
+      if (this.damageCalc.isStatusMove(move) && forcesSwitch(move) && !s.bench(t.side).length) {
+        await this.presenter.wait(500);
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        continue;
+      }
+      if (this.damageCalc.isStatusMove(move) && this.behindSubstitute(move, user, t)) {
+        await this.presenter.wait(500);
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        continue;
+      }
+      if (defenseMods(tm, move, this.damageCalc.effectiveness(move, tm)).immune) {
+        s.patchSlot(t, { itemRevealed: true });
+        await this.presenter.wait(500);
+        s.log.set(L('battle.log.airBalloonFloat', { name: monRef(tm) }));
+        await this.presenter.wait(750);
+        continue;
+      }
+      if (!this.damageCalc.rollHit(move, me(), tm, s.rng)) {
+        await this.presenter.wait(480);
+        await this.presenter.dodge(t);
+        s.log.set(
+          spread
+            ? L('battle.log.evaded', { name: monRef(tm) })
+            : L('battle.log.missed', { name: monRef(attacker) }),
+        );
+        await this.presenter.wait(650);
+        missed++;
+        continue;
+      }
+      hits.push(t);
+    }
+
+    if (!hits.length) {
+      const crash = missed ? this.damageCalc.crashDamage(move, me()) : 0; // Jump Kick / Hi Jump Kick
+      if (crash > 0) {
+        s.applyHp(user, -crash);
+        s.log.set(L('battle.log.crash', { name: monRef(attacker) }));
+        await this.presenter.wait(650);
+        await this.runBerryChecks([user]);
+      }
+      this.queueRecharge(user, move); // a missed / blocked Hyper Beam still exhausts its user (Gen 4+)
+      return;
+    }
+
+    await this.presenter.playMove(move, user, hits[0], phase);
+    for (const t of hits.slice(1))
+      await this.presenter.hitFlash(t, move);
+
+    // --- damage, status and stat changes per target ---
+    const ctx: HitContext = {
+      spread,
+      helped: s.helpingHand.has(slotKey(user)),
+      statLogs: [],
+      itemLogs: [],
+      userChangesDone: false,
+    };
+    const { statLogs, itemLogs } = ctx;
+    const results: {
+      slot: Slot;
+      dealt: number;
+      statusMsg: LogLine | null;
+      sub?: 'hit' | 'broke';
+    }[] = [];
+    let totalDealt = 0;
+
+    // A gem boosts the whole move (every target) and is used up afterwards.
+    const gem = offenseMods(me(), move, 1).gem;
+    if (gem) {
+      s.log.set(
+        L('battle.log.gemBoost', { gem: itemRef(gem.id), move: moveRef(move) }),
+      );
+      await this.presenter.wait(750);
+    }
+    let lifeOrb = false;
+
+    for (const t of hits) {
+      const hit = this.resolveHit(move, user, t, ctx);
+      lifeOrb ||= hit.lifeOrb;
+      totalDealt += hit.dealt;
+      results.push({ slot: t, dealt: hit.dealt, statusMsg: hit.statusMsg, sub: hit.sub });
+    }
+
+    const recovery = this.damageCalc.calculateRecovery(move, me(), totalDealt);
+    if (recovery.amount > 0) s.applyHp(user, recovery.amount);
+    const recoil = this.damageCalc.calculateSelfDamage(move, me(), totalDealt);
+    if (recoil.amount > 0) s.applyHp(user, -recoil.amount);
+
+    // --- attacker items after the move ---
+    if (gem && totalDealt > 0) s.consumeItem(user);
+    if (totalDealt > 0 && me().currentHp > 0) {
+      const bell = shellBellHeal(me(), totalDealt);
+      if (bell > 0 && me().currentHp < me().maxHp) {
+        s.applyHp(user, bell);
+        s.patchSlot(user, { itemRevealed: true });
+        itemLogs.push(L('battle.log.shellBell', { name: monRef(me()) }));
+      }
+      if (lifeOrb) {
+        s.applyHp(user, -lifeOrbRecoil(me()));
+        s.patchSlot(user, { itemRevealed: true });
+        itemLogs.push(L('battle.log.lifeOrb', { name: monRef(me()) }));
+      }
+    }
+
+    // --- one log line per target ---
+    const lines = results.map((r) => {
+      const foe = s.monAt(r.slot)!;
+      let line: LogLine;
+      if (r.sub) {
+        return L('battle.log.subTakes', { name: monRef(foe) });
+      } else if (foe.currentHp <= 0) {
+        line = L('battle.log.monFainted', { name: monRef(foe) });
+      } else if (recovery.kind === 'drain' && recovery.amount > 0) {
+        line = L('battle.log.drain', {
+          move: moveRef(move),
+          name: monRef(foe),
+          user: monRef(me()),
+        });
+      } else if (r.dealt > 0) {
+        line = L('battle.log.hit', { move: moveRef(move), name: monRef(foe) });
+      } else if (r.statusMsg) {
+        return r.statusMsg;
+      } else if (id === 'encore') {
+        s.encores[slotKey(r.slot)] = { move: s.lastMoves[slotKey(r.slot)], turns: ENCORE_TURNS };
+        return L('battle.log.encoreStart', { name: monRef(foe) });
+      } else if (forcesSwitch(move)) {
+        return null; // Whirlwind / Roar: the drag-out below has its own line
+      } else if (statLogs.length > 0) {
+        line = statLogs.shift() as LogLine; // a pure stat move - lead with the first change
+      } else {
+        line = L('battle.log.noEffect', { move: moveRef(move) });
+      }
+      return joinLines(line, r.statusMsg);
+    });
+    let line = joinLines(...lines);
+
+    const anyAlive = results.some((r) => s.alive(r.slot));
+    if (recoil.kind === 'selfKo' && anyAlive) {
+      line = L('battle.log.finalGambit', { name: monRef(me()) });
+    } else if (recoil.kind === 'recoil') {
+      line = joinLines(
+        line,
+        me().currentHp <= 0
+          ? L('battle.log.recoilCrash', { name: monRef(me()) })
+          : L('battle.log.recoil', { name: monRef(me()) }),
+      );
+    }
+    if (line) s.log.set(line);
+    // A multi-target summary needs a beat to be read before faint messages replace it.
+    if (results.length > 1) await this.presenter.wait(900);
+
+    // Broken Substitutes vanish and the Pokémon behind them comes back into view.
+    for (const r of results.filter((x) => x.sub === 'broke')) {
+      await this.presenter.wait(750);
+      await this.removeSubstitute(r.slot);
+      s.log.set(L('battle.log.subGone', { name: monRef(s.monAt(r.slot)!) }));
+      await this.presenter.wait(400);
+    }
+
+    const followUps = [...statLogs, ...itemLogs];
+    for (const msg of followUps) {
+      await this.presenter.wait(850);
+      s.log.set(msg);
+    }
+    // Let the last follow-up be read before a faint message replaces it.
+    if (followUps.length) await this.presenter.wait(850);
+    await this.runBerryChecks([...hits, user]);
+    await this.checkDestinyBonds(user, results);
+    if (forcesSwitch(move)) await this.dragOut(move, user, results);
+
+    // Hyper Beam & co.: lock the user into a recharge turn (unless it just fainted).
+    if (me().currentHp > 0) this.queueRecharge(user, move);
+  }
+
+  /**
+   * One target of a damaging / status move: damage, the defender's item
+   * reactions, status infliction or thaw, and stat-stage changes. Log lines
+   * for items and stats go into `ctx`.
+   */
+  protected resolveHit(move: Move, user: Slot, t: Slot, ctx: HitContext): HitResult {
+    const s = this.state;
+    const me = () => s.monAt(user)!;
+    const defender = s.monAt(t)!;
+    if (move.showdownId === 'painsplit') {
+      const hp = painSplitHp(me(), defender);
+      s.applyHp(user, hp.user - me().currentHp);
+      s.applyHp(t, hp.target - defender.currentHp);
+      return { dealt: 0, statusMsg: L('battle.log.painSplit'), lifeOrb: false };
+    }
+    const eff = this.damageCalc.effectiveness(move, defender);
+    const om = offenseMods(me(), move, eff);
+    const dm = defenseMods(defender, move, eff);
+    // Drain and recoil scale with HP actually lost, so cap the roll at the
+    // defender's current HP (overkilling a weak target costs less recoil).
+    const raw = this.damageCalc.calculateDamage(me(), defender, move, {
+      spread: ctx.spread,
+      helpingHand: ctx.helped,
+      powerMult: om.powerMult,
+      atkStatMult: om.atkStatMult,
+      defStatMult: dm.defStatMult,
+      finalMult: om.finalMult * dm.finalMult,
+    }, damageRoll(s.rng));
+    // A Substitute takes the hit instead: no HP loss, items, status or stat drops on the target.
+    if (this.behindSubstitute(move, user, t)) {
+      const { absorbed, left } = hitSubstitute(s.substituteOf(t), raw);
+      if (absorbed > 0) {
+        this.presenter.hitSound(eff);
+        if (left > 0) s.setSubstitute(t, left); // a broken doll is removed after the log line
+      }
+      this.applyStatChanges(move, user, t, absorbed, ctx, false);
+      return {
+        dealt: absorbed,
+        statusMsg: null,
+        lifeOrb: om.lifeOrb,
+        sub: absorbed > 0 ? (left > 0 ? 'hit' : 'broke') : undefined,
+      };
+    }
+
+    const sash = focusSashCap(defender, raw);
+    const dealt = Math.min(sash.damage, defender.currentHp);
+    if (dealt > 0) {
+      s.applyHp(t, -dealt);
+      this.presenter.hitSound(eff);
+    }
+
+    // --- defender items reacting to the hit ---
+    if (dm.berry && dealt > 0) {
+      s.consumeItem(t);
+      ctx.itemLogs.push(
+        L('battle.log.berryWeaken', { name: monRef(defender), berry: itemRef(dm.berry.id) }),
+      );
+    }
+    if (sash.used) {
+      s.consumeItem(t);
+      ctx.itemLogs.push(L('battle.log.focusSash', { name: monRef(defender) }));
+    }
+    if (balloonPops(defender, dealt) && s.monAt(t)!.item === 'airballoon') {
+      s.consumeItem(t);
+      ctx.itemLogs.push(L('battle.log.balloonPop', { name: monRef(defender) }));
+    }
+    const hurt = retaliation(me(), defender, move, dealt);
+    if (hurt) {
+      s.applyHp(user, -hurt.damage);
+      if (hurt.consumed) s.consumeItem(t);
+      else s.patchSlot(t, { itemRevealed: true });
+      ctx.itemLogs.push(hurt.message);
+    }
+
+    // --- status infliction / thaw on the target ---
+    let statusMsg: LogLine | null = null;
+    const now = s.monAt(t)!;
+    if (now.currentHp > 0) {
+      if (now.status.major === 'frz' && dealt > 0 && this.status.isFireMove(move)) {
+        s.patchSlot(t, { status: { ...now.status, major: null } });
+        statusMsg = L('battle.log.status.thawed', { name: monRef(now) });
+      } else {
+        const inflicted = this.status.rollInfliction(move, now, dealt, s.rng);
+        if (inflicted) {
+          s.patchSlot(t, { status: this.status.applyInfliction(now, inflicted, s.rng) });
+          statusMsg = this.status.inflictionMessage(monRef(now), inflicted);
+        }
+      }
+    }
+
+    this.applyStatChanges(move, user, t, dealt, ctx, true);
+    return { dealt, statusMsg, lifeOrb: om.lifeOrb };
+  }
+
+  /**
+   * Whirlwind / Roar / Dragon Tail / Circle Throw: every target still standing
+   * (and not shielded by a Substitute) is blown off the field; the flow then
+   * drags a random reserve in. Without a reserve nothing happens.
+   */
+  protected async dragOut(
+    move: Move,
+    user: Slot,
+    results: { slot: Slot; dealt: number; sub?: 'hit' | 'broke' }[],
+  ): Promise<void> {
+    const s = this.state;
+    const damaging = !this.damageCalc.isStatusMove(move);
+    for (const r of results) {
+      if (!s.alive(r.slot) || r.sub || (damaging && r.dealt <= 0) || !s.bench(r.slot.side).length)
+        continue;
+      const name = monRef(s.monAt(r.slot)!);
+      await this.presenter.wait(damaging ? 600 : 200);
+      await this.presenter.blownAway(r.slot);
+      s.log.set(
+        L(
+          move.showdownId === 'whirlwind' ? 'battle.log.whirlwind' : 'battle.log.forcedOut',
+          { name },
+        ),
+      );
+      await this.presenter.wait(800);
+      s.dragOuts.push(r.slot);
+    }
+  }
+
+  /** A broken Substitute in `slot` fades away and the Pokémon behind it shows again. */
+}
