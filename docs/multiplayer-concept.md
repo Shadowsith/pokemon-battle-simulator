@@ -18,6 +18,53 @@ It only exists in the native Capacitor apps (Android and iOS, mixed pairs includ
 - Everything the engine shows goes through the `BattlePresenter` port, and every side is driven by a `SideController`. Both are what multiplayer plugs into.
 - `android/` and `ios/` don't exist yet (`npx cap add` is still to be run).
 
+## Handover: what is implemented, what is open (status 2026-12-03)
+
+Read this section before working on multiplayer. The rest of the document is the overall concept; this section says where the code stands and lists the open work as self-contained tasks. Project rules live in [CLAUDE.md](../CLAUDE.md): German UI, English code and docs, OOP with small files, at most 1000 lines per file.
+
+### Implemented
+| Area | Files | What works |
+|---|---|---|
+| Headless engine | `src/app/core/battle/engine/` (`battle-engine`, `battle-state`, `resolver/`, `controller`, `presenter`, `npc-controller`, `rng`) | The whole battle runs without Angular DI or DOM. Seeded rng, PP per side (`ppSides`, `ppKey`), `forfeit(side)`. Commands are validated (`isValidCommand`); an invalid command falls back to the AI. |
+| Log lines | `src/app/core/battle/log-line.ts`, `core/services/log-text.service.ts` | Log lines are i18n keys plus params, rendered in each viewer's language. |
+| Wire contract | `engine/events.ts` | `BattleEvent { seq, call, patch, swap? }`, `BattleView` / `ViewPatch`, `WireRequest` / `WireAnswer`, `EngineConfig`, `SeatAssignment`. |
+| Host side | `engine/broadcast-presenter.ts`, `engine/battle-view.ts`, `engine/remote-controller.ts` | `BroadcastPresenter` sends every presenter call as an event with a view diff (`ViewTracker`); `FanOutPresenter` = host screen + broadcast; `RemoteController` asks the guest and translates its answers. |
+| Guest side | `engine/event-player.ts`, `engine/perspective.ts`, `answerRequest` in `remote-controller.ts` | `EventPlayer` replays the events on the guest's `DomPresenter`. `Perspective` mirrors sides, slots, outcome and side-bound log lines (`MIRRORED_LINES`). Guest species names are localized. A request waits for `afterSeq` before the menu opens. |
+| Session / protocol | `src/app/core/multiplayer/` (`protocol`, `session`, `session.service`, `battle-link`, `team-validation`, `framing`, transports) | Lobby, team validation, ready / start, keepalive with a 30 s grace period. Battle relay: `events`, `request`, `command { requestId, answer }`. `BattleLink` buffers the guest's events and requests from `start` on. |
+| Battle page | `src/app/pages/battle/services/battle-flow.service.ts`, `battle-setup.service.ts`, `local-controller.service.ts`, `battle-state.service.ts`, `battle.page.*` | Three modes: single player, multiplayer host (engine + FanOut + RemoteController) and multiplayer guest (EventPlayer, no engine). Parties, format and seed come from `EngineConfig` (`setMultiplayerParties`). The fight menu reads moves, PP and locks from the open `CommandRequest`. Menu prompts are device-local (`setPrompt`), never battle log lines. Result screen: no rematch; the guest forfeits through its answer. Host: a lost guest loses. Guest: a lost host ends the battle without a result. |
+| Lobby page | `src/app/pages/multiplayer/` | Host / join / ready / start; both devices then navigate to `/battle`. Shown in dev builds and native apps (`SessionService.available()`). |
+| Transports | `broadcast-channel-transport.ts`, `loopback-transport.ts` | Two browser tabs (`ng serve`) and in-memory tests. No native transport yet. |
+| Specs | `engine/battle-engine.spec.ts`, `engine/multiplayer.spec.ts`, `multiplayer/*.spec.ts` | Headless engine (switching, PP, locks, replay by seed), host → guest replay with JSON round-trips (singles, doubles target mirroring, guest forfeit), perspective, protocol codec, session relay. 223 specs pass. |
+
+**What works today:** PvP 1 vs 1, singles or doubles, between two browser tabs on `ng serve`. Open `/multiplayer` in two tabs, host in one, join and press ready in the other, then start.
+
+### Rules for changes (to keep host and guest in sync)
+- **The wire is always seen from the host engine** (seat 0 = `player`). Only the guest mirrors, through `Perspective`. Never write guest-side slots or sides onto the wire.
+- **A new `BattlePresenter` method** needs four changes: a `PresenterCall` variant in `events.ts`, `BroadcastPresenter`, `FanOutPresenter`, and the `EventPlayer` switch. Callbacks that change state mid-animation follow the `substitute` pattern (`open()` → `swap`).
+- **New state the battle screen shows** goes into `BattleView` (`events.ts`), `viewOf` / `applyView` (`battle-view.ts`) and, if it depends on a side, `Perspective.view`. Otherwise the guest never sees it.
+- **A new log key that depends on a side** ("du" / "Gegner", whose team) needs a mirrored entry in `MIRRORED_LINES` (`perspective.ts`).
+- **Menu or UI text** goes through `BattleStateService.setPrompt`, never `state.log`: `log` is broadcast.
+- **Rule code uses `state.rng`**, never `Math.random`.
+- **Verify** with `npx tsc -p tsconfig.app.json --noEmit`, `CHROME_BIN=/usr/bin/chromium npx ng test --watch=false --browsers=ChromeHeadless` and `npx ng build --configuration development`. Engine specs build plain classes, without TestBed.
+
+### Open points
+Roughly ordered: small fixes first, then the larger phases.
+
+1. **Same battle background on both devices.** Each device rolls its own scene in `BattleSetupService.pickBackground`. Fix: the host picks the background and sends it, either as a new `EngineConfig` field set in `HostSession.start()` or derived from `config.seed`. The guest uses it in `setMultiplayerParties`.
+2. **Host cannot forfeit while waiting for the guest.** After the host commits, `LocalController.commit` sets `isAnimating`, so `openForfeit` is blocked until the turn runs. Allow forfeiting in the "Warte auf …" state, through `flow.forfeit()` → `endBy('player')`.
+3. **Connection status in the battle.** Show a dot or banner on the battle page from `SessionService.connected`, with "Verbindung verloren – warte …" during the grace period. Today the user only learns of it when the grace period ends.
+4. **Faster disconnect detection.** When a peer closes its session (leaves the page), the other side waits for the 30 s grace period. Send an explicit `leave` message, or use the transport's `lost` peer event right away, so the other device ends the battle at once.
+5. **Rematch ("Revanche").** The result screen in multiplayer only leads back to mode selection. Add a rematch flow: both seats confirm, the host calls a new `start()` with a fresh seed, and the session must allow a second start (`HostSession.started` blocks it today).
+6. **Turn timer.** Optional, off by default, 60 s when on (a lobby setting). When time runs out, the AI picks: on the host, resolve the `RemoteController`'s pending request with an invalid answer so the engine's fallback AI plays; on the guest, show a countdown in the menu.
+7. **Reconnect with snapshot.** The protocol has `snapshot` and `ack` messages but nothing uses them. The host should keep its sent events (or the last full `BattleView` from `viewOf`) and answer a reconnecting guest (`onHello` reattaches the seat) with a snapshot plus the missing events, then resend the open request. The guest's `EventPlayer` needs a "reset to snapshot" entry point. Add a `LoopbackTransport` test that drops and reattaches the guest.
+8. **Guest intro timing.** The guest plays the host's events only after its own VS intro is dismissed. If the guest waits on the intro, it lags behind the host, and the host waits at every request (`afterSeq`). Consider starting the guest's playback on the first event, or syncing the intro end.
+9. **Playwright E2E** (left over from phase 1). Add a suite: single player (singles, doubles, Top-Vier, Arenaleiter, tournament), plus two browser contexts over BroadcastChannel (lobby → battle → result, both screens showing the same HP and log).
+10. **Phase 3: native LAN plugin** (section D). `npx cap add android` / `ios`, a Capacitor plugin `LocalMultiplayer` (DNS-SD `_pbsim._tcp` plus TCP, 4-byte length framing as in `framing.ts`), a `MultiplayerTransport` implementation in `core/multiplayer/`, permissions with German explanatory text, and wiring in `SessionService.ensureTransport()` (it currently throws on native platforms).
+11. **Phase 4: Nearby (Android) / Multipeer (iOS)** back ends behind the same transport interface, plus a transport choice in the lobby UI.
+12. **Phase 5: coop** (section "Modes"). Multi battles: `parties[owner]` per side and each position bound to an owner in the engine; replacements only from the owner's party. `answerRequest` / `RemoteController` per owner instead of per side; the NPC pair on the other side. Coop runs through `TrainerRunService` with one carry-over per player and `runState`.
+13. **Phase 6: PvP 2 vs 2** with four devices: seats 0–3 (`assignmentFor` already maps them), one `RemoteController` per remote seat, `HostSession.sendRequest` per seat, and up to three guests replaying events.
+14. **Server readiness** ([multiplayer-server-concept.md](multiplayer-server-concept.md)). Today the guest receives the full opposing party, held items included, which is fine for local play. A server would filter `BattleView` per viewer (unrevealed items, the bench).
+
 ## Core decisions
 1. **Host-authoritative.** One device (the host) runs the only battle engine. The others send **commands** and get back an ordered **event stream**, which they only render. No device-to-device desyncs, and clients never calculate damage.
 2. **Prerequisite: separate the engine from the presentation.** A headless `BattleEngine` produces events; `BattlePage` only plays them back. The engine is plain TypeScript without Angular imports, so the same code can also run on a dedicated server ([multiplayer-server-concept.md](multiplayer-server-concept.md)). Single player then runs through exactly the same path (a local controller), and gets testable, without the DOM.
