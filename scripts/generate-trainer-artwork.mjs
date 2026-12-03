@@ -162,7 +162,7 @@ async function main() {
   const worker = async () => {
     while (cursor < todo.length) {
       const id = todo[cursor++];
-      const prompt = `Detailed Anime Version of Pokémon Trainer ${trainerName(id)}. See pixel sprite as reference image 1`;
+      const prompt = `Detailed Anime Version the pixel sprite of the person. See pixel sprite as reference image 1`;
       try {
         const url = await client.edit(prompt, `${SPRITE_URL}/${id}.png`);
         await saveArtwork(url, join(OUT_DIR, `${id}.webp`));

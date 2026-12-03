@@ -45,3 +45,7 @@ Thumbs.db
 # Angular
 /.angular
 /www
+
+# Playwright
+/test-results/
+/playwright-report/

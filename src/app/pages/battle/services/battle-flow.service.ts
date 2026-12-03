@@ -53,6 +53,8 @@ export class BattleFlowService {
   private remote: RemoteController | null = null;
   /** Multiplayer guest: the question the menu is answering right now. */
   private openRequest: string | null = null;
+  /** Guest: gave up before the host's question arrived; the next request is answered with the forfeit. */
+  private forfeitPending = false;
   private readonly subs = new Subscription();
   /** Subscriptions tied to one battle; replaced on a rematch. */
   private battleSubs = new Subscription();
@@ -78,6 +80,7 @@ export class BattleFlowService {
     this.link = this.setup.rematchLink ?? this.setup.multiplayer;
     this.mirroring = false;
     this.openRequest = null;
+    this.forfeitPending = false;
     const host = this.link?.host ? this.link : null;
     let opponent: NpcController | RemoteController = new NpcController(this.state, this.calc, 'opponent', (ms) =>
       this.dom.wait(ms),
@@ -177,6 +180,7 @@ export class BattleFlowService {
   forfeit(): void {
     if (this.link && !this.link.host) {
       if (this.openRequest) this.link.answer(this.openRequest, { kind: 'forfeit' });
+      else this.forfeitPending = true;
       this.openRequest = null;
       this.local.cancel();
       this.state.menuState.set('main');
@@ -242,6 +246,10 @@ export class BattleFlowService {
 
   /** Guest: once the screen has caught up with the question, ask the menu and send the answer. */
   private async answer(link: BattleLink, player: EventPlayer, view: Perspective, request: WireRequest): Promise<void> {
+    if (this.forfeitPending) {
+      link.answer(request.requestId, { kind: 'forfeit' });
+      return;
+    }
     await player.played(request.afterSeq);
     if (this.state.phase() !== 'fight') return;
     this.openRequest = request.requestId;
