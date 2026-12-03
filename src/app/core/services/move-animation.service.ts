@@ -29,7 +29,23 @@ export class MoveAnimationService {
   private readonly audio = inject(AudioService);
 
   /** Resolves once the impact should register (damage applied, HP bar updated). */
+  /**
+   * Play a move's animation. A broken animation is logged and skipped: it is
+   * only visual, so it must never stall the battle that awaits it.
+   */
   async playMove(
+    move: Move,
+    refs: BattleStageRefs,
+    phase?: 'charge' | 'release'
+  ): Promise<void> {
+    try {
+      await this.playMoveVisual(move, refs, phase);
+    } catch (e) {
+      console.error(`Move animation ${move.showdownId} failed`, e);
+    }
+  }
+
+  private async playMoveVisual(
     move: Move,
     refs: BattleStageRefs,
     phase?: 'charge' | 'release'

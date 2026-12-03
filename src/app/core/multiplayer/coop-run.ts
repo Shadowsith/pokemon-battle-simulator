@@ -1,0 +1,85 @@
+import { BattleBackground, background, sceneForGymType, timeOfDay } from '../battle/battle-background';
+import { CoopChallenge, CoopRunChoice, CoopRunLeg, NpcTrainer } from '../battle/engine/events';
+import { ELITE_FOUR_REGIONS } from '../models/elite-four.model';
+import { GYM_REGIONS } from '../models/gym-leader.model';
+import type { GymLeader, RunMember, RunRegion } from '../models/trainer-run.model';
+import type { RunCarry } from '../services/trainer-run.service';
+
+/** The regions a coop run can go through, playable ones only. */
+export function coopRunRegions(challenge: CoopChallenge): RunRegion[] {
+  return (challenge === 'gyms' ? GYM_REGIONS : ELITE_FOUR_REGIONS).filter((r) => r.available && r.members.length);
+}
+
+/** What the host starts a battle with besides the seats: the NPC, the field and a run's leg. */
+export interface StartExtras {
+  npc?: NpcTrainer;
+  background?: BattleBackground;
+  run?: CoopRunLeg;
+}
+
+/**
+ * A coop run on the host (docs/multiplayer-concept.md, "Modes"): both players
+ * fight a region's authored trainers in order as multi battles; HP is restored
+ * every fight, status and PP of the shared party carry over, one loss ends the
+ * run. Plain class: the session asks it for each fight's start.
+ */
+export class CoopRun {
+  private readonly region: RunRegion;
+  private index = 0;
+  private carry: RunCarry | null = null;
+  status: 'active' | 'won' | 'lost' = 'active';
+
+  constructor(readonly choice: CoopRunChoice) {
+    const region = coopRunRegions(choice.challenge).find((r) => r.id === choice.regionId);
+    if (!region) throw new Error(`Unbekannte Region: ${choice.regionId}.`);
+    this.region = region;
+  }
+
+  /** The trainer of the current fight. */
+  get member(): RunMember {
+    return this.region.members[this.index];
+  }
+
+  /** The next fight's start, or null once the run is over (won or lost). */
+  next(): StartExtras | null {
+    if (this.status !== 'active') return null;
+    const m = this.member;
+    return {
+      npc: {
+        avatarId: m.trainerId,
+        name: m.name,
+        team: m.team.map((p) => ({
+          speciesNum: p.speciesNum,
+          name: p.name,
+          types: p.types,
+          moves: p.moves,
+          item: p.item ?? null,
+        })),
+      },
+      // Gym leaders fight on their type's scene, the Elite Four in their hall.
+      background: background(
+        this.choice.challenge === 'gyms' ? sceneForGymType((m as GymLeader).type) : 'elite-four',
+        timeOfDay(new Date()),
+      ),
+      run: { ...this.choice, index: this.index, total: this.region.members.length, carry: this.carry },
+    };
+  }
+
+  /**
+   * The outcome of fight `index`: a win moves on with `carry`, a loss ends the
+   * run. Only the current fight counts, so a repeated report changes nothing.
+   */
+  record(index: number, won: boolean, carry: RunCarry | null): void {
+    if (this.status !== 'active' || index !== this.index) return;
+    if (!won) {
+      this.status = 'lost';
+      return;
+    }
+    if (this.index + 1 >= this.region.members.length) {
+      this.status = 'won';
+      return;
+    }
+    this.index++;
+    this.carry = carry;
+  }
+}

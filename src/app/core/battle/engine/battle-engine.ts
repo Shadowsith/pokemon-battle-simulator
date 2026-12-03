@@ -166,7 +166,7 @@ export class BattleEngine {
         pp: s.ppSides[side] ? (s.movePp()[s.ppKey(side, idx, move.showdownId)] ?? this.damageCalc.maxPp(move)) : null,
         locked: s.moveLockReason(side, idx, mon, move),
       }));
-      requests.push({ slot, moves, switches: s.bench(side) });
+      requests.push({ slot, moves, switches: s.bench(side, pos) });
     }
     return requests;
   }
@@ -387,8 +387,8 @@ export class BattleEngine {
     for (const side of ['opponent', 'player'] as const) {
       for (const pos of positions(s.format())) {
         const slot: Slot = { side, pos };
-        const bench = s.bench(side);
-        if (s.alive(slot) || !bench.length) continue; // nobody left - the position stays empty
+        const bench = s.bench(side, pos);
+        if (s.alive(slot) || !bench.length) continue; // nobody (of its owner's) left - the position stays empty
         const next = await this.controllers[side].chooseReplacement(slot, bench);
         s.setCharge(slot, null);
         await this.sendIn(slot, bench.includes(next) ? next : bench[0]);
@@ -446,7 +446,7 @@ export class BattleEngine {
     const drags = s.dragOuts;
     s.dragOuts = [];
     for (const slot of drags) {
-      const bench = s.bench(slot.side);
+      const bench = s.bench(slot.side, slot.pos);
       if (!bench.length) continue;
       await this.leaveField(slot);
       await this.sendIn(slot, bench[Math.floor(s.rng() * bench.length)], true);
@@ -456,14 +456,14 @@ export class BattleEngine {
     s.batonPasses = [];
     for (const slot of passes) {
       const out = s.monAt(slot);
-      if (!out || out.currentHp <= 0 || !s.bench(slot.side).length) continue;
+      if (!out || out.currentHp <= 0 || !s.bench(slot.side, slot.pos).length) continue;
       const passed = {
         boosts: out.boosts,
         confusionTurns: out.status.confusionTurns,
         sub: s.substituteOf(slot),
         cursed: s.cursed.has(slotKey(slot)),
       };
-      const bench = s.bench(slot.side);
+      const bench = s.bench(slot.side, slot.pos);
       const picked = await this.controllers[slot.side].chooseBatonTaker(slot, bench);
       const to = bench.includes(picked) ? picked : bench[0];
       await this.leaveField(slot);

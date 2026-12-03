@@ -19,6 +19,15 @@ const MIRRORED_LINES: Record<string, (params: Record<string, LogParam>, npc: str
 };
 
 /**
+ * Lines bound to a trainer rather than a side: in a multi battle the partner
+ * stands on the same side, so "Du hast aufgegeben." is told as "X hat aufgegeben." there.
+ */
+const PARTNER_LINES: Record<string, (params: Record<string, LogParam>, partner: string) => LogLine> = {
+  'battle.log.forfeit': (_p, partner) => L('battle.log.forfeitOther', { npc: partner }),
+  'battle.log.forfeitOther': () => L('battle.log.forfeit'),
+};
+
+/**
  * The battle seen from `side` of the host engine. A guest standing on the
  * engine's `opponent` side sees everything mirrored: its own party at the
  * bottom (`player`), the host's at the top, "you won" when the host lost.
@@ -28,10 +37,15 @@ const MIRRORED_LINES: Record<string, (params: Record<string, LogParam>, npc: str
 export class Perspective {
   private readonly mirrored: boolean;
 
-  /** `opponentName`: the trainer on the other side, as this viewer calls them. */
+  /**
+   * `opponentName`: the trainer on the other side, as this viewer calls them.
+   * `partnerName`: a multi battle's partner on the viewer's own side (coop guest),
+   * whose trainer-bound lines (a forfeit) are told from the viewer's seat.
+   */
   constructor(
     side: Side,
     private readonly opponentName: () => string,
+    private readonly partnerName: (() => string) | null = null,
   ) {
     this.mirrored = side === 'opponent';
   }
@@ -56,7 +70,9 @@ export class Perspective {
   }
 
   view(patch: ViewPatch): ViewPatch {
-    if (!this.mirrored) return patch;
+    if (!this.mirrored) {
+      return this.partnerName && patch.log ? { ...patch, log: this.line(patch.log) } : patch;
+    }
     const out: ViewPatch = { ...patch };
     const swap = <K extends keyof ViewPatch>(a: K, b: K) => {
       delete out[a];
@@ -80,9 +96,13 @@ export class Perspective {
   }
 
   line(line: LogLine): LogLine {
-    if (!this.mirrored) return line;
+    if (!this.mirrored && !this.partnerName) return line;
     if ('join' in line) return { join: line.join.map((l) => this.line(l)) };
     const params = line.params ?? {};
+    if (!this.mirrored) {
+      const partner = PARTNER_LINES[line.key];
+      return partner ? partner(params, this.partnerName!()) : line;
+    }
     const mirror = MIRRORED_LINES[line.key];
     if (mirror) return mirror(params, this.opponentName());
     if (!line.params) return line;

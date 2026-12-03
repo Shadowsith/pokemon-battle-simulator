@@ -1,6 +1,6 @@
 # Technical concept: local multiplayer (PvP + coop)
 
-**Status:** phases 1 and 2 landed: the headless engine (`core/battle/engine/`), session + protocol + dev transports (`core/multiplayer/`), and PvP 1 vs 1 (singles or doubles) between two browser tabs over `BroadcastChannelTransport` (dev builds). Also landed: the small in-battle fixes (shared background, host forfeit while waiting, connection banner, instant `leave` detection, rematch, turn timer, reconnect catch-up with snapshot, guest intro playback) and the Playwright E2E suite. Open: the native LAN plugin (phase 3), Nearby / Multipeer (4), coop (5), 2 vs 2 (6) · **Scope:** native apps only (Android / iOS via Capacitor) · **Connection:** Wi-Fi / hotspot / Bluetooth, no server
+**Status:** phases 1, 2 and 5 landed: the headless engine (`core/battle/engine/`), session + protocol + dev transports (`core/multiplayer/`), PvP 1 vs 1 (singles or doubles) and coop (vs a random NPC, or a coop run through a region's Top-Vier / gym leaders) between two browser tabs over `BroadcastChannelTransport` (dev builds). Also landed: the small in-battle fixes (shared background, host forfeit while waiting, connection banner, instant `leave` detection, rematch, turn timer, reconnect catch-up with snapshot, guest intro playback) and the Playwright E2E suite. Open: the native LAN plugin (phase 3), Nearby / Multipeer (4), 2 vs 2 (6) · **Scope:** native apps only (Android / iOS via Capacitor) · **Connection:** Wi-Fi / hotspot / Bluetooth, no server
 
 This document describes how local multiplayer between nearby devices can be built: PvP (1 vs 1, 2 vs 2) and coop (multi battles against the NPC, coop Top-Vier / Arenaleiter runs). The implementation happens in the phases described below, each one separately. Online play through a dedicated server is described in [multiplayer-server-concept.md](multiplayer-server-concept.md).
 
@@ -34,10 +34,11 @@ Read this section before working on multiplayer. The rest of the document is the
 | Battle page | `src/app/pages/battle/services/battle-flow.service.ts`, `battle-setup.service.ts`, `local-controller.service.ts`, `battle-state.service.ts`, `battle.page.*` | Three modes: single player, multiplayer host (engine + FanOut + RemoteController) and multiplayer guest (EventPlayer, no engine). Parties, format and seed come from `EngineConfig` (`setMultiplayerParties`). The fight menu reads moves, PP and locks from the open `CommandRequest`. Menu prompts are device-local (`setPrompt`), never battle log lines. Result screen: no rematch; the guest forfeits through its answer. Host: a lost guest loses. Guest: a lost host ends the battle without a result. |
 | Lobby page | `src/app/pages/multiplayer/` | Host / join / ready / start; both devices then navigate to `/battle`. Shown in dev builds and native apps (`SessionService.available()`). |
 | Transports | `broadcast-channel-transport.ts`, `loopback-transport.ts` | Two browser tabs (`ng serve`) and in-memory tests. No native transport yet. |
-| Specs | `engine/battle-engine.spec.ts`, `engine/multiplayer.spec.ts`, `multiplayer/*.spec.ts` | Headless engine (switching, PP, locks, replay by seed), host → guest replay with JSON round-trips (singles, doubles target mirroring, guest forfeit), perspective, protocol codec, session relay. 227 specs pass. |
-| E2E | `e2e/` (`playwright.config.ts`, `npm run e2e`) | Playwright against `ng serve` with the system Chromium: single player (random battle with one turn, Top-Vier in doubles, Arenaleiter, tournament) and PvP in two tabs of one browser context over BroadcastChannel (lobby → battle → HP bars in sync, mirrored → host or guest forfeits → both result screens). |
+| Coop (phase 5) | `engine/split-controller.ts`, `BattleState.owners` / `bench(side, pos)`, `multiplayer/coop-run.ts`, `EngineConfig.npc` / `run`, `battle-setup` (`setCoopParties`), `battle-flow` | Multi battles: both players stand on the engine's `player` side (seat 0 → position 0, seat 1 → position 1), each with their own party (`owners[side][partyIdx]` = owning position; leads, switches, replacements, drag-outs and Baton Pass only use the owner's bench, and a position stays empty once its owner is out). The `SplitController` asks each position's controller (host menu / guest `RemoteController` / AI) in parallel. The guest is not mirrored; only trainer-bound lines (a forfeit) are told from its seat (`Perspective` partner lines). Each player brings their first 3 (`MULTI_TEAM_SIZE`). **Coop vs NPC:** the host rolls one NPC trainer (team = both players' count) and sends it in `EngineConfig.npc`; a rematch keeps it. **Coop run:** `CoopRun` on the host walks a region's authored trainers (Top-Vier or gym leaders) as doubles; HP heals, status / PP of the shared party carry over (`EngineConfig.run.carry`), one loss ends the run; "Weiter" uses the rematch vote and `HostSession.nextStart` starts the next trainer. A forfeit by either player loses for both; a lost guest is replaced by the AI (`RemoteController.abandon`, `SplitController.replace`). |
+| Specs | `engine/battle-engine.spec.ts`, `engine/multiplayer.spec.ts`, `engine/coop.spec.ts`, `multiplayer/*.spec.ts` | Headless engine (switching, PP, locks, replay by seed), host → guest replay with JSON round-trips (singles, doubles target mirroring, guest forfeit), perspective, protocol codec, session relay, coop ownership / split controller / coop replay / AI takeover, coop run progression and "Weiter". 244 specs pass. |
+| E2E | `e2e/` (`playwright.config.ts`, `npm run e2e`) | Playwright against `ng serve` with the system Chromium: single player (random battle with one turn, Top-Vier in doubles, Arenaleiter, tournament), PvP in two tabs of one browser context over BroadcastChannel (lobby → battle → HP bars in sync, mirrored → host or guest forfeits → both result screens), coop (both command their own position, field in sync unmirrored, forfeit → both lose) and a coop run (first gym leader, a loss ends the run). |
 
-**What works today:** PvP 1 vs 1, singles or doubles, between two browser tabs on `ng serve`. Open `/multiplayer` in two tabs, host in one, join and press ready in the other, then start.
+**What works today:** PvP 1 vs 1 (singles or doubles), coop vs NPC and coop runs, between two browser tabs on `ng serve`. Open `/multiplayer` in two tabs, pick the mode and host in one, join and press ready in the other, then start.
 
 ### Rules for changes (to keep host and guest in sync)
 - **The wire is always seen from the host engine** (seat 0 = `player`). Only the guest mirrors, through `Perspective`. Never write guest-side slots or sides onto the wire.
@@ -46,15 +47,16 @@ Read this section before working on multiplayer. The rest of the document is the
 - **A new log key that depends on a side** ("du" / "Gegner", whose team) needs a mirrored entry in `MIRRORED_LINES` (`perspective.ts`).
 - **Menu or UI text** goes through `BattleStateService.setPrompt`, never `state.log`: `log` is broadcast.
 - **Rule code uses `state.rng`**, never `Math.random`.
+- **Coop:** a question about one position goes to that position's owner (`SplitController`); reserves for a position come from `state.bench(side, pos)`, never `bench(side)` alone. A request's `afterSeq` comes from `BroadcastPresenter.settledSeq()`, so the guest's screen holds every change before it decides.
 - **Verify** with `npx tsc -p tsconfig.app.json --noEmit`, `CHROME_BIN=/usr/bin/chromium npx ng test --watch=false --browsers=ChromeHeadless`, `npx ng build --configuration development` and `npm run e2e`. Engine specs build plain classes, without TestBed.
 
 ### Open points
-The small in-battle fixes from the last round landed (2026-12-03): the host picks the battle background and sends it in `EngineConfig.background`; the host can forfeit while waiting for the guest (`RemoteController.waiting`); the battle page shows a "Verbindung verloren – warte …" banner from `SessionService.connected`; a clean close sends a `leave` message so the other side ends at once instead of after the 30 s grace period; the result screen has "Revanche" (both seats confirm via `rematch`, the host calls `HostSession.restart()` with a fresh seed and the battle page replays in place); an optional 60 s turn timer (lobby toggle, `EngineConfig.turnSeconds`; on timeout the host's `RemoteController` resolves with an unusable answer so the engine's AI picks, the guest counts down in the menu); a reconnecting guest (`onHello` reattach) gets a `snapshot` (full `BattleView` from `viewOf`) plus the buffered events and the open request is resent (`EventPlayer.reset`, covered by a LoopbackTransport spec); the guest starts event playback during the VS intro. The Playwright suite landed too (2026-12-03); it found that a guest forfeit given before the host's request arrived was dropped, so the guest now remembers it (`BattleFlowService.forfeitPending`) and answers the next request with it. Remaining, roughly ordered:
+The small in-battle fixes from the last round landed (2026-12-03): the host picks the battle background and sends it in `EngineConfig.background`; the host can forfeit while waiting for the guest (`RemoteController.waiting`); the battle page shows a "Verbindung verloren – warte …" banner from `SessionService.connected`; a clean close sends a `leave` message so the other side ends at once instead of after the 30 s grace period; the result screen has "Revanche" (both seats confirm via `rematch`, the host calls `HostSession.restart()` with a fresh seed and the battle page replays in place); an optional 60 s turn timer (lobby toggle, `EngineConfig.turnSeconds`; on timeout the host's `RemoteController` resolves with an unusable answer so the engine's AI picks, the guest counts down in the menu); a reconnecting guest (`onHello` reattach) gets a `snapshot` (full `BattleView` from `viewOf`) plus the buffered events and the open request is resent (`EventPlayer.reset`, covered by a LoopbackTransport spec); the guest starts event playback during the VS intro. The Playwright suite landed too (2026-12-03); it found that a guest forfeit given before the host's request arrived was dropped, so the guest now remembers it (`BattleFlowService.forfeitPending`) and answers the next request with it. Phase 5 (coop) landed the same day; its E2E runs found a Stone Edge animation that always threw (keyframe offsets out of order, now fixed; `MoveAnimationService.playMove` now logs and skips a broken animation instead of stalling the battle), end-of-turn changes that reached the guest only after its next question (`settledSeq`), and a rematch flag that never reset after the first rematch. Remaining, roughly ordered:
 
 1. **Phase 3: native LAN plugin** (section D). `npx cap add ios` (`android/` exists already), a Capacitor plugin `LocalMultiplayer` (DNS-SD `_pbsim._tcp` plus TCP, 4-byte length framing as in `framing.ts`), a `MultiplayerTransport` implementation in `core/multiplayer/`, permissions with German explanatory text, and wiring in `SessionService.ensureTransport()` (it currently throws on native platforms).
 2. **Phase 4: Nearby (Android) / Multipeer (iOS)** back ends behind the same transport interface, plus a transport choice in the lobby UI.
-3. **Phase 5: coop** (section "Modes"). Multi battles: `parties[owner]` per side and each position bound to an owner in the engine; replacements only from the owner's party. `answerRequest` / `RemoteController` per owner instead of per side; the NPC pair on the other side. Coop runs through `TrainerRunService` with one carry-over per player and `runState`.
-4. **Phase 6: PvP 2 vs 2** with four devices: seats 0–3 (`assignmentFor` already maps them), one `RemoteController` per remote seat, `HostSession.sendRequest` per seat, and up to three guests replaying events.
+3. **Coop follow-ups** (optional): a coop run lives only as long as the session (no save / resume on the host, since resuming needs the same partner and teams); the NPC side is one trainer (no NPC pair with two names on the intro); the partner's send-out lines read "Los, X!" on both screens.
+4. **Phase 6: PvP 2 vs 2** with four devices: seats 0–3 (`assignmentFor` already maps them), `owners` on both sides and a `SplitController` per side (from phase 5), one `RemoteController` per remote seat, `HostSession.sendRequest` per seat, and up to three guests replaying events (seats on the `opponent` side mirrored, with partner lines).
 5. **Server readiness** ([multiplayer-server-concept.md](multiplayer-server-concept.md)). Today the guest receives the full opposing party, held items included, which is fine for local play. A server would filter `BattleView` per viewer (unrevealed items, the bench).
 
 ## Core decisions
@@ -83,7 +85,7 @@ The small in-battle fixes from the last round landed (2026-12-03): the host pick
 - **Ports:**
   - `BattlePresenter`: every animation, sound and pacing wait. `DomPresenter` (the page), `HeadlessPresenter` (tests), `BroadcastPresenter` (multiplayer) and `FanOutPresenter` (the host: its screen plus the broadcast).
   - `SideController`: what a side does. The engine asks with `CommandRequest`s (moves with PP and lock reason, targets, switches) and checks every answer (`isValidCommand`); an invalid answer falls back to the AI. `LocalController` (the battle menu), `NpcController` (AI), `RemoteController` (a guest device).
-- Multi battles (one owner per position) are still open (phase 5).
+- Multi battles: `BattleState.owners` binds each party member to a position's trainer; the `SplitController` routes each position's questions to its owner (phase 5).
 
 ### B. Events: how the guest sees the battle
 - **The host is the only engine.** The `BroadcastPresenter` turns each presenter call into a `BattleEvent { seq, call, patch, swap? }` (`events.ts`): the call (moves by id, slots as `"p0"` … refs) plus the part of the `BattleView` (format, phase, outcome, log line, both parties, active slots, substitutes) that changed since the previous event (`ViewTracker`). Calls whose state change lands mid-animation (Substitute appears / fades) carry that change as `swap`.
@@ -135,14 +137,14 @@ interface MultiplayerTransport {
 | Handshake | `welcome { sessionId, seat }` / `reject { reason }` | `hello { protocol, appVersion, name, avatarId }` |
 | Lobby | `lobby { mode, format, seats[{ name, avatar, teamPreview, ready }] }`, `teamRejected { reason }`, `start { config }` | `setTeam { team: TeamPokemon[] }`, `ready { on }` |
 | Battle | `events { fromSeq, events[] }`, `request { request: WireRequest }`, `snapshot { seq, view }` (on reconnect), `leave` (on close) | `command { requestId, answer }`, `ack { seq }`, `rematch { on }`, `leave` |
-| Run (coop) | `runState { run, carry }` | — |
+| Run (coop) | the run's leg travels in `start { config.run }` (index, total, carry); `runState` stays unused | — |
 | Always | `ping` / `pong` every 2 s | `pong` |
 
 - **Reliability:**
   - Events carry sequence numbers; the guest drops repeats and plays them in order.
   - Answers carry their `requestId`; stale ones are ignored.
   - On reconnect (`hello` from a known, disconnected seat) the host sends a `snapshot` (the full `BattleView` via `viewOf`) plus the events since the guest's last `ack`, then resends the open request; the guest's `EventPlayer.reset` replays only the newer events.
-- **Disconnects:** 30 s grace period. After that, in PvP the absent guest loses; when the host is gone the guest's battle ends without a result. A clean close sends `leave`, so the other side ends at once; the battle page shows "Verbindung verloren – warte …" during the grace period. Planned for coop: an NPC (`npc-ai`) takes over that player's slot.
+- **Disconnects:** 30 s grace period. After that, in PvP the absent guest loses; in coop the AI takes over the guest's position; when the host is gone the guest's battle ends without a result. A clean close sends `leave`, so the other side reacts at once; the battle page shows "Verbindung verloren – warte …" during the grace period.
 - **Turn timer:** optional lobby setting (off by default; 60 s when on, sent as `EngineConfig.turnSeconds`). When time runs out the engine's AI picks: the host's `RemoteController` resolves the pending request with an unusable answer; the guest counts down in the menu.
 
 ## Modes
@@ -150,11 +152,11 @@ interface MultiplayerTransport {
 |---|---|---|---|
 | PvP 1 vs 1 | 2 | singles or doubles (existing format) | Each player's active team, up to 6 |
 | PvP 2 vs 2 | 4 | doubles; each player owns one slot (a multi battle) | Each player brings 3 (the games' multi-battle rule) |
-| Coop vs NPC | 2 | multi battle: players on positions 0 / 1, against an NPC pair | 3 each; NPC: random roll or custom config |
-| Coop run | 2 | Top-Vier / Arenaleiter as multi battles | 3 each; one carry-over per player; progress saved on the host |
+| Coop vs NPC | 2 | multi battle: players on positions 0 / 1, against one NPC trainer (doubles) | 3 each; NPC: random roll (as many as both players bring) |
+| Coop run | 2 | Top-Vier / Arenaleiter as multi battles | 3 each; status / PP of the shared party carry over; progress kept on the host for the session |
 
 - **Engine extension for multi battles:** a side has `parties[owner]`, and each position is bound to an owner. Replacements only come from the owner's own party, and only the owner chooses targets for its slot. Doubles targeting, spread, Helping Hand, redirection and Protect are reused unchanged.
-- Coop runs in Top-Vier / Arenaleiter mode use `TrainerRunService` with a `players` field. The NPC side uses its authored team in doubles format (the existing doubles path).
+- Coop runs use their own `CoopRun` on the host (not the single-player `TrainerRunService`, whose run is saved per device). The NPC side uses its authored team in doubles format (the existing doubles path), on the challenge's scene and music.
 
 ## UI
 - New page `/multiplayer`, linked from the hub with a "Mehrspieler" button that is only shown when `Capacitor.isNativePlatform()` is true (and in dev builds):
@@ -170,7 +172,7 @@ interface MultiplayerTransport {
 2. **Session + protocol + dev transports** — done: `SessionService`, codec and validation, `LoopbackTransport`, `BroadcastChannelTransport`. PvP 1 vs 1 works between two browser tabs (dev only).
 3. **`LocalMultiplayer` plugin, LAN back end** (Android + iOS): `npx cap add android` / `ios`, permissions, DNS-SD and TCP. First real-device PvP, including Android ↔ iOS.
 4. **Nearby (Android) and Multipeer (iOS)** back ends.
-5. **Coop:** multi-battle engine extension (`parties[owner]`), coop vs NPC, coop runs.
+5. **Coop** — done: multi-battle engine extension (`owners`, `SplitController`), coop vs NPC, coop runs.
 6. **PvP 2 vs 2** with four devices (Nearby `P2P_STAR`, Multipeer, LAN with 3 clients).
 
 ## Risks / open points
@@ -192,4 +194,4 @@ interface MultiplayerTransport {
   - Android ↔ iOS: WLAN and hotspot;
   - 4 devices, 2 vs 2;
   - Wi-Fi drop mid-battle (grace period and reconnect).
-- **Regression:** after phase 1, all specs (currently 227 cases, including the host → guest replay in `multiplayer.spec.ts`) and the Playwright flows (`npm run e2e`) still pass.
+- **Regression:** after phase 1, all specs (currently 244 cases, including the host → guest replay in `multiplayer.spec.ts`) and the Playwright flows (`npm run e2e`) still pass.

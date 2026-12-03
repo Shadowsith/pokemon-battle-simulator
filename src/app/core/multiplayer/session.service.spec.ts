@@ -50,7 +50,7 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
   });
 
   it('hosts and joins between two instances, then starts the battle', async () => {
-    await a.host('singles');
+    await a.host('pvp-1v1', 'singles');
     expect(a.phase()).toBe('lobby');
     expect(a.isHost()).toBeTrue();
     await sleep(20);
@@ -76,7 +76,7 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
     await sleep(100);
     expect(a.canStart()).toBeTrue();
 
-    a.start();
+    await a.start();
     await sleep(100);
     expect(a.phase()).toBe('battle');
     expect(b.startConfig()).toBeTruthy();
@@ -85,7 +85,7 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
   });
 
   it('reports a rejection when joining a full session', async () => {
-    await a.host('singles');
+    await a.host('pvp-1v1', 'singles');
     b.startDiscovery();
     c.startDiscovery();
     await sleep(1200);

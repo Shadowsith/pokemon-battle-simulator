@@ -3,7 +3,9 @@ import { BattleFormat, Side, SlotPos } from '../battle/battle-format';
 import { background, randomOutdoorScene, timeOfDay } from '../battle/battle-background';
 import {
   BattleEvent,
+  CoopRunChoice,
   EngineConfig,
+  MULTI_TEAM_SIZE,
   MultiplayerMode,
   SeatAssignment,
   WireAnswer,
@@ -34,6 +36,7 @@ import {
   decodeMessage,
   encodeMessage
 } from './protocol';
+import { StartExtras } from './coop-run';
 import { MultiplayerTransport, PeerEvent, PeerId, SessionInfo } from './transport';
 import { validateTeam } from './team-validation';
 
@@ -69,6 +72,8 @@ export interface SessionOptions {
   graceMs?: number;
   /** Host: optional turn timer in seconds (0/absent = off). */
   turnSeconds?: number;
+  /** Host, coop run: the challenge and region, shown in the lobby. */
+  run?: CoopRunChoice;
 }
 
 export interface SeatState {
@@ -258,6 +263,11 @@ export class HostSession extends MultiplayerSession {
   readonly reattach$: Observable<PeerId>;
   /** Set by the host's battle flow: the full BattleView for a reconnecting guest. */
   snapshotProvider: ((seq: number) => unknown) | null = null;
+  /**
+   * What the next start brings once every seat confirmed (a coop run: the next
+   * trainer); null from it = nothing follows. Unset: a rematch with the same extras.
+   */
+  nextStart: (() => StartExtras | null) | null = null;
   private readonly seats = new Map<number, SeatState>();
   private readonly lastPong = new Map<PeerId, number>();
   private readonly lastAck = new Map<PeerId, number>();
@@ -266,6 +276,8 @@ export class HostSession extends MultiplayerSession {
   private readonly eventLog: BattleEvent[] = [];
   private readonly reattachSub = new Subject<PeerId>();
   private started = false;
+  /** The current battle's NPC / field / run leg (kept for a rematch). */
+  private extras: StartExtras = {};
 
   constructor(opts: SessionOptions) {
     super({ ...opts, role: 'host' });
@@ -431,7 +443,14 @@ export class HostSession extends MultiplayerSession {
     if (!this.started) return;
     if (on) this.rematchVotes.add(seat);
     else this.rematchVotes.delete(seat);
-    if (this.seatList.every((s) => this.rematchVotes.has(s.seat))) this.restart();
+    if (!this.seatList.every((s) => this.rematchVotes.has(s.seat))) return;
+    if (!this.nextStart) {
+      this.restart();
+      return;
+    }
+    const next = this.nextStart();
+    if (next) this.restart(next);
+    else this.rematchVotes.clear(); // nothing follows (a finished coop run)
   }
 
   protected override onPeerLost(peer: PeerId): void {
@@ -456,7 +475,14 @@ export class HostSession extends MultiplayerSession {
       ready: s.ready,
       connected: s.connected
     }));
-    return { v: PROTOCOL_VERSION, t: 'lobby', mode: this.mode, format: this.format, seats };
+    return {
+      v: PROTOCOL_VERSION,
+      t: 'lobby',
+      mode: this.mode,
+      format: this.format,
+      seats,
+      ...(this.opts.run ? { run: this.opts.run } : {})
+    };
   }
 
   private broadcastLobby(): void {
@@ -485,21 +511,23 @@ export class HostSession extends MultiplayerSession {
     this.broadcastLobby();
   }
 
-  /** Start the battle: every seat needs a validated team and must be ready. */
-  start(): EngineConfig {
+  /** Start the battle: every seat needs a validated team and must be ready. Coop passes the NPC (and a run's leg). */
+  start(extras: StartExtras = {}): EngineConfig {
     if (this.started) throw new Error('Die Session hat bereits begonnen.');
     for (const seat of this.seatList) {
       if (!seat.team) throw new Error(`${seat.name} hat noch kein gültiges Team.`);
       if (!seat.ready) throw new Error(`${seat.name} ist noch nicht bereit.`);
     }
     this.started = true;
+    this.extras = extras;
     return this.emitStart();
   }
 
-  /** Rematch: a second start with a fresh seed and field, once every seat confirmed. */
-  restart(): EngineConfig {
+  /** Rematch: a second start with a fresh seed and field, once every seat confirmed (`extras`: the next coop-run fight). */
+  restart(extras: StartExtras = this.extras): EngineConfig {
     if (!this.started) throw new Error('Die Session hat noch nicht begonnen.');
     this.rematchVotes.clear();
+    this.extras = extras;
     return this.emitStart();
   }
 
@@ -510,10 +538,15 @@ export class HostSession extends MultiplayerSession {
       format: this.format,
       seed: randomSeed(),
       // The host rolls the field once, so both devices show the same background.
-      background: background(randomOutdoorScene(), timeOfDay(new Date())),
+      background: this.extras.background ?? background(randomOutdoorScene(), timeOfDay(new Date())),
       ...(this.turnSeconds > 0 ? { turnSeconds: this.turnSeconds } : {}),
       seats: this.seatList.map((s) => assignmentFor(this.mode, s.seat, s.name, s.avatarId)),
-      teams: Object.fromEntries(this.seatList.map((s) => [s.seat, s.team!]))
+      // Multi battles: each player brings their first three.
+      teams: Object.fromEntries(
+        this.seatList.map((s) => [s.seat, this.mode === 'pvp-1v1' ? s.team! : s.team!.slice(0, MULTI_TEAM_SIZE)])
+      ),
+      ...(this.extras.npc ? { npc: this.extras.npc } : {}),
+      ...(this.extras.run ? { run: this.extras.run } : {})
     };
     const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', config };
     this.broadcastMsg(msg);

@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { freshBoosts, freshStatus } from '../../../core/models/pokemon.model';
+import { BattlePokemon, freshBoosts, freshStatus } from '../../../core/models/pokemon.model';
 import { toBattlePokemon } from '../../../core/models/battle-pokemon';
 import { BattleFormat } from '../../../core/battle/battle-format';
 import {
@@ -12,7 +12,9 @@ import {
 } from '../../../core/battle/battle-background';
 import { CustomBattleConfig, rulesToNpcOptions } from '../../../core/models/custom-battle.model';
 import type { GymLeader, RunMember } from '../../../core/models/trainer-run.model';
-import { AudioService } from '../../../core/services/audio.service';
+import { AudioService, BattleMusicTheme } from '../../../core/services/audio.service';
+import { isCoopMode } from '../../../core/battle/engine/events';
+import { coopRunRegions } from '../../../core/multiplayer/coop-run';
 import { CustomBattleService } from '../../../core/services/custom-battle.service';
 import { EliteFourRunService } from '../../../core/services/elite-four-run.service';
 import { GameNameService } from '../../../core/services/game-name.service';
@@ -96,13 +98,9 @@ export class BattleSetupService {
     s.outcome.set(null);
     s.log.set(null);
     s.phase.set('intro');
-    // Gym leader / Elite Four fights get their generation's theme; others a random one.
-    const challengeGen = this.challenge?.svc.region()?.gen;
-    this.audio.startBattleMusic(
-      this.challenge && challengeGen ? { theme: this.challenge.svc.musicTheme, gen: challengeGen } : undefined,
-    );
-
     const mp = this.multiplayer ?? this.rematchLink;
+    this.audio.startBattleMusic(this.runMusic(mp));
+
     if (mp) {
       this.setMultiplayerParties(mp);
       this.opponentRoll = null;
@@ -159,6 +157,17 @@ export class BattleSetupService {
     return INTRO_MS;
   }
 
+  /** Gym leader / Elite Four fights (alone or a coop run) get their generation's theme; others a random one. */
+  private runMusic(mp: BattleLink | null): { theme: BattleMusicTheme; gen: number } | undefined {
+    const run = mp?.config.run;
+    if (run) {
+      const gen = coopRunRegions(run.challenge).find((r) => r.id === run.regionId)?.gen;
+      return gen ? { theme: run.challenge === 'gyms' ? 'arena' : 'elite4', gen } : undefined;
+    }
+    const gen = this.challenge?.svc.region()?.gen;
+    return this.challenge && gen ? { theme: this.challenge.svc.musicTheme, gen } : undefined;
+  }
+
   /** Singles or doubles for this battle. Doubles needs 2+ Pokémon in the player's team. */
   private pickFormat(): BattleFormat {
     if (this.state.debug || this.state.playerTeam().length < 2) return 'singles';
@@ -204,8 +213,8 @@ export class BattleSetupService {
 
   /**
    * Multiplayer: both parties, the format and the seed come from the host's
-   * start config; this device's party stands at the bottom, the other
-   * trainer's at the top. Both sides count PP (two humans).
+   * start config. PvP: this device's party stands at the bottom, the other
+   * trainer's at the top, and both sides count PP (two humans).
    */
   private setMultiplayerParties(link: BattleLink): void {
     const s = this.state;
@@ -216,6 +225,10 @@ export class BattleSetupService {
     const party = (seat: number) => config.teams[seat] ?? [];
     const mons = (seat: number) => party(seat).map((m) => toBattlePokemon(m, (d) => s.hp(d), this.nameFor));
     const sets = (seat: number) => party(seat).map((m) => movesByIds(m.moves, this.moveNameFor));
+    if (isCoopMode(config.mode)) {
+      this.setCoopParties(link, mons, sets);
+      return;
+    }
     s.playerTeam.set(mons(link.me.seat));
     s.playerMovesets.set(sets(link.me.seat));
     s.opponentTeam.set(mons(link.other.seat));
@@ -225,6 +238,38 @@ export class BattleSetupService {
     s.ppSides = { player: true, opponent: true };
     s.npcAvatarId.set(link.other.avatarId);
     s.npcNameOverride.set(link.other.name);
+  }
+
+  /**
+   * Coop: both players share the bottom side, seat 0 on position 0 and seat 1
+   * on position 1, each with their own party (`owners`); the host's NPC stands
+   * at the top. Both devices build the same parties, so the engine's party
+   * indices mean the same everywhere. Only the players count PP.
+   */
+  private setCoopParties(
+    link: BattleLink,
+    mons: (seat: number) => BattlePokemon[],
+    sets: (seat: number) => Move[][],
+  ): void {
+    const s = this.state;
+    const seats = [...link.config.seats].filter((x) => x.side === 'player').sort((a, b) => a.seat - b.seat);
+    s.playerTeam.set(seats.flatMap((x) => mons(x.seat)));
+    s.playerMovesets.set(seats.flatMap((x) => sets(x.seat)));
+    s.owners = { player: seats.flatMap((x) => mons(x.seat).map(() => x.pos ?? 0)), opponent: null };
+    s.activePlayer.set(s.initialActive(s.playerTeam().length, s.owners.player));
+    const npc = link.config.npc;
+    this.setOpponentMons(npc?.team ?? []);
+    if (!s.opponentTeam().length) {
+      s.opponentTeam.set([makeGlurak((d) => s.hp(d), this.nameFor)]);
+      s.opponentMovesets.set([fallbackOpponentMoves(this.moveNameFor)]);
+      s.activeOpponent.set(s.initialActive(1));
+    }
+    s.ppSides = { player: true, opponent: false };
+    s.npcAvatarId.set(npc?.avatarId ?? link.other.avatarId);
+    s.npcNameOverride.set(npc?.name ?? null);
+    // A coop run: status and PP of the shared party from the previous won fight.
+    const carry = link.config.run?.carry;
+    if (carry) this.applyCarry(carry);
   }
 
   /** Roll a fresh NPC party. Size and type constraints come from a Custom Battle
@@ -284,6 +329,8 @@ export class BattleSetupService {
     s.activeOpponent.set(s.initialActive(s.opponentTeam().length));
     s.playerTeam.set(s.derivePlayerTeam());
     s.playerMovesets.set(s.derivePlayerMovesets());
+    s.owners = { player: null, opponent: null };
+    s.ppSides = { player: true, opponent: false };
     s.activePlayer.set(s.initialActive(s.playerTeam().length));
     s.movePp.set({});
     this.applyRunCarry();
@@ -297,9 +344,11 @@ export class BattleSetupService {
    * major status carried over from the previous won fight.
    */
   private applyRunCarry(): void {
-    if (!this.challenge) return;
-    const carry = this.challenge.svc.run()?.carry;
-    if (!carry) return;
+    const carry = this.challenge?.svc.run()?.carry;
+    if (carry) this.applyCarry(carry);
+  }
+
+  private applyCarry(carry: RunCarry): void {
     this.state.playerTeam.update((team) =>
       team.map((p, i) => (carry.status[i] ? { ...p, status: { ...freshStatus(), ...carry.status[i] } } : p))
     );

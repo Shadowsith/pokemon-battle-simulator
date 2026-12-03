@@ -193,7 +193,7 @@ export class MoveResolver extends SupportMoveResolver {
         continue;
       }
       // Whirlwind / Roar fail when there's nobody left to drag in.
-      if (this.damageCalc.isStatusMove(move) && forcesSwitch(move) && !s.bench(t.side).length) {
+      if (this.damageCalc.isStatusMove(move) && forcesSwitch(move) && !s.bench(t.side, t.pos).length) {
         await this.presenter.wait(500);
         s.log.set(L('battle.log.failed'));
         await this.presenter.wait(700);
@@ -475,7 +475,7 @@ export class MoveResolver extends SupportMoveResolver {
     const s = this.state;
     const damaging = !this.damageCalc.isStatusMove(move);
     for (const r of results) {
-      if (!s.alive(r.slot) || r.sub || (damaging && r.dealt <= 0) || !s.bench(r.slot.side).length)
+      if (!s.alive(r.slot) || r.sub || (damaging && r.dealt <= 0) || !s.bench(r.slot.side, r.slot.pos).length)
         continue;
       const name = monRef(s.monAt(r.slot)!);
       await this.presenter.wait(damaging ? 600 : 200);

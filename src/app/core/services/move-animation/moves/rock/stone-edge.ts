@@ -42,7 +42,8 @@ export class StoneEdge {
         frames.push({ transform: `translate(${x}px,${y}px) scale(${0.4 + 0.6 * Math.min(1, t * 3)})`, opacity: Math.min(1, t * 4), offset: (t * circle) / dur });
       }
       const aEnd = a0 + Math.PI * 1.5;
-      frames.push({ transform: `translate(${Math.cos(aEnd) * rx}px,${foot.y - target.y + Math.sin(aEnd) * ry - lift}px) scale(1)`, opacity: 1, offset: (stabAt - 60) / dur });
+      // Hold the end of the circle until the dart (the first rock darts right after circling: never before it ends).
+      frames.push({ transform: `translate(${Math.cos(aEnd) * rx}px,${foot.y - target.y + Math.sin(aEnd) * ry - lift}px) scale(1)`, opacity: 1, offset: Math.max(circle, stabAt - 60) / dur });
       frames.push({ transform: 'translate(0,0) scale(.8)', opacity: 1, offset: stabAt / dur });
       frames.push({ transform: 'translate(0,0) scale(.4)', opacity: 0 });
       parts.push(Fx.anim(rock, frames, { duration: dur, easing: 'linear' }).then(() => rock.remove()));

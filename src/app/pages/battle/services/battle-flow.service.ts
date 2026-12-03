@@ -1,15 +1,17 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
-import { Side, Slot } from '../../../core/battle/battle-format';
+import { Side, Slot, SlotPos } from '../../../core/battle/battle-format';
 import { BattleEngine } from '../../../core/battle/engine/battle-engine';
 import { BroadcastPresenter, FanOutPresenter } from '../../../core/battle/engine/broadcast-presenter';
 import { EventPlayer } from '../../../core/battle/engine/event-player';
-import { BattleView, WireRequest } from '../../../core/battle/engine/events';
+import { BattleView, WireRequest, isCoopMode } from '../../../core/battle/engine/events';
 import { viewOf } from '../../../core/battle/engine/battle-view';
+import { SideController } from '../../../core/battle/engine/controller';
 import { NpcController } from '../../../core/battle/engine/npc-controller';
 import { Perspective } from '../../../core/battle/engine/perspective';
 import { RemoteController, answerRequest } from '../../../core/battle/engine/remote-controller';
 import { MoveResolver } from '../../../core/battle/engine/resolver/move-resolver';
+import { SplitController } from '../../../core/battle/engine/split-controller';
 import { L } from '../../../core/battle/log-line';
 import { MOVE_LIBRARY, Move } from '../../../core/models/move.model';
 import { BattleLink } from '../../../core/multiplayer/battle-link';
@@ -29,8 +31,10 @@ import { LocalController } from './local-controller.service';
  *
  * - Single player: the {@link BattleEngine} runs here, the player through
  *   the menu, the NPC through the AI.
- * - Multiplayer host: the same, but the other side is a
- *   {@link RemoteController} and every presenter call also goes to the guest.
+ * - Multiplayer host: the same, but the guest's part is a
+ *   {@link RemoteController} (PvP: the other side; coop: position 1 of the
+ *   player's side, through a {@link SplitController}, against the NPC) and
+ *   every presenter call also goes to the guest.
  * - Multiplayer guest: no engine; an {@link EventPlayer} replays the host's
  *   events and the host's questions go to the menu.
  */
@@ -51,6 +55,10 @@ export class BattleFlowService {
   private broadcast: BroadcastPresenter | null = null;
   /** Multiplayer host: the guest's side controller, to ask whether it is still deciding. */
   private remote: RemoteController | null = null;
+  /** Coop host: the player side split by position (this device / the guest). */
+  private split: SplitController | null = null;
+  /** Coop host: the guest is gone and the AI plays its position (no "waiting" banner then). */
+  readonly partnerReplaced = signal(false);
   /** Multiplayer guest: the question the menu is answering right now. */
   private openRequest: string | null = null;
   /** Guest: gave up before the host's question arrived; the next request is answered with the forfeit. */
@@ -82,22 +90,31 @@ export class BattleFlowService {
     this.openRequest = null;
     this.forfeitPending = false;
     const host = this.link?.host ? this.link : null;
-    let opponent: NpcController | RemoteController = new NpcController(this.state, this.calc, 'opponent', (ms) =>
-      this.dom.wait(ms),
-    );
+    const npc = new NpcController(this.state, this.calc, 'opponent', (ms) => this.dom.wait(ms));
+    let controllers: Record<Side, SideController> = { player: this.local, opponent: npc };
+    this.split = null;
+    this.partnerReplaced.set(false);
     if (host) {
       const turnMs = (host.config.turnSeconds ?? 0) * 1000;
       const broadcast = new BroadcastPresenter(this.state, (e) => host.sendEvent(e));
       const remote = new RemoteController(
         host.other.side,
         (r) => host.sendRequest(r),
-        () => broadcast.seq,
-        () => this.endBy(host.other.side),
+        () => broadcast.settledSeq(),
+        () => this.endBy(host.other.side, host.other.name),
         turnMs,
       );
       this.broadcast = broadcast;
       this.remote = remote;
-      opponent = remote;
+      if (isCoopMode(host.config.mode)) {
+        const byPos: SideController[] = [];
+        byPos[host.me.pos ?? 0] = this.local;
+        byPos[host.other.pos ?? 1] = remote;
+        this.split = new SplitController(byPos);
+        controllers = { player: this.split, opponent: npc };
+      } else {
+        controllers = { player: this.local, opponent: remote };
+      }
       // A reconnecting guest gets the full view plus the missed events; then the open question goes out again.
       host.setSnapshotProvider(() => viewOf(this.state));
       this.battleSubs.add(host.answers$.subscribe(({ requestId, answer }) => remote.receive(requestId, answer)));
@@ -112,7 +129,7 @@ export class BattleFlowService {
     this.engine = new BattleEngine(
       this.state,
       this.broadcast ? new FanOutPresenter(this.dom, this.broadcast) : this.dom,
-      { player: this.local, opponent },
+      controllers,
       this.calc,
       this.statusSvc,
       this.statSvc,
@@ -160,7 +177,7 @@ export class BattleFlowService {
 
     s.isAnimating.set(true);
     s.phase.set('fight');
-    if (this.link) this.local.waitingPrompt = L('battle.log.waitingFor', { npc: s.npcName() });
+    if (this.link) this.local.waitingPrompt = L('battle.log.waitingFor', { npc: this.link.other.name });
     if (this.link && !this.link.host) {
       if (!this.mirroring) void this.mirror(this.link); // playback normally already runs since startBattle
     } else {
@@ -200,17 +217,33 @@ export class BattleFlowService {
     return this.engine.switchOutsAfterMove();
   }
 
-  /** `side` gives up (the player here, or the guest through its answer). */
-  private endBy(side: Side): void {
+  /**
+   * `side` gives up (the player here, or the guest through its answer). A coop
+   * partner standing on this device's side is named: "X hat aufgegeben."
+   */
+  private endBy(side: Side, by?: string): void {
     if (this.state.phase() !== 'fight') return;
     this.engine.forfeit(side);
+    if (by && side === 'player' && this.link && isCoopMode(this.link.config.mode)) {
+      this.state.log.set(L('battle.log.forfeitOther', { npc: by }));
+    }
     this.broadcast?.flush();
     this.finish();
   }
 
-  /** Host: the guest stopped answering - it loses the battle. */
+  /** Host: the guest stopped answering - PvP: it loses the battle; coop: the AI takes over its position. */
   private guestLost(): void {
     if (this.state.phase() !== 'fight' || !this.link) return;
+    if (this.split && this.remote) {
+      this.split.replace(
+        (this.link.other.pos ?? 1) as SlotPos,
+        new NpcController(this.state, this.calc, 'player', (ms) => this.dom.wait(ms)),
+      );
+      this.remote.abandon();
+      this.partnerReplaced.set(true);
+      this.state.setPrompt(L('multiplayer.partnerTakenOver', { name: this.link.other.name }));
+      return;
+    }
     this.engine.forfeit(this.link.other.side);
     this.state.log.set(L('multiplayer.connectionLost', { npc: this.state.npcName() }));
     this.finish();
@@ -229,7 +262,8 @@ export class BattleFlowService {
   /** Guest: replay the host's battle until it is decided. */
   private async mirror(link: BattleLink): Promise<void> {
     this.mirroring = true;
-    const view = new Perspective(link.me.side, () => this.state.npcName());
+    const coop = isCoopMode(link.config.mode);
+    const view = new Perspective(link.me.side, () => this.state.npcName(), coop ? () => link.other.name : null);
     const player = new EventPlayer(
       this.state,
       this.dom,
@@ -271,6 +305,11 @@ export class BattleFlowService {
   /** The battle is decided: drop open questions and close the menu. */
   private finish(): void {
     const s = this.state;
+    // Coop run host: the run moves on (or ends) with this fight's outcome.
+    if (this.link?.host && this.link.config.run && s.phase() === 'result') {
+      const won = s.outcome() === 'win';
+      this.session.recordRunOutcome(this.link.config.run.index, won, won ? this.setup.snapshotRunCarry() : null);
+    }
     this.local.cancel();
     s.isAnimating.set(false);
     s.menuState.set('main');

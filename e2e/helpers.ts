@@ -52,6 +52,12 @@ export async function pickFirstMove(page: Page): Promise<void> {
   await page.locator('.action-panel .menu-btn:not([disabled])').first().click(); // "Kampf"
   await page.locator('.move-btn').first().waitFor();
   await page.locator('.move-btn:not([disabled])').first().click();
+  // Doubles: a single-target move asks for its target; take the first foe.
+  const foe = page.locator('.target-entry:not(.ally)').first();
+  await foe
+    .waitFor({ timeout: 1500 })
+    .then(() => foe.click())
+    .catch(() => undefined);
   await waitSettled(page, before);
 }
 
@@ -88,10 +94,18 @@ export async function fieldHp(page: Page): Promise<string> {
   return JSON.stringify([await hpBars(page, 'player'), await hpBars(page, 'opponent')]);
 }
 
-/** Both battle pages show the same HP: the guest sees the battle mirrored, so the
- *  host's player side is the guest's opponent side and vice versa. */
-export async function expectInSync(host: Page, guest: Page): Promise<void> {
+/**
+ * Both battle pages show the same HP. PvP: the guest sees the battle mirrored,
+ * so the host's player side is the guest's opponent side and vice versa.
+ * Coop (`mirrored` false): both players stand on the same side.
+ */
+export async function expectInSync(host: Page, guest: Page, mirrored = true): Promise<void> {
+  const [mine, theirs] = mirrored ? (['opponent', 'player'] as const) : (['player', 'opponent'] as const);
   await expect
-    .poll(async () => JSON.stringify([await hpBars(host, 'player'), await hpBars(host, 'opponent')]))
-    .toEqual(JSON.stringify([await hpBars(guest, 'opponent'), await hpBars(guest, 'player')]));
+    .poll(async () => {
+      const h = JSON.stringify([await hpBars(host, 'player'), await hpBars(host, 'opponent')]);
+      const g = JSON.stringify([await hpBars(guest, mine), await hpBars(guest, theirs)]);
+      return h === g ? 'in sync' : `host ${h} ≠ guest ${g}`;
+    })
+    .toBe('in sync');
 }

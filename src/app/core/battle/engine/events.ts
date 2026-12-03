@@ -3,6 +3,7 @@ import { BattleBackground } from '../battle-background';
 import { LogLine } from '../log-line';
 import { BattlePokemon } from '../../models/pokemon.model';
 import { TeamPokemon } from '../../models/team.model';
+import type { RunCarry } from '../../services/trainer-run.service';
 import { BattlePhase } from './types';
 
 /**
@@ -139,6 +140,45 @@ export interface SeatAssignment {
 
 export type MultiplayerMode = 'pvp-1v1' | 'pvp-2v2' | 'coop' | 'coop-run';
 
+/** Pokémon each player brings into a multi battle (coop, 2 vs 2), as in the games. */
+export const MULTI_TEAM_SIZE = 3;
+
+/** One NPC party member on the wire: species, moves (showdown ids) and item. */
+export interface NpcMon {
+  speciesNum: number;
+  name: string;
+  types: string[];
+  moves: string[];
+  item: string | null;
+}
+
+/** Coop: the NPC trainer both players fight (rolled by the host, or a coop run's authored trainer). */
+export interface NpcTrainer {
+  avatarId: string;
+  /** An authored trainer's name; absent = named after the avatar. */
+  name?: string;
+  team: NpcMon[];
+}
+
+/** Which run a coop run goes through: the Top-Vier or the gym leaders. */
+export type CoopChallenge = 'elite-four' | 'gyms';
+
+/** Coop run: the run's choice, as the lobby shows it. */
+export interface CoopRunChoice {
+  challenge: CoopChallenge;
+  regionId: string;
+}
+
+/** Coop run: which fight of the run this battle is, and what carries over into it. */
+export interface CoopRunLeg extends CoopRunChoice {
+  /** Index of this fight's trainer in the region's roster. */
+  index: number;
+  /** Fights in the run. */
+  total: number;
+  /** Status and PP of the players' shared party from the previous won fight; null on the first. */
+  carry: RunCarry | null;
+}
+
 /** The `start` payload: everything a guest needs to set up the battle screen. */
 export interface EngineConfig {
   sessionId: string;
@@ -151,8 +191,17 @@ export interface EngineConfig {
   /** Optional turn timer in seconds (0/absent = off); when it runs out, the engine's AI picks. */
   turnSeconds?: number;
   seats: SeatAssignment[];
-  /** Sanitised teams per seat (the host validated them in the lobby). */
+  /** Sanitised teams per seat (the host validated them in the lobby; multi battles: at most {@link MULTI_TEAM_SIZE}). */
   teams: Record<number, TeamPokemon[]>;
+  /** Coop: the NPC on the other side. */
+  npc?: NpcTrainer;
+  /** Coop run: this fight's place in the run. */
+  run?: CoopRunLeg;
+}
+
+/** Coop modes: both players on the player side, against an NPC. */
+export function isCoopMode(mode: MultiplayerMode): boolean {
+  return mode === 'coop' || mode === 'coop-run';
 }
 
 /** A compact, serialisable view of a seat's team for the lobby list. */

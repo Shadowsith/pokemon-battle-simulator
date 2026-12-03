@@ -35,6 +35,16 @@ export class BroadcastPresenter implements BattlePresenter {
   }
 
   /**
+   * The last event once everything is sent: a question to the guest carries
+   * this as `afterSeq`, so its screen also shows changes made after the last
+   * presenter call (end-of-turn HP, items) before it decides.
+   */
+  settledSeq(): number {
+    this.flush();
+    return this.lastSeq;
+  }
+
+  /**
    * Begin a call whose state change lands mid-animation: the returned
    * function is called right after that change and sends the event with it.
    */

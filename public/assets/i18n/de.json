@@ -354,7 +354,28 @@
     },
     "connectionLost": "Die Verbindung zu {{npc}} ist abgebrochen.",
     "reconnecting": "Verbindung verloren – warte …",
-    "turnTimer": "Zugzeit: 60 s pro Zug"
+    "turnTimer": "Zugzeit: 60 s pro Zug",
+    "modeLabel": "Modus",
+    "mode": {
+      "pvp-1v1": "PvP 1 gegen 1",
+      "pvp-2v2": "PvP 2 gegen 2",
+      "coop": "Koop gegen NPC",
+      "coop-run": "Koop-Herausforderung"
+    },
+    "coopNote": "Ihr kämpft zu zweit im Doppelkampf gegen einen NPC-Trainer. Jeder bringt die ersten 3 Pokémon seines Teams mit.",
+    "partnerTakenOver": "Die Verbindung zu {{name}} ist abgebrochen – die KI übernimmt.",
+    "challengeLabel": "Herausforderung",
+    "regionLabel": "Region",
+    "challenge": {
+      "elite-four": "Top-Vier",
+      "gyms": "Arenaleiter"
+    },
+    "coopRunNote": "Ihr tretet zu zweit im Doppelkampf gegen die Trainer der Region an, einen nach dem anderen. KP werden nach jedem Kampf geheilt, Statusprobleme und AP bleiben. Eine Niederlage beendet die Herausforderung.",
+    "run": {
+      "next": "Kampf {{n}} von {{total}} gewonnen! Weiter zum nächsten Trainer.",
+      "won": "Herausforderung gemeistert – alle {{total}} Trainer besiegt!",
+      "lost": "Die Herausforderung ist vorbei (Kampf {{n}} von {{total}})."
+    }
   },
   "transfer": {
     "invalidJson": "Die Datei ist kein gültiges JSON.",

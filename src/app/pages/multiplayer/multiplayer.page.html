@@ -18,15 +18,54 @@
     </p>
 
     <ion-select
-      [label]="'multiplayer.format' | translate"
-      [value]="format()"
-      (ionChange)="setFormat($event)"
+      [label]="'multiplayer.modeLabel' | translate"
+      [value]="mode()"
+      (ionChange)="setMode($event)"
       interface="popover"
-      class="mp-format"
+      class="mp-format mp-mode"
     >
-      <ion-select-option value="singles">{{ 'format.singlesShort' | translate }}</ion-select-option>
-      <ion-select-option value="doubles">{{ 'format.doublesShort' | translate }}</ion-select-option>
+      <ion-select-option value="pvp-1v1">{{ 'multiplayer.mode.pvp-1v1' | translate }}</ion-select-option>
+      <ion-select-option value="coop">{{ 'multiplayer.mode.coop' | translate }}</ion-select-option>
+      <ion-select-option value="coop-run">{{ 'multiplayer.mode.coop-run' | translate }}</ion-select-option>
     </ion-select>
+
+    @if (mode() === 'coop-run') {
+      <ion-select
+        [label]="'multiplayer.challengeLabel' | translate"
+        [value]="challenge()"
+        (ionChange)="setChallenge($event)"
+        interface="popover"
+        class="mp-format mp-challenge"
+      >
+        <ion-select-option value="elite-four">{{ 'multiplayer.challenge.elite-four' | translate }}</ion-select-option>
+        <ion-select-option value="gyms">{{ 'multiplayer.challenge.gyms' | translate }}</ion-select-option>
+      </ion-select>
+      <ion-select
+        [label]="'multiplayer.regionLabel' | translate"
+        [value]="regionId()"
+        (ionChange)="setRegion($event)"
+        interface="popover"
+        class="mp-format mp-region"
+      >
+        @for (r of regions(); track r.id) {
+          <ion-select-option [value]="r.id">{{ r.label }}</ion-select-option>
+        }
+      </ion-select>
+    }
+    @if (mode() !== 'pvp-1v1') {
+      <p class="mp-note">{{ (mode() === 'coop-run' ? 'multiplayer.coopRunNote' : 'multiplayer.coopNote') | translate }}</p>
+    } @else {
+      <ion-select
+        [label]="'multiplayer.format' | translate"
+        [value]="format()"
+        (ionChange)="setFormat($event)"
+        interface="popover"
+        class="mp-format"
+      >
+        <ion-select-option value="singles">{{ 'format.singlesShort' | translate }}</ion-select-option>
+        <ion-select-option value="doubles">{{ 'format.doublesShort' | translate }}</ion-select-option>
+      </ion-select>
+    }
 
     <ion-button expand="block" [disabled]="busy()" (click)="host()">{{
       'multiplayer.host' | translate
@@ -40,7 +79,7 @@
       <div class="mp-session">
         <div>
           <strong>{{ s.hostName }}</strong>
-          <small>{{ formatLabel(s.format) }} · {{ s.mode }}</small>
+          <small>{{ formatLabel(s.format) }} · {{ session.modeLabel(s.mode) }}</small>
         </div>
         <ion-button size="small" [disabled]="busy()" (click)="join(s)">{{
           'multiplayer.join' | translate
@@ -54,7 +93,15 @@
 
   @if (session.phase() === 'lobby') {
     @if (session.lobby(); as lobby) {
-      <p class="mp-note">{{ formatLabel(lobby.format) }} · {{ lobby.mode }}</p>
+      <p class="mp-note">{{ formatLabel(lobby.format) }} · {{ session.modeLabel(lobby.mode) }}</p>
+      @if (lobby.run; as run) {
+        <p class="mp-note">{{ runLabel(run) }}</p>
+      }
+      @if (lobby.mode === 'coop' || lobby.mode === 'coop-run') {
+        <p class="mp-note">
+          {{ (lobby.mode === 'coop-run' ? 'multiplayer.coopRunNote' : 'multiplayer.coopNote') | translate }}
+        </p>
+      }
       @for (seat of lobby.seats; track seat.seat) {
         <div class="mp-seat" [class.off]="!seat.connected">
           <img
@@ -110,7 +157,7 @@
         >
           {{ 'multiplayer.turnTimer' | translate }}
         </ion-button>
-        <ion-button expand="block" [disabled]="!session.canStart()" (click)="start()">{{
+        <ion-button expand="block" [disabled]="busy() || !session.canStart()" (click)="start()">{{
           'multiplayer.startBattle' | translate
         }}</ion-button>
       }

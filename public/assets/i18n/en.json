@@ -354,7 +354,28 @@
     },
     "connectionLost": "The connection to {{npc}} was lost.",
     "reconnecting": "Connection lost – waiting …",
-    "turnTimer": "Turn timer: 60 s per move"
+    "turnTimer": "Turn timer: 60 s per move",
+    "modeLabel": "Mode",
+    "mode": {
+      "pvp-1v1": "PvP 1 vs 1",
+      "pvp-2v2": "PvP 2 vs 2",
+      "coop": "Coop vs NPC",
+      "coop-run": "Coop challenge"
+    },
+    "coopNote": "You team up in a double battle against an NPC trainer. Each of you brings the first 3 Pokémon of your team.",
+    "partnerTakenOver": "The connection to {{name}} was lost – the AI takes over.",
+    "challengeLabel": "Challenge",
+    "regionLabel": "Region",
+    "challenge": {
+      "elite-four": "Elite Four",
+      "gyms": "Gym leaders"
+    },
+    "coopRunNote": "You team up in double battles against the region's trainers, one after another. HP is restored after every fight, status problems and PP carry over. One loss ends the challenge.",
+    "run": {
+      "next": "Fight {{n}} of {{total}} won! On to the next trainer.",
+      "won": "Challenge complete – all {{total}} trainers defeated!",
+      "lost": "The challenge is over (fight {{n}} of {{total}})."
+    }
   },
   "transfer": {
     "invalidJson": "The file is not valid JSON.",

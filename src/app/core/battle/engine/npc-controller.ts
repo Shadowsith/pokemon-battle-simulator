@@ -50,7 +50,7 @@ export class NpcController implements SideController {
       hasSubstitute: s.substituteOf(slot) > 0,
       foreseen: new Set(Object.keys(s.futureAttacks)),
       foeReserves: s.bench(otherSide(this.side)).length,
-      ownReserves: s.bench(this.side).length,
+      ownReserves: s.bench(this.side, slot.pos).length,
       rng: s.rng,
     });
     return { kind: 'move', move: choice.move, target: choice.target };

@@ -30,6 +30,7 @@ import { toBattlePokemon } from '../../core/models/battle-pokemon';
 import {
   Side,
   Slot,
+  SlotPos,
   forcesSwitch,
   livingFoes,
   needsTargetChoice,
@@ -55,6 +56,7 @@ import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
 import { MoveHint, PartyEmblem, SlotView } from './battle.types';
 import { SessionService } from '../../core/multiplayer/session.service';
+import { CoopRunLeg } from '../../core/battle/engine/events';
 import { BattleFlowService } from './services/battle-flow.service';
 import { BattleSetupService } from './services/battle-setup.service';
 import { BattleStageService } from './services/battle-stage.service';
@@ -128,6 +130,8 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly inMultiplayer = this.setup.multiplayer !== null;
   /** Multiplayer: false once the peer crossed the grace period (banner during the wait). */
   readonly connected = this.session.connected;
+  /** Coop host: the AI plays the partner who left. */
+  readonly partnerReplaced = this.flow.partnerReplaced;
   /** Multiplayer result screen: this device already confirmed the rematch. */
   readonly rematchRequested = this.session.rematchRequested;
   readonly gymTitle = this.setup.gymTitle;
@@ -363,7 +367,25 @@ export class BattlePage implements OnInit, OnDestroy {
     this.flow.startBattle();
   }
 
-  /** Multiplayer result screen: confirm a rematch; the host starts it once both seats did. */
+  /** Coop run: this fight's place in the run; null outside one. */
+  coopRun(): CoopRunLeg | null {
+    return this.setup.rematchLink?.config.run ?? null;
+  }
+
+  /** Coop run result: the fight was won and another trainer follows. */
+  coopRunContinues(): boolean {
+    const run = this.coopRun();
+    return !!run && this.outcome() === 'win' && run.index + 1 < run.total;
+  }
+
+  /** Coop run result line: the next fight, the run won, or the run over. */
+  coopRunResultKey(): string {
+    const run = this.coopRun();
+    if (this.coopRunContinues()) return 'multiplayer.run.next';
+    return run && this.outcome() === 'win' ? 'multiplayer.run.won' : 'multiplayer.run.lost';
+  }
+
+  /** Multiplayer result screen: confirm a rematch (a coop run: the next fight); the host starts it once both seats did. */
   requestRematch(): void {
     this.session.rematch();
   }
@@ -635,9 +657,19 @@ export class BattlePage implements OnInit, OnDestroy {
     return this.activePlayer().includes(index);
   }
 
+  /** The position the menu decides for: the one being refilled, else the acting one. */
+  private menuPos(): SlotPos {
+    return this.replacingPos() ?? this.actingPos();
+  }
+
+  /** Coop: only this player's own Pokémon are listed (the partner's belong to their position). */
+  isOwnMember(index: number): boolean {
+    return this.state.ownedBy('player', this.menuPos(), index);
+  }
+
   canSwitchTo(index: number): boolean {
     const mon = this.playerTeam()[index];
-    if (!mon || mon.currentHp <= 0 || this.activePlayer().includes(index)) return false;
+    if (!mon || mon.currentHp <= 0 || this.activePlayer().includes(index) || !this.isOwnMember(index)) return false;
     if (this.replacingPos() !== null) return true;
     // Not already picked to come in by the partner's command this turn.
     return !this.state.commands().some((c) => c?.kind === 'switch' && c.to === index);

@@ -2,14 +2,18 @@ import { Injectable, OnDestroy, computed, inject, isDevMode, signal } from '@ang
 import { Capacitor } from '@capacitor/core';
 import { Subject, Subscription } from 'rxjs';
 import { BattleFormat } from '../battle/battle-format';
-import { EngineConfig } from '../battle/engine/events';
+import { CoopRunChoice, EngineConfig, MULTI_TEAM_SIZE, MultiplayerMode, NpcTrainer } from '../battle/engine/events';
+import type { RunCarry } from '../services/trainer-run.service';
 import { trainerLabel } from '../models/trainer.model';
 import { DexDataService } from '../services/dex-data.service';
 import { LanguageService } from '../services/language.service';
+import { NpcTeamService } from '../services/npc-team.service';
+import { TrainerRosterService } from '../services/trainer-roster.service';
 import { SettingsService } from '../services/settings.service';
 import { TeamService } from '../services/team.service';
 import { BattleLink } from './battle-link';
 import { BroadcastChannelTransport } from './broadcast-channel-transport';
+import { CoopRun, StartExtras } from './coop-run';
 import { LobbyMessage } from './protocol';
 import { ClientSession, HostSession, MultiplayerSession } from './session';
 import { MultiplayerTransport, SessionInfo } from './transport';
@@ -69,6 +73,8 @@ export class SessionService implements OnDestroy {
   private readonly teams = inject(TeamService);
   private readonly dex = inject(DexDataService);
   private readonly lang = inject(LanguageService);
+  private readonly npcTeam = inject(NpcTeamService);
+  private readonly roster = inject(TrainerRosterService);
 
   readonly phase = signal<MultiplayerPhase>('idle');
   readonly discovered = signal<SessionInfo[]>([]);
@@ -97,6 +103,8 @@ export class SessionService implements OnDestroy {
   });
 
   private session: MultiplayerSession | null = null;
+  /** Host, coop run: the run's progress (kept for this session only). */
+  private coopRun: CoopRun | null = null;
   /** The started battle, until the battle page takes it. */
   private link: BattleLink | null = null;
   private linkTaken = false;
@@ -131,23 +139,37 @@ export class SessionService implements OnDestroy {
     );
   }
 
-  /** Host a 1-vs-1 session (LAN, singles or doubles); `turnSeconds` enables the optional turn timer. */
-  async host(format: BattleFormat, turnSeconds?: number): Promise<void> {
+  /**
+   * Host a session: PvP 1 vs 1 (singles or doubles), coop against an NPC, or a
+   * coop run through `run` (coop is always doubles); `turnSeconds` enables the
+   * optional turn timer.
+   */
+  async host(
+    mode: 'pvp-1v1' | 'coop' | 'coop-run',
+    format: BattleFormat,
+    turnSeconds?: number,
+    run?: CoopRunChoice,
+  ): Promise<void> {
     this.reset();
+    const coopRun = mode === 'coop-run' ? new CoopRun(run ?? { challenge: 'elite-four', regionId: 'kanto' }) : null;
     const session = new HostSession({
       transport: this.ensureTransport(),
       role: 'host',
       name: this.playerName(),
       avatarId: this.settings.trainerAvatar(),
       appVersion: APP_VERSION,
-      mode: 'pvp-1v1',
-      format,
+      mode,
+      format: mode === 'pvp-1v1' ? format : 'doubles',
+      run: coopRun?.choice,
       maxSeats: 2,
       turnSeconds,
       legalMoves: (speciesId) => this.dex.legalMoves(speciesId),
     });
     this.bind(session);
     this.session = session;
+    this.coopRun = coopRun;
+    // A coop run goes on with the next trainer once both confirmed "Weiter".
+    if (coopRun) session.nextStart = () => coopRun.next();
     this.isHost.set(true);
     await session.open();
     this.phase.set('lobby');
@@ -195,14 +217,44 @@ export class SessionService implements OnDestroy {
     else if (this.session instanceof ClientSession) this.session.setReady(on);
   }
 
-  /** Host only: start the battle once every seat is ready. */
-  start(): void {
-    if (!(this.session instanceof HostSession)) return;
+  /** Host only: start the battle once every seat is ready (coop: after rolling the NPC; a coop run: its first trainer). */
+  async start(): Promise<void> {
+    const session = this.session;
+    if (!(session instanceof HostSession)) return;
     try {
-      this.session.start();
+      let extras: StartExtras = {};
+      if (this.coopRun) extras = this.coopRun.next() ?? {};
+      else if (session.mode === 'coop') extras = { npc: await this.rollNpc(session.seatList.length * MULTI_TEAM_SIZE) };
+      if (this.session !== session) return; // left while rolling
+      session.start(extras);
     } catch (e) {
       this.setError(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  /** Host, coop run: the outcome of fight `index` (status and PP of the shared party carry over after a win). */
+  recordRunOutcome(index: number, won: boolean, carry: RunCarry | null): void {
+    this.coopRun?.record(index, won, carry);
+  }
+
+  /** Coop: a random NPC trainer with a party of `size` (the players' Pokémon together). */
+  private async rollNpc(size: number): Promise<NpcTrainer> {
+    const [avatarId, team] = await Promise.all([this.roster.randomId(), this.npcTeam.generate(size)]);
+    return {
+      avatarId,
+      team: team.map((m) => ({
+        speciesNum: m.dexId,
+        name: m.name,
+        types: m.types,
+        moves: m.moves.map((mv) => mv.showdownId),
+        item: m.item,
+      })),
+    };
+  }
+
+  /** Lobby label of a session mode. */
+  modeLabel(mode: MultiplayerMode): string {
+    return this.lang.t(`multiplayer.mode.${mode}`);
   }
 
   /**
@@ -261,6 +313,7 @@ export class SessionService implements OnDestroy {
     this.subs.unsubscribe();
     this.subs = new Subscription();
     this.session = null;
+    this.coopRun = null;
     this.phase.set('idle');
     this.lobby.set(null);
     this.seat.set(-1);
@@ -279,6 +332,7 @@ export class SessionService implements OnDestroy {
         this.link = new BattleLink(session, config, session instanceof ClientSession ? session.seat : 0);
         this.startConfig.set(config);
         this.phase.set('battle');
+        this.rematchRequested.set(false); // a new battle: "Revanche" / "Weiter" may be confirmed again
         // A battle page already took the first start: this is a rematch, hand it to that page.
         if (this.linkTaken) this.rematchSub.next(config);
       }),

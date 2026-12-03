@@ -1,6 +1,7 @@
 import { BattleFormat } from '../battle/battle-format';
 import {
   BattleEvent,
+  CoopRunChoice,
   EngineCommand,
   EngineConfig,
   MultiplayerMode,
@@ -114,6 +115,8 @@ export interface LobbyMessage {
   mode: MultiplayerMode;
   format: BattleFormat;
   seats: LobbySeat[];
+  /** Coop run: the challenge and region. */
+  run?: CoopRunChoice;
 }
 export interface TeamRejectedMessage {
   v: number;

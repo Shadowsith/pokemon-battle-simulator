@@ -58,6 +58,14 @@ export class RemoteController implements SideController {
     if (this.pending) this.send(this.pending.request);
   }
 
+  /** The guest is gone for good: settle the open question with an unusable answer, so the engine's AI picks. */
+  abandon(): void {
+    const pending = this.pending;
+    this.pending = null;
+    this.clearTurnTimer();
+    pending?.resolve(pending.request.kind === 'commands' ? { kind: 'commands', cmds: [] } : { kind: 'pick', partyIdx: -1 });
+  }
+
   /** The guest's answer to request `requestId`; stale or unknown answers are ignored. */
   receive(requestId: string, answer: WireAnswer): void {
     const pending = this.pending;

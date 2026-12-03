@@ -85,7 +85,7 @@ describe('multiplayer battle (host engine → guest replay)', () => {
           remote.receive(req.requestId, wire(answer));
         })();
       },
-      () => broadcast.seq,
+      () => broadcast.settledSeq(),
       () => {
         engine.forfeit('opponent');
         broadcast.flush();
@@ -203,5 +203,18 @@ describe('Perspective', () => {
   it('mirrors a view patch: parties, substitutes and the outcome', () => {
     const patch = guest.view({ activePlayer: [0], substitutes: { p0: 75 }, outcome: 'win' });
     expect(patch).toEqual({ activeOpponent: [0], substitutes: { o0: 75 }, outcome: 'loss' });
+  });
+});
+
+describe('BroadcastPresenter.settledSeq', () => {
+  it('sends a change made after the last call before a question goes out', async () => {
+    const state = new BattleState(new DamageCalcService());
+    const sent: BattleEvent[] = [];
+    const broadcast = new BroadcastPresenter(state, (e) => sent.push(e));
+    await broadcast.wait(10);
+    expect(broadcast.settledSeq()).toBe(1); // nothing new: no extra event
+    state.log.set(L('battle.log.failed')); // e.g. an end-of-turn line with no call after it
+    expect(broadcast.settledSeq()).toBe(2);
+    expect(sent.at(-1)).toEqual({ seq: 2, call: null, patch: { log: L('battle.log.failed') } });
   });
 });

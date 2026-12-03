@@ -3,6 +3,7 @@ import { BattleEvent, EngineConfig } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
 import { LobbyMessage, PROTOCOL_VERSION, encodeMessage } from './protocol';
 import { LoopbackNetwork, LoopbackTransport } from './loopback-transport';
+import { CoopRun } from './coop-run';
 import { ClientSession, HostSession } from './session';
 
 const APP = '1.0.0';
@@ -106,6 +107,76 @@ describe('multiplayer session over loopback', () => {
     await sleep(0);
     const guest = lobbies.at(-1)!.seats.find((s) => s.seat === 1)!;
     expect(guest.teamPreview).toEqual({ count: 1, species: [6], items: ['leftovers'] });
+    await host.close();
+    await client.close();
+  });
+
+  it('coop start: both players on the player side, three Pokémon each, plus the NPC', async () => {
+    const { host, client } = await setup({ mode: 'coop', format: 'doubles' });
+    await client.join();
+    const six = Array.from({ length: 6 }, () => team[0]);
+    expect(await host.setLocalTeam(six)).toBeNull();
+    client.setTeam(six);
+    await sleep(0);
+    client.setReady(true);
+    await sleep(0);
+
+    const npc = {
+      avatarId: 'brock',
+      team: [{ speciesNum: 74, name: 'Kleinstein', types: ['Rock', 'Ground'], moves: ['tackle'], item: null }]
+    };
+    const started = firstValueFrom(client.start$);
+    const config = host.start({ npc });
+    expect(await started).toEqual(config);
+    expect(config.mode).toBe('coop');
+    expect(config.seats.map((s) => [s.seat, s.side, s.pos])).toEqual([
+      [0, 'player', 0],
+      [1, 'player', 1]
+    ]);
+    expect(config.teams[0].length).toBe(3);
+    expect(config.teams[1].length).toBe(3);
+    expect(config.npc).toEqual(npc);
+    // A rematch keeps the NPC.
+    expect(host.restart().npc).toEqual(npc);
+    await host.close();
+    await client.close();
+  });
+
+  it('coop run: "Weiter" from both seats starts the next trainer; nothing follows a lost run', async () => {
+    const choice = { challenge: 'gyms' as const, regionId: 'kanto' };
+    const { host, client } = await setup({ mode: 'coop-run', format: 'doubles', run: choice });
+    const lobbies: LobbyMessage[] = [];
+    client.lobby$.subscribe((l) => lobbies.push(l));
+    await client.join();
+    expect(lobbies.at(-1)?.run).toEqual(choice);
+    expect(await host.setLocalTeam(team)).toBeNull();
+    client.setTeam(team);
+    await sleep(0);
+    client.setReady(true);
+    await sleep(0);
+
+    const run = new CoopRun(choice);
+    host.nextStart = () => run.next();
+    const starts: EngineConfig[] = [];
+    client.start$.subscribe((c) => starts.push(c));
+    host.start(run.next()!);
+    await sleep(0);
+    expect(starts[0].run?.index).toBe(0);
+    expect(starts[0].background?.scene).toBe(run.next()!.background!.scene);
+
+    run.record(0, true, null);
+    host.setLocalRematch(true);
+    client.setRematch(true);
+    await sleep(0);
+    expect(starts.length).toBe(2);
+    expect(starts[1].run?.index).toBe(1);
+    expect(starts[1].npc?.name).toBe(run.member.name);
+
+    run.record(1, false, null);
+    host.setLocalRematch(true);
+    client.setRematch(true);
+    await sleep(0);
+    expect(starts.length).toBe(2); // the run is over: no further start
     await host.close();
     await client.close();
   });

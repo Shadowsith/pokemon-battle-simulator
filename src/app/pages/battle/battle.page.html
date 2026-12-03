@@ -50,6 +50,19 @@
           <ion-button (click)="continueRun()">{{
             'battle.result.continue' | translate
           }}</ion-button>
+        } @else if (coopRun(); as run) {
+          <p class="trainer-text">{{ logText() }}</p>
+          <p class="trainer-text run-result">
+            {{ coopRunResultKey() | translate: { n: run.index + 1, total: run.total } }}
+          </p>
+          @if (coopRunContinues()) {
+            <ion-button [disabled]="rematchRequested()" (click)="requestRematch()">{{
+              'battle.result.continue' | translate
+            }}</ion-button>
+          }
+          <ion-button fill="outline" (click)="toTeamSelect()">{{
+            'battle.result.toSelect' | translate
+          }}</ion-button>
         } @else if (inMultiplayer) {
           <p class="trainer-text">{{ logText() }}</p>
           <ion-button [disabled]="rematchRequested()" (click)="requestRematch()">{{
@@ -69,7 +82,7 @@
   }
 
   <div class="battle-layout" #layout>
-    @if (inMultiplayer && !connected()) {
+    @if (inMultiplayer && !connected() && !partnerReplaced()) {
       <div class="connection-banner">{{ 'multiplayer.reconnecting' | translate }}</div>
     }
     <div class="field-slot" #fieldSlot>
@@ -415,7 +428,8 @@
             @case ('pokemon') {
               <div class="submenu">
                 <div class="party-list">
-                  @for (pokemon of playerTeam(); track pokemon.dexId; let i = $index) {
+                  @for (pokemon of playerTeam(); track $index; let i = $index) {
+                    @if (isOwnMember(i)) {
                     <button
                       type="button"
                       class="party-entry"
@@ -451,6 +465,7 @@
                         ></div>
                       </div>
                     </button>
+                    }
                   }
                 </div>
                 @if (replacingPos() === null) {

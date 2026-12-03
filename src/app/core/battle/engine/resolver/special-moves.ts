@@ -234,7 +234,7 @@ export class SpecialMoveResolver extends ResolverBase {
     const s = this.state;
     s.log.set(L('battle.log.usesMove', { name: monRef(s.monAt(user)!), move: moveRef(move) }));
     this.presenter.moveSound(move);
-    if (!s.bench(user.side).length) {
+    if (!s.bench(user.side, user.pos).length) {
       await this.presenter.wait(500);
       s.log.set(L('battle.log.failed'));
       await this.presenter.wait(700);

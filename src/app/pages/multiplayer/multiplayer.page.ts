@@ -1,8 +1,10 @@
-import { Component, OnInit, effect, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonButton, IonContent, IonSelect, IonSelectOption } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import { BattleFormat } from '../../core/battle/battle-format';
+import { CoopChallenge, CoopRunChoice } from '../../core/battle/engine/events';
+import { coopRunRegions } from '../../core/multiplayer/coop-run';
 import { frontSpritePath } from '../../core/models/pokemon.model';
 import { LanguageService } from '../../core/services/language.service';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
@@ -32,6 +34,12 @@ export class MultiplayerPage implements OnInit {
   private readonly trainerImages = inject(TrainerImageService);
   readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly format = signal<BattleFormat>('singles');
+  /** PvP 1 vs 1, or coop: both players together against an NPC / through a run (doubles, 3 Pokémon each). */
+  readonly mode = signal<'pvp-1v1' | 'coop' | 'coop-run'>('pvp-1v1');
+  /** Coop run: Top-Vier or the gym leaders, and the region. */
+  readonly challenge = signal<CoopChallenge>('elite-four');
+  readonly regionId = signal('kanto');
+  readonly regions = computed(() => coopRunRegions(this.challenge()));
   /** Host lobby option: turn timer of 60 s per decision (off by default). */
   readonly turnTimer = signal(false);
   readonly busy = signal(false);
@@ -51,7 +59,8 @@ export class MultiplayerPage implements OnInit {
   async host(): Promise<void> {
     this.busy.set(true);
     try {
-      await this.session.host(this.format(), this.turnTimer() ? 60 : undefined);
+      const run: CoopRunChoice = { challenge: this.challenge(), regionId: this.regionId() };
+      await this.session.host(this.mode(), this.format(), this.turnTimer() ? 60 : undefined, run);
     } catch (e) {
       this.session.setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -73,12 +82,40 @@ export class MultiplayerPage implements OnInit {
     if (value === 'singles' || value === 'doubles') this.format.set(value);
   }
 
+  setMode(ev: Event): void {
+    const value = (ev as CustomEvent<{ value: string }>).detail.value;
+    if (value === 'pvp-1v1' || value === 'coop' || value === 'coop-run') this.mode.set(value);
+  }
+
+  setChallenge(ev: Event): void {
+    const value = (ev as CustomEvent<{ value: string }>).detail.value;
+    if (value !== 'elite-four' && value !== 'gyms') return;
+    this.challenge.set(value);
+    if (!this.regions().some((r) => r.id === this.regionId())) this.regionId.set(this.regions()[0]?.id ?? 'kanto');
+  }
+
+  setRegion(ev: Event): void {
+    const value = (ev as CustomEvent<{ value: string }>).detail.value;
+    if (this.regions().some((r) => r.id === value)) this.regionId.set(value);
+  }
+
+  /** Lobby line of a coop run: challenge and region. */
+  runLabel(run: CoopRunChoice): string {
+    const region = coopRunRegions(run.challenge).find((r) => r.id === run.regionId);
+    return `${this.lang.t(`multiplayer.challenge.${run.challenge}`)} · ${region?.label ?? run.regionId}`;
+  }
+
   toggleReady(): void {
     this.session.setReady(!this.session.myReady());
   }
 
-  start(): void {
-    this.session.start();
+  async start(): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.session.start();
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   async leave(): Promise<void> {

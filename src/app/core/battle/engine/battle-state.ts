@@ -87,6 +87,13 @@ export class BattleState {
   /** Sides whose PP are counted: the player, and in multiplayer the other human too. */
   ppSides: Record<Side, boolean> = { player: true, opponent: false };
 
+  /**
+   * Multi battles (coop): the position whose trainer owns each party member,
+   * per side, parallel to the party. null = one trainer runs the whole side.
+   * Replacements only come from the owner's own party. Set with the teams.
+   */
+  owners: Record<Side, SlotPos[] | null> = { player: null, opponent: null };
+
   /** The {@link movePp} key of a party member's move ("<party slot>:<showdownId>" for the player, as run carry stores it). */
   ppKey(side: Side, partyIdx: number, moveId: string): string {
     return side === 'player' ? `${partyIdx}:${moveId}` : `opponent:${partyIdx}:${moveId}`;
@@ -225,9 +232,19 @@ export class BattleState {
     else this.activeOpponent.update(upd);
   }
 
-  /** Leads for a party of `n`: positions 0..(1) take party slots 0..(1). */
-  initialActive(n: number): number[] {
+  /**
+   * Leads for a party of `n`: positions 0..(1) take party slots 0..(1). With
+   * `owners` (a multi battle) each position leads with its owner's first Pokémon.
+   */
+  initialActive(n: number, owners: SlotPos[] | null = null): number[] {
+    if (owners) return positions(this.format()).map((p) => owners.indexOf(p));
     return positions(this.format()).map((p) => (p < n ? p : -1));
+  }
+
+  /** Whether party member `partyIdx` of `side` may stand in position `pos` (multi battles: only its owner's). */
+  ownedBy(side: Side, pos: SlotPos, partyIdx: number): boolean {
+    const owners = this.owners[side];
+    return !owners || owners[partyIdx] === pos;
   }
 
   /** Shallow-merge a patch onto the Pokémon in a slot. */
@@ -288,11 +305,16 @@ export class BattleState {
     this.choiceLocks.update(({ [key]: _gone, ...rest }) => rest);
   }
 
-  /** Party indices of healthy Pokémon on the bench of `side`. */
-  bench(side: Side): number[] {
+  /**
+   * Party indices of healthy Pokémon on the bench of `side`; with `pos`, only
+   * those that may come into that position (a multi battle: its owner's).
+   */
+  bench(side: Side, pos?: SlotPos): number[] {
     const active = this.activeOf(side);
     return this.teamOf(side)
-      .map((p, i) => (p.currentHp > 0 && !active.includes(i) ? i : -1))
+      .map((p, i) =>
+        p.currentHp > 0 && !active.includes(i) && (pos === undefined || this.ownedBy(side, pos, i)) ? i : -1,
+      )
       .filter((i) => i >= 0);
   }
 
