@@ -13,6 +13,7 @@ import { SettingsService } from '../services/settings.service';
 import { TeamService } from '../services/team.service';
 import { BattleLink } from './battle-link';
 import { BroadcastChannelTransport } from './broadcast-channel-transport';
+import { LanTransport } from './lan-transport';
 import { CoopRun, StartExtras } from './coop-run';
 import { LobbyMessage } from './protocol';
 import { ClientSession, HostSession, MultiplayerSession } from './session';
@@ -122,10 +123,10 @@ export class SessionService implements OnDestroy {
 
   private ensureTransport(): MultiplayerTransport {
     if (!this.transport) {
-      if (Capacitor.isNativePlatform()) {
-        throw new Error('LAN-Transport auf nativen Geräten folgt in Phase 3 (Capacitor-Plugin).');
-      }
-      this.transport = new BroadcastChannelTransport();
+      const platform = Capacitor.getPlatform();
+      if (platform === 'android') this.transport = new LanTransport();
+      else if (Capacitor.isNativePlatform()) throw new Error(`LAN-Transport für ${platform} folgt in Phase 3.`);
+      else this.transport = new BroadcastChannelTransport();
     }
     return this.transport;
   }
@@ -197,6 +198,7 @@ export class SessionService implements OnDestroy {
       this.pushLocalTeam();
     } catch (e) {
       await this.leave();
+      this.startDiscovery(); // back in the join list
       this.setError(e instanceof Error ? e.message : String(e)); // after leave(): reset() clears it
     }
   }
@@ -286,8 +288,12 @@ export class SessionService implements OnDestroy {
 
   async leave(): Promise<void> {
     const session = this.session;
+    const transport = this.transport;
     this.reset();
+    // Closing a session closes its transport; the next host / join / discovery opens a fresh one.
+    this.transport = null;
     if (session) await session.close();
+    else await transport?.close();
   }
 
   ngOnDestroy(): void {
@@ -341,8 +347,7 @@ export class SessionService implements OnDestroy {
     this.subs.add(session.teamRejected$.subscribe((r) => this.setError(r)));
     this.subs.add(
       session.peerEvents$.subscribe((ev) => {
-        if (ev.state === 'lost') this.connected.set(false);
-        else this.connected.set(true);
+        this.connected.set(ev.state === 'connected');
       }),
     );
   }

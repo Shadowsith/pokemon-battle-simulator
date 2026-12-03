@@ -4,7 +4,7 @@ import { Side, Slot, SlotPos } from '../../../core/battle/battle-format';
 import { BattleEngine } from '../../../core/battle/engine/battle-engine';
 import { BroadcastPresenter, FanOutPresenter } from '../../../core/battle/engine/broadcast-presenter';
 import { EventPlayer } from '../../../core/battle/engine/event-player';
-import { BattleView, WireRequest, isCoopMode } from '../../../core/battle/engine/events';
+import { BattleView, WireAnswer, WireRequest, isCoopMode } from '../../../core/battle/engine/events';
 import { viewOf } from '../../../core/battle/engine/battle-view';
 import { SideController } from '../../../core/battle/engine/controller';
 import { NpcController } from '../../../core/battle/engine/npc-controller';
@@ -61,6 +61,12 @@ export class BattleFlowService {
   readonly partnerReplaced = signal(false);
   /** Multiplayer guest: the question the menu is answering right now. */
   private openRequest: string | null = null;
+  /**
+   * Guest: the latest question and, once given, its answer. After a reconnect the
+   * host asks again: a question still in the menu is not opened twice, an answered
+   * one gets the same answer again (the first may have been lost in the drop).
+   */
+  private lastRequest: { id: string; answer: WireAnswer | null } | null = null;
   /** Guest: gave up before the host's question arrived; the next request is answered with the forfeit. */
   private forfeitPending = false;
   private readonly subs = new Subscription();
@@ -88,6 +94,7 @@ export class BattleFlowService {
     this.link = this.setup.rematchLink ?? this.setup.multiplayer;
     this.mirroring = false;
     this.openRequest = null;
+    this.lastRequest = null;
     this.forfeitPending = false;
     const host = this.link?.host ? this.link : null;
     const npc = new NpcController(this.state, this.calc, 'opponent', (ms) => this.dom.wait(ms));
@@ -284,12 +291,19 @@ export class BattleFlowService {
       link.answer(request.requestId, { kind: 'forfeit' });
       return;
     }
+    if (this.lastRequest?.id === request.requestId) {
+      if (this.lastRequest.answer) link.answer(request.requestId, this.lastRequest.answer);
+      return;
+    }
+    const asked = { id: request.requestId, answer: null as WireAnswer | null };
+    this.lastRequest = asked;
     await player.played(request.afterSeq);
     if (this.state.phase() !== 'fight') return;
     this.openRequest = request.requestId;
     const answer = await answerRequest(request, this.local, view, (id) => this.moveFor(id));
     if (this.openRequest !== request.requestId) return; // given up meanwhile
     this.openRequest = null;
+    asked.answer = answer;
     link.answer(request.requestId, answer);
   }
 

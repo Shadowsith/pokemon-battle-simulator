@@ -1,4 +1,4 @@
-import { Observable, Subject, Subscription } from 'rxjs';
+import { Observable, Subject, Subscription, firstValueFrom, timeout } from 'rxjs';
 import { BattleFormat, Side, SlotPos } from '../battle/battle-format';
 import { background, randomOutdoorScene, timeOfDay } from '../battle/battle-background';
 import {
@@ -51,6 +51,16 @@ import { validateTeam } from './team-validation';
  */
 
 export type SessionRole = 'host' | 'client';
+
+/**
+ * How the session sees the other side. A dropped connection is only
+ * `interrupted`: the guest reconnects within the grace period. `lost` is
+ * final (grace period over, or the other side left).
+ */
+export interface SessionPeerEvent {
+  peer: PeerId;
+  state: 'connected' | 'interrupted' | 'lost';
+}
 export type SessionPhase = 'idle' | 'lobby' | 'battle' | 'closed';
 
 export interface SessionOptions {
@@ -70,6 +80,8 @@ export interface SessionOptions {
   /** Keepalive: ping every `pingIntervalMs`, peer lost after `graceMs` silence. */
   pingIntervalMs?: number;
   graceMs?: number;
+  /** Guest: pause between reconnect attempts after a dropped connection. */
+  reconnectRetryMs?: number;
   /** Host: optional turn timer in seconds (0/absent = off). */
   turnSeconds?: number;
   /** Host, coop run: the challenge and region, shown in the lobby. */
@@ -84,10 +96,16 @@ export interface SeatState {
   team: TeamPokemon[] | null;
   ready: boolean;
   connected: boolean;
+  /** The guest device's id from its hello, for reattaching after a reconnect. */
+  clientId?: string;
 }
 
 const DEFAULT_PING_MS = 2000;
 const DEFAULT_GRACE_MS = 30000;
+/** Guest: pause between two reconnect attempts. */
+const DEFAULT_RETRY_MS = 2000;
+/** Guest: how long a reconnect attempt waits for the host's welcome. */
+const WELCOME_TIMEOUT_MS = 5000;
 
 export abstract class MultiplayerSession {
   readonly role: SessionRole;
@@ -103,7 +121,7 @@ export abstract class MultiplayerSession {
   readonly acks$: Observable<AckMessage>;
   readonly reject$: Observable<string>;
   readonly teamRejected$: Observable<string>;
-  readonly peerEvents$: Observable<PeerEvent>;
+  readonly peerEvents$: Observable<SessionPeerEvent>;
 
   protected readonly lobbySub = new Subject<LobbyMessage>();
   protected readonly startSub = new Subject<EngineConfig>();
@@ -114,7 +132,7 @@ export abstract class MultiplayerSession {
   protected readonly acksSub = new Subject<AckMessage>();
   protected readonly rejectSub = new Subject<string>();
   protected readonly teamRejectedSub = new Subject<string>();
-  protected readonly peerEventsSub = new Subject<PeerEvent>();
+  protected readonly peerEventsSub = new Subject<SessionPeerEvent>();
 
   private readonly subs = new Subscription();
   private lastSeen = Date.now();
@@ -180,11 +198,36 @@ export abstract class MultiplayerSession {
     this.onPeerLost(peer);
   }
 
-  protected onPeerEvent(ev: PeerEvent): void {
-    if (ev.state === 'connected') this.lostEmitted.delete(ev.peer);
-    this.peerEventsSub.next(ev);
-    if (ev.state === 'lost') this.onPeerLost(ev.peer);
+  /** The other side answers again (host: after its hello; guest: after the welcome). */
+  protected markConnected(peer: PeerId): void {
+    this.lostEmitted.delete(peer);
+    this.peerEventsSub.next({ peer, state: 'connected' });
   }
+
+  /** Was `peer` already declared lost for good? */
+  protected isLost(peer: PeerId | null): boolean {
+    return !!peer && this.lostEmitted.has(peer);
+  }
+
+  protected get isClosed(): boolean {
+    return this.closed;
+  }
+
+  /** Has the other side been heard from within the grace period? */
+  protected withinGrace(): boolean {
+    return Date.now() - this.lastSeen <= (this.opts.graceMs ?? DEFAULT_GRACE_MS);
+  }
+
+  /**
+   * The transport's connections are only a means: a new one counts once the
+   * handshake passed (`markConnected`), and a dropped one only interrupts
+   * until the grace period runs out or the guest is back.
+   */
+  protected onPeerEvent(ev: PeerEvent): void {
+    if (ev.state === 'lost' && !this.closed) this.onConnectionDropped(ev.peer);
+  }
+
+  protected abstract onConnectionDropped(peer: PeerId): void;
 
   private onBytes(peer: PeerId, bytes: Uint8Array): void {
     const now = Date.now();
@@ -366,8 +409,12 @@ export class HostSession extends MultiplayerSession {
       reject('Bitte beide Apps aktualisieren.');
       return;
     }
-    // Reattach a disconnected seat with the same trainer, else take a free seat.
-    const reattached = this.seatList.find((s) => !s.connected && s.name === msg.name && s.avatarId === msg.avatarId);
+    // Reattach the seat of the same device (its clientId; the host may not have noticed the drop
+    // yet) or a disconnected seat with the same trainer, else take a free seat.
+    const reattached =
+      (msg.clientId ? this.seatList.find((s) => s.clientId === msg.clientId) : undefined) ??
+      this.seatList.find((s) => s.seat > 0 && !s.connected && s.name === msg.name && s.avatarId === msg.avatarId);
+    if (reattached?.peer && reattached.peer !== from) this.movePeer(reattached.peer, from);
     let seat = reattached;
     if (!seat) {
       const free = this.maxSeats - this.seats.size;
@@ -389,11 +436,21 @@ export class HostSession extends MultiplayerSession {
     seat.peer = from;
     seat.name = msg.name;
     seat.avatarId = msg.avatarId;
+    seat.clientId = msg.clientId;
     seat.connected = true;
     this.lastPong.set(from, Date.now());
     this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'welcome', sessionId: this.sessionId, seat: seat.seat });
+    this.markConnected(from);
     this.broadcastLobby();
     if (this.started && reattached) this.sendCatchUp(from);
+  }
+
+  /** A reattached guest's old connection: forget its watchdog entry, keep its last ack for the catch-up. */
+  private movePeer(old: PeerId, next: PeerId): void {
+    this.lastPong.delete(old);
+    const ack = this.lastAck.get(old);
+    this.lastAck.delete(old);
+    if (ack !== undefined) this.lastAck.set(next, ack);
   }
 
   /** A reconnecting guest gets the full view, the events it missed, and (via reattach$) the open request again. */
@@ -459,6 +516,15 @@ export class HostSession extends MultiplayerSession {
       seat.connected = false;
       this.broadcastLobby();
     }
+  }
+
+  /** A guest's connection dropped: its seat waits for a reconnect, the watchdog ends it after the grace period. */
+  protected onConnectionDropped(peer: PeerId): void {
+    const seat = this.seatByPeer(peer);
+    if (!seat?.connected) return; // a stale connection of a guest that already reattached
+    seat.connected = false;
+    this.broadcastLobby();
+    this.peerEventsSub.next({ peer, state: 'interrupted' });
   }
 
   private seatByPeer(peer: PeerId): SeatState | undefined {
@@ -585,6 +651,9 @@ export class ClientSession extends MultiplayerSession {
   private welcomeSub = new Subject<WelcomeMessage>();
   private joinResolve: ((w: WelcomeMessage) => void) | null = null;
   private joinReject: ((e: Error) => void) | null = null;
+  private reconnecting = false;
+  /** Sent in every hello, so the host recognizes this device when it reconnects. */
+  private readonly clientId = `cl-${Math.random().toString(36).slice(2, 10)}`;
   readonly joined$: Observable<WelcomeMessage>;
 
   constructor(opts: SessionOptions) {
@@ -612,16 +681,56 @@ export class ClientSession extends MultiplayerSession {
         clearTimeout(timer);
         reject(e);
       };
-      this.sendMsg(this.peerId!, {
-        v: PROTOCOL_VERSION,
-        t: 'hello',
-        protocol: PROTOCOL_VERSION,
-        appVersion: this.opts.appVersion,
-        name: this.opts.name,
-        avatarId: this.opts.avatarId
-      });
+      this.sendHello();
       this.wireKeepalive();
     });
+  }
+
+  private sendHello(): void {
+    this.sendMsg(this.peerId!, {
+      v: PROTOCOL_VERSION,
+      t: 'hello',
+      protocol: PROTOCOL_VERSION,
+      appVersion: this.opts.appVersion,
+      name: this.opts.name,
+      avatarId: this.opts.avatarId,
+      clientId: this.clientId
+    });
+  }
+
+  /** The connection to the host dropped: show it as interrupted and reconnect. */
+  protected onConnectionDropped(peer: PeerId): void {
+    if (peer !== this.peerId || this.seat < 0 || this.reconnecting || this.isLost(peer)) return;
+    this.peerEventsSub.next({ peer, state: 'interrupted' });
+    void this.reconnect();
+  }
+
+  /**
+   * Connect again and say hello until the host welcomes this device back, the
+   * grace period runs out (the keepalive then declares the host lost) or the
+   * session closes. The host reattaches the seat and resends what was missed.
+   */
+  private async reconnect(): Promise<void> {
+    this.reconnecting = true;
+    const retry = this.opts.reconnectRetryMs ?? DEFAULT_RETRY_MS;
+    const target = this.opts.target!;
+    try {
+      while (!this.isClosed && this.withinGrace() && !this.isLost(this.peerId)) {
+        try {
+          this.peerId = await this.transport.connect(target.sessionId);
+          const welcomed = firstValueFrom(this.joined$.pipe(timeout(WELCOME_TIMEOUT_MS)));
+          this.sendHello();
+          await welcomed;
+          this.markConnected(this.peerId);
+          return;
+        } catch {
+          // host not reachable yet, or no welcome: try again
+        }
+        await new Promise((r) => setTimeout(r, retry));
+      }
+    } finally {
+      this.reconnecting = false;
+    }
   }
 
   protected dispatch(msg: Message, _from: PeerId): void {
@@ -634,6 +743,7 @@ export class ClientSession extends MultiplayerSession {
       case 'reject':
         this.rejectSub.next(msg.reason);
         this.joinReject?.(new Error(msg.reason));
+        if (this.reconnecting) this.declareLost(this.hostPeerId()); // the seat is gone
         break;
       case 'lobby':
         this.lobbySub.next(msg);

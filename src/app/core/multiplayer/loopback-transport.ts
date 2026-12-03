@@ -66,6 +66,7 @@ export class LoopbackTransport implements MultiplayerTransport {
   }
 
   connect(sessionId: string): Promise<PeerId> {
+    if (this.closed) return Promise.reject(new Error('transport closed'));
     const host = this.network.hostOf(sessionId);
     if (!host || host === this) return Promise.reject(new Error(`no such session: ${sessionId}`));
     const peerId = this.network.newPeerId();
@@ -92,16 +93,27 @@ export class LoopbackTransport implements MultiplayerTransport {
     return this.peerEvents$.asObservable();
   }
 
-  async close(): Promise<void> {
-    if (this.closed) return;
-    this.closed = true;
-    if (this.advertised) this.network.unregister(this.advertised.sessionId);
-    for (const [id, remote] of this.links) {
+  /** Tests: cut every connection without closing (a Wi-Fi hiccup); the transport can connect again. */
+  drop(): void {
+    this.cutLinks();
+  }
+
+  /** Detach first, then report: a listener may reconnect right away. */
+  private cutLinks(): void {
+    const links = [...this.links];
+    this.links.clear();
+    for (const [id, remote] of links) {
       remote.links.delete(id);
       remote.peerEvents$.next({ peer: id, state: 'lost' });
       this.peerEvents$.next({ peer: id, state: 'lost' });
     }
-    this.links.clear();
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.advertised) this.network.unregister(this.advertised.sessionId);
+    this.cutLinks();
     this.messages$.complete();
     this.peerEvents$.complete();
   }

@@ -46,6 +46,8 @@ export interface HelloMessage {
   appVersion: string;
   name: string;
   avatarId: string;
+  /** Stable per joining device, so the host can give a reconnecting guest its seat back. */
+  clientId?: string;
 }
 export interface SetTeamMessage {
   v: number;
@@ -299,7 +301,11 @@ function guardMessage(raw: unknown): Message | null {
   const msg = raw as unknown as Message;
   switch (msg.t) {
     case 'hello':
-      return num(raw['protocol']) && str(raw['appVersion']) && str(raw['name']) && str(raw['avatarId'])
+      return num(raw['protocol']) &&
+        str(raw['appVersion']) &&
+        str(raw['name']) &&
+        str(raw['avatarId']) &&
+        (raw['clientId'] === undefined || str(raw['clientId']))
         ? (msg as HelloMessage)
         : null;
     case 'setTeam':

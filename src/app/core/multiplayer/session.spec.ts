@@ -1,4 +1,4 @@
-import { firstValueFrom } from 'rxjs';
+import { filter, firstValueFrom } from 'rxjs';
 import { BattleEvent, EngineConfig } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
 import { LobbyMessage, PROTOCOL_VERSION, encodeMessage } from './protocol';
@@ -413,5 +413,73 @@ describe('multiplayer session over loopback', () => {
     expect(typeof (await reattach$)).toBe('string'); // reattach$ carries the reattached peer id
     await host.close();
     await client2.close();
+  });
+  it('auto-reconnect: a dropped guest connects again on its own, gets the missed events and keeps its seat', async () => {
+    const { network, host, info } = await setup();
+    const guestTransport = new LoopbackTransport(network);
+    const client = makeClient(network, info, { transport: guestTransport, reconnectRetryMs: 10 });
+    await client.join();
+    await host.setLocalTeam(team);
+    client.setTeam(team);
+    await sleep(0);
+    client.setReady(true);
+    await sleep(0);
+    host.start();
+    host.snapshotProvider = (seq) => ({ fakeView: true, seq });
+    host.sendEvents(1, [{ seq: 1, call: { m: 'wait', ms: 10 } }]);
+    await sleep(0);
+
+    const hostStates: string[] = [];
+    const guestStates: string[] = [];
+    host.peerEvents$.subscribe((e) => hostStates.push(e.state));
+    client.peerEvents$.subscribe((e) => guestStates.push(e.state));
+    const reattach$ = firstValueFrom(host.reattach$);
+    const snap$ = firstValueFrom(client.snapshot$);
+
+    // A Wi-Fi hiccup: no leave message; the host goes on while the guest is away.
+    guestTransport.drop();
+    expect(host.seatList[1].connected).toBeFalse();
+    const missed: BattleEvent = { seq: 2, call: { m: 'cry', dexId: 6 } };
+    host.sendEvents(2, [missed]);
+    const backlog$ = firstValueFrom(client.events$);
+
+    await reattach$;
+    expect((await snap$).view).toEqual({ fakeView: true, seq: 2 });
+    expect((await backlog$).events).toContain(missed);
+    expect(host.seatList[1].connected).toBeTrue();
+    expect(host.seatList.length).toBe(2);
+    expect(hostStates).toEqual(['interrupted', 'connected']);
+    expect(guestStates).toEqual(['interrupted', 'connected']);
+    await host.close();
+    await client.close();
+  });
+
+  it('auto-reconnect: a host that stays away is lost once the grace period runs out', async () => {
+    const network = new LoopbackNetwork();
+    const hostTransport = new LoopbackTransport(network);
+    const host = new HostSession({
+      transport: hostTransport,
+      role: 'host',
+      name: 'Host',
+      avatarId: 'red',
+      appVersion: APP,
+      legalMoves,
+      pingIntervalMs: 20,
+      graceMs: 1000
+    });
+    const info = await host.open();
+    const client = makeClient(network, info, { pingIntervalMs: 20, graceMs: 120, reconnectRetryMs: 10 });
+    await client.join();
+    const states: string[] = [];
+    client.peerEvents$.subscribe((e) => states.push(e.state));
+    const lost$ = firstValueFrom(client.peerEvents$.pipe(filter((e) => e.state === 'lost')));
+
+    // The host vanishes from the network without a leave message.
+    network.unregister(info.sessionId);
+    hostTransport.drop();
+    await lost$;
+    expect(states).toEqual(['interrupted', 'lost']);
+    await host.close();
+    await client.close();
   });
 });

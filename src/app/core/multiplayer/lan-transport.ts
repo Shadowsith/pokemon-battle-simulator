@@ -1,0 +1,186 @@
+import { PluginListenerHandle } from '@capacitor/core';
+import { BehaviorSubject, Observable, Subject } from 'rxjs';
+import { BattleFormat } from '../battle/battle-format';
+import { MultiplayerMode } from '../battle/engine/events';
+import { encodeFrame, FrameJoiner } from './framing';
+import { LanService, LocalMultiplayer, LocalMultiplayerPlugin } from './local-multiplayer.plugin';
+import { MultiplayerTransport, PeerEvent, PeerId, PeerMessage, SessionInfo } from './transport';
+
+/**
+ * LAN transport over the native `LocalMultiplayer` plugin (same Wi-Fi or a
+ * phone hotspot; docs/multiplayer-concept.md, section D). The host publishes
+ * its `SessionInfo` as DNS-SD TXT records; each message goes over TCP as a
+ * frame (4-byte length + payload, framing.ts), reassembled per peer here.
+ */
+
+const MODES: readonly MultiplayerMode[] = ['pvp-1v1', 'pvp-2v2', 'coop', 'coop-run'];
+const FORMATS: readonly BattleFormat[] = ['singles', 'doubles'];
+/** A DNS-SD TXT entry holds at most 255 bytes; names are cut well below. */
+const MAX_NAME_CHARS = 60;
+
+/** `SessionInfo` as TXT records (string values only). */
+export function sessionToTxt(info: SessionInfo): Record<string, string> {
+  return {
+    id: info.sessionId,
+    name: info.hostName.slice(0, MAX_NAME_CHARS),
+    mode: info.mode,
+    fmt: info.format,
+    seats: String(info.maxSeats),
+    at: String(info.advertisedAt)
+  };
+}
+
+/** Read a resolved service back into a `SessionInfo`; null if it is not one of ours. */
+export function sessionFromTxt(txt: Record<string, string>): SessionInfo | null {
+  const mode = MODES.find((m) => m === txt['mode']);
+  const format = FORMATS.find((f) => f === txt['fmt']);
+  const maxSeats = Number(txt['seats']);
+  if (!txt['id'] || !mode || !format || !Number.isInteger(maxSeats)) return null;
+  return {
+    sessionId: txt['id'],
+    transport: 'lan',
+    hostName: txt['name'] ?? '',
+    mode,
+    format,
+    maxSeats,
+    advertisedAt: Number(txt['at']) || 0
+  };
+}
+
+export function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const CHUNK = 0x8000; // keeps String.fromCharCode below the argument limit
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
+export function fromBase64(data: string): Uint8Array {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+interface Endpoint {
+  info: SessionInfo;
+  host: string;
+  port: number;
+}
+
+export class LanTransport implements MultiplayerTransport {
+  readonly kind = 'lan' as const;
+
+  private readonly messages$ = new Subject<PeerMessage>();
+  private readonly peerEvents$ = new Subject<PeerEvent>();
+  private readonly discovered$ = new BehaviorSubject<SessionInfo[]>([]);
+  /** Resolved hosts by DNS-SD service name. */
+  private readonly endpoints = new Map<string, Endpoint>();
+  private readonly joiners = new Map<PeerId, FrameJoiner>();
+  private readonly listeners: Promise<PluginListenerHandle[]>;
+  private ownSessionId: string | null = null;
+  /** The host joined last: a reconnect falls back to it while DNS-SD has not found the host again. */
+  private joined: Endpoint | null = null;
+  private discovering = false;
+  private closed = false;
+
+  constructor(private readonly plugin: LocalMultiplayerPlugin = LocalMultiplayer) {
+    this.listeners = Promise.all([
+      plugin.addListener('data', (ev) => this.onData(ev.peer, ev.data)),
+      plugin.addListener('peer', (ev) => this.onPeer(ev.peer, ev.state)),
+      plugin.addListener('serviceFound', (ev) => this.onServiceFound(ev)),
+      plugin.addListener('serviceLost', (ev) => this.onServiceLost(ev.serviceName))
+    ]);
+  }
+
+  async advertise(session: SessionInfo): Promise<void> {
+    await this.listeners;
+    this.ownSessionId = session.sessionId;
+    this.emitDiscovered();
+    await this.plugin.advertise({ serviceName: session.sessionId, txt: sessionToTxt(session) });
+  }
+
+  discover(): Observable<SessionInfo[]> {
+    if (!this.discovering) {
+      this.discovering = true;
+      void this.listeners.then(() => this.plugin.startDiscovery()).catch((e) => console.warn('[lan] discovery', e));
+    }
+    return this.discovered$;
+  }
+
+  async connect(sessionId: string): Promise<PeerId> {
+    if (this.closed) throw new Error('Transport geschlossen.');
+    const endpoint =
+      [...this.endpoints.values()].find((e) => e.info.sessionId === sessionId) ??
+      (this.joined?.info.sessionId === sessionId ? this.joined : undefined);
+    if (!endpoint) throw new Error('Session nicht gefunden (kein Host aktiv).');
+    await this.listeners;
+    // The plugin reports the "connected" peer event itself, before it resolves.
+    const { peer } = await this.plugin.connect({ host: endpoint.host, port: endpoint.port });
+    this.joined = endpoint;
+    return peer;
+  }
+
+  send(peer: PeerId | 'all', msg: Uint8Array): void {
+    if (this.closed) return;
+    this.plugin.send({ peer, data: toBase64(encodeFrame(msg)) }).catch((e) => console.warn('[lan] send', e));
+  }
+
+  messages(): Observable<PeerMessage> {
+    return this.messages$.asObservable();
+  }
+
+  peerEvents(): Observable<PeerEvent> {
+    return this.peerEvents$.asObservable();
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    await this.plugin.close().catch((e) => console.warn('[lan] close', e));
+    for (const handle of await this.listeners) await handle.remove();
+    this.messages$.complete();
+    this.peerEvents$.complete();
+    this.discovered$.complete();
+  }
+
+  private onData(peer: PeerId, data: string): void {
+    if (this.closed) return;
+    let joiner = this.joiners.get(peer);
+    if (!joiner) {
+      joiner = new FrameJoiner();
+      this.joiners.set(peer, joiner);
+    }
+    try {
+      for (const msg of joiner.push(fromBase64(data))) this.messages$.next({ peer, msg });
+    } catch (e) {
+      // A corrupt length: the stream can't be resynced, so start over with the next chunk.
+      console.warn('[lan] dropped corrupt stream from', peer, e);
+      this.joiners.delete(peer);
+    }
+  }
+
+  private onPeer(peer: PeerId, state: PeerEvent['state']): void {
+    if (this.closed) return;
+    this.joiners.delete(peer); // a new or lost connection starts a fresh stream
+    this.peerEvents$.next({ peer, state });
+  }
+
+  private onServiceFound(service: LanService): void {
+    const info = sessionFromTxt(service.txt);
+    if (!info || !service.host) return;
+    this.endpoints.set(service.serviceName, { info, host: service.host, port: service.port });
+    this.emitDiscovered();
+  }
+
+  private onServiceLost(serviceName: string): void {
+    if (this.endpoints.delete(serviceName)) this.emitDiscovered();
+  }
+
+  private emitDiscovered(): void {
+    if (this.closed) return;
+    const list = [...this.endpoints.values()].map((e) => e.info).filter((i) => i.sessionId !== this.ownSessionId);
+    this.discovered$.next(list);
+  }
+}
