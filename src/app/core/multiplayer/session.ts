@@ -4,9 +4,9 @@ import {
   BattleEvent,
   EngineConfig,
   MultiplayerMode,
-  Request,
   SeatAssignment,
-  SlotRef,
+  WireAnswer,
+  WireRequest,
   teamPreviewOf
 } from '../battle/engine/events';
 import { randomSeed } from '../battle/engine/rng';
@@ -88,7 +88,7 @@ export abstract class MultiplayerSession {
   readonly lobby$: Observable<LobbyMessage>;
   readonly start$: Observable<EngineConfig>;
   readonly events$: Observable<EventsMessage>;
-  readonly requests$: Observable<Request>;
+  readonly requests$: Observable<WireRequest>;
   readonly snapshot$: Observable<SnapshotMessage>;
   readonly commands$: Observable<CommandMessage>;
   readonly acks$: Observable<AckMessage>;
@@ -99,7 +99,7 @@ export abstract class MultiplayerSession {
   protected readonly lobbySub = new Subject<LobbyMessage>();
   protected readonly startSub = new Subject<EngineConfig>();
   protected readonly eventsSub = new Subject<EventsMessage>();
-  protected readonly requestsSub = new Subject<Request>();
+  protected readonly requestsSub = new Subject<WireRequest>();
   protected readonly snapshotSub = new Subject<SnapshotMessage>();
   protected readonly commandsSub = new Subject<CommandMessage>();
   protected readonly acksSub = new Subject<AckMessage>();
@@ -451,13 +451,16 @@ export class HostSession extends MultiplayerSession {
     return config;
   }
 
-  // --- battle-phase relay (used once the BattleEngine exists) -----------------
+  // --- battle-phase relay ------------------------------------------------------
 
   sendEvents(fromSeq: number, events: BattleEvent[]): void {
     this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'events', fromSeq, events });
   }
 
-  sendRequest(peer: PeerId, request: Request): void {
+  /** Ask the device in `seat` to decide something; a seat without a connected device is skipped. */
+  sendRequest(seat: number, request: WireRequest): void {
+    const peer = this.seats.get(seat)?.peer;
+    if (!peer) return;
     const msg: RequestMessage = { v: PROTOCOL_VERSION, t: 'request', request };
     this.sendMsg(peer, msg);
   }
@@ -557,8 +560,8 @@ export class ClientSession extends MultiplayerSession {
     this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'ready', on });
   }
 
-  sendCommand(requestId: string, slot: SlotRef, cmd: CommandMessage['cmd']): void {
-    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'command', requestId, slot, cmd });
+  sendAnswer(requestId: string, answer: WireAnswer): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'command', requestId, answer });
   }
 
   sendAck(seq: number): void {

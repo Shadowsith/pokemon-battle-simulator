@@ -329,7 +329,7 @@
     "notReadyBtn": "Nicht bereit",
     "startBattle": "Kampf starten",
     "leaveSession": "Session verlassen",
-    "battleNote": "Kampf gestartet (Seed: {{seed}}). Die Battle-Engine (Phase 1) übernimmt ab hier – dieser Bildschirm ist der Übergabepunkt.",
+    "battleNote": "Der Kampf läuft auf dem Kampfbildschirm.",
     "pokemonAlt": "Pokémon {{dex}}",
     "error": {
       "versionMismatch": "Bitte beide Apps aktualisieren.",
@@ -351,7 +351,8 @@
       "noMoves": "{{name}} hat keine Attacken.",
       "unknownMove": "Unbekannte Attacke: {{move}}.",
       "notLearnable": "{{move}} ist nicht im Lernset von {{name}}."
-    }
+    },
+    "connectionLost": "Die Verbindung zu {{npc}} ist abgebrochen."
   },
   "transfer": {
     "invalidJson": "Die Datei ist kein gültiges JSON.",
@@ -373,7 +374,8 @@
       "loss": "Du wurdest besiegt!",
       "continue": "Weiter",
       "rematch": "Nochmal",
-      "toSelect": "Zur Auswahl"
+      "toSelect": "Zur Auswahl",
+      "disconnected": "Verbindung verloren"
     },
     "menu": {
       "fight": "KAMPF",
@@ -543,7 +545,9 @@
       "statVerb": {
         "up": "steigt",
         "upStrong": "steigt stark"
-      }
+      },
+      "forfeitOther": "{{npc}} hat aufgegeben.",
+      "waitingFor": "Warte auf {{npc}} …"
     },
     "hpLine": "{{cur}} / {{max}} KP",
     "commandPrompt": "{{name}} ist am Zug",

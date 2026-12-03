@@ -8,8 +8,9 @@ import { Slot } from '../battle-format';
  *
  * - `DomPresenter`: the battle page's animations, sounds and pacing waits;
  * - a headless adapter (tests): every call resolves at once;
- * - later, a broadcasting adapter that also sends each call to multiplayer
- *   guests, who replay it on their own `DomPresenter`.
+ * - `BroadcastPresenter` (multiplayer): sends each call to the guests, who
+ *   replay it on their own `DomPresenter` (`EventPlayer`); on the host it
+ *   rides along with the screen in a `FanOutPresenter`.
  *
  * Plain TypeScript (no Angular), like the rest of the engine. Calls name
  * slots and moves, never elements, so they stay serialisable.

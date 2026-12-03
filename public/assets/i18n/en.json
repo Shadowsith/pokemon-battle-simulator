@@ -329,7 +329,7 @@
     "notReadyBtn": "Not ready",
     "startBattle": "Start battle",
     "leaveSession": "Leave session",
-    "battleNote": "Battle started (seed: {{seed}}). The battle engine (phase 1) takes over from here – this screen is the handoff point.",
+    "battleNote": "The battle is running on the battle screen.",
     "pokemonAlt": "Pokémon {{dex}}",
     "error": {
       "versionMismatch": "Please update both apps.",
@@ -351,7 +351,8 @@
       "noMoves": "{{name}} has no moves.",
       "unknownMove": "Unknown move: {{move}}.",
       "notLearnable": "{{move}} is not in {{name}}'s learnset."
-    }
+    },
+    "connectionLost": "The connection to {{npc}} was lost."
   },
   "transfer": {
     "invalidJson": "The file is not valid JSON.",
@@ -373,7 +374,8 @@
       "loss": "You were defeated!",
       "continue": "Continue",
       "rematch": "Rematch",
-      "toSelect": "To selection"
+      "toSelect": "To selection",
+      "disconnected": "Connection lost"
     },
     "menu": {
       "fight": "FIGHT",
@@ -543,7 +545,9 @@
       "statVerb": {
         "up": "rose!",
         "upStrong": "rose sharply!"
-      }
+      },
+      "forfeitOther": "{{npc}} forfeited the battle.",
+      "waitingFor": "Waiting for {{npc}} …"
     },
     "hpLine": "{{cur}} / {{max}} HP",
     "commandPrompt": "{{name}}'s turn",

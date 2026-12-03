@@ -24,6 +24,8 @@ import { TrainerRosterService } from '../../../core/services/trainer-roster.serv
 import { RunCarry, TrainerRunService } from '../../../core/services/trainer-run.service';
 import { fallbackOpponentMoves, makeGlurak, movesByIds } from '../battle-defaults';
 import { Move } from '../../../core/models/move.model';
+import { BattleLink } from '../../../core/multiplayer/battle-link';
+import { SessionService } from '../../../core/multiplayer/session.service';
 import { BattleStageService } from './battle-stage.service';
 import { BattleStateService } from './battle-state.service';
 
@@ -55,6 +57,8 @@ export class BattleSetupService {
 
   /** Set when this battle is one leg of a run (Top-Vier or Arenaleiter). */
   readonly challenge: { svc: TrainerRunService; member: RunMember } | null = this.takeChallenge();
+  /** Set when this battle is a multiplayer battle started from the lobby. */
+  readonly multiplayer: BattleLink | null = inject(SessionService).takeBattle();
   /** Set when this battle is the player's next tournament match. */
   readonly tournament: TournamentFight | null = inject(TournamentService).takePending();
   /** "Arenaleiter" / "Arenaleiterin" for a gym leader's VS intro, else null. */
@@ -92,6 +96,12 @@ export class BattleSetupService {
     this.audio.startBattleMusic(
       this.challenge && challengeGen ? { theme: this.challenge.svc.musicTheme, gen: challengeGen } : undefined,
     );
+
+    if (this.multiplayer) {
+      this.setMultiplayerParties(this.multiplayer);
+      this.opponentRoll = null;
+      return INTRO_MS;
+    }
 
     if (s.debug) {
       s.playerTeam.set([s.derivePlayerTeam()[0]]);
@@ -184,6 +194,30 @@ export class BattleSetupService {
     s.opponentTeam.set(mons.map((m) => toBattlePokemon(m, (d) => s.hp(d), this.nameFor)));
     s.opponentMovesets.set(mons.map((m) => this.npcMoveset(movesByIds(m.moves, this.moveNameFor))));
     s.activeOpponent.set(s.initialActive(mons.length));
+  }
+
+  /**
+   * Multiplayer: both parties, the format and the seed come from the host's
+   * start config; this device's party stands at the bottom, the other
+   * trainer's at the top. Both sides count PP (two humans).
+   */
+  private setMultiplayerParties(link: BattleLink): void {
+    const s = this.state;
+    const { config } = link;
+    s.reseed(config.seed);
+    s.format.set(config.format);
+    const party = (seat: number) => config.teams[seat] ?? [];
+    const mons = (seat: number) => party(seat).map((m) => toBattlePokemon(m, (d) => s.hp(d), this.nameFor));
+    const sets = (seat: number) => party(seat).map((m) => movesByIds(m.moves, this.moveNameFor));
+    s.playerTeam.set(mons(link.me.seat));
+    s.playerMovesets.set(sets(link.me.seat));
+    s.opponentTeam.set(mons(link.other.seat));
+    s.opponentMovesets.set(sets(link.other.seat));
+    s.activePlayer.set(s.initialActive(s.playerTeam().length));
+    s.activeOpponent.set(s.initialActive(s.opponentTeam().length));
+    s.ppSides = { player: true, opponent: true };
+    s.npcAvatarId.set(link.other.avatarId);
+    s.npcNameOverride.set(link.other.name);
   }
 
   /** Roll a fresh NPC party. Size and type constraints come from a Custom Battle

@@ -79,8 +79,18 @@ export class BattleState {
   readonly npcNameOverride = signal<string | null>(null);
   readonly npcName = computed(() => this.npcNameOverride() ?? trainerLabel(this.npcAvatarId()));
 
-  /** Remaining PP per move, keyed "<party slot>:<showdownId>". Reset each battle. */
+  /**
+   * Remaining PP per move, keyed by {@link ppKey}. Reset each battle. Only
+   * sides in {@link ppSides} spend PP (the NPC's moves never run out).
+   */
   readonly movePp = signal<Record<string, number>>({});
+  /** Sides whose PP are counted: the player, and in multiplayer the other human too. */
+  ppSides: Record<Side, boolean> = { player: true, opponent: false };
+
+  /** The {@link movePp} key of a party member's move ("<party slot>:<showdownId>" for the player, as run carry stores it). */
+  ppKey(side: Side, partyIdx: number, moveId: string): string {
+    return side === 'player' ? `${partyIdx}:${moveId}` : `opponent:${partyIdx}:${moveId}`;
+  }
 
   /** Two-turn / recharge locks, keyed by slot ("p0", "o1" …). */
   readonly charge = signal<Record<string, ChargeState | null>>({});

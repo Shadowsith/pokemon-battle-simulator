@@ -166,29 +166,28 @@ describe('multiplayer session over loopback', () => {
   it('battle relay: request → command → ack and events → client', async () => {
     const { host, client } = await setup();
     await client.join();
-    const peer = host.seatList.find((s) => s.seat === 1)!.peer!;
 
     const req$ = firstValueFrom(client.requests$);
-    host.sendRequest(peer, {
+    host.sendRequest(1, {
       requestId: 'r1',
-      kind: 'command',
-      slot: 'o0',
-      owner: 1,
-      options: { moves: [{ moveId: 'tackle', pp: 35, disabledReason: null }], switches: [] }
+      afterSeq: 0,
+      kind: 'commands',
+      announce: true,
+      requests: [{ slot: 'o0', moves: [{ moveId: 'tackle', pp: 35, locked: null }], switches: [] }]
     });
     expect((await req$).requestId).toBe('r1');
 
     const cmd$ = firstValueFrom(host.commands$);
-    client.sendCommand('r1', 'o0', { kind: 'move', moveId: 'tackle', target: 'p0' });
+    client.sendAnswer('r1', { kind: 'commands', cmds: [{ kind: 'move', moveId: 'tackle', target: 'p0' }] });
     const cmd = await cmd$;
     expect(cmd.requestId).toBe('r1');
-    expect(cmd.cmd).toEqual({ kind: 'move', moveId: 'tackle', target: 'p0' });
+    expect(cmd.answer).toEqual({ kind: 'commands', cmds: [{ kind: 'move', moveId: 'tackle', target: 'p0' }] });
 
     const ack$ = firstValueFrom(host.acks$);
     client.sendAck(42);
     expect((await ack$).seq).toBe(42);
 
-    const events: BattleEvent[] = [{ seq: 1, t: 'log', line: 'Los, Glurak!' }];
+    const events: BattleEvent[] = [{ seq: 1, call: { m: 'wait', ms: 300 }, patch: { log: { key: 'battle.log.failed' } } }];
     const ev$ = firstValueFrom(client.events$);
     host.sendEvents(1, events);
     expect((await ev$).events).toEqual(events);

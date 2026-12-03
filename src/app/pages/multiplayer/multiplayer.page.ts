@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonButton, IonContent, IonSelect, IonSelectOption } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -13,8 +13,8 @@ import { TrainerImageService } from '../../core/services/trainer-image.service';
 /**
  * Multiplayer entry page (docs/multiplayer-concept.md, section "UI"):
  * host / join over the local network, then the lobby with seats, team
- * previews and ready states. The battle itself runs on the host's engine
- * (phase 1) — this page hands over via `startConfig`.
+ * previews and ready states. Once the host starts, both devices move on to
+ * the battle page, which takes the battle from the session.
  */
 @Component({
   selector: 'app-multiplayer',
@@ -33,6 +33,14 @@ export class MultiplayerPage implements OnInit {
   readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly format = signal<BattleFormat>('singles');
   readonly busy = signal(false);
+
+  constructor() {
+    effect(() => {
+      if (this.session.phase() === 'battle' && this.session.hasPendingBattle()) {
+        void this.router.navigateByUrl('/battle');
+      }
+    });
+  }
 
   ngOnInit(): void {
     if (this.session.phase() === 'idle') this.session.startDiscovery();

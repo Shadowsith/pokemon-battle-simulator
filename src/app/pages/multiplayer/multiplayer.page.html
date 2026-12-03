@@ -114,7 +114,7 @@
 
   @if (session.phase() === 'battle') {
     <p class="mp-note">
-      {{ 'multiplayer.battleNote' | translate: { seed: session.startConfig()?.seed } }}
+      {{ 'multiplayer.battleNote' | translate }}
     </p>
     <ion-button expand="block" fill="clear" color="medium" (click)="leave()">{{
       'multiplayer.back' | translate

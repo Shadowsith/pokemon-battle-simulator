@@ -4,9 +4,10 @@ import {
   EngineCommand,
   EngineConfig,
   MultiplayerMode,
-  Request,
   SlotRef,
-  TeamPreview
+  TeamPreview,
+  WireAnswer,
+  WireRequest
 } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
 import { PeerId } from './transport';
@@ -56,12 +57,12 @@ export interface ReadyMessage {
   t: 'ready';
   on: boolean;
 }
+/** The answer to a {@link RequestMessage}. */
 export interface CommandMessage {
   v: number;
   t: 'command';
   requestId: string;
-  slot: SlotRef;
-  cmd: EngineCommand;
+  answer: WireAnswer;
 }
 export interface AckMessage {
   v: number;
@@ -120,7 +121,7 @@ export interface EventsMessage {
 export interface RequestMessage {
   v: number;
   t: 'request';
-  request: Request;
+  request: WireRequest;
 }
 export interface SnapshotMessage {
   v: number;
@@ -229,16 +230,51 @@ function isEngineConfig(x: unknown): x is EngineConfig {
   );
 }
 
-function isRequest(x: unknown): x is Request {
-  if (!isObj(x) || !str(x['requestId']) || !isSlotRef(x['slot']) || !num(x['owner'])) return false;
-  const kind = x['kind'];
-  if (kind !== 'command' && kind !== 'replacement') return false;
-  const opts = x['options'];
-  return isObj(opts) && arr(opts['moves']) && arr(opts['switches']);
+const isPartyIdx = (x: unknown): x is number => num(x) && x >= 0;
+
+function isWireCommandRequest(x: unknown): boolean {
+  return (
+    isObj(x) &&
+    isSlotRef(x['slot']) &&
+    arr(x['moves']) &&
+    x['moves'].every(
+      (o) => isObj(o) && str(o['moveId']) && (o['pp'] === null || num(o['pp'])) && (o['locked'] === null || str(o['locked']))
+    ) &&
+    arr(x['switches']) &&
+    x['switches'].every(isPartyIdx)
+  );
 }
 
+function isRequest(x: unknown): x is WireRequest {
+  if (!isObj(x) || !str(x['requestId']) || !num(x['afterSeq'])) return false;
+  switch (x['kind']) {
+    case 'commands':
+      return bool(x['announce']) && arr(x['requests']) && x['requests'].every(isWireCommandRequest);
+    case 'replacement':
+    case 'baton':
+      return isSlotRef(x['slot']) && arr(x['options']) && x['options'].every(isPartyIdx);
+    default:
+      return false;
+  }
+}
+
+function isAnswer(x: unknown): x is WireAnswer {
+  if (!isObj(x)) return false;
+  switch (x['kind']) {
+    case 'commands':
+      return arr(x['cmds']) && x['cmds'].every((c) => c === null || isEngineCommand(c));
+    case 'pick':
+      return num(x['partyIdx']);
+    case 'forfeit':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** Events are only shape-checked: they come from the trusted host and are just replayed. */
 function isBattleEvent(x: unknown): x is BattleEvent {
-  return isObj(x) && num(x['seq']) && str(x['t']);
+  return isObj(x) && num(x['seq']) && (x['call'] === null || (isObj(x['call']) && str(x['call']['m'])));
 }
 
 function guardMessage(raw: unknown): Message | null {
@@ -254,7 +290,7 @@ function guardMessage(raw: unknown): Message | null {
     case 'ready':
       return bool(raw['on']) ? (msg as ReadyMessage) : null;
     case 'command':
-      return str(raw['requestId']) && isSlotRef(raw['slot']) && isEngineCommand(raw['cmd'])
+      return str(raw['requestId']) && isAnswer(raw['answer'])
         ? (msg as CommandMessage)
         : null;
     case 'ack':

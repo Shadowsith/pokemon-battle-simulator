@@ -6,6 +6,7 @@ import { isBattleReady } from '../../../core/models/team.model';
 import { SlotPos } from '../../../core/battle/battle-format';
 import { BattleBackground } from '../../../core/battle/battle-background';
 import { BattleState } from '../../../core/battle/engine/battle-state';
+import { LogLine } from '../../../core/battle/log-line';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
 import { GameNameService } from '../../../core/services/game-name.service';
 import { TeamService } from '../../../core/services/team.service';
@@ -49,6 +50,21 @@ export class BattleStateService extends BattleState {
   /** Player position that must be refilled after a faint (forced switch). */
   readonly replacingPos = signal<SlotPos | null>(null);
 
+  /**
+   * A menu prompt ("Was wird X tun?", "Welches Ziel?", "Warte auf …") shown
+   * over the battle log on this device only. It stays up until the battle
+   * writes its next log line, so prompts never reach the battle's own log
+   * (which multiplayer sends to the other device).
+   */
+  private readonly promptState = signal<{ line: LogLine; over: LogLine | null } | null>(null);
+  /** The prompt currently shown, or null. */
+  readonly prompt = computed(() => {
+    const p = this.promptState();
+    return p && p.over === this.log() ? p.line : null;
+  });
+  /** The line under the battle field: the prompt, else the battle log. */
+  readonly shownLine = computed(() => this.prompt() ?? this.log());
+
   /** The player's Pokémon currently choosing (singles: the only one). */
   readonly player = computed<BattlePokemon>(() => {
     const idx = this.activePlayer()[this.actingPos()] ?? this.activePlayer()[0];
@@ -80,8 +96,14 @@ export class BattleStateService extends BattleState {
     return built.map((mon) => movesByIds(mon.moves, this.moveNameFor));
   }
 
+  /** Show `line` as the prompt until the next log line (null clears it). */
+  setPrompt(line: LogLine | null): void {
+    this.promptState.set(line ? { line, over: this.log() } : null);
+  }
+
   /** Reset the menu for a new battle. */
   resetMenu(): void {
+    this.promptState.set(null);
     this.commands.set([]);
     this.commandHistory.set([]);
     this.pendingMove.set(null);

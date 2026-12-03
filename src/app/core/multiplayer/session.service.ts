@@ -8,6 +8,7 @@ import { DexDataService } from '../services/dex-data.service';
 import { LanguageService } from '../services/language.service';
 import { SettingsService } from '../services/settings.service';
 import { TeamService } from '../services/team.service';
+import { BattleLink } from './battle-link';
 import { BroadcastChannelTransport } from './broadcast-channel-transport';
 import { LobbyMessage } from './protocol';
 import { ClientSession, HostSession, MultiplayerSession } from './session';
@@ -91,6 +92,9 @@ export class SessionService implements OnDestroy {
   });
 
   private session: MultiplayerSession | null = null;
+  /** The started battle, until the battle page takes it. */
+  private link: BattleLink | null = null;
+  private linkTaken = false;
   private transport: MultiplayerTransport | null = null;
   private subs = new Subscription();
 
@@ -195,6 +199,21 @@ export class SessionService implements OnDestroy {
     }
   }
 
+  /**
+   * The started battle for the battle page; null when there is none or the
+   * page already took it (a reload of the battle page plays a normal battle).
+   */
+  /** A started battle the battle page has not taken yet. */
+  hasPendingBattle(): boolean {
+    return !!this.link && !this.linkTaken;
+  }
+
+  takeBattle(): BattleLink | null {
+    if (this.linkTaken) return null;
+    this.linkTaken = true;
+    return this.link;
+  }
+
   async leave(): Promise<void> {
     const session = this.session;
     this.reset();
@@ -218,6 +237,9 @@ export class SessionService implements OnDestroy {
   }
 
   private reset(): void {
+    this.link?.dispose();
+    this.link = null;
+    this.linkTaken = false;
     this.subs.unsubscribe();
     this.subs = new Subscription();
     this.session = null;
@@ -235,6 +257,7 @@ export class SessionService implements OnDestroy {
     this.subs.add(session.lobby$.subscribe((l) => this.lobby.set(l)));
     this.subs.add(
       session.start$.subscribe((config) => {
+        this.link = new BattleLink(session, config, session instanceof ClientSession ? session.seat : 0);
         this.startConfig.set(config);
         this.phase.set('battle');
       }),

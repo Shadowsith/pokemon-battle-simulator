@@ -15,7 +15,11 @@ const config: EngineConfig = {
   teams: { 0: [], 1: [] }
 };
 
-const event: BattleEvent = { seq: 7, t: 'log', line: 'Los, Glurak!' };
+const event: BattleEvent = {
+  seq: 7,
+  call: { m: 'sendOut', slot: 'p0' },
+  patch: { log: { key: 'battle.log.goAlone', params: { name: { species: 6, name: 'Glurak' } } } }
+};
 
 describe('protocol codec', () => {
   it('round-trips every client message', () => {
@@ -27,16 +31,11 @@ describe('protocol codec', () => {
         v: PROTOCOL_VERSION,
         t: 'command',
         requestId: 'r1',
-        slot: 'p0',
-        cmd: { kind: 'move', moveId: 'flamethrower', target: 'o0' }
+        answer: { kind: 'commands', cmds: [{ kind: 'move', moveId: 'flamethrower', target: 'o0' }, null] }
       },
-      {
-        v: PROTOCOL_VERSION,
-        t: 'command',
-        requestId: 'r2',
-        slot: 'p0',
-        cmd: { kind: 'switch', to: 2 }
-      },
+      { v: PROTOCOL_VERSION, t: 'command', requestId: 'r2', answer: { kind: 'commands', cmds: [{ kind: 'switch', to: 2 }] } },
+      { v: PROTOCOL_VERSION, t: 'command', requestId: 'r3', answer: { kind: 'pick', partyIdx: 1 } },
+      { v: PROTOCOL_VERSION, t: 'command', requestId: 'r4', answer: { kind: 'forfeit' } },
       { v: PROTOCOL_VERSION, t: 'ack', seq: 12 },
       { v: PROTOCOL_VERSION, t: 'pong' }
     ];
@@ -81,14 +80,16 @@ describe('protocol codec', () => {
         t: 'request',
         request: {
           requestId: 'r1',
-          kind: 'command',
-          slot: 'p0',
-          owner: 0,
-          options: {
-            moves: [{ moveId: 'tackle', pp: 35, disabledReason: null }],
-            switches: [1, 2]
-          }
+          afterSeq: 6,
+          kind: 'commands',
+          announce: true,
+          requests: [{ slot: 'o0', moves: [{ moveId: 'tackle', pp: 35, locked: null }], switches: [1, 2] }]
         }
+      },
+      {
+        v: PROTOCOL_VERSION,
+        t: 'request',
+        request: { requestId: 'r2', afterSeq: 9, kind: 'replacement', slot: 'o1', options: [2] }
       },
       { v: PROTOCOL_VERSION, t: 'snapshot', seq: 30, view: { hp: [] } },
       { v: PROTOCOL_VERSION, t: 'ping', seq: 3 },
@@ -107,8 +108,11 @@ describe('protocol codec', () => {
   it('rejects structurally invalid messages', () => {
     const bad = (t: string, extra: Record<string, unknown>) =>
       decodeMessage(new TextEncoder().encode(JSON.stringify({ v: PROTOCOL_VERSION, t, ...extra })));
-    expect(bad('command', { requestId: 'r', slot: 'x9', cmd: { kind: 'switch', to: 1 } })).toBeNull();
-    expect(bad('command', { requestId: 'r', slot: 'p0', cmd: { kind: 'dance' } })).toBeNull();
+    expect(bad('command', { requestId: 'r', answer: { kind: 'commands', cmds: [{ kind: 'move', moveId: 'x', target: 'x9' }] } })).toBeNull();
+    expect(bad('command', { requestId: 'r', answer: { kind: 'commands', cmds: [{ kind: 'dance' }] } })).toBeNull();
+    expect(bad('command', { requestId: 'r', answer: { kind: 'pick' } })).toBeNull();
+    expect(bad('request', { request: { requestId: 'r', afterSeq: 1, kind: 'baton', slot: 'o0', options: [-1] } })).toBeNull();
+    expect(bad('events', { fromSeq: 1, events: [{ seq: 1, call: { ms: 5 } }] })).toBeNull();
     expect(bad('welcome', { sessionId: 's', seat: 'one' })).toBeNull();
     expect(bad('lobby', { mode: 'pvp-1v1', format: 'triples', seats: [] })).toBeNull();
     expect(bad('ack', {})).toBeNull();

@@ -80,10 +80,12 @@ export class BattleEngine {
     await this.runTurns(true);
   }
 
-  /** The player gives up: the battle is lost on the spot. */
-  forfeit(): void {
-    this.endBattle('loss');
-    this.state.log.set(L('battle.log.forfeit'));
+  /** `side` gives up: the battle is decided on the spot (the player's loss, or win when the other side gives up). */
+  forfeit(side: Side = 'player'): void {
+    this.endBattle(side === 'player' ? 'loss' : 'win');
+    this.state.log.set(
+      side === 'player' ? L('battle.log.forfeit') : L('battle.log.forfeitOther', { npc: this.state.npcName() }),
+    );
   }
 
   private endBattle(outcome: 'win' | 'loss'): void {
@@ -161,7 +163,7 @@ export class BattleEngine {
       const mon = s.monAt(slot)!;
       const moves = s.movesFor(side, idx).map((move) => ({
         move,
-        pp: side === 'player' ? (s.movePp()[`${idx}:${move.showdownId}`] ?? this.damageCalc.maxPp(move)) : null,
+        pp: s.ppSides[side] ? (s.movePp()[s.ppKey(side, idx, move.showdownId)] ?? this.damageCalc.maxPp(move)) : null,
         locked: s.moveLockReason(side, idx, mon, move),
       }));
       requests.push({ slot, moves, switches: s.bench(side) });
@@ -219,9 +221,8 @@ export class BattleEngine {
           });
         } else {
           // PP is spent when the move is committed (the charge turn), not on release.
-          // Only the player's PP is tracked; the NPC's moves don't run out.
-          if (side === 'player') {
-            const key = `${s.partyIdxAt(slot)}:${cmd.move.showdownId}`;
+          if (s.ppSides[side]) {
+            const key = s.ppKey(side, s.partyIdxAt(slot), cmd.move.showdownId);
             const remaining = s.movePp()[key] ?? this.damageCalc.maxPp(cmd.move);
             s.movePp.update((m) => ({ ...m, [key]: remaining - 1 }));
           }

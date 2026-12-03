@@ -1,32 +1,37 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { Slot } from '../../../core/battle/battle-format';
 import { Command, CommandRequest, SideController } from '../../../core/battle/engine/controller';
-import { L, monRef } from '../../../core/battle/log-line';
+import { L, LogLine, monRef } from '../../../core/battle/log-line';
 import { BattleStateService } from './battle-state.service';
 
 /**
  * The player on this device: answers the battle's requests through the
  * battle menu. The flow awaits a request; the page's menu handlers call
- * {@link commit}, {@link undo} and {@link pick}, which resolve it.
+ * {@link commit}, {@link undo} and {@link pick}, which resolve it. The menu
+ * offers exactly what the open {@link requests} allow (moves, PP, locks).
  * Provided by the battle page.
  */
 @Injectable()
 export class LocalController implements SideController {
   private readonly state = inject(BattleStateService);
 
-  private requests: CommandRequest[] = [];
+  /** What the player's positions may do this turn; empty while no command is asked for. */
+  readonly requests = signal<CommandRequest[]>([]);
+  /** Multiplayer: shown once the player's commands are in and the other device still decides. */
+  waitingPrompt: LogLine | null = null;
+
   private resolveCommands: ((cmds: (Command | null)[]) => void) | null = null;
   private resolvePick: ((partyIdx: number) => void) | null = null;
 
   chooseCommands(requests: CommandRequest[], announce: boolean): Promise<(Command | null)[]> {
     const s = this.state;
-    this.requests = requests;
+    this.requests.set(requests);
     s.commands.set([]);
     s.commandHistory.set([]);
     s.pendingMove.set(null);
     s.actingPos.set(requests[0].slot.pos);
     s.menuState.set('main');
-    if (announce) s.log.set(L('battle.log.whatWillDo', { name: monRef(s.player()) }));
+    s.setPrompt(announce ? L('battle.log.whatWillDo', { name: monRef(s.player()) }) : null);
     s.isAnimating.set(false);
     return new Promise((resolve) => (this.resolveCommands = resolve));
   }
@@ -37,6 +42,11 @@ export class LocalController implements SideController {
 
   chooseBatonTaker(slot: Slot): Promise<number> {
     return this.askPick(slot, 'battle.log.batonPassAsk');
+  }
+
+  /** The open request of player position `pos`. */
+  requestFor(pos: number): CommandRequest | undefined {
+    return this.requests().find((r) => r.slot.pos === pos);
   }
 
   /** Whether the menu is waiting for a Pokémon pick (replacement / Baton Pass). */
@@ -54,7 +64,7 @@ export class LocalController implements SideController {
       return next;
     });
     s.commandHistory.update((h) => [...h, pos]);
-    const next = this.requests.find((r) => r.slot.pos > pos);
+    const next = this.requests().find((r) => r.slot.pos > pos);
     if (next) {
       s.actingPos.set(next.slot.pos);
       s.menuState.set('main');
@@ -64,10 +74,13 @@ export class LocalController implements SideController {
     const resolve = this.resolveCommands;
     const commands = s.commands();
     this.resolveCommands = null;
+    this.requests.set([]);
     s.commands.set([]);
     s.commandHistory.set([]);
     s.pendingMove.set(null);
     s.menuState.set('main');
+    s.isAnimating.set(true);
+    if (this.waitingPrompt) s.setPrompt(this.waitingPrompt);
     resolve?.(commands);
   }
 
@@ -93,14 +106,22 @@ export class LocalController implements SideController {
     s.isAnimating.set(true);
     s.menuState.set('main');
     s.replacingPos.set(null);
+    s.setPrompt(this.waitingPrompt);
     resolve(partyIdx);
+  }
+
+  /** Drop any open question (the battle ended while the player was deciding). */
+  cancel(): void {
+    this.resolveCommands = null;
+    this.resolvePick = null;
+    this.requests.set([]);
   }
 
   private askPick(slot: Slot, logKey: string): Promise<number> {
     const s = this.state;
     s.replacingPos.set(slot.pos);
     s.menuState.set('pokemon');
-    s.log.set(L(logKey));
+    s.setPrompt(L(logKey));
     s.isAnimating.set(false);
     return new Promise((resolve) => (this.resolvePick = resolve));
   }

@@ -1,0 +1,64 @@
+import { BattleState } from './battle-state';
+import { BattleView, ViewPatch } from './events';
+
+const VIEW_KEYS: (keyof BattleView)[] = [
+  'format',
+  'phase',
+  'outcome',
+  'log',
+  'playerTeam',
+  'opponentTeam',
+  'activePlayer',
+  'activeOpponent',
+  'substitutes',
+];
+
+/** The part of `state` a battle screen shows. */
+export function viewOf(state: BattleState): BattleView {
+  return {
+    format: state.format(),
+    phase: state.phase(),
+    outcome: state.outcome(),
+    log: state.log(),
+    playerTeam: state.playerTeam(),
+    opponentTeam: state.opponentTeam(),
+    activePlayer: state.activePlayer(),
+    activeOpponent: state.activeOpponent(),
+    substitutes: state.substitutes(),
+  };
+}
+
+/** Put the patched view fields into `state` (a guest mirroring the host). */
+export function applyView(state: BattleState, patch: ViewPatch): void {
+  if (patch.format !== undefined) state.format.set(patch.format);
+  if (patch.phase !== undefined) state.phase.set(patch.phase);
+  if (patch.outcome !== undefined) state.outcome.set(patch.outcome);
+  if (patch.log !== undefined) state.log.set(patch.log);
+  if (patch.playerTeam !== undefined) state.playerTeam.set(patch.playerTeam);
+  if (patch.opponentTeam !== undefined) state.opponentTeam.set(patch.opponentTeam);
+  if (patch.activePlayer !== undefined) state.activePlayer.set(patch.activePlayer);
+  if (patch.activeOpponent !== undefined) state.activeOpponent.set(patch.activeOpponent);
+  if (patch.substitutes !== undefined) state.substitutes.set(patch.substitutes);
+}
+
+/** Remembers the last view sent and yields only the fields that changed since. */
+export class ViewTracker {
+  private readonly sent = new Map<keyof BattleView, string>();
+
+  constructor(private readonly state: BattleState) {}
+
+  /** The changed fields since the previous call (the first call: everything); undefined when nothing changed. */
+  diff(): ViewPatch | undefined {
+    const view = viewOf(this.state);
+    const patch: Record<string, unknown> = {};
+    let changed = false;
+    for (const key of VIEW_KEYS) {
+      const json = JSON.stringify(view[key]);
+      if (this.sent.get(key) === json) continue;
+      this.sent.set(key, json);
+      patch[key] = view[key];
+      changed = true;
+    }
+    return changed ? (patch as ViewPatch) : undefined;
+  }
+}

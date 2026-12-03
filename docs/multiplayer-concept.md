@@ -1,6 +1,6 @@
 # Technical concept: local multiplayer (PvP + coop)
 
-**Status:** phase 2 core landed (LAN-scoped, no Bluetooth): transport interface + LAN framing, versioned protocol codec, `HostSession`/`ClientSession` with lobby / team validation / keepalive / battle relay, `LoopbackTransport` + `BroadcastChannelTransport` dev back ends, engine contract types (`core/battle/engine/`) and a `/multiplayer` lobby page (dev builds + native shell). Engine extraction (phase 1) and the native LAN plugin (phase 3) are still open · **Scope:** native apps only (Android / iOS via Capacitor) · **Connection:** Wi-Fi / hotspot / Bluetooth, no server
+**Status:** phases 1 and 2 landed: the headless engine (`core/battle/engine/`), session + protocol + dev transports (`core/multiplayer/`), and PvP 1 vs 1 (singles or doubles) between two browser tabs over `BroadcastChannelTransport` (dev builds). Open: the native LAN plugin (phase 3), Nearby / Multipeer (4), coop (5), 2 vs 2 (6), reconnect with snapshots, the turn timer · **Scope:** native apps only (Android / iOS via Capacitor) · **Connection:** Wi-Fi / hotspot / Bluetooth, no server
 
 This document describes how local multiplayer between nearby devices can be built: PvP (1 vs 1, 2 vs 2) and coop (multi battles against the NPC, coop Top-Vier / Arenaleiter runs). The implementation happens in the phases described below, each one separately. Online play through a dedicated server is described in [multiplayer-server-concept.md](multiplayer-server-concept.md).
 
@@ -11,17 +11,11 @@ All battles today are single-player against the NPC. The goal is local multiplay
 
 It only exists in the native Capacitor apps (Android and iOS, mixed pairs included); the web build hides it.
 
-**Constraints from the current code:**
-- The battle loop has already moved out of [battle.page.ts](../src/app/pages/battle/battle.page.ts) (now ~580 lines: view bindings, menus, debug panel) into page-scoped services in [pages/battle/services/](../src/app/pages/battle/services/):
-  - `battle-state.service.ts`: teams, active slots and all per-battle volatiles (protect streaks, encores, curses, future attacks, Destiny Bond, Baton Pass, side guards, Helping Hand, redirection, substitutes …);
-  - `battle-flow.service.ts`: command phase, NPC actions, `executeTurn`, `finishRound`, residuals, faints, replacements, send-in;
-  - `move-resolver.service.ts`: `performMove`, `performSupportMove`, `performSelfMove`, hit resolution, protection, berries and the special moves (Future Sight, Curse, Belly Drum, Baton Pass, Substitute, Destiny Bond);
-  - `battle-setup.service.ts`: format, background, opponent team, run carry-over;
-  - `battle-stage.service.ts`: log lines and waits for the UI.
-- Rule modules for single mechanics already sit Angular-free in [core/battle/](../src/app/core/battle/) (`substitute`, `encore`, `curse`, `future-sight`, `pain-split`, `belly-drum`, `heal-bell`, …).
-- But rules and presentation are still interleaved: `battle-flow` and `move-resolver` contain about 170 `await` calls on `MoveAnimationService`, `AudioService` and `BattleStageService`. `BattleStateService` reads `ActivatedRoute`, and the rule services (`damage-calc`, `status`, `stat-change`) are Angular `@Injectable`s.
-- Randomness (`Math.random`) is spread over the rule code: damage-calc, status, stat-change, item-effects, npc-ai, npc-items, battle-format, plus move-resolver, battle-flow and battle-setup. Only `orderActions` and the random target pick in battle-format take an `rng` parameter so far.
-- So two devices can't run the battle side by side and stay in sync (no lockstep). One device has to be authoritative.
+**Where the code stands:**
+- The battle runs in a headless `BattleEngine` (plain classes, no Angular DI, no DOM) in [core/battle/engine/](../src/app/core/battle/engine/). The battle page only sets it up and shows it.
+- All rule randomness comes from a seeded per-battle `rng` in `BattleState`; animation code keeps `Math.random`.
+- Log lines are i18n keys plus parameters (`LogLine`), so each device renders them in its own language.
+- Everything the engine shows goes through the `BattlePresenter` port, and every side is driven by a `SideController`. Both are what multiplayer plugs into.
 - `android/` and `ios/` don't exist yet (`npx cap add` is still to be run).
 
 ## Core decisions
@@ -44,29 +38,21 @@ It only exists in the native Capacitor apps (Android and iOS, mixed pairs includ
 └──────────────────────────────────────┘          └───────────────────────┘
 ```
 
-### A. `BattleEngine`: `src/app/core/battle/engine/` (new)
-- **State:**
-  - sides → **parties per owner** (multi battles: two parties per side);
-  - active slots with their owner;
-  - per-turn volatiles, charge, choice locks, PP and items, all already modelled in `BattleStateService` today (the engine takes that state over; the service stays as the page's view state, or goes away);
-  - `rng: () => number` injected (seedable for tests and replays).
-- **API:**
-  - `start(config)`;
-  - `requests(): Request[]` — `{ kind: 'command' | 'replacement', slot, owner, options }`, where `options` holds the allowed moves (PP, choice lock, Offensivweste), targets and switches;
-  - `submit(owner, slot, command)`;
-  - `resolveTurn(): BattleEvent[]`.
-  - The engine checks every command against `options`, so a remote client can't send invalid moves.
-- **`BattleEvent`** (serialisable, with `seq`):
-  - `log`, `moveUsed`, `hit` (slot, damage, effectiveness), `miss`, `hp`, `status`, `boosts`;
-  - `itemUsed` / `itemReveal`, `protect`, `faint`, `sendOut`, `recall`;
-  - `turnEnd`, `battleEnd`.
-- **Moved out of the page services (not rewritten):** `performMove` / `performSupportMove` / `performSelfMove` and the special moves from `move-resolver`; `executeTurn`, `finishRound`, residuals, faints and replacements from `battle-flow`; the state from `battle-state`. The `await animation` / `audio` / `stage` calls become `emit(event)`, and `inject()` becomes constructor parameters (plain classes; the Angular services become thin wrappers). The building blocks in [battle-format.ts](../src/app/core/battle/battle-format.ts), [npc-ai.ts](../src/app/core/battle/npc-ai.ts), [item-effects.ts](../src/app/core/battle/item-effects.ts), the mechanic modules in `core/battle/`, the damage, status and stat-change logic, and the trainer-run carry-over all stay as they are.
-- **Randomness:** `Math.random` in the rule code (damage-calc, status, stat-change, item-effects, npc-ai, npc-items, battle-format and the moved resolver / flow code) is replaced by the injected `rng` (a parameter with `Math.random` as default; `orderActions` already works this way). Animation code keeps `Math.random`; it never affects the battle.
+### A. `BattleEngine`: `src/app/core/battle/engine/`
+- **State:** `BattleState`: parties, active slots, movesets of both sides, PP (`ppSides`: the player, and the other human in multiplayer), charge, choice locks, substitutes and all per-turn volatiles, the log line, phase and the seeded `rng`. Angular signals, so the page binds to them; the page's `BattleStateService` extends it with the menu.
+- **Turn loop:** `BattleEngine.run()` sends both parties out and plays rounds until the battle is decided; `forfeit(side)` ends it for either side.
+- **Ports:**
+  - `BattlePresenter`: every animation, sound and pacing wait. `DomPresenter` (the page), `HeadlessPresenter` (tests), `BroadcastPresenter` (multiplayer) and `FanOutPresenter` (the host: its screen plus the broadcast).
+  - `SideController`: what a side does. The engine asks with `CommandRequest`s (moves with PP and lock reason, targets, switches) and checks every answer (`isValidCommand`); an invalid answer falls back to the AI. `LocalController` (the battle menu), `NpcController` (AI), `RemoteController` (a guest device).
+- Multi battles (one owner per position) are still open (phase 5).
 
-### B. `EventPlayer` + slimmer `BattlePage`
-- The `EventPlayer` plays events one after another and maps each to the existing [move-animation.service.ts](../src/app/core/services/move-animation.service.ts) / [audio.service.ts](../src/app/core/services/audio.service.ts) calls, waits and log lines. That reuses what's there today, including the "last line stays readable" pauses.
-- `BattlePage` binds the HUD and menus to an engine **view state** and offers input only for slots it owns (`owner === me`). Other slots show "Warte auf {Name} …".
-- **Controllers per slot:** `LocalController` (menu input), `NpcController` (`chooseNpcMove`), `RemoteController` (waits for network commands). Single player is local plus NPC, so the page only changes inside, not in behaviour.
+### B. Events: how the guest sees the battle
+- **The host is the only engine.** The `BroadcastPresenter` turns each presenter call into a `BattleEvent { seq, call, patch, swap? }` (`events.ts`): the call (moves by id, slots as `"p0"` … refs) plus the part of the `BattleView` (format, phase, outcome, log line, both parties, active slots, substitutes) that changed since the previous event (`ViewTracker`). Calls whose state change lands mid-animation (Substitute appears / fades) carry that change as `swap`.
+- **The guest replays.** The `EventPlayer` applies each patch to the guest's own `BattleState`, then plays the call on the guest's `DomPresenter`, one event after another. So the guest's screen shows exactly what the host showed at that moment and never calculates anything.
+- **Perspective.** The engine writes everything from the host's side (seat 0 = `player`). The guest mirrors it (`Perspective`): its party at the bottom, slots and sides swapped, the outcome flipped, and side-bound log lines told from its side ("Los, X!" ↔ "Y schickt X in den Kampf!", "Du hast aufgegeben." ↔ "Y hat aufgegeben." …). Species names are localized on the guest.
+- **Requests.** The `RemoteController` sends each question as a `WireRequest` (`commands` with the options per position, `replacement`, `baton`) carrying `afterSeq`, the last event sent: the guest asks its player only once its screen has caught up (`answerRequest` drives the guest's `LocalController`, i.e. the normal battle menu). The answer (`commands`, `pick` or `forfeit`) goes back as a `command` message.
+- **Device-local prompts.** Menu prompts ("Was wird X tun?", "Welches Ziel?", "Warte auf Y …") are shown over the log on one device only (`BattleStateService.setPrompt`) and never enter the battle log, so they are not broadcast.
+- **A dedicated server** runs the same engine with a `BroadcastPresenter` alone ([multiplayer-server-concept.md](multiplayer-server-concept.md)).
 
 ### C. Session / lobby: `src/app/core/multiplayer/` (new)
 - `SessionService` (host or client role), seats (owner index → side / position), ready state, mode config.
@@ -109,15 +95,15 @@ interface MultiplayerTransport {
 |---|---|---|
 | Handshake | `welcome { sessionId, seat }` / `reject { reason }` | `hello { protocol, appVersion, name, avatarId }` |
 | Lobby | `lobby { mode, format, seats[{ name, avatar, teamPreview, ready }] }`, `teamRejected { reason }`, `start { config }` | `setTeam { team: TeamPokemon[] }`, `ready { on }` |
-| Battle | `events { fromSeq, events[] }`, `request { requestId, slot, options }`, `snapshot { seq, view }` | `command { requestId, slot, cmd }`, `ack { seq }` |
+| Battle | `events { fromSeq, events[] }`, `request { request: WireRequest }`, `snapshot { seq, view }` (not used yet) | `command { requestId, answer }`, `ack { seq }` (not used yet) |
 | Run (coop) | `runState { run, carry }` | — |
 | Always | `ping` / `pong` every 2 s | `pong` |
 
 - **Reliability:**
-  - Events carry sequence numbers; after a reconnect the host sends a `snapshot` plus the missing events.
-  - If no `ack` arrives after 5 s, the host sends again.
-  - Requests are idempotent through `requestId`.
-- **Disconnects:** 30 s grace period, shown as "Verbindung verloren – warte …". After that, in PvP the absent player loses; in coop, an NPC (`npc-ai`) takes over that player's slot.
+  - Events carry sequence numbers; the guest drops repeats and plays them in order.
+  - Answers carry their `requestId`; stale ones are ignored.
+  - Planned: after a reconnect the host sends a `snapshot` (the full `BattleView`) plus the missing events; resend when no `ack` arrives after 5 s.
+- **Disconnects:** 30 s grace period. After that, in PvP the absent guest loses; when the host is gone the guest's battle ends without a result. Leaving the battle page closes the session. Planned for coop: an NPC (`npc-ai`) takes over that player's slot.
 - **Turn timer:** optional (off by default; 60 s when on). When time runs out, the move is chosen automatically by the NPC AI.
 
 ## Modes
@@ -135,21 +121,20 @@ interface MultiplayerTransport {
 - New page `/multiplayer`, linked from the hub with a "Mehrspieler" button that is only shown when `Capacitor.isNativePlatform()` is true (and in dev builds):
   1. **Host / join:** "Spiel erstellen" / "Spiel beitreten", plus a transport choice (WLAN/Hotspot, Bluetooth).
   2. **Lobby:** a seat list showing name, trainer avatar, team preview (sprites, item icons, Pokémon count) and ready state. The host chooses the mode, format and NPC options.
-  3. **Battle:** the normal battle page in multiplayer mode: whose turn it is, "Warte auf …", connection status (a dot in the header), and no "Reset" or "Nochmal". The result screen offers "Revanche" (PvP) or "Weiter" (coop run).
+  3. **Battle:** when the host starts, both devices open the normal battle page, which takes the battle from the session (`BattleLink`, events and requests are buffered from the start). "Warte auf …" while the other device decides; no "Nochmal". The result screen leads back to mode selection. Planned: connection dot, "Revanche" (PvP), "Weiter" (coop run).
 
 ## Implementation phases (each one ships separately and is tested)
-1. **Engine extraction** (no network):
+1. **Engine extraction** (no network) — done, except the Playwright suite:
    - `BattleEngine`, `EventPlayer`, controllers, injected `rng`.
    - Single player has to play exactly as before: all existing specs pass, and the flows singles, doubles, items, Top-Vier, Arenaleiter and tournament are played through. There is no Playwright suite in the repo yet; adding one for these flows is part of this phase, so it can guard the later phases too.
    - New engine specs with a seeded `rng`, run headless.
-2. **Session + protocol + dev transports:** `SessionService`, codec and validation, `LoopbackTransport`, `BroadcastChannelTransport`. PvP 1 vs 1 works between two browser tabs (dev only).
+2. **Session + protocol + dev transports** — done: `SessionService`, codec and validation, `LoopbackTransport`, `BroadcastChannelTransport`. PvP 1 vs 1 works between two browser tabs (dev only).
 3. **`LocalMultiplayer` plugin, LAN back end** (Android + iOS): `npx cap add android` / `ios`, permissions, DNS-SD and TCP. First real-device PvP, including Android ↔ iOS.
 4. **Nearby (Android) and Multipeer (iOS)** back ends.
 5. **Coop:** multi-battle engine extension (`parties[owner]`), coop vs NPC, coop runs.
 6. **PvP 2 vs 2** with four devices (Nearby `P2P_STAR`, Multipeer, LAN with 3 clients).
 
 ## Risks / open points
-- **The engine extraction is the biggest piece of work.** Splitting the page into services already did part of it; what is left is separating rules from the ~170 animation / audio awaits. That's why it comes first, behind the existing specs and the new Playwright flows.
 - **Mixed Android ↔ iOS without a router** only works over a hotspot. That's documented, and the UI explains it ("Ein Gerät startet einen Hotspot …").
 - **iOS local network permission:** the system prompts on first discovery. If the user denies it, LAN discovery stops working. The UI detects this and links to Settings.
 - **Cheating:** the host is trusted, which is fine for local play between friends. Clients are validated (teams, commands).
@@ -168,4 +153,4 @@ interface MultiplayerTransport {
   - Android ↔ iOS: WLAN and hotspot;
   - 4 devices, 2 vs 2;
   - Wi-Fi drop mid-battle (grace period and reconnect).
-- **Regression:** after phase 1, all existing specs (currently 147 cases in 24 files) and the new Playwright flows still pass.
+- **Regression:** after phase 1, all specs (currently 223 cases, including the host → guest replay in `multiplayer.spec.ts`) and the planned Playwright flows still pass.

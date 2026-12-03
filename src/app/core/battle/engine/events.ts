@@ -1,16 +1,22 @@
 import { BattleFormat, Side, Slot, SlotPos, slotKey } from '../battle-format';
-import { MajorStatus, StatKey } from '../../models/pokemon.model';
+import { LogLine } from '../log-line';
+import { BattlePokemon } from '../../models/pokemon.model';
 import { TeamPokemon } from '../../models/team.model';
+import { BattlePhase } from './types';
 
 /**
- * The headless battle engine's output contract (see docs/multiplayer-concept.md,
- * section A). The engine produces an ordered, serialisable stream of
- * {@link BattleEvent}s; clients only render them and never calculate anything.
- * Every event carries `seq`, the engine's global sequence number, so a client
- * can ack its position and ask for a resend after a reconnect.
+ * The battle engine's wire contract (docs/multiplayer-concept.md): what the
+ * host sends its guests and what they answer. Plain, serialisable data.
  *
- * This file is plain TypeScript (no Angular, no DOM) so the same engine code
- * can run on a device, in a browser tab, or on a dedicated server.
+ * The host's engine shows a battle through its {@link BattlePresenter};
+ * the `BroadcastPresenter` turns every presenter call into a
+ * {@link BattleEvent}: the call itself plus the part of the {@link BattleView}
+ * that changed since the previous event. A guest applies the patch to its own
+ * view and replays the call on its own presenter, so both screens show the
+ * same battle without the guest calculating anything.
+ *
+ * Slots, sides and outcomes are always written from the host engine's point
+ * of view (`player` = seat 0 in 1 vs 1); a guest flips them (perspective.ts).
  */
 
 /** A slot reference that survives JSON: "p0", "p1", "o0", "o1". */
@@ -25,49 +31,98 @@ export function slotFromRef(ref: SlotRef): Slot | null {
   return { side: ref[0] === 'p' ? 'player' : 'opponent', pos: Number(ref[1]) as SlotPos };
 }
 
-/** One serialisable battle event. `seq` is assigned by the engine. */
-export type BattleEvent =
-  | { seq: number; t: 'log'; line: string }
-  | { seq: number; t: 'moveUsed'; slot: SlotRef; moveId: string; moveName: string }
-  | { seq: number; t: 'hit'; slot: SlotRef; target: SlotRef; damage: number; effectiveness: number; moveId: string }
-  | { seq: number; t: 'miss'; slot: SlotRef; target: SlotRef | null; moveId: string }
-  | { seq: number; t: 'hp'; slot: SlotRef; hp: number; maxHp: number; delta: number }
-  | { seq: number; t: 'status'; slot: SlotRef; status: MajorStatus | null; message?: string }
-  | { seq: number; t: 'boosts'; slot: SlotRef; boosts: Partial<Record<StatKey, number>> }
-  | { seq: number; t: 'itemUsed'; slot: SlotRef; itemId: string }
-  | { seq: number; t: 'itemReveal'; slot: SlotRef; itemId: string }
-  | { seq: number; t: 'protect'; slot: SlotRef; moveId: string; blocked: boolean }
-  | { seq: number; t: 'faint'; slot: SlotRef }
-  | { seq: number; t: 'sendOut'; slot: SlotRef; partyIdx: number; name: string; dragged?: boolean }
-  | { seq: number; t: 'recall'; slot: SlotRef }
-  | { seq: number; t: 'turnEnd'; turn: number }
-  | { seq: number; t: 'battleEnd'; winner: Side | null; reason: string };
+// --- events -------------------------------------------------------------------
 
-/** A command a slot owner submits in answer to a {@link Request}. */
+/** One {@link BattlePresenter} call; moves travel as their showdown id. */
+export type PresenterCall =
+  | { m: 'wait'; ms: number }
+  | { m: 'moveSound'; move: string }
+  | { m: 'hitSound'; effectiveness: number }
+  | { m: 'cry'; dexId: number; faint?: boolean }
+  | { m: 'stopMusic' }
+  | { m: 'playMove'; move: string; user: SlotRef; target: SlotRef; phase?: 'charge' | 'release' }
+  | { m: 'hitFlash'; slot: SlotRef; move: string }
+  | { m: 'dodge'; slot: SlotRef }
+  | { m: 'blownAway'; slot: SlotRef }
+  | { m: 'protect'; move: string; user: SlotRef; foe: SlotRef }
+  | { m: 'guard'; move: string; slots: SlotRef[] }
+  | { m: 'blocked'; slot: SlotRef }
+  | { m: 'substitute'; slot: SlotRef }
+  | { m: 'substituteFade'; slot: SlotRef }
+  | { m: 'hide'; slots: SlotRef[] }
+  | { m: 'prepareSendOut'; slot: SlotRef }
+  | { m: 'sendOut'; slot: SlotRef }
+  | { m: 'recall'; slot: SlotRef }
+  | { m: 'faint'; slot: SlotRef };
+
+/** What a battle screen shows: the part of the battle state guests mirror. */
+export interface BattleView {
+  format: BattleFormat;
+  phase: BattlePhase;
+  outcome: 'win' | 'loss' | null;
+  log: LogLine | null;
+  playerTeam: BattlePokemon[];
+  opponentTeam: BattlePokemon[];
+  activePlayer: number[];
+  activeOpponent: number[];
+  /** Substitute HP per slot key. */
+  substitutes: Record<string, number>;
+}
+
+/** The view fields that changed (each sent whole). */
+export type ViewPatch = Partial<BattleView>;
+
+/**
+ * One step of the battle as the host showed it. `patch` is applied before
+ * the call; `swap` is the state change a `substitute` / `substituteFade`
+ * call applies mid-animation. A `call` of null only carries a patch (the
+ * battle's end, a forfeit).
+ */
+export interface BattleEvent {
+  seq: number;
+  call: PresenterCall | null;
+  patch?: ViewPatch;
+  swap?: ViewPatch;
+}
+
+// --- requests and answers -------------------------------------------------------
+
+/** One move the commanded Pokémon may pick, with its PP and why it is locked (i18n key). */
+export interface WireMoveOption {
+  moveId: string;
+  pp: number | null;
+  locked: string | null;
+}
+
+/** What one position may do this turn. */
+export interface WireCommandRequest {
+  slot: SlotRef;
+  moves: WireMoveOption[];
+  /** Party indices the position may switch to. */
+  switches: number[];
+}
+
+/**
+ * What the host asks a guest to decide. `afterSeq` is the last event sent
+ * before the question: the guest asks its player only once it has played that far.
+ */
+export type WireRequest = { requestId: string; afterSeq: number } & (
+  | { kind: 'commands'; announce: boolean; requests: WireCommandRequest[] }
+  | { kind: 'replacement' | 'baton'; slot: SlotRef; options: number[] }
+);
+
+/** A command for one position. */
 export type EngineCommand =
   | { kind: 'move'; moveId: string; target: SlotRef | null }
   | { kind: 'switch'; to: number };
 
-/** One move the owner of a slot may pick right now. */
-export interface MoveOption {
-  moveId: string;
-  pp: number;
-  /** Why the move is forbidden ("Zugabe", "Wahl-Item", "Offensivweste"); null when allowed. */
-  disabledReason: string | null;
-}
+/** A guest's answer to a {@link WireRequest}: commands per position, a party pick, or giving up. */
+export type WireAnswer =
+  | { kind: 'commands'; cmds: (EngineCommand | null)[] }
+  | { kind: 'pick'; partyIdx: number }
+  | { kind: 'forfeit' };
 
-/** What the engine asks a slot owner to decide. */
-export interface Request {
-  requestId: string;
-  kind: 'command' | 'replacement';
-  slot: SlotRef;
-  owner: number;
-  options: {
-    moves: MoveOption[];
-    /** Party indices the owner may switch to (empty when none / not allowed). */
-    switches: number[];
-  };
-}
+// --- session config ----------------------------------------------------------------
 
 /** Which seat stands where: seat index → side / position (multi battles bind owners). */
 export interface SeatAssignment {
@@ -83,12 +138,12 @@ export interface SeatAssignment {
 
 export type MultiplayerMode = 'pvp-1v1' | 'pvp-2v2' | 'coop' | 'coop-run';
 
-/** The `start` payload: everything a client needs to render the battle. */
+/** The `start` payload: everything a guest needs to set up the battle screen. */
 export interface EngineConfig {
   sessionId: string;
   mode: MultiplayerMode;
   format: BattleFormat;
-  /** Host-chosen seed; with the same commands the event stream is reproducible. */
+  /** Host-chosen seed for the engine's rng. */
   seed: string;
   seats: SeatAssignment[];
   /** Sanitised teams per seat (the host validated them in the lobby). */

@@ -122,6 +122,8 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly inCustomBattle = this.setup.customBattle !== null;
   /** A run leg or tournament match: the result screen hands back to that mode's page. */
   readonly inRunBattle = this.setup.challenge !== null || this.setup.tournament !== null;
+  /** A multiplayer battle: no rematch, the result screen leads back out. */
+  readonly inMultiplayer = this.setup.multiplayer !== null;
   readonly gymTitle = this.setup.gymTitle;
 
   /** Intro overlay line: "Challenger X challenges you!" (gym title / doubles variants). */
@@ -148,8 +150,8 @@ export class BattlePage implements OnInit, OnDestroy {
 
   // --- battle state, as read by the template ---
   readonly log = this.state.log;
-  /** The log line in the player's UI language. */
-  readonly logText = computed(() => this.logTexts.render(this.log()));
+  /** The prompt or log line, in the player's UI language. */
+  readonly logText = computed(() => this.logTexts.render(this.state.shownLine()));
   readonly isAnimating = this.state.isAnimating;
   readonly menuState = this.state.menuState;
   readonly phase = this.state.phase;
@@ -174,25 +176,16 @@ export class BattlePage implements OnInit, OnDestroy {
   /** true when the fight is using the player's active team rather than the prototype trio. */
   readonly usingBuiltTeam = computed(() => this.teamService.activeReady());
 
-  /** Moves shown in the fight menu for the acting Pokémon. */
-  readonly activeMoves = computed<Move[]>(() =>
-    this.state.movesFor('player', this.activePlayerIndex()),
-  );
-
-  /** The fight menu's moves with PP and effectiveness hints vs the foe(s). */
+  /** The fight menu's moves as the open request offers them, with PP and effectiveness hints vs the foe(s). */
   readonly activeMoveViews = computed(() => {
-    const pp = this.state.movePp();
-    const idx = this.activePlayerIndex();
+    const request = this.local.requests().find((r) => r.slot.pos === this.actingPos());
     const user: Slot = { side: 'player', pos: this.actingPos() };
     const foes = livingFoes(user, this.state.field())
       .map((s) => this.state.monAt(s))
       .filter((m): m is BattlePokemon => !!m);
-    const holder = this.playerTeam()[idx];
-    return this.activeMoves().map((move) => {
+    return (request?.moves ?? []).map(({ move, pp, locked }) => {
       const max = this.damageCalc.maxPp(move);
-      const key = `${idx}:${move.showdownId}`;
-      const locked = holder ? this.state.moveLockReason('player', idx, holder, move) : null;
-      return { move, max, cur: pp[key] ?? max, hints: this.moveHints(move, foes), locked };
+      return { move, max, cur: pp ?? max, hints: this.moveHints(move, foes), locked };
     });
   });
 
@@ -251,8 +244,8 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly playerAvatar = computed(() => this.trainerImages.path(this.settings.trainerAvatar()));
   readonly npcAvatar = computed(() => this.trainerImages.path(this.state.npcAvatarId()));
 
-  /** The log line the target question replaced, restored when the menu closes. */
-  private logBeforeTarget: LogLine | null = null;
+  /** The prompt the target question replaced, restored when the menu closes. */
+  private promptBeforeTarget: LogLine | null = null;
 
   ngOnInit(): void {
     this.stage.attach(
@@ -390,24 +383,20 @@ export class BattlePage implements OnInit, OnDestroy {
   async useMove(move: Move): Promise<void> {
     if (!this.canCommand()) return;
 
-    const key = `${this.activePlayerIndex()}:${move.showdownId}`;
-    const remaining = this.state.movePp()[key] ?? this.damageCalc.maxPp(move);
-    if (remaining <= 0) {
-      this.log.set(L('battle.log.noPp', { move: moveRef(move) }));
+    const option = this.local
+      .requestFor(this.actingPos())
+      ?.moves.find((o) => o.move.showdownId === move.showdownId);
+    if (!option) return;
+    if (option.pp !== null && option.pp <= 0) {
+      this.state.setPrompt(L('battle.log.noPp', { move: moveRef(move) }));
       return;
     }
-    const blocked = this.state.moveLockReason(
-      'player',
-      this.activePlayerIndex(),
-      this.player(),
-      move,
-    );
-    if (blocked) {
-      this.log.set(
+    if (option.locked) {
+      this.state.setPrompt(
         L('battle.log.lockedUse', {
           name: monRef(this.player()),
           move: moveRef(move),
-          reason: L(blocked),
+          reason: L(option.locked),
         }),
       );
       return;
@@ -416,8 +405,8 @@ export class BattlePage implements OnInit, OnDestroy {
     if (needsTargetChoice(move, user, this.state.field())) {
       this.pendingMove.set(move);
       this.menuState.set('target');
-      this.logBeforeTarget = this.log();
-      this.log.set(L('battle.log.targetAsk', { name: monRef(this.player()) }));
+      this.promptBeforeTarget = this.state.prompt();
+      this.state.setPrompt(L('battle.log.targetAsk', { name: monRef(this.player()) }));
       return;
     }
     this.local.commit({ kind: 'move', move, target: null });
@@ -427,7 +416,7 @@ export class BattlePage implements OnInit, OnDestroy {
     const move = this.pendingMove();
     if (!move || !this.canCommand()) return;
     this.pendingMove.set(null);
-    this.log.set(this.logBeforeTarget);
+    this.state.setPrompt(this.promptBeforeTarget);
     this.local.commit({ kind: 'move', move, target: slot });
   }
 
@@ -596,7 +585,7 @@ export class BattlePage implements OnInit, OnDestroy {
 
   openBag(): void {
     if (this.isAnimating()) return;
-    this.log.set(L('battle.bagEmpty'));
+    this.state.setPrompt(L('battle.bagEmpty'));
   }
 
   /** "Aufgeben": ask first; only allowed between turns, never mid-animation. */
@@ -614,7 +603,7 @@ export class BattlePage implements OnInit, OnDestroy {
     if (this.menuState() === 'target') {
       this.pendingMove.set(null);
       this.menuState.set('fight');
-      this.log.set(this.logBeforeTarget);
+      this.state.setPrompt(this.promptBeforeTarget);
       return;
     }
     if (this.replacingPos() !== null) return; // a forced replacement can't be skipped

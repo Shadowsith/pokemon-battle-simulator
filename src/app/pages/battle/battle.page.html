@@ -36,12 +36,24 @@
         [class.win]="outcome() === 'win'"
         [class.loss]="outcome() === 'loss'"
       >
-        {{ (outcome() === 'win' ? 'battle.result.win' : 'battle.result.loss') | translate }}
+        {{
+          (outcome() === 'win'
+            ? 'battle.result.win'
+            : outcome() === 'loss'
+              ? 'battle.result.loss'
+              : 'battle.result.disconnected'
+          ) | translate
+        }}
       </h2>
       <div class="trainer-actions">
         @if (inRunBattle) {
           <ion-button (click)="continueRun()">{{
             'battle.result.continue' | translate
+          }}</ion-button>
+        } @else if (inMultiplayer) {
+          <p class="trainer-text">{{ logText() }}</p>
+          <ion-button fill="outline" (click)="toTeamSelect()">{{
+            'battle.result.toSelect' | translate
           }}</ion-button>
         } @else {
           <ion-button (click)="resetBattle()">{{ 'battle.result.rematch' | translate }}</ion-button>
