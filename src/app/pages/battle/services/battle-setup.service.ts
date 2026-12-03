@@ -57,8 +57,13 @@ export class BattleSetupService {
 
   /** Set when this battle is one leg of a run (Top-Vier or Arenaleiter). */
   readonly challenge: { svc: TrainerRunService; member: RunMember } | null = this.takeChallenge();
+  private readonly sessionSvc = inject(SessionService);
   /** Set when this battle is a multiplayer battle started from the lobby. */
-  readonly multiplayer: BattleLink | null = inject(SessionService).takeBattle();
+  readonly multiplayer: BattleLink | null = this.sessionSvc.takeBattle();
+  /** A rematch's link: a second start after this page already took the first one. */
+  get rematchLink(): BattleLink | null {
+    return this.multiplayer ? this.sessionSvc.currentBattle() : null;
+  }
   /** Set when this battle is the player's next tournament match. */
   readonly tournament: TournamentFight | null = inject(TournamentService).takePending();
   /** "Arenaleiter" / "Arenaleiterin" for a gym leader's VS intro, else null. */
@@ -97,8 +102,9 @@ export class BattleSetupService {
       this.challenge && challengeGen ? { theme: this.challenge.svc.musicTheme, gen: challengeGen } : undefined,
     );
 
-    if (this.multiplayer) {
-      this.setMultiplayerParties(this.multiplayer);
+    const mp = this.multiplayer ?? this.rematchLink;
+    if (mp) {
+      this.setMultiplayerParties(mp);
       this.opponentRoll = null;
       return INTRO_MS;
     }
@@ -206,6 +212,7 @@ export class BattleSetupService {
     const { config } = link;
     s.reseed(config.seed);
     s.format.set(config.format);
+    if (config.background) s.background.set(config.background);
     const party = (seat: number) => config.teams[seat] ?? [];
     const mons = (seat: number) => party(seat).map((m) => toBattlePokemon(m, (d) => s.hp(d), this.nameFor));
     const sets = (seat: number) => party(seat).map((m) => movesByIds(m.moves, this.moveNameFor));

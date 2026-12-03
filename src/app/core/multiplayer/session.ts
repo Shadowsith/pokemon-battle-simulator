@@ -1,5 +1,6 @@
 import { Observable, Subject, Subscription } from 'rxjs';
 import { BattleFormat, Side, SlotPos } from '../battle/battle-format';
+import { background, randomOutdoorScene, timeOfDay } from '../battle/battle-background';
 import {
   BattleEvent,
   EngineConfig,
@@ -22,6 +23,7 @@ import {
   Message,
   PROTOCOL_VERSION,
   ReadyMessage,
+  RematchMessage,
   RejectMessage,
   RequestMessage,
   SetTeamMessage,
@@ -65,6 +67,8 @@ export interface SessionOptions {
   /** Keepalive: ping every `pingIntervalMs`, peer lost after `graceMs` silence. */
   pingIntervalMs?: number;
   graceMs?: number;
+  /** Host: optional turn timer in seconds (0/absent = off). */
+  turnSeconds?: number;
 }
 
 export interface SeatState {
@@ -211,6 +215,8 @@ export abstract class MultiplayerSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    // Tell the other side we are leaving, so it does not wait out the grace period.
+    this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'leave' });
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.subs.unsubscribe();
     await this.transport.close();
@@ -247,8 +253,18 @@ export class HostSession extends MultiplayerSession {
   readonly mode: MultiplayerMode;
   readonly format: BattleFormat;
   readonly maxSeats: number;
+  readonly turnSeconds: number;
+  /** Emits when a disconnected seat reattaches mid-battle, so the host can resend the open request. */
+  readonly reattach$: Observable<PeerId>;
+  /** Set by the host's battle flow: the full BattleView for a reconnecting guest. */
+  snapshotProvider: ((seq: number) => unknown) | null = null;
   private readonly seats = new Map<number, SeatState>();
   private readonly lastPong = new Map<PeerId, number>();
+  private readonly lastAck = new Map<PeerId, number>();
+  private readonly rematchVotes = new Set<number>();
+  /** Every battle event sent so far, for the catch-up of a reconnecting guest. */
+  private readonly eventLog: BattleEvent[] = [];
+  private readonly reattachSub = new Subject<PeerId>();
   private started = false;
 
   constructor(opts: SessionOptions) {
@@ -257,6 +273,8 @@ export class HostSession extends MultiplayerSession {
     this.mode = opts.mode ?? 'pvp-1v1';
     this.format = opts.format ?? 'singles';
     this.maxSeats = opts.maxSeats ?? 2;
+    this.turnSeconds = opts.turnSeconds ?? 0;
+    this.reattach$ = this.reattachSub.asObservable();
     this.seats.set(0, {
       seat: 0,
       peer: null,
@@ -314,11 +332,18 @@ export class HostSession extends MultiplayerSession {
       case 'ready':
         this.onReady(msg, from);
         break;
+      case 'rematch':
+        this.onRematch(msg, from);
+        break;
       case 'command':
         this.commandsSub.next(msg);
         break;
       case 'ack':
+        this.lastAck.set(from, msg.seq);
         this.acksSub.next(msg);
+        break;
+      case 'leave':
+        this.declareLost(from);
         break;
     }
   }
@@ -330,7 +355,8 @@ export class HostSession extends MultiplayerSession {
       return;
     }
     // Reattach a disconnected seat with the same trainer, else take a free seat.
-    let seat = this.seatList.find((s) => !s.connected && s.name === msg.name && s.avatarId === msg.avatarId);
+    const reattached = this.seatList.find((s) => !s.connected && s.name === msg.name && s.avatarId === msg.avatarId);
+    let seat = reattached;
     if (!seat) {
       const free = this.maxSeats - this.seats.size;
       if (free <= 0) {
@@ -355,6 +381,17 @@ export class HostSession extends MultiplayerSession {
     this.lastPong.set(from, Date.now());
     this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'welcome', sessionId: this.sessionId, seat: seat.seat });
     this.broadcastLobby();
+    if (this.started && reattached) this.sendCatchUp(from);
+  }
+
+  /** A reconnecting guest gets the full view, the events it missed, and (via reattach$) the open request again. */
+  private sendCatchUp(peer: PeerId): void {
+    const seq = this.eventLog.at(-1)?.seq ?? 0;
+    if (this.snapshotProvider) this.sendSnapshot(peer, seq, this.snapshotProvider(seq));
+    const fromSeq = (this.lastAck.get(peer) ?? 0) + 1;
+    const events = this.eventLog.filter((e) => e.seq >= fromSeq);
+    if (events.length) this.sendMsg(peer, { v: PROTOCOL_VERSION, t: 'events', fromSeq, events });
+    this.reattachSub.next(peer);
   }
 
   private async onSetTeam(msg: SetTeamMessage, from: PeerId): Promise<void> {
@@ -376,6 +413,25 @@ export class HostSession extends MultiplayerSession {
     if (!seat) return;
     seat.ready = msg.on;
     this.broadcastLobby();
+  }
+
+  /** A seat wants a rematch; once every seat confirmed, the host starts a fresh battle. */
+  private onRematch(msg: RematchMessage, from: PeerId): void {
+    const seat = this.seatByPeer(from);
+    if (!seat) return;
+    this.voteRematch(seat.seat, msg.on);
+  }
+
+  /** The host's own seat confirms a rematch. */
+  setLocalRematch(on: boolean): void {
+    this.voteRematch(0, on);
+  }
+
+  private voteRematch(seat: number, on: boolean): void {
+    if (!this.started) return;
+    if (on) this.rematchVotes.add(seat);
+    else this.rematchVotes.delete(seat);
+    if (this.seatList.every((s) => this.rematchVotes.has(s.seat))) this.restart();
   }
 
   protected override onPeerLost(peer: PeerId): void {
@@ -437,11 +493,25 @@ export class HostSession extends MultiplayerSession {
       if (!seat.ready) throw new Error(`${seat.name} ist noch nicht bereit.`);
     }
     this.started = true;
+    return this.emitStart();
+  }
+
+  /** Rematch: a second start with a fresh seed and field, once every seat confirmed. */
+  restart(): EngineConfig {
+    if (!this.started) throw new Error('Die Session hat noch nicht begonnen.');
+    this.rematchVotes.clear();
+    return this.emitStart();
+  }
+
+  private emitStart(): EngineConfig {
     const config: EngineConfig = {
       sessionId: this.sessionId,
       mode: this.mode,
       format: this.format,
       seed: randomSeed(),
+      // The host rolls the field once, so both devices show the same background.
+      background: background(randomOutdoorScene(), timeOfDay(new Date())),
+      ...(this.turnSeconds > 0 ? { turnSeconds: this.turnSeconds } : {}),
       seats: this.seatList.map((s) => assignmentFor(this.mode, s.seat, s.name, s.avatarId)),
       teams: Object.fromEntries(this.seatList.map((s) => [s.seat, s.team!]))
     };
@@ -454,6 +524,7 @@ export class HostSession extends MultiplayerSession {
   // --- battle-phase relay ------------------------------------------------------
 
   sendEvents(fromSeq: number, events: BattleEvent[]): void {
+    this.eventLog.push(...events);
     this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'events', fromSeq, events });
   }
 
@@ -549,6 +620,9 @@ export class ClientSession extends MultiplayerSession {
       case 'snapshot':
         this.snapshotSub.next(msg);
         break;
+      case 'leave':
+        this.declareLost(this.hostPeerId());
+        break;
     }
   }
 
@@ -558,6 +632,11 @@ export class ClientSession extends MultiplayerSession {
 
   setReady(on: boolean): void {
     this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'ready', on });
+  }
+
+  /** Confirm a rematch after the battle ended. */
+  setRematch(on: boolean): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'rematch', on });
   }
 
   sendAnswer(requestId: string, answer: WireAnswer): void {

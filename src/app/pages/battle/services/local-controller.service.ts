@@ -19,9 +19,14 @@ export class LocalController implements SideController {
   readonly requests = signal<CommandRequest[]>([]);
   /** Multiplayer: shown once the player's commands are in and the other device still decides. */
   waitingPrompt: LogLine | null = null;
+  /** Multiplayer: turn timer from the host's start config (ms); 0 = off. */
+  turnMs = 0;
+  /** Multiplayer: seconds left on the open question, shown in the menu; null when no timer runs. */
+  readonly turnLeft = signal<number | null>(null);
 
   private resolveCommands: ((cmds: (Command | null)[]) => void) | null = null;
   private resolvePick: ((partyIdx: number) => void) | null = null;
+  private turnTimer: ReturnType<typeof setInterval> | null = null;
 
   chooseCommands(requests: CommandRequest[], announce: boolean): Promise<(Command | null)[]> {
     const s = this.state;
@@ -33,6 +38,7 @@ export class LocalController implements SideController {
     s.menuState.set('main');
     s.setPrompt(announce ? L('battle.log.whatWillDo', { name: monRef(s.player()) }) : null);
     s.isAnimating.set(false);
+    this.startTurnTimer();
     return new Promise((resolve) => (this.resolveCommands = resolve));
   }
 
@@ -74,6 +80,7 @@ export class LocalController implements SideController {
     const resolve = this.resolveCommands;
     const commands = s.commands();
     this.resolveCommands = null;
+    this.stopTurnTimer();
     this.requests.set([]);
     s.commands.set([]);
     s.commandHistory.set([]);
@@ -103,6 +110,7 @@ export class LocalController implements SideController {
     const resolve = this.resolvePick;
     if (!resolve) return;
     this.resolvePick = null;
+    this.stopTurnTimer();
     s.isAnimating.set(true);
     s.menuState.set('main');
     s.replacingPos.set(null);
@@ -115,6 +123,7 @@ export class LocalController implements SideController {
     this.resolveCommands = null;
     this.resolvePick = null;
     this.requests.set([]);
+    this.stopTurnTimer();
   }
 
   private askPick(slot: Slot, logKey: string): Promise<number> {
@@ -123,6 +132,25 @@ export class LocalController implements SideController {
     s.menuState.set('pokemon');
     s.setPrompt(L(logKey));
     s.isAnimating.set(false);
+    this.startTurnTimer();
     return new Promise((resolve) => (this.resolvePick = resolve));
+  }
+
+  /** Count the turn timer down once per second while a question is open. */
+  private startTurnTimer(): void {
+    this.stopTurnTimer();
+    if (this.turnMs <= 0) return;
+    this.turnLeft.set(Math.round(this.turnMs / 1000));
+    this.turnTimer = setInterval(() => {
+      const left = this.turnLeft();
+      if (left === null) return;
+      this.turnLeft.set(Math.max(0, left - 1));
+    }, 1000);
+  }
+
+  private stopTurnTimer(): void {
+    if (this.turnTimer) clearInterval(this.turnTimer);
+    this.turnTimer = null;
+    this.turnLeft.set(null);
   }
 }

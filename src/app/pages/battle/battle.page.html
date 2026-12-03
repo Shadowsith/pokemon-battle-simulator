@@ -52,6 +52,9 @@
           }}</ion-button>
         } @else if (inMultiplayer) {
           <p class="trainer-text">{{ logText() }}</p>
+          <ion-button [disabled]="rematchRequested()" (click)="requestRematch()">{{
+            'battle.result.rematch' | translate
+          }}</ion-button>
           <ion-button fill="outline" (click)="toTeamSelect()">{{
             'battle.result.toSelect' | translate
           }}</ion-button>
@@ -66,6 +69,9 @@
   }
 
   <div class="battle-layout" #layout>
+    @if (inMultiplayer && !connected()) {
+      <div class="connection-banner">{{ 'multiplayer.reconnecting' | translate }}</div>
+    }
     <div class="field-slot" #fieldSlot>
       <app-trainer-panel
         #playerPanel
@@ -226,6 +232,9 @@
         @if (commandPrompt(); as prompt) {
           <p class="command-prompt">{{ prompt }}</p>
         }
+        @if (turnLeft() !== null) {
+          <p class="command-prompt turn-timer">{{ 'battle.turnTime' | translate: { s: turnLeft() } }}</p>
+        }
       </div>
 
       <div class="action-panel">
@@ -289,7 +298,7 @@
                 <button
                   type="button"
                   class="menu-btn"
-                  [disabled]="isAnimating()"
+                  [disabled]="!forfeitEnabled()"
                   (click)="openForfeit()"
                 >
                   <span class="menu-title">{{ 'battle.menu.forfeit' | translate }}</span>

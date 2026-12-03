@@ -12,6 +12,16 @@
   min-height: 100%;
 }
 
+/* Multiplayer: shown while the peer is within the grace period after a disconnect. */
+.connection-banner {
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  background: #fdecea;
+  color: #b3261e;
+}
+
 .field-slot {
   flex: 1 1 0;
   min-height: 300px;
@@ -779,6 +789,11 @@ app-trainer-panel {
   font-size: 12px;
   font-weight: 700;
   color: #9a7412;
+}
+
+/* Multiplayer turn timer countdown. */
+.turn-timer {
+  color: #b3261e;
 }
 
 .hud-item {

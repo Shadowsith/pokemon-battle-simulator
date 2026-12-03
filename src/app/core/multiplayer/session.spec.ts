@@ -1,5 +1,5 @@
 import { firstValueFrom } from 'rxjs';
-import { BattleEvent } from '../battle/engine/events';
+import { BattleEvent, EngineConfig } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
 import { LobbyMessage, PROTOCOL_VERSION, encodeMessage } from './protocol';
 import { LoopbackNetwork, LoopbackTransport } from './loopback-transport';
@@ -247,5 +247,100 @@ describe('multiplayer session over loopback', () => {
     expect(lobbies).toContain(false);
     await host.close();
     await raw.close();
+  });
+
+  it('leave: a clean close ends the peer at once, without waiting out the grace period', async () => {
+    const { host, client } = await setup();
+    await client.join();
+    const lost$ = firstValueFrom(host.peerEvents$);
+    await client.close();
+    const lost = await lost$;
+    expect(lost.state).toBe('lost');
+    expect(typeof lost.peer).toBe('string');
+    expect(host.seatList.find((s) => s.seat === 1)!.connected).toBeFalse();
+    await host.close();
+  });
+
+  it('start: the config carries a host-picked background and the turn timer when enabled', async () => {
+    const { host, client } = await setup({ turnSeconds: 60 });
+    await client.join();
+    await host.setLocalTeam(team);
+    client.setTeam(team);
+    await sleep(0);
+    client.setReady(true);
+    await sleep(0);
+    const config = host.start();
+    expect(config.background).toBeDefined();
+    expect(['grass', 'forest', 'water', 'beach', 'city', 'arena']).toContain(config.background!.scene);
+    expect(['day', 'night']).toContain(config.background!.time);
+    expect(config.turnSeconds).toBe(60);
+    await host.close();
+    await client.close();
+  });
+
+  it('rematch: once both seats confirm, the host restarts with a fresh seed and field', async () => {
+    const { host, client } = await setup();
+    await client.join();
+    await host.setLocalTeam(team);
+    client.setTeam(team);
+    await sleep(0);
+    client.setReady(true);
+    await sleep(0);
+    const starts: EngineConfig[] = [];
+    client.start$.subscribe((c) => starts.push(c));
+    host.start();
+    expect(() => host.start()).toThrowError(/bereits begonnen/);
+
+    host.setLocalRematch(true);
+    client.setRematch(true);
+    await sleep(0);
+    expect(starts.length).toBe(2);
+    expect(starts[1].seed).not.toBe(starts[0].seed);
+    expect(starts[1].background).toBeDefined();
+    // And a third battle can be started the same way.
+    host.setLocalRematch(true);
+    client.setRematch(true);
+    await sleep(0);
+    expect(starts.length).toBe(3);
+    await host.close();
+    await client.close();
+  });
+
+  it('reconnect: a dropped guest that rejoins gets a snapshot plus the missed events and the reattach signal', async () => {
+    const { network, host, client, clientTransport, info } = await setup();
+    await client.join();
+    await host.setLocalTeam(team);
+    client.setTeam(team);
+    await sleep(0);
+    client.setReady(true);
+    await sleep(0);
+    host.start();
+    host.snapshotProvider = (seq) => ({ fakeView: true, seq });
+
+    const events: BattleEvent[] = [
+      { seq: 1, call: { m: 'wait', ms: 10 } },
+      { seq: 2, call: { m: 'cry', dexId: 6 } }
+    ];
+    host.sendEvents(1, events);
+    await sleep(0);
+
+    // The guest's transport drops (no leave message, like a Wi-Fi hiccup).
+    await clientTransport.close();
+    await sleep(0);
+    expect(host.seatList.find((s) => s.seat === 1)!.connected).toBeFalse();
+
+    // The guest rejoins with the same trainer identity.
+    const reattach$ = firstValueFrom(host.reattach$);
+    const client2 = makeClient(network, info);
+    const snap$ = firstValueFrom(client2.snapshot$);
+    const backlog$ = firstValueFrom(client2.events$);
+    const welcome = await client2.join();
+    expect(welcome.seat).toBe(1);
+
+    expect((await snap$).view).toEqual({ fakeView: true, seq: 2 });
+    expect((await backlog$).events).toEqual(events);
+    expect(typeof (await reattach$)).toBe('string'); // reattach$ carries the reattached peer id
+    await host.close();
+    await client2.close();
   });
 });

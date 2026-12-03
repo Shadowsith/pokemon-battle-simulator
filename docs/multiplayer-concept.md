@@ -1,6 +1,6 @@
 # Technical concept: local multiplayer (PvP + coop)
 
-**Status:** phases 1 and 2 landed: the headless engine (`core/battle/engine/`), session + protocol + dev transports (`core/multiplayer/`), and PvP 1 vs 1 (singles or doubles) between two browser tabs over `BroadcastChannelTransport` (dev builds). Open: the native LAN plugin (phase 3), Nearby / Multipeer (4), coop (5), 2 vs 2 (6), reconnect with snapshots, the turn timer · **Scope:** native apps only (Android / iOS via Capacitor) · **Connection:** Wi-Fi / hotspot / Bluetooth, no server
+**Status:** phases 1 and 2 landed: the headless engine (`core/battle/engine/`), session + protocol + dev transports (`core/multiplayer/`), and PvP 1 vs 1 (singles or doubles) between two browser tabs over `BroadcastChannelTransport` (dev builds). Also landed: the small in-battle fixes (shared background, host forfeit while waiting, connection banner, instant `leave` detection, rematch, turn timer, reconnect catch-up with snapshot, guest intro playback). Open: the native LAN plugin (phase 3), Nearby / Multipeer (4), coop (5), 2 vs 2 (6), Playwright E2E · **Scope:** native apps only (Android / iOS via Capacitor) · **Connection:** Wi-Fi / hotspot / Bluetooth, no server
 
 This document describes how local multiplayer between nearby devices can be built: PvP (1 vs 1, 2 vs 2) and coop (multi battles against the NPC, coop Top-Vier / Arenaleiter runs). The implementation happens in the phases described below, each one separately. Online play through a dedicated server is described in [multiplayer-server-concept.md](multiplayer-server-concept.md).
 
@@ -48,22 +48,14 @@ Read this section before working on multiplayer. The rest of the document is the
 - **Verify** with `npx tsc -p tsconfig.app.json --noEmit`, `CHROME_BIN=/usr/bin/chromium npx ng test --watch=false --browsers=ChromeHeadless` and `npx ng build --configuration development`. Engine specs build plain classes, without TestBed.
 
 ### Open points
-Roughly ordered: small fixes first, then the larger phases.
+The small in-battle fixes from the last round landed (2026-12-03): the host picks the battle background and sends it in `EngineConfig.background`; the host can forfeit while waiting for the guest (`RemoteController.waiting`); the battle page shows a "Verbindung verloren – warte …" banner from `SessionService.connected`; a clean close sends a `leave` message so the other side ends at once instead of after the 30 s grace period; the result screen has "Revanche" (both seats confirm via `rematch`, the host calls `HostSession.restart()` with a fresh seed and the battle page replays in place); an optional 60 s turn timer (lobby toggle, `EngineConfig.turnSeconds`; on timeout the host's `RemoteController` resolves with an unusable answer so the engine's AI picks, the guest counts down in the menu); a reconnecting guest (`onHello` reattach) gets a `snapshot` (full `BattleView` from `viewOf`) plus the buffered events and the open request is resent (`EventPlayer.reset`, covered by a LoopbackTransport spec); the guest starts event playback during the VS intro. Remaining, roughly ordered:
 
-1. **Same battle background on both devices.** Each device rolls its own scene in `BattleSetupService.pickBackground`. Fix: the host picks the background and sends it, either as a new `EngineConfig` field set in `HostSession.start()` or derived from `config.seed`. The guest uses it in `setMultiplayerParties`.
-2. **Host cannot forfeit while waiting for the guest.** After the host commits, `LocalController.commit` sets `isAnimating`, so `openForfeit` is blocked until the turn runs. Allow forfeiting in the "Warte auf …" state, through `flow.forfeit()` → `endBy('player')`.
-3. **Connection status in the battle.** Show a dot or banner on the battle page from `SessionService.connected`, with "Verbindung verloren – warte …" during the grace period. Today the user only learns of it when the grace period ends.
-4. **Faster disconnect detection.** When a peer closes its session (leaves the page), the other side waits for the 30 s grace period. Send an explicit `leave` message, or use the transport's `lost` peer event right away, so the other device ends the battle at once.
-5. **Rematch ("Revanche").** The result screen in multiplayer only leads back to mode selection. Add a rematch flow: both seats confirm, the host calls a new `start()` with a fresh seed, and the session must allow a second start (`HostSession.started` blocks it today).
-6. **Turn timer.** Optional, off by default, 60 s when on (a lobby setting). When time runs out, the AI picks: on the host, resolve the `RemoteController`'s pending request with an invalid answer so the engine's fallback AI plays; on the guest, show a countdown in the menu.
-7. **Reconnect with snapshot.** The protocol has `snapshot` and `ack` messages but nothing uses them. The host should keep its sent events (or the last full `BattleView` from `viewOf`) and answer a reconnecting guest (`onHello` reattaches the seat) with a snapshot plus the missing events, then resend the open request. The guest's `EventPlayer` needs a "reset to snapshot" entry point. Add a `LoopbackTransport` test that drops and reattaches the guest.
-8. **Guest intro timing.** The guest plays the host's events only after its own VS intro is dismissed. If the guest waits on the intro, it lags behind the host, and the host waits at every request (`afterSeq`). Consider starting the guest's playback on the first event, or syncing the intro end.
-9. **Playwright E2E** (left over from phase 1). Add a suite: single player (singles, doubles, Top-Vier, Arenaleiter, tournament), plus two browser contexts over BroadcastChannel (lobby → battle → result, both screens showing the same HP and log).
-10. **Phase 3: native LAN plugin** (section D). `npx cap add android` / `ios`, a Capacitor plugin `LocalMultiplayer` (DNS-SD `_pbsim._tcp` plus TCP, 4-byte length framing as in `framing.ts`), a `MultiplayerTransport` implementation in `core/multiplayer/`, permissions with German explanatory text, and wiring in `SessionService.ensureTransport()` (it currently throws on native platforms).
-11. **Phase 4: Nearby (Android) / Multipeer (iOS)** back ends behind the same transport interface, plus a transport choice in the lobby UI.
-12. **Phase 5: coop** (section "Modes"). Multi battles: `parties[owner]` per side and each position bound to an owner in the engine; replacements only from the owner's party. `answerRequest` / `RemoteController` per owner instead of per side; the NPC pair on the other side. Coop runs through `TrainerRunService` with one carry-over per player and `runState`.
-13. **Phase 6: PvP 2 vs 2** with four devices: seats 0–3 (`assignmentFor` already maps them), one `RemoteController` per remote seat, `HostSession.sendRequest` per seat, and up to three guests replaying events.
-14. **Server readiness** ([multiplayer-server-concept.md](multiplayer-server-concept.md)). Today the guest receives the full opposing party, held items included, which is fine for local play. A server would filter `BattleView` per viewer (unrevealed items, the bench).
+1. **Playwright E2E** (left over from phase 1). Add a suite: single player (singles, doubles, Top-Vier, Arenaleiter, tournament), plus two browser contexts over BroadcastChannel (lobby → battle → result, both screens showing the same HP and log).
+2. **Phase 3: native LAN plugin** (section D). `npx cap add ios` (`android/` exists already), a Capacitor plugin `LocalMultiplayer` (DNS-SD `_pbsim._tcp` plus TCP, 4-byte length framing as in `framing.ts`), a `MultiplayerTransport` implementation in `core/multiplayer/`, permissions with German explanatory text, and wiring in `SessionService.ensureTransport()` (it currently throws on native platforms).
+3. **Phase 4: Nearby (Android) / Multipeer (iOS)** back ends behind the same transport interface, plus a transport choice in the lobby UI.
+4. **Phase 5: coop** (section "Modes"). Multi battles: `parties[owner]` per side and each position bound to an owner in the engine; replacements only from the owner's party. `answerRequest` / `RemoteController` per owner instead of per side; the NPC pair on the other side. Coop runs through `TrainerRunService` with one carry-over per player and `runState`.
+5. **Phase 6: PvP 2 vs 2** with four devices: seats 0–3 (`assignmentFor` already maps them), one `RemoteController` per remote seat, `HostSession.sendRequest` per seat, and up to three guests replaying events.
+6. **Server readiness** ([multiplayer-server-concept.md](multiplayer-server-concept.md)). Today the guest receives the full opposing party, held items included, which is fine for local play. A server would filter `BattleView` per viewer (unrevealed items, the bench).
 
 ## Core decisions
 1. **Host-authoritative.** One device (the host) runs the only battle engine. The others send **commands** and get back an ordered **event stream**, which they only render. No device-to-device desyncs, and clients never calculate damage.
@@ -142,16 +134,16 @@ interface MultiplayerTransport {
 |---|---|---|
 | Handshake | `welcome { sessionId, seat }` / `reject { reason }` | `hello { protocol, appVersion, name, avatarId }` |
 | Lobby | `lobby { mode, format, seats[{ name, avatar, teamPreview, ready }] }`, `teamRejected { reason }`, `start { config }` | `setTeam { team: TeamPokemon[] }`, `ready { on }` |
-| Battle | `events { fromSeq, events[] }`, `request { request: WireRequest }`, `snapshot { seq, view }` (not used yet) | `command { requestId, answer }`, `ack { seq }` (not used yet) |
+| Battle | `events { fromSeq, events[] }`, `request { request: WireRequest }`, `snapshot { seq, view }` (on reconnect), `leave` (on close) | `command { requestId, answer }`, `ack { seq }`, `rematch { on }`, `leave` |
 | Run (coop) | `runState { run, carry }` | — |
 | Always | `ping` / `pong` every 2 s | `pong` |
 
 - **Reliability:**
   - Events carry sequence numbers; the guest drops repeats and plays them in order.
   - Answers carry their `requestId`; stale ones are ignored.
-  - Planned: after a reconnect the host sends a `snapshot` (the full `BattleView`) plus the missing events; resend when no `ack` arrives after 5 s.
-- **Disconnects:** 30 s grace period. After that, in PvP the absent guest loses; when the host is gone the guest's battle ends without a result. Leaving the battle page closes the session. Planned for coop: an NPC (`npc-ai`) takes over that player's slot.
-- **Turn timer:** optional (off by default; 60 s when on). When time runs out, the move is chosen automatically by the NPC AI.
+  - On reconnect (`hello` from a known, disconnected seat) the host sends a `snapshot` (the full `BattleView` via `viewOf`) plus the events since the guest's last `ack`, then resends the open request; the guest's `EventPlayer.reset` replays only the newer events.
+- **Disconnects:** 30 s grace period. After that, in PvP the absent guest loses; when the host is gone the guest's battle ends without a result. A clean close sends `leave`, so the other side ends at once; the battle page shows "Verbindung verloren – warte …" during the grace period. Planned for coop: an NPC (`npc-ai`) takes over that player's slot.
+- **Turn timer:** optional lobby setting (off by default; 60 s when on, sent as `EngineConfig.turnSeconds`). When time runs out the engine's AI picks: the host's `RemoteController` resolves the pending request with an unusable answer; the guest counts down in the menu.
 
 ## Modes
 | Mode | Devices | Battle | Teams |
@@ -168,7 +160,7 @@ interface MultiplayerTransport {
 - New page `/multiplayer`, linked from the hub with a "Mehrspieler" button that is only shown when `Capacitor.isNativePlatform()` is true (and in dev builds):
   1. **Host / join:** "Spiel erstellen" / "Spiel beitreten", plus a transport choice (WLAN/Hotspot, Bluetooth).
   2. **Lobby:** a seat list showing name, trainer avatar, team preview (sprites, item icons, Pokémon count) and ready state. The host chooses the mode, format and NPC options.
-  3. **Battle:** when the host starts, both devices open the normal battle page, which takes the battle from the session (`BattleLink`, events and requests are buffered from the start). "Warte auf …" while the other device decides; no "Nochmal". The result screen leads back to mode selection. Planned: connection dot, "Revanche" (PvP), "Weiter" (coop run).
+  3. **Battle:** when the host starts, both devices open the normal battle page, which takes the battle from the session (`BattleLink`, events and requests are buffered from the start). "Warte auf …" while the other device decides; the host may still forfeit then. The result screen offers "Revanche" (both seats confirm, the host restarts with a fresh seed) and leads back to mode selection. A connection banner shows while the peer is within the grace period. Planned: "Weiter" (coop run).
 
 ## Implementation phases (each one ships separately and is tested)
 1. **Engine extraction** (no network) — done, except the Playwright suite:

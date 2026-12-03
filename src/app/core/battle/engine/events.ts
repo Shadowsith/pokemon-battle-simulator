@@ -1,4 +1,5 @@
 import { BattleFormat, Side, Slot, SlotPos, slotKey } from '../battle-format';
+import { BattleBackground } from '../battle-background';
 import { LogLine } from '../log-line';
 import { BattlePokemon } from '../../models/pokemon.model';
 import { TeamPokemon } from '../../models/team.model';
@@ -145,6 +146,10 @@ export interface EngineConfig {
   format: BattleFormat;
   /** Host-chosen seed for the engine's rng. */
   seed: string;
+  /** Host-picked scene and time of day, so both devices show the same field. */
+  background?: BattleBackground;
+  /** Optional turn timer in seconds (0/absent = off); when it runs out, the engine's AI picks. */
+  turnSeconds?: number;
   seats: SeatAssignment[];
   /** Sanitised teams per seat (the host validated them in the lobby). */
   teams: Record<number, TeamPokemon[]>;

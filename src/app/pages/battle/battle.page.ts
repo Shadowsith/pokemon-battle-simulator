@@ -54,6 +54,7 @@ import { MoveAnimationService } from '../../core/services/move-animation.service
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
 import { MoveHint, PartyEmblem, SlotView } from './battle.types';
+import { SessionService } from '../../core/multiplayer/session.service';
 import { BattleFlowService } from './services/battle-flow.service';
 import { BattleSetupService } from './services/battle-setup.service';
 import { BattleStageService } from './services/battle-stage.service';
@@ -113,6 +114,7 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly stage = inject(BattleStageService);
   private readonly setup = inject(BattleSetupService);
   private readonly flow = inject(BattleFlowService);
+  private readonly session = inject(SessionService);
   private readonly lang = inject(LanguageService);
   private readonly gn = inject(GameNameService);
   private readonly logTexts = inject(LogTextService);
@@ -124,6 +126,10 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly inRunBattle = this.setup.challenge !== null || this.setup.tournament !== null;
   /** A multiplayer battle: no rematch, the result screen leads back out. */
   readonly inMultiplayer = this.setup.multiplayer !== null;
+  /** Multiplayer: false once the peer crossed the grace period (banner during the wait). */
+  readonly connected = this.session.connected;
+  /** Multiplayer result screen: this device already confirmed the rematch. */
+  readonly rematchRequested = this.session.rematchRequested;
   readonly gymTitle = this.setup.gymTitle;
 
   /** Intro overlay line: "Challenger X challenges you!" (gym title / doubles variants). */
@@ -167,6 +173,8 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly activeOpponent = this.state.activeOpponent;
   readonly actingPos = this.state.actingPos;
   readonly pendingMove = this.state.pendingMove;
+  /** Multiplayer: seconds left on the open question (turn timer), null when off. */
+  readonly turnLeft = this.local.turnLeft;
   readonly replacingPos = this.state.replacingPos;
   readonly player = this.state.player;
   readonly activePlayerIndex = this.state.activePlayerIndex;
@@ -353,6 +361,11 @@ export class BattlePage implements OnInit, OnDestroy {
 
   resetBattle(): void {
     this.flow.startBattle();
+  }
+
+  /** Multiplayer result screen: confirm a rematch; the host starts it once both seats did. */
+  requestRematch(): void {
+    this.session.rematch();
   }
 
   toTeamSelect(): void {
@@ -588,14 +601,17 @@ export class BattlePage implements OnInit, OnDestroy {
     this.state.setPrompt(L('battle.bagEmpty'));
   }
 
+  /** "Aufgeben" is allowed between turns, never mid-animation — except while a multiplayer host waits for the guest. */
+  readonly forfeitEnabled = computed(() => !this.isAnimating() || this.flow.waitingForGuest());
+
   /** "Aufgeben": ask first; only allowed between turns, never mid-animation. */
   openForfeit(): void {
-    if (this.phase() !== 'fight' || this.isAnimating()) return;
+    if (this.phase() !== 'fight' || !this.forfeitEnabled()) return;
     this.menuState.set('forfeit');
   }
 
   confirmForfeit(): void {
-    if (this.menuState() !== 'forfeit' || this.phase() !== 'fight' || this.isAnimating()) return;
+    if (this.menuState() !== 'forfeit' || this.phase() !== 'fight' || !this.forfeitEnabled()) return;
     this.flow.forfeit();
   }
 

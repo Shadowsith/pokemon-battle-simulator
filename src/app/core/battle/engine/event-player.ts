@@ -3,7 +3,7 @@ import { BattlePokemon } from '../../models/pokemon.model';
 import { Slot } from '../battle-format';
 import { BattleState } from './battle-state';
 import { applyView } from './battle-view';
-import { BattleEvent, PresenterCall, SlotRef, ViewPatch } from './events';
+import { BattleEvent, BattleView, PresenterCall, SlotRef, ViewPatch } from './events';
 import { Perspective } from './perspective';
 import { BattlePresenter } from './presenter';
 
@@ -39,6 +39,21 @@ export class EventPlayer {
     this.queuedSeq = event.seq;
     this.queue.push(event);
     void this.pump();
+  }
+
+  /**
+   * Reset to a host snapshot after a reconnect: apply the full view and treat
+   * `seq` as played, so only newer events are replayed. Queued events up to
+   * `seq` are dropped.
+   */
+  reset(view: BattleView, seq: number): void {
+    this.queue.length = 0;
+    this.apply(view);
+    this.queuedSeq = seq;
+    this.playedSeq = seq;
+    const done = this.waiters.filter((w) => w.seq <= seq);
+    this.waiters = this.waiters.filter((w) => w.seq > seq);
+    done.forEach((w) => w.resolve());
   }
 
   /** Resolves once every event up to `seq` has played. */

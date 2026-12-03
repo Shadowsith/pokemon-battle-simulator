@@ -352,7 +352,9 @@
       "unknownMove": "Unknown move: {{move}}.",
       "notLearnable": "{{move}} is not in {{name}}'s learnset."
     },
-    "connectionLost": "The connection to {{npc}} was lost."
+    "connectionLost": "The connection to {{npc}} was lost.",
+    "reconnecting": "Connection lost – waiting …",
+    "turnTimer": "Turn timer: 60 s per move"
   },
   "transfer": {
     "invalidJson": "The file is not valid JSON.",
@@ -551,7 +553,8 @@
     },
     "hpLine": "{{cur}} / {{max}} HP",
     "commandPrompt": "{{name}}'s turn",
-    "commandPromptStep": "{{name}}'s turn ({{step}}/{{open}})"
+    "commandPromptStep": "{{name}}'s turn ({{step}}/{{open}})",
+    "turnTime": "{{s}} s left"
   },
   "debug": {
     "side": {

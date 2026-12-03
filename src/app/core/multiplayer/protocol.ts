@@ -57,6 +57,12 @@ export interface ReadyMessage {
   t: 'ready';
   on: boolean;
 }
+/** A seat confirms it wants a rematch after the battle ended. */
+export interface RematchMessage {
+  v: number;
+  t: 'rematch';
+  on: boolean;
+}
 /** The answer to a {@link RequestMessage}. */
 export interface CommandMessage {
   v: number;
@@ -73,14 +79,21 @@ export interface PongMessage {
   v: number;
   t: 'pong';
 }
+/** Sent on a clean close, so the other side ends the battle at once instead of waiting out the grace period. */
+export interface LeaveMessage {
+  v: number;
+  t: 'leave';
+}
 
 export type ClientMessage =
   | HelloMessage
   | SetTeamMessage
   | ReadyMessage
+  | RematchMessage
   | CommandMessage
   | AckMessage
-  | PongMessage;
+  | PongMessage
+  | LeaveMessage;
 
 // --- host → client -----------------------------------------------------------
 
@@ -152,7 +165,8 @@ export type HostMessage =
   | RequestMessage
   | SnapshotMessage
   | PingMessage
-  | RunStateMessage;
+  | RunStateMessage
+  | LeaveMessage;
 
 export type Message = ClientMessage | HostMessage;
 
@@ -289,6 +303,8 @@ function guardMessage(raw: unknown): Message | null {
       return 'team' in raw ? (msg as SetTeamMessage) : null;
     case 'ready':
       return bool(raw['on']) ? (msg as ReadyMessage) : null;
+    case 'rematch':
+      return bool(raw['on']) ? (msg as RematchMessage) : null;
     case 'command':
       return str(raw['requestId']) && isAnswer(raw['answer'])
         ? (msg as CommandMessage)
@@ -297,6 +313,8 @@ function guardMessage(raw: unknown): Message | null {
       return num(raw['seq']) ? (msg as AckMessage) : null;
     case 'pong':
       return msg as PongMessage;
+    case 'leave':
+      return msg as LeaveMessage;
     case 'welcome':
       return str(raw['sessionId']) && num(raw['seat']) ? (msg as WelcomeMessage) : null;
     case 'reject':

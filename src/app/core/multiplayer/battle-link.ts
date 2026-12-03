@@ -1,6 +1,8 @@
-import { Observable, ReplaySubject, Subject, Subscription, filter, map } from 'rxjs';
+import { EMPTY, Observable, ReplaySubject, Subscription, filter, map } from 'rxjs';
 import { BattleEvent, EngineConfig, SeatAssignment, WireAnswer, WireRequest } from '../battle/engine/events';
+import { SnapshotMessage } from './protocol';
 import { ClientSession, HostSession, MultiplayerSession } from './session';
+import { PeerId } from './transport';
 
 /**
  * One started multiplayer battle as the battle page sees it: the start
@@ -19,6 +21,10 @@ export class BattleLink {
   readonly answers$: Observable<{ requestId: string; answer: WireAnswer }>;
   /** The other device stopped answering (after the grace period) or left. */
   readonly lost$: Observable<void>;
+  /** Guest: a snapshot from the host after a reconnect. */
+  readonly snapshots$: Observable<SnapshotMessage>;
+  /** Host: a disconnected guest reattached mid-battle. */
+  readonly reattach$: Observable<PeerId>;
 
   private readonly events = new ReplaySubject<BattleEvent>();
   private readonly requests = new ReplaySubject<WireRequest>();
@@ -37,6 +43,8 @@ export class BattleLink {
       filter((e) => e.state === 'lost'),
       map(() => undefined),
     );
+    this.snapshots$ = session.snapshot$;
+    this.reattach$ = session instanceof HostSession ? session.reattach$ : EMPTY;
     this.subs.add(session.events$.subscribe((m) => m.events.forEach((e) => this.events.next(e))));
     this.subs.add(session.requests$.subscribe((r) => this.requests.next(r)));
   }
@@ -59,6 +67,11 @@ export class BattleLink {
   /** Host: ask the other seat's device to decide something. */
   sendRequest(request: WireRequest): void {
     (this.session as HostSession).sendRequest(this.other.seat, request);
+  }
+
+  /** Host: provide the full battle view for a reconnecting guest's snapshot. */
+  setSnapshotProvider(provider: (seq: number) => unknown): void {
+    if (this.session instanceof HostSession) this.session.snapshotProvider = provider;
   }
 
   /** Guest: answer the host's request. */

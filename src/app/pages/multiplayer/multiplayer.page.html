@@ -102,6 +102,14 @@
         </ion-button>
       }
       @if (session.isHost()) {
+        <ion-button
+          expand="block"
+          fill="clear"
+          [color]="turnTimer() ? 'primary' : 'medium'"
+          (click)="turnTimer.set(!turnTimer())"
+        >
+          {{ 'multiplayer.turnTimer' | translate }}
+        </ion-button>
         <ion-button expand="block" [disabled]="!session.canStart()" (click)="start()">{{
           'multiplayer.startBattle' | translate
         }}</ion-button>

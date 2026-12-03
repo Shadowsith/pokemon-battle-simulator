@@ -15,8 +15,9 @@ type RequestBody = DistributiveOmit<WireRequest, 'requestId' | 'afterSeq'>;
  * every command, and anything unusable falls back to its AI.
  */
 export class RemoteController implements SideController {
-  private pending: { requestId: string; resolve: (answer: WireAnswer) => void } | null = null;
+  private pending: { requestId: string; request: WireRequest; resolve: (answer: WireAnswer) => void } | null = null;
   private asked = 0;
+  private turnTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly side: Side,
@@ -25,6 +26,8 @@ export class RemoteController implements SideController {
     private readonly afterSeq: () => number,
     /** The guest gave up. */
     private readonly onForfeit: () => void,
+    /** Optional turn timer in ms; on timeout the pending request resolves with an unusable answer, so the engine's fallback AI picks. */
+    private readonly turnMs: number = 0,
   ) {}
 
   async chooseCommands(requests: CommandRequest[], announce: boolean): Promise<(Command | null)[]> {
@@ -45,21 +48,48 @@ export class RemoteController implements SideController {
     return answer.kind === 'pick' ? answer.partyIdx : -1;
   }
 
+  /** True while the engine waits for the guest's answer ("Warte auf …"). */
+  get waiting(): boolean {
+    return this.pending !== null;
+  }
+
+  /** Ask again after the guest reconnected (same requestId, so a late answer still matches). */
+  resendPending(): void {
+    if (this.pending) this.send(this.pending.request);
+  }
+
   /** The guest's answer to request `requestId`; stale or unknown answers are ignored. */
   receive(requestId: string, answer: WireAnswer): void {
     const pending = this.pending;
     if (!pending || pending.requestId !== requestId) return;
     this.pending = null;
+    this.clearTurnTimer();
     if (answer.kind === 'forfeit') this.onForfeit();
     else pending.resolve(answer);
+  }
+
+  private clearTurnTimer(): void {
+    if (this.turnTimer) clearTimeout(this.turnTimer);
+    this.turnTimer = null;
   }
 
   private ask(body: RequestBody): Promise<WireAnswer> {
     const requestId = `${this.side}-${++this.asked}`;
     const request = { ...body, requestId, afterSeq: this.afterSeq() } as WireRequest;
     return new Promise((resolve) => {
-      this.pending = { requestId, resolve };
+      this.pending = { requestId, request, resolve };
       this.send(request);
+      if (this.turnMs > 0) {
+        this.clearTurnTimer();
+        this.turnTimer = setTimeout(() => {
+          // Time is up: resolve with an empty answer, which the engine validates as unusable and answers with its AI.
+          const pending = this.pending;
+          if (pending && pending.requestId === requestId) {
+            this.pending = null;
+            pending.resolve({ kind: 'commands', cmds: [] });
+          }
+        }, this.turnMs);
+      }
     });
   }
 }

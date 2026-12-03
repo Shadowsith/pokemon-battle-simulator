@@ -352,7 +352,9 @@
       "unknownMove": "Unbekannte Attacke: {{move}}.",
       "notLearnable": "{{move}} ist nicht im Lernset von {{name}}."
     },
-    "connectionLost": "Die Verbindung zu {{npc}} ist abgebrochen."
+    "connectionLost": "Die Verbindung zu {{npc}} ist abgebrochen.",
+    "reconnecting": "Verbindung verloren – warte …",
+    "turnTimer": "Zugzeit: 60 s pro Zug"
   },
   "transfer": {
     "invalidJson": "Die Datei ist kein gültiges JSON.",
@@ -551,7 +553,8 @@
     },
     "hpLine": "{{cur}} / {{max}} KP",
     "commandPrompt": "{{name}} ist am Zug",
-    "commandPromptStep": "{{name}} ist am Zug ({{step}}/{{open}})"
+    "commandPromptStep": "{{name}} ist am Zug ({{step}}/{{open}})",
+    "turnTime": "Noch {{s}} s"
   },
   "debug": {
     "side": {

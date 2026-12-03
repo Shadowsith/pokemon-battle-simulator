@@ -1,6 +1,6 @@
 import { Injectable, OnDestroy, computed, inject, isDevMode, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
 import { BattleFormat } from '../battle/battle-format';
 import { EngineConfig } from '../battle/engine/events';
 import { trainerLabel } from '../models/trainer.model';
@@ -80,6 +80,11 @@ export class SessionService implements OnDestroy {
   readonly startConfig = signal<EngineConfig | null>(null);
   /** Header dot: false once a peer crossed the grace period. */
   readonly connected = signal(true);
+  /** This device confirmed a rematch on the result screen. */
+  readonly rematchRequested = signal(false);
+  private readonly rematchSub = new Subject<EngineConfig>();
+  /** A second start after the battle page already took the first one (rematch). */
+  readonly rematch$ = this.rematchSub.asObservable();
 
   readonly canStart = computed(() => {
     const lobby = this.lobby();
@@ -126,8 +131,8 @@ export class SessionService implements OnDestroy {
     );
   }
 
-  /** Host a 1-vs-1 session (LAN, singles or doubles). */
-  async host(format: BattleFormat): Promise<void> {
+  /** Host a 1-vs-1 session (LAN, singles or doubles); `turnSeconds` enables the optional turn timer. */
+  async host(format: BattleFormat, turnSeconds?: number): Promise<void> {
     this.reset();
     const session = new HostSession({
       transport: this.ensureTransport(),
@@ -138,6 +143,7 @@ export class SessionService implements OnDestroy {
       mode: 'pvp-1v1',
       format,
       maxSeats: 2,
+      turnSeconds,
       legalMoves: (speciesId) => this.dex.legalMoves(speciesId),
     });
     this.bind(session);
@@ -214,6 +220,18 @@ export class SessionService implements OnDestroy {
     return this.link;
   }
 
+  /** The current battle link, without the one-shot take (used for a rematch on the open battle page). */
+  currentBattle(): BattleLink | null {
+    return this.link;
+  }
+
+  /** Confirm a rematch on the result screen; the host starts a fresh battle once every seat confirmed. */
+  rematch(): void {
+    this.rematchRequested.set(true);
+    if (this.session instanceof HostSession) this.session.setLocalRematch(true);
+    else if (this.session instanceof ClientSession) this.session.setRematch(true);
+  }
+
   async leave(): Promise<void> {
     const session = this.session;
     this.reset();
@@ -251,6 +269,7 @@ export class SessionService implements OnDestroy {
     this.error.set(null);
     this.startConfig.set(null);
     this.connected.set(true);
+    this.rematchRequested.set(false);
   }
 
   private bind(session: MultiplayerSession): void {
@@ -260,6 +279,8 @@ export class SessionService implements OnDestroy {
         this.link = new BattleLink(session, config, session instanceof ClientSession ? session.seat : 0);
         this.startConfig.set(config);
         this.phase.set('battle');
+        // A battle page already took the first start: this is a rematch, hand it to that page.
+        if (this.linkTaken) this.rematchSub.next(config);
       }),
     );
     this.subs.add(session.reject$.subscribe((r) => this.setError(r)));

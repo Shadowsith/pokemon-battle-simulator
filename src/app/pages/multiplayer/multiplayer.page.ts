@@ -32,6 +32,8 @@ export class MultiplayerPage implements OnInit {
   private readonly trainerImages = inject(TrainerImageService);
   readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly format = signal<BattleFormat>('singles');
+  /** Host lobby option: turn timer of 60 s per decision (off by default). */
+  readonly turnTimer = signal(false);
   readonly busy = signal(false);
 
   constructor() {
@@ -49,7 +51,7 @@ export class MultiplayerPage implements OnInit {
   async host(): Promise<void> {
     this.busy.set(true);
     try {
-      await this.session.host(this.format());
+      await this.session.host(this.format(), this.turnTimer() ? 60 : undefined);
     } catch (e) {
       this.session.setError(e instanceof Error ? e.message : String(e));
     } finally {

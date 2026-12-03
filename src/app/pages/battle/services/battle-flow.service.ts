@@ -4,7 +4,8 @@ import { Side, Slot } from '../../../core/battle/battle-format';
 import { BattleEngine } from '../../../core/battle/engine/battle-engine';
 import { BroadcastPresenter, FanOutPresenter } from '../../../core/battle/engine/broadcast-presenter';
 import { EventPlayer } from '../../../core/battle/engine/event-player';
-import { WireRequest } from '../../../core/battle/engine/events';
+import { BattleView, WireRequest } from '../../../core/battle/engine/events';
+import { viewOf } from '../../../core/battle/engine/battle-view';
 import { NpcController } from '../../../core/battle/engine/npc-controller';
 import { Perspective } from '../../../core/battle/engine/perspective';
 import { RemoteController, answerRequest } from '../../../core/battle/engine/remote-controller';
@@ -42,45 +43,84 @@ export class BattleFlowService {
   private readonly session = inject(SessionService);
   private readonly gn = inject(GameNameService);
 
-  readonly engine: BattleEngine;
+  engine!: BattleEngine;
 
   /** Set in a multiplayer battle. */
-  private readonly link: BattleLink | null = this.setup.multiplayer;
+  private link: BattleLink | null = null;
   /** Multiplayer host: sends what this screen shows to the guest. */
-  private readonly broadcast: BroadcastPresenter | null = null;
+  private broadcast: BroadcastPresenter | null = null;
+  /** Multiplayer host: the guest's side controller, to ask whether it is still deciding. */
+  private remote: RemoteController | null = null;
   /** Multiplayer guest: the question the menu is answering right now. */
   private openRequest: string | null = null;
   private readonly subs = new Subscription();
+  /** Subscriptions tied to one battle; replaced on a rematch. */
+  private battleSubs = new Subscription();
   private readonly moves = new Map<string, Move | undefined>();
   private introTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Guest: the event playback is running (started during the intro, not in beginFight). */
+  private mirroring = false;
+
+  private readonly calc = inject(DamageCalcService);
+  private readonly statusSvc = inject(StatusService);
+  private readonly statSvc = inject(StatChangeService);
 
   constructor() {
-    const calc = inject(DamageCalcService);
+    this.wire();
+    // A rematch: the host started a second battle; rebuild the wiring and play it on this page.
+    this.subs.add(this.session.rematch$.subscribe(() => void this.onRematch()));
+  }
+
+  /** (Re)build the engine and the multiplayer wiring for the current link. */
+  private wire(): void {
+    this.battleSubs.unsubscribe();
+    this.battleSubs = new Subscription();
+    this.link = this.setup.rematchLink ?? this.setup.multiplayer;
+    this.mirroring = false;
+    this.openRequest = null;
     const host = this.link?.host ? this.link : null;
-    let opponent: NpcController | RemoteController = new NpcController(this.state, calc, 'opponent', (ms) =>
+    let opponent: NpcController | RemoteController = new NpcController(this.state, this.calc, 'opponent', (ms) =>
       this.dom.wait(ms),
     );
     if (host) {
+      const turnMs = (host.config.turnSeconds ?? 0) * 1000;
       const broadcast = new BroadcastPresenter(this.state, (e) => host.sendEvent(e));
       const remote = new RemoteController(
         host.other.side,
         (r) => host.sendRequest(r),
         () => broadcast.seq,
         () => this.endBy(host.other.side),
+        turnMs,
       );
       this.broadcast = broadcast;
+      this.remote = remote;
       opponent = remote;
-      this.subs.add(host.answers$.subscribe(({ requestId, answer }) => remote.receive(requestId, answer)));
-      this.subs.add(host.lost$.subscribe(() => this.guestLost()));
+      // A reconnecting guest gets the full view plus the missed events; then the open question goes out again.
+      host.setSnapshotProvider(() => viewOf(this.state));
+      this.battleSubs.add(host.answers$.subscribe(({ requestId, answer }) => remote.receive(requestId, answer)));
+      this.battleSubs.add(host.lost$.subscribe(() => this.guestLost()));
+      this.battleSubs.add(host.reattach$.subscribe(() => remote.resendPending()));
+    } else {
+      this.broadcast = null;
+      this.remote = null;
     }
+    // The guest counts the turn timer down in its menu.
+    this.local.turnMs = (this.link?.config.turnSeconds ?? 0) * 1000;
     this.engine = new BattleEngine(
       this.state,
       this.broadcast ? new FanOutPresenter(this.dom, this.broadcast) : this.dom,
       { player: this.local, opponent },
-      calc,
-      inject(StatusService),
-      inject(StatChangeService),
+      this.calc,
+      this.statusSvc,
+      this.statSvc,
     );
+  }
+
+  /** The host started a rematch: play the new battle on this page. */
+  private async onRematch(): Promise<void> {
+    if (!this.link) return;
+    this.wire();
+    await this.startBattle();
   }
 
   /** Plays out single moves (the debug panel uses it directly). */
@@ -93,6 +133,8 @@ export class BattleFlowService {
     if (this.introTimer) clearTimeout(this.introTimer);
     const introMs = await this.setup.prepare();
     this.introTimer = setTimeout(() => this.beginFight(), introMs);
+    // A guest starts replaying right away, so it catches up with the host during the intro.
+    if (this.link && !this.link.host && !this.mirroring) void this.mirror(this.link);
   }
 
   /** Stop the intro timer and the music when the page goes away; a multiplayer session ends with it. */
@@ -100,6 +142,7 @@ export class BattleFlowService {
     if (this.introTimer) clearTimeout(this.introTimer);
     this.dom.stopMusic();
     this.subs.unsubscribe();
+    this.battleSubs.unsubscribe();
     if (this.link) void this.session.leave();
   }
 
@@ -116,13 +159,18 @@ export class BattleFlowService {
     s.phase.set('fight');
     if (this.link) this.local.waitingPrompt = L('battle.log.waitingFor', { npc: s.npcName() });
     if (this.link && !this.link.host) {
-      await this.mirror(this.link);
+      if (!this.mirroring) void this.mirror(this.link); // playback normally already runs since startBattle
     } else {
       if (this.setup.opponentRoll) await this.setup.opponentRoll; // the NPC party must be rolled before send-out
       await this.engine.run();
       this.broadcast?.flush(); // the result itself is no presenter call
     }
     if (s.phase() === 'result') this.finish();
+  }
+
+  /** Multiplayer host: true while the turn waits for the guest's answer, so the host may still forfeit. */
+  waitingForGuest(): boolean {
+    return !!this.remote?.waiting;
   }
 
   /** The player gives up: the battle is lost on the spot (a guest asks the host to end it). */
@@ -176,6 +224,7 @@ export class BattleFlowService {
 
   /** Guest: replay the host's battle until it is decided. */
   private async mirror(link: BattleLink): Promise<void> {
+    this.mirroring = true;
     const view = new Perspective(link.me.side, () => this.state.npcName());
     const player = new EventPlayer(
       this.state,
@@ -184,9 +233,10 @@ export class BattleFlowService {
       (id) => this.moveFor(id),
       (dexId, name) => this.gn.species(dexId, name),
     );
-    this.subs.add(link.events$.subscribe((e) => player.push(e)));
-    this.subs.add(link.requests$.subscribe((r) => void this.answer(link, player, view, r)));
-    this.subs.add(link.lost$.subscribe(() => this.hostLost()));
+    this.battleSubs.add(link.events$.subscribe((e) => player.push(e)));
+    this.battleSubs.add(link.requests$.subscribe((r) => void this.answer(link, player, view, r)));
+    this.battleSubs.add(link.snapshots$.subscribe((m) => player.reset(m.view as BattleView, m.seq)));
+    this.battleSubs.add(link.lost$.subscribe(() => this.hostLost()));
     await player.ended;
   }
 
