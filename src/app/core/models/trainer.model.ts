@@ -23,7 +23,7 @@ export function trainerAvatarPath(id: string): string {
 
 /**
  * Local asset path for a trainer's anime artwork, generated from the sprite by
- * scripts/generate-trainer-artwork.mjs. Only ids listed in
+ * scripts/trainer-artwork/generate-trainer-artwork.mjs. Only ids listed in
  * assets/trainers/artwork/index.json have one - see TrainerImageService.
  */
 export function trainerArtworkPath(id: string): string {

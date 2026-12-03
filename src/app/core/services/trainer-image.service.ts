@@ -7,7 +7,7 @@ const ARTWORK_MANIFEST_URL = 'assets/trainers/artwork/index.json';
 /**
  * Resolves the image shown for a trainer id: the anime artwork when the
  * setting is on and that trainer already has one (artwork is generated over
- * time, see scripts/generate-trainer-artwork.mjs), otherwise the pixel sprite.
+ * time, see scripts/trainer-artwork/generate-trainer-artwork.mjs), otherwise the pixel sprite.
  * Reads signals, so templates and computeds update when the setting flips.
  */
 @Injectable({ providedIn: 'root' })
