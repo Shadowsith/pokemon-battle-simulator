@@ -1,12 +1,12 @@
 import { MOVE_LIBRARY, Move } from '../../models/move.model';
-import { BattlePokemon, freshBoosts, freshStatus } from '../../models/pokemon.model';
+import { BattlePokemon, Boosts, freshBoosts, freshStatus } from '../../models/pokemon.model';
 import { DamageCalcService } from '../../services/damage-calc.service';
 import { StatChangeService } from '../../services/stat-change.service';
 import { StatusService } from '../../services/status.service';
 import { Slot } from '../battle-format';
 import { BattleEngine } from './battle-engine';
 import { BattleState } from './battle-state';
-import { Command, CommandRequest, SideController } from './controller';
+import { Command, CommandRequest, SideController, usableMoves } from './controller';
 import { NpcController } from './npc-controller';
 import { HeadlessPresenter } from './presenter';
 
@@ -15,6 +15,42 @@ const moves = (...ids: string[]): Move[] => ids.map((id) => MOVE_LIBRARY.find((m
 function mon(dexId: number, types: string[], hp = 300): BattlePokemon {
   return { dexId, name: `#${dexId}`, maxHp: hp, currentHp: hp, types, status: freshStatus(), boosts: freshBoosts() };
 }
+
+/**
+ * A player that plays a script of commands (one entry per turn, then the first
+ * usable move), records every request and answers picks with `pick`.
+ */
+class ScriptedPlayer implements SideController {
+  readonly requests: CommandRequest[][] = [];
+  readonly picks: { kind: 'replace' | 'baton'; slot: Slot; options: number[] }[] = [];
+
+  constructor(
+    private readonly script: ((req: CommandRequest) => Command)[] = [],
+    private readonly pick: (options: number[]) => number = (o) => o[0],
+  ) {}
+
+  async chooseCommands(reqs: CommandRequest[]): Promise<(Command | null)[]> {
+    this.requests.push(reqs);
+    const turn = this.script.shift();
+    const cmds: (Command | null)[] = [];
+    for (const r of reqs) {
+      cmds[r.slot.pos] = turn ? turn(r) : { kind: 'move', move: usableMoves(r)[0].move, target: null };
+    }
+    return cmds;
+  }
+
+  async chooseReplacement(slot: Slot, options: number[]): Promise<number> {
+    this.picks.push({ kind: 'replace', slot, options });
+    return this.pick(options);
+  }
+
+  async chooseBatonTaker(slot: Slot, options: number[]): Promise<number> {
+    this.picks.push({ kind: 'baton', slot, options });
+    return this.pick(options);
+  }
+}
+
+const useMove = (id: string) => (): Command => ({ kind: 'move', move: moves(id)[0], target: null });
 
 const P0: Slot = { side: 'player', pos: 0 };
 const O0: Slot = { side: 'opponent', pos: 0 };
@@ -140,6 +176,126 @@ describe('BattleEngine (headless)', () => {
       engine.forfeit();
       expect(state.phase()).toBe('result');
       expect(state.outcome()).toBe('loss');
+    });
+  });
+
+  describe('switching', () => {
+    const raised: Boosts = { ...freshBoosts(), atk: 2, spe: 1 };
+
+    it('Baton Pass hands stat stages and the Substitute to the picked reserve', async () => {
+      setup('singles', 3, 'baton');
+      const scripted = new ScriptedPlayer([], (o) => o[o.length - 1]);
+      player = scripted;
+      state.patchSlot(P0, { boosts: raised });
+      state.setSubstitute(P0, 75);
+
+      await engine.resolver.performMove(moves('batonpass')[0], P0, null);
+      await engine.switchOutsAfterMove();
+
+      expect(scripted.picks).toEqual([{ kind: 'baton', slot: P0, options: [1, 2] }]);
+      expect(state.activePlayer()[0]).toBe(2);
+      expect(state.playerTeam()[2].boosts).toEqual(raised);
+      expect(state.substituteOf(P0)).toBe(75);
+      expect(state.playerTeam()[0].boosts).toEqual(freshBoosts()); // the passer lost its stages
+    });
+
+    it('Baton Pass fails without a reserve', async () => {
+      setup('singles', 1, 'baton-alone');
+      await engine.resolver.performMove(moves('batonpass')[0], P0, null);
+      await engine.switchOutsAfterMove();
+      expect(state.activePlayer()[0]).toBe(0);
+      expect(state.log()).toEqual(jasmine.objectContaining({ key: 'battle.log.failed' }));
+    });
+
+    it('Whirlwind drags in a reserve and the blown-out Pokémon loses its stages', async () => {
+      setup('singles', 3, 'whirlwind');
+      state.patchSlot(O0, { boosts: raised });
+      await engine.resolver.performMove(moves('whirlwind')[0], P0, O0);
+      await engine.switchOutsAfterMove();
+      expect(state.activeOpponent()[0]).not.toBe(0);
+      expect(state.opponentTeam()[0].boosts).toEqual(freshBoosts());
+    });
+
+    it('Whirlwind does nothing without a reserve', async () => {
+      setup('singles', 1, 'whirlwind-alone');
+      await engine.resolver.performMove(moves('whirlwind')[0], P0, O0);
+      await engine.switchOutsAfterMove();
+      expect(state.activeOpponent()[0]).toBe(0);
+    });
+
+    it('doubles: two positions switching to the same reserve - only the first switch counts', async () => {
+      setup('doubles', 4, 'double-switch');
+      player = new ScriptedPlayer([() => ({ kind: 'switch', to: 2 })]);
+      const switched = spyOn(engine, 'switchSlot').and.callThrough();
+      await fight();
+      const playerSwitches = switched.calls.allArgs().filter(([slot]) => slot.side === 'player');
+      expect(playerSwitches.length).toBe(1);
+      expect(playerSwitches[0][1]).toBe(2);
+    });
+
+    it('doubles: fainted positions are refilled from the bench, an invalid pick falls back to the first reserve', async () => {
+      setup('doubles', 4, 'replace');
+      state.playerTeam.update((t) => t.map((p) => ({ ...p, currentHp: 1 })));
+      const scripted = new ScriptedPlayer([], () => 99); // not on the bench
+      player = scripted;
+      const sentIn = spyOn(engine, 'sendIn').and.callThrough();
+      await fight();
+
+      expect(state.outcome()).toBe('loss');
+      const replacements = scripted.picks.filter((p) => p.kind === 'replace');
+      expect(replacements.length).toBe(2); // the two reserves
+      const playerSendIns = sentIn.calls.allArgs().filter(([slot]) => slot.side === 'player');
+      expect(playerSendIns.map(([, idx]) => idx)).toEqual(replacements.map((p) => p.options[0]));
+      for (const p of replacements) expect(p.options.every((i) => i >= 2)).toBeTrue(); // only reserves offered
+    });
+  });
+
+  describe('move restrictions', () => {
+    /** Bulky Pokémon on both sides, so a battle lasts a few turns. */
+    const bulkUp = () => {
+      const bulky = (t: BattlePokemon[]) => t.map((p) => ({ ...p, maxHp: 3000, currentHp: 3000 }));
+      state.playerTeam.update(bulky);
+      state.opponentTeam.update(bulky);
+    };
+    const playerMovesUsed = (spy: jasmine.Spy) =>
+      spy.calls.allArgs().filter(([, user]) => user.side === 'player').map(([m]) => m.showdownId as string);
+
+    it('a used move costs one PP, offered with the next request; the NPC has no PP count', async () => {
+      setup('singles', 1, 'pp');
+      bulkUp();
+      const scripted = new ScriptedPlayer([useMove('flamethrower'), useMove('flamethrower')]);
+      player = scripted;
+      await fight();
+      const max = calc.maxPp(moves('flamethrower')[0]);
+      const ppOf = (turn: number) => scripted.requests[turn][0].moves.find((o) => o.move.showdownId === 'flamethrower')!.pp;
+      expect(ppOf(0)).toBe(max);
+      expect(ppOf(1)).toBe(max - 1);
+      expect(ppOf(2)).toBe(max - 2);
+      expect(Object.keys(state.movePp()).every((k) => /^\d+:/.test(k))).toBeTrue(); // player keys only
+    });
+
+    it('a move without PP is rejected and the AI plays another one', async () => {
+      setup('singles', 1, 'no-pp');
+      state.movePp.set({ '0:flamethrower': 0 });
+      player = new ScriptedPlayer([useMove('flamethrower'), useMove('flamethrower'), useMove('flamethrower')]);
+      const performed = spyOn(engine.resolver, 'performMove').and.callThrough();
+      await fight();
+      const used = playerMovesUsed(performed);
+      expect(used.length).toBeGreaterThan(0);
+      expect(used).not.toContain('flamethrower');
+    });
+
+    it('a Choice item locks the holder into its first move until it switches out', async () => {
+      setup('singles', 1, 'choice');
+      bulkUp();
+      state.patchSlot(P0, { item: 'choicescarf' });
+      const scripted = new ScriptedPlayer([useMove('flamethrower'), useMove('airslash')]);
+      player = scripted;
+      const performed = spyOn(engine.resolver, 'performMove').and.callThrough();
+      await fight();
+      const airslash = scripted.requests[1][0].moves.find((o) => o.move.showdownId === 'airslash')!;
+      expect(airslash.locked).toBe('battle.lock.choiceItem');
+      expect(playerMovesUsed(performed)).not.toContain('airslash');
     });
   });
 });
