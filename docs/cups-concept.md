@@ -237,7 +237,8 @@ Consequences of the dex-number rule (stated so they can be changed): later evolu
 **Ruleset contents:**
 - `checkPlayerTeam`: every slot's dex number must be in the cup's range; otherwise the start is disabled and the Pokémon from other regions are listed.
 - `opponentSpec`: `fullyEvolvedOnly: false`, `species: s => inRange(s.num) && finalInRegion(s) && !isBaby(s)`. Needs the evolution data in `species-gen6.json`: an `evos: number[]` field (dex numbers of direct evolutions) next to `evoStage`.
-- Moves and items: no extra restrictions. Legendaries: no cap, the global setting applies to NPCs (the Sinnoh Cup has 14 legendaries, so with the setting on NPC teams may hold several; a cap like the Experts Cup is easy to add if wanted).
+- Moves and items: no extra restrictions.
+- **At most one legendary Pokémon per team (user)**, for the player and the NPCs, exactly like the Experts Cup: `checkPlayerTeam` lists the legendaries when there are two or more, `opponentSpec` sets `maxLegendaries: 1`, and the global setting still applies to NPCs on top. The check is a shared helper (`core/cups/rules/legendary-cap.ts`) used by both rulesets.
 
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
