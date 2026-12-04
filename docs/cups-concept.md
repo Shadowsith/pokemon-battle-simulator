@@ -90,6 +90,8 @@ export interface CupOpponentSpec {
   fullyEvolvedOnly?: boolean;
   /** Overrides the "Legendäre erlauben" setting for this cup; undefined = follow the setting. */
   legendaries?: boolean;
+  /** Cap on legendaries per team (Experts Cup: 1); undefined = no cap. */
+  maxLegendaries?: number;
   /** Same type rules the tournament uses (NpcTeamOptions). */
   types?: NpcTeamOptions;
   bannedMoves?: string[];
@@ -181,14 +183,15 @@ To show that the interface is wide enough. The real list comes from the user.
 **Name (decided):** "Experts Cup" in every language, id `experts`, file `rulesets/experts-cup.ts`.
 
 **Ruleset contents:**
-- `checkPlayerTeam`: always eligible (any ready team may enter).
-- `opponentSpec`: today's NPC roll unchanged: `fullyEvolvedOnly: true` (= `!nfe`), which also includes Pokémon that never evolve (Tauros, Lapras, …), since they are final stages too.
-- Legendaries: assumed to follow the global "Legendäre erlauben" setting, like every other random roll.
+- **At most one legendary Pokémon per team (user)**, for the player and the NPCs alike. "Legendary" is the existing `SpeciesInfo.legendary` flag: Legendary, Mythical and Sub-Legendary (Mewtu, Mew, Arktos, Latias, …).
+- `checkPlayerTeam`: any ready team may enter, unless it holds two or more legendaries; then the start is disabled and the legendaries are listed.
+- `opponentSpec`: today's NPC roll with `fullyEvolvedOnly: true` (= `!nfe`), which also includes Pokémon that never evolve (Tauros, Lapras, …), since they are final stages too, plus `maxLegendaries: 1`.
+- The global "Legendäre erlauben" setting still applies to NPCs on top: off → no legendary NPCs, on → at most one per NPC team. It never restricts the player's team (as today).
 - This is the cup closest to the existing random battles, so it **replaces the "Offener Cup" placeholder** from 2.4: phase 1 ships Junior, Rising and Experts Cup and no placeholder.
 
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
-- `speciesFilter?`, `fullyEvolvedOnly?` (default true), `legendaries?` (default: setting)
+- `speciesFilter?`, `fullyEvolvedOnly?` (default true), `legendaries?` (default: setting), `maxLegendaries?` (skip further legendaries once the cap is reached, like the distinct-type rule)
 - `bannedMoves?` (merged into the move filter next to `NPC_AVOID`)
 - `bannedItems?` / `items?: false` (passed to `pickNpcItem`)
 
