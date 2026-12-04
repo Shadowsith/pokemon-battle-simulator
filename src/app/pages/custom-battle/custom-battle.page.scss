@@ -11,10 +11,10 @@
 
 .mon-card {
   position: relative;
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--app-border);
   border-radius: 12px;
   padding: 12px;
-  background: #fff;
+  background: var(--app-surface);
 }
 
 .mon-remove {
@@ -25,7 +25,7 @@
   background: none;
   font-size: 18px;
   line-height: 1;
-  color: #aaa;
+  color: var(--app-muted);
   cursor: pointer;
 
   &:hover {
@@ -75,13 +75,14 @@
 }
 
 .move-slot {
+  color: var(--app-text);
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 7px 9px;
-  border: 1px dashed #cfcfcf;
+  border: 1px dashed var(--app-border-strong);
   border-radius: 8px;
-  background: #fbfbfb;
+  background: var(--app-surface-alt);
   cursor: pointer;
   font: inherit;
   font-size: 12px;
@@ -90,17 +91,17 @@
 
   &.set {
     border-style: solid;
-    border-color: #d6d6d6;
-    background: #fff;
+    border-color: var(--app-border-strong);
+    background: var(--app-surface);
   }
 
   &:hover {
-    border-color: #9bb0cc;
+    border-color: var(--app-hover-border);
   }
 }
 
 .move-empty {
-  color: #999;
+  color: var(--app-muted);
 }
 
 .move-name {
@@ -123,10 +124,10 @@
   justify-content: center;
   gap: 4px;
   min-height: 96px;
-  border: 2px dashed #d6d6d6;
+  border: 2px dashed var(--app-border-strong);
   border-radius: 12px;
-  background: #fbfbfb;
-  color: #888;
+  background: var(--app-surface-alt);
+  color: var(--app-muted);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -137,8 +138,8 @@
   }
 
   &:hover {
-    border-color: #9bb0cc;
-    color: #4a6da8;
+    border-color: var(--app-hover-border);
+    color: var(--app-accent-text);
   }
 }
 
@@ -152,14 +153,15 @@
 }
 
 .avatar-cell {
+  color: var(--app-text);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   padding: 8px 4px;
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--app-border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--app-surface);
   font: inherit;
   cursor: pointer;
 
@@ -168,14 +170,14 @@
   }
 
   &.selected {
-    border-color: #3c6cb4;
-    background: #f2f6fc;
+    border-color: var(--app-accent);
+    background: var(--app-accent-soft);
   }
 }
 
 .avatar-label {
   font-size: 10px;
-  color: #666;
+  color: var(--app-muted);
 }
 
 .cb-actions {
@@ -201,7 +203,7 @@
   max-height: 80vh;
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--app-surface);
   border-radius: 16px 16px 0 0;
   overflow: hidden;
 }
@@ -210,16 +212,18 @@
   display: flex;
   gap: 8px;
   padding: 12px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--app-border);
 }
 
 .picker-search {
+  color: var(--app-text);
   flex: 1;
   padding: 9px 12px;
-  border: 1px solid #d6d6d6;
+  border: 1px solid var(--app-border-strong);
   border-radius: 8px;
   font: inherit;
   font-size: 14px;
+  background: var(--app-surface);
 }
 
 .picker-close {
@@ -239,6 +243,7 @@
 }
 
 .pick-row {
+  color: var(--app-text);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -252,7 +257,7 @@
   text-align: left;
 
   &:hover:not(:disabled) {
-    background: #f2f5fa;
+    background: var(--app-surface-alt);
   }
 
   &:disabled {
@@ -286,12 +291,12 @@
 
 .pick-sub {
   font-size: 11px;
-  color: #777;
+  color: var(--app-muted);
 }
 
 .pick-tag {
   font-size: 10px;
-  color: #4a6da8;
+  color: var(--app-accent-text);
   font-weight: 700;
 }
 
@@ -299,22 +304,23 @@
   margin: 16px auto 0;
   padding: 20px;
   text-align: center;
-  color: #999;
+  color: var(--app-muted);
   font-size: 13px;
 }
 
 /* --- held item slot (same as the Team-Builder) ---------------------- */
 
 .item-slot {
+  color: var(--app-text);
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
   margin-top: 6px;
   padding: 4px 8px;
-  border: 1px dashed #d6d6d6;
+  border: 1px dashed var(--app-border-strong);
   border-radius: 8px;
-  background: #fafafa;
+  background: var(--app-surface-alt);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -322,15 +328,15 @@
 
   &.set {
     border-style: solid;
-    background: #fff;
+    background: var(--app-surface);
   }
 }
 
 .item-name {
   font-weight: 600;
-  color: #333;
+  color: var(--app-text);
 }
 
 .item-empty {
-  color: #888;
+  color: var(--app-muted);
 }

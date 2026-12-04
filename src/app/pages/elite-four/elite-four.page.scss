@@ -6,9 +6,13 @@
   margin: 0 auto;
 
   h1 {
+    min-width: 0;
     font-size: 22px;
     font-weight: 700;
     margin: 0;
+    /* long German compounds hyphenate (by <html lang>) instead of overflowing on phones */
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -21,7 +25,7 @@
   max-width: 640px;
   margin: 14px auto 0;
   font-size: 12px;
-  color: #666;
+  color: var(--app-muted);
 }
 
 /* --- region picker ------------------------------------------------- */
@@ -35,15 +39,16 @@
 }
 
 .region-row {
+  color: var(--app-text);
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
   padding: 14px 16px;
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--app-border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--app-surface);
   font: inherit;
   font-size: 15px;
   font-weight: 600;
@@ -51,13 +56,13 @@
   cursor: pointer;
 
   &.selected {
-    border-color: #3c6cb4;
-    background: #f2f6fc;
+    border-color: var(--app-accent);
+    background: var(--app-accent-soft);
   }
 
   &.locked {
     opacity: 0.55;
-    background: #f6f6f6;
+    background: var(--app-surface-alt);
     cursor: default;
   }
 }
@@ -68,8 +73,8 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #8a6d1f;
-  background: #f6e6bd;
+  color: var(--app-gold-text);
+  background: var(--app-gold-soft);
   border-radius: 999px;
   padding: 3px 8px;
 }
@@ -100,7 +105,7 @@
   figcaption {
     font-size: 12px;
     font-weight: 600;
-    color: #444;
+    color: var(--app-label);
   }
 }
 
@@ -116,7 +121,7 @@
   margin: 18px auto 0;
   font-size: 16px;
   font-weight: 700;
-  color: #555;
+  color: var(--app-label);
 }
 
 .member-track {
@@ -134,13 +139,13 @@
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--app-border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--app-surface);
 
   &.state-next {
-    border-color: #3c6cb4;
-    background: #f2f6fc;
+    border-color: var(--app-accent);
+    background: var(--app-accent-soft);
   }
 
   &.state-beaten .track-avatar,
@@ -149,8 +154,8 @@
   }
 
   &.state-lost {
-    border-color: #e0b4b0;
-    background: #fbf1f0;
+    border-color: var(--app-danger-border);
+    background: var(--app-danger-soft);
   }
 
   &.state-upcoming {
@@ -162,7 +167,7 @@
   width: 22px;
   text-align: center;
   font-weight: 800;
-  color: #3c6cb4;
+  color: var(--app-accent);
 }
 
 .state-beaten .track-mark {
@@ -192,7 +197,7 @@
 
 .track-title {
   font-size: 11px;
-  color: #777;
+  color: var(--app-muted);
 }
 
 /* --- panels ---------------------------------------------------- */
@@ -201,22 +206,22 @@
   max-width: 640px;
   margin: 18px auto 0;
   padding: 16px;
-  border: 1px solid #e6e6e6;
+  border: 1px solid var(--app-border);
   border-radius: 12px;
-  background: #fff;
+  background: var(--app-surface);
   display: flex;
   flex-direction: column;
   gap: 8px;
   text-align: center;
 
   &.win {
-    border-color: #b6d8bd;
-    background: #f2faf3;
+    border-color: var(--app-success-border);
+    background: var(--app-success-soft);
   }
 
   &.loss {
-    border-color: #e0b4b0;
-    background: #fbf1f0;
+    border-color: var(--app-danger-border);
+    background: var(--app-danger-soft);
   }
 }
 
@@ -229,14 +234,14 @@
 .panel-line {
   margin: 0;
   font-size: 13px;
-  color: #555;
+  color: var(--app-label);
 }
 
 .ef-format {
   display: flex;
   max-width: 640px;
   margin: 16px auto 0;
-  border: 1px solid #d6d6d6;
+  border: 1px solid var(--app-border-strong);
   border-radius: 10px;
   overflow: hidden;
 }
@@ -245,20 +250,20 @@
   flex: 1;
   padding: 10px 8px;
   border: none;
-  background: #fafafa;
+  background: var(--app-surface-alt);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: #666;
+  color: var(--app-muted);
   cursor: pointer;
 
   & + .format-btn {
-    border-left: 1px solid #d6d6d6;
+    border-left: 1px solid var(--app-border-strong);
   }
 
   &.active {
-    background: #3c6cb4;
-    color: #fff;
+    background: var(--app-accent);
+    color: var(--app-accent-contrast);
   }
 
   &:disabled {
@@ -271,8 +276,8 @@
   margin-left: 8px;
   padding: 2px 7px;
   border-radius: 5px;
-  background: #3c6cb4;
-  color: #fff;
+  background: var(--app-accent);
+  color: var(--app-accent-contrast);
   font-size: 11px;
   font-weight: 700;
   vertical-align: middle;
@@ -303,6 +308,6 @@
   margin-left: 8px;
   font-size: 12px;
   font-weight: 700;
-  color: #8a6d1d;
+  color: var(--app-gold-text);
   vertical-align: middle;
 }

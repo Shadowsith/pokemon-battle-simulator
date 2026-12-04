@@ -1,17 +1,22 @@
 .page-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   max-width: 640px;
   margin: 0 auto 20px;
 
   .back-link {
     --min-height: 44px;
-    margin-bottom: 8px;
     font-weight: 600;
   }
 
   h1 {
+    min-width: 0;
     font-size: 22px;
     font-weight: 700;
     margin: 0;
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
 }
 

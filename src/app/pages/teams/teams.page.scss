@@ -6,9 +6,13 @@
   margin: 0 auto;
 
   h1 {
+    min-width: 0;
     font-size: 22px;
     font-weight: 700;
     margin: 0;
+    /* long German compounds hyphenate (by <html lang>) instead of overflowing on phones */
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
 }
 

@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { IonButton, IonContent, IonSelect, IonSelectOption } from '@ionic/angular/standalone';
+import { IonButton, IonContent, IonSelect, IonSelectOption, NavController } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import { BattleFormat } from '../../core/battle/battle-format';
 import { CoopChallenge, CoopRunChoice } from '../../core/battle/engine/events';
@@ -27,6 +27,7 @@ import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.
 })
 export class MultiplayerPage implements OnInit {
   private readonly router = inject(Router);
+  private readonly nav = inject(NavController);
   private readonly lang = inject(LanguageService);
   readonly session = inject(SessionService);
 
@@ -116,9 +117,14 @@ export class MultiplayerPage implements OnInit {
     }
   }
 
-  async leave(): Promise<void> {
-    await this.session.leave();
-    this.router.navigateByUrl('/team-select');
+  /**
+   * Back to the hub with Ionic's back transition. Navigate first: awaiting the
+   * session close before navigating re-rendered this page (phase -> idle) and
+   * delayed the transition by however long the transport took to close.
+   */
+  leave(): void {
+    void this.nav.navigateBack('/team-select');
+    void this.session.leave();
   }
 
   formatLabel(f: BattleFormat): string {

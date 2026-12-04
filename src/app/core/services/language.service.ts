@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, effect, inject, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import {
   DEFAULT_LANGUAGE,
@@ -18,6 +18,7 @@ import { SettingsService } from './settings.service';
 export class LanguageService {
   private readonly translate = inject(TranslateService);
   private readonly settings = inject(SettingsService);
+  private readonly document = inject(DOCUMENT);
 
   /** Languages the user can pick, in display order. */
   readonly languages: readonly Language[] = SUPPORTED_LANGUAGES;
@@ -29,6 +30,9 @@ export class LanguageService {
     this.translate.addLangs([...SUPPORTED_LANGUAGES]);
     this.translate.setFallbackLang(DEFAULT_LANGUAGE);
     this.translate.use(this.settings.language());
+    // <html lang> follows the UI language, so CSS `hyphens: auto` and screen
+    // readers use the right language rules.
+    effect(() => (this.document.documentElement.lang = this.current()));
   }
 
   setLanguage(lang: Language): void {

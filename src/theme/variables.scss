@@ -23,6 +23,11 @@
   --app-accent-soft: #eaf1fb;
   --app-accent-text: #2b4f86;
   --app-danger-border: #e6c3bd;
+  --app-danger-soft: #fbf1f0;
+  --app-success-border: #b6d8bd;
+  --app-success-soft: #f2faf3;
+  --app-gold-soft: #f6e6bd;
+  --app-gold-text: #8a6d1f;
 }
 
 /* Dark values. `html.ion-palette-dark` outranks the `.ion-palette-dark`
@@ -51,4 +56,9 @@ html.ion-palette-dark {
   --app-accent-soft: #24344d;
   --app-accent-text: #a9c6f2;
   --app-danger-border: #6e453d;
+  --app-danger-soft: #33211f;
+  --app-success-border: #3f6a47;
+  --app-success-soft: #1f2e22;
+  --app-gold-soft: #3d3220;
+  --app-gold-text: #e3c566;
 }
