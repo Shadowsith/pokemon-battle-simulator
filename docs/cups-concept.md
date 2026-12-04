@@ -199,7 +199,7 @@ To show that the interface is wide enough. The real list comes from the user.
 **Name (decided):** "Natural Cup" in every language, id `natural`, file `rulesets/natural-cup.ts`.
 
 **Which learn sources count** (`@pkmn/sim` learnsets tag each move with its source: `L` level-up, `R` on evolution, `M` TM/HM, `E` egg/breeding, `T` move tutor, `S` event, `D` dream world, `V` virtual console):
-- Reading used: **level-up (`L`) and evolution moves (`R`) only**, since "learns by itself" excludes taught moves (TM/HM, tutor) and bred or event moves. *Open, see the question in the thread*; the alternative "everything except `M`" keeps egg, tutor and event moves.
+- **Decided:** **level-up (`L`) and evolution moves (`R`) only**. TM/HM, tutor, egg, event, dream world and virtual console moves are not allowed.
 - Moves the species' **pre-evolutions** learn by level-up count too (Glurak may use what Glumanda learns), as in the existing learnset data.
 - Any generation ≤ 6 counts, like the existing `legalMoves` (a move dropped from a later level-up list stays legal).
 
