@@ -156,10 +156,10 @@ To show that the interface is wide enough. The real list comes from the user.
 
 **Data change:** see 2.6 (`evoStage` field in `species-gen6.json`), so the check needs no `@pkmn/sim` lookup at runtime.
 
-### 2.6 Ruleset 2: second stage (specified by the user)
+### 2.6 Ruleset 2: "Rising Cup" (specified by the user)
 **Rule (user):** all Pokémon that have **exactly one pre-evolution**.
 
-**Name:** proposal "Rising Cup" in every language (id `rising`, file `rulesets/rising-cup.ts`). Alternatives: "Teen Cup", "Stage 2 Cup". Not decided yet.
+**Name (decided):** "Rising Cup" in every language, id `rising`, file `rulesets/rising-cup.ts`.
 
 **Definition in data terms:** the species has a pre-evolution (`prevo`) and that pre-evolution has none itself. This gives **266 species**, no legendaries:
 - **86 middle stages** that can still evolve (Bisaknosp, Kirlia, Vibrava, Pikachu, …) and
