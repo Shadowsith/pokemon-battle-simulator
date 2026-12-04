@@ -1,6 +1,6 @@
 # Technical concept: Cups mode ("Cups")
 
-**Status:** plan only, nothing implemented. Three rulesets are specified by the user (2.5–2.7: Junior, Rising, Experts Cup); more may follow. Rulesets in 2.4 are *examples* only.
+**Status:** plan only, nothing implemented. Four rulesets are specified by the user (2.5–2.8: Junior, Rising, Experts, Natural Cup); more may follow. Rulesets in 2.4 are *examples* only.
 
 ## Context
 The app has three challenge modes, grouped in the start page's "Herausforderungen" submenu (PR #1): Turnier, Arenaleiter-Herausforderung and Top-Vier.
@@ -98,6 +98,10 @@ export interface CupOpponentSpec {
   bannedItems?: string[];
   /** false = NPCs hold no items. */
   items?: boolean;
+  /** Which learnset table the moves come from (Natural Cup: level-up / evolution only). */
+  learnset?: 'all' | 'natural';
+  /** Relaxes the NPC moveset thresholds (default: 3 attacks with >= 70 BP). */
+  moveset?: { minDamagingBp?: number; minDamaging?: number };
 }
 ```
 
@@ -189,10 +193,29 @@ To show that the interface is wide enough. The real list comes from the user.
 - The global "Legendäre erlauben" setting still applies to NPCs on top: off → no legendary NPCs, on → at most one per NPC team. It never restricts the player's team (as today).
 - This is the cup closest to the existing random battles, so it **replaces the "Offener Cup" placeholder** from 2.4: phase 1 ships Junior, Rising and Experts Cup and no placeholder.
 
+### 2.8 Ruleset 4: "Natural Cup" (specified by the user)
+**Rule (user):** every Pokémon is allowed, but only with moves it learns **by itself, without TMs or HMs** (TM/VM).
+
+**Name (decided):** "Natural Cup" in every language, id `natural`, file `rulesets/natural-cup.ts`.
+
+**Which learn sources count** (`@pkmn/sim` learnsets tag each move with its source: `L` level-up, `R` on evolution, `M` TM/HM, `E` egg/breeding, `T` move tutor, `S` event, `D` dream world, `V` virtual console):
+- Reading used: **level-up (`L`) and evolution moves (`R`) only**, since "learns by itself" excludes taught moves (TM/HM, tutor) and bred or event moves. *Open, see the question in the thread*; the alternative "everything except `M`" keeps egg, tutor and event moves.
+- Moves the species' **pre-evolutions** learn by level-up count too (Glurak may use what Glumanda learns), as in the existing learnset data.
+- Any generation ≤ 6 counts, like the existing `legalMoves` (a move dropped from a later level-up list stays legal).
+
+**Data change:** `build-team-data.mjs` writes a second table `learnsets-natural-gen6.json` (same shape as `learnsets-gen6.json`, filtered by source). `DexDataService.legalMoves(id, { natural: true })` reads it.
+
+**Ruleset contents:**
+- `checkPlayerTeam`: every move of every slot must be in the natural table; otherwise the start is disabled and the offending moves are listed ("Glurak: Erdbeben (TM)").
+- `opponentSpec`: `fullyEvolvedOnly: true` (assumed, like the Experts Cup) and `learnset: 'natural'`.
+- **NPC movesets need a relaxed rule:** with level-up moves only, an average final stage has ~17 legal moves instead of ~78, and only 316 of 384 still find 3 attacks with ≥ 70 BP (Impoleon, Schwalboss, Smogmog, … would never appear). `CupOpponentSpec` therefore gets `moveset?: { minDamagingBp?: number; minDamaging?: number }`; the Natural Cup lowers the bar (e.g. 2 attacks, ≥ 60 BP; tuned by a spec that counts how many species pass) so most final stages stay in the pool.
+- Legendaries: no extra cap (only the Experts Cup has one); the global setting applies to NPCs.
+
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
 - `speciesFilter?`, `fullyEvolvedOnly?` (default true), `legendaries?` (default: setting), `maxLegendaries?` (skip further legendaries once the cap is reached, like the distinct-type rule)
 - `bannedMoves?` (merged into the move filter next to `NPC_AVOID`)
+- `learnset?: 'natural'` (reads the natural learnset table) and `moveset?` (overrides `MIN_DAMAGING_BP` / `MIN_DAMAGING` for this roll)
 - `bannedItems?` / `items?: false` (passed to `pickNpcItem`)
 
 Custom Battle and the tournament keep calling it unchanged. A small adapter `cupSpecToNpcOptions(spec)` lives in `core/cups/`. If the restricted pool yields too few Pokémon (a narrow rule), the roll returns what it found and the cup service reports a clear error on the config screen ("Mit diesem Regelwerk lassen sich keine Gegnerteams bilden") instead of silently relaxing the rules, unlike the tournament's retry.
@@ -259,7 +282,7 @@ A separate thread plans the Masters-8 challenge (anime tournament of authored to
 - E2E smoke (`e2e/`): Herausforderungen → Cups → Experts Cup → start → first fight opens the battle screen.
 
 ## 9. Phases
-1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, Junior Cup, Rising Cup, Experts Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
+1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, Junior Cup, Rising Cup, Experts Cup, Natural Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
 2. **Real rulesets:** one file per ruleset the user specifies, plus their i18n strings and specs. No page or service changes expected; if a ruleset needs a new kind of option or restriction, extend the schema / spec once.
 3. **Extras (optional):** trophies, per-ruleset music or scene, coop cup over `coop-run`, cup presets (save a config like Custom Battle).
 
