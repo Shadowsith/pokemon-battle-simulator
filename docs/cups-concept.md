@@ -12,8 +12,10 @@ A **Cup** adds a fourth one:
 
 The core of this concept is therefore a pluggable ruleset interface: the Cups page, run service and battle hookup are written once, and each ruleset is one small file that plugs into a registry.
 
-## Assumptions (please confirm)
-1. **Menu placement:** "Cups" is a new button in the **Herausforderungen** submenu, below Top-Vier (the user said "Reiter"; the submenu is where the other challenges live since PR #1). Route `/cups`. Like the other challenges it is disabled unless `teamService.activeReady()`.
+## Decisions and assumptions
+1. **Menu placement (confirmed):** "Cups" is a new button in the **Herausforderungen** submenu, below Top-Vier. Route `/cups`. Like the other challenges it is disabled unless `teamService.activeReady()`.
+Still to confirm:
+
 2. **Run rules default to the Arenaleiter rules:** HP is restored between fights, PP and lingering major status carry over (`RunCarry`), one loss ends the run. A ruleset may override this (e.g. full heal), see `CupRuleset.carry`.
 3. **Single player first.** A coop Cup (like the coop run) is a later phase.
 4. **Opponents are rolled when the Cup starts**, all at once, and stored with the run. The player can see the next opponent's team before the fight, a reload resumes with the same opponents, and the roll is not repeated by retrying.
