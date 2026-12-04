@@ -1,6 +1,6 @@
 # Technical concept: iOS LAN back end for local multiplayer
 
-**Status:** plan, not implemented · **Phase:** finishes phase 3 of [multiplayer-concept.md](multiplayer-concept.md) (section D) · **Scope:** the Swift side of the existing `LocalMultiplayer` Capacitor plugin, so that iOS joins the LAN sessions that Android and Electron already play (same Wi-Fi or a phone hotspot). Bluetooth / Multipeer stays phase 4.
+**Status:** implemented (2026-12-04), not yet built or tested on a Mac / device: `ios/` exists (`npx cap add ios`), the plugin is in `ios/App/App/Multiplayer/`, `SessionService` uses `LanTransport` on iOS, the lobby shows the permission banner. Open: build in Xcode, the XCTest target (section 6) and the device matrix · **Phase:** finishes phase 3 of [multiplayer-concept.md](multiplayer-concept.md) (section D) · **Scope:** the Swift side of the existing `LocalMultiplayer` Capacitor plugin, so that iOS joins the LAN sessions that Android and Electron already play (same Wi-Fi or a phone hotspot). Bluetooth / Multipeer stays phase 4.
 
 ## 1. Goal
 
@@ -67,6 +67,7 @@ Same split as Android, one small class per concern. Everything runs on **one ser
 | `LanDiscovery.swift` | `LanDiscovery` | `LanDiscovery` | `NWBrowser(for: .bonjourWithTXTRecord(type: "_pbsim._tcp", domain: nil))`; maps `browseResultsChangedHandler` changes: `.added` / `.changed` (metadata) → `serviceFound`, `.removed` → `serviceLost`; remembers each result's `NWEndpoint` by service name. |
 | `LanEndpoints.swift` | `LanEndpoints` | – | Encodes / decodes the `host` value for Bonjour endpoints (section 3.4). |
 | `MainViewController.swift` (in `App/`) | `MainViewController` | `MainActivity` | Registers the plugin. |
+| `LanNetwork.swift` | `LanNetwork` | – | Service type, TCP / browse parameters, the `PolicyDenied` check, error texts. |
 
 TCP parameters for listener and connections: `NWProtocolTCP.Options` with `noDelay = true` (battle events and later minigame inputs are small and latency-sensitive) and `enableKeepalive = true`; `NWParameters.includePeerToPeer = false` in phase 3 (see 3.7); `prohibitedInterfaceTypes = [.cellular]` so a guest never tries to reach a LAN host over mobile data.
 
@@ -144,7 +145,7 @@ Size estimate: about 500–700 lines of Swift in 8 files (Android is ~550 lines 
 ## 6. Verification
 
 - **JS specs (Karma, CI):** extend `lan-transport.spec.ts` with a fake plugin that reports `host = "bonjour:…"`, `port = 0`: the session is listed, `connect` gets the token back unchanged, a reconnect after `serviceLost` still uses the remembered endpoint. A spec for `permission$` from `discoveryState`. `session.service.spec.ts`: `ios` picks `LanTransport`.
-- **Swift unit tests (XCTest, `ios/App/AppTests`, run on a Mac):** the counterpart of `npm run test:electron-plugins`: two `LanService` instances in one process with a recording `LanEvents`, over real Bonjour and TCP on the simulator: advertise → found with TXT → connect → `peer` events in the right order → data both ways, split and joined → `"all"` → close → `serviceLost` and `lost`. Plus `LanEndpoints` round trips. Because `LanService` is bridge-free, no Capacitor mock is needed.
+- **Swift unit tests (XCTest, `ios/App/AppTests`, run on a Mac; not added yet, because the test target has to be created in Xcode):** the counterpart of `npm run test:electron-plugins`: two `LanService` instances in one process with a recording `LanEvents`, over real Bonjour and TCP on the simulator: advertise → found with TXT → connect → `peer` events in the right order → data both ways, split and joined → `"all"` → close → `serviceLost` and `lost`. Plus `LanEndpoints` round trips. Because `LanService` is bridge-free, no Capacitor mock is needed.
 - **No Mac in CI:** the Swift side can't be built in this repository's cloud environment. The plan assumes a Mac with Xcode for tasks 1–4 and 7; tasks 5 and the JS specs can be done and verified anywhere.
 - **Device matrix (manual):**
   - iOS ↔ iOS, same Wi-Fi (both directions as host).

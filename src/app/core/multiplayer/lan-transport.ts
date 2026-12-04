@@ -3,7 +3,12 @@ import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { BattleFormat } from '../battle/battle-format';
 import { MultiplayerMode } from '../battle/engine/events';
 import { encodeFrame, FrameJoiner } from './framing';
-import { LanService, LocalMultiplayer, LocalMultiplayerPlugin } from './local-multiplayer.plugin';
+import {
+  LanDiscoveryStateEvent,
+  LanService,
+  LocalMultiplayer,
+  LocalMultiplayerPlugin
+} from './local-multiplayer.plugin';
 import { MultiplayerTransport, PeerEvent, PeerId, PeerMessage, SessionInfo } from './transport';
 
 /**
@@ -63,6 +68,12 @@ export function fromBase64(data: string): Uint8Array {
   return bytes;
 }
 
+/**
+ * Local network access as far as the plugin knows: `unknown` until it reports
+ * (iOS can't be asked up front; Android and Electron never report it).
+ */
+export type LanPermission = 'unknown' | 'granted' | 'denied';
+
 interface Endpoint {
   info: SessionInfo;
   host: string;
@@ -75,6 +86,7 @@ export class LanTransport implements MultiplayerTransport {
   private readonly messages$ = new Subject<PeerMessage>();
   private readonly peerEvents$ = new Subject<PeerEvent>();
   private readonly discovered$ = new BehaviorSubject<SessionInfo[]>([]);
+  private readonly permission$ = new BehaviorSubject<LanPermission>('unknown');
   /** Resolved hosts by DNS-SD service name. */
   private readonly endpoints = new Map<string, Endpoint>();
   private readonly joiners = new Map<PeerId, FrameJoiner>();
@@ -90,7 +102,8 @@ export class LanTransport implements MultiplayerTransport {
       plugin.addListener('data', (ev) => this.onData(ev.peer, ev.data)),
       plugin.addListener('peer', (ev) => this.onPeer(ev.peer, ev.state)),
       plugin.addListener('serviceFound', (ev) => this.onServiceFound(ev)),
-      plugin.addListener('serviceLost', (ev) => this.onServiceLost(ev.serviceName))
+      plugin.addListener('serviceLost', (ev) => this.onServiceLost(ev.serviceName)),
+      plugin.addListener('discoveryState', (ev) => this.onDiscoveryState(ev))
     ]);
   }
 
@@ -127,6 +140,16 @@ export class LanTransport implements MultiplayerTransport {
     this.plugin.send({ peer, data: toBase64(encodeFrame(msg)) }).catch((e) => console.warn('[lan] send', e));
   }
 
+  /** Local network access (iOS reports it; elsewhere it stays `unknown`). */
+  permission(): Observable<LanPermission> {
+    return this.permission$.asObservable();
+  }
+
+  /** iOS: open the app's settings page so the user can allow local network access. */
+  async openSettings(): Promise<void> {
+    await this.plugin.openSettings();
+  }
+
   messages(): Observable<PeerMessage> {
     return this.messages$.asObservable();
   }
@@ -143,6 +166,7 @@ export class LanTransport implements MultiplayerTransport {
     this.messages$.complete();
     this.peerEvents$.complete();
     this.discovered$.complete();
+    this.permission$.complete();
   }
 
   private onData(peer: PeerId, data: string): void {
@@ -176,6 +200,13 @@ export class LanTransport implements MultiplayerTransport {
 
   private onServiceLost(serviceName: string): void {
     if (this.endpoints.delete(serviceName)) this.emitDiscovered();
+  }
+
+  private onDiscoveryState(ev: LanDiscoveryStateEvent): void {
+    if (this.closed) return;
+    // `failed` says nothing about the permission; keep the last known state.
+    const next: LanPermission | null = ev.state === 'ready' ? 'granted' : ev.state === 'denied' ? 'denied' : null;
+    if (next && next !== this.permission$.value) this.permission$.next(next);
   }
 
   private emitDiscovered(): void {
