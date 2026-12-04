@@ -10,7 +10,7 @@ The minigames have **nothing to do with the battle logic**. They do not use `cor
 **Originality rule:** the games below take only the *mechanic* as inspiration (a timed "brace" reaction game and a button-mash charging game). Names, rules details, layout, art, backgrounds, sounds and music are our own. Nothing is copied from the Stadium games (no assets, no screens, no music, no level layout). Pokémon are shown with the existing Showdown sprites like everywhere else in the app.
 
 ## Assumptions (please confirm)
-1. **Menu placement:** "Minispiele" is a new button in the **main menu** of the start page, below "Herausforderungen" (not inside the Herausforderungen submenu from PR #1, because a minigame is not a challenge and needs no team). It is **never disabled**: no active team is needed.
+1. **Menu placement (decided):** "Minispiele" is a new button in the **main menu** of the start page, below "Herausforderungen" (not inside the Herausforderungen submenu from PR #1, because a minigame is not a challenge and needs no team). It is **never disabled**: no active team is needed.
 2. **Phase 1 = two games, single player vs. 3 NPCs** on one device (decided). Local multiplayer (hot seat on one screen or over the existing `core/multiplayer/` sessions) comes later; the architecture is prepared for it (section 2.2).
 3. **No Pokémon movement:** sprites stay in place. They only get effects that fit the move animation rule in `CLAUDE.md`: tint, glow, a squash (`scaleY`), a short shake (translate), particles around them. Never mirrored, turned or rotated.
 4. **Each player picks one Pokémon from a short list per game** (thematically fitting species), NPCs get the others. The pick is cosmetic only: all Pokémon play by the same rules.
@@ -23,7 +23,7 @@ The minigames have **nothing to do with the battle logic**. They do not use `cor
 **Idea:** Four shell / cocoon Pokémon sit at the bottom of a rocky slope. Rocks tumble down at random times into random lanes. Each player has one button: **Härtner**. While Härtner is active the Pokémon is hard and a rock bounces off. But being hard costs: you cannot stay hard forever.
 
 **Rules (first draft, tunable in one config object):**
-- Round length **45 s**, countdown 3-2-1, "Los!".
+- Round length **45 s** (decided, the default for every minigame for now; a constant in the game config), countdown 3-2-1, "Los!".
 - Each lane has a **shadow** that grows on the ground before a rock lands (≈ 0.9–1.4 s warning, shorter over the round). Sometimes a rock lands in two lanes at once, late in the round in all four.
 - **Härtner is hold-to-brace (decided)** (press and hold, release to relax). A **Härte-Leiste** (gauge) drains while hard and refills while soft. Empty gauge = forced soft for 1.5 s ("erschöpft"). This stops "always hold".
 - Rock hits a **soft** Pokémon: −1 point, the sprite shakes and is stunned 1 s (cannot brace). Rock hits a **hard** Pokémon: +1 point, "Klonk!". A perfect brace (pressed in the last 150 ms before impact) gives +2 and a sparkle.
@@ -38,7 +38,7 @@ The minigames have **nothing to do with the battle logic**. They do not use `cor
 **Idea:** Four Electric Pokémon each sit on their own generator that lights a tower of lamps. The players hammer their button to charge. The more taps, the higher the lamps light up.
 
 **Rules (first draft):**
-- Round length **15 s** (short, mashing is tiring), countdown, "Los!".
+- Round length **45 s** (decided, same as every minigame for now), countdown, "Los!". The charge leak keeps the whole round relevant: a pause in the middle costs energy, so pacing your tapping matters.
 - Each tap adds charge; charge leaks slowly, so pausing loses power. Charge drives a **lamp tower** (10 levels) and the total energy (the score) is the integral of charge over time.
 - **Pure mashing (decided):** one button, no spark bonus, no overload. Spark bonus and overload are noted as possible later variants in 1.3, not part of the first version.
 - Highest energy wins.
@@ -209,8 +209,6 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 4. **Later:** hot-seat 2 players, more games from 1.3, multiplayer over sessions, a "Minispiel-Cup" (several games in a row, points per placement).
 
 ## 10. Open questions for the user
-Decided: Härtner is held (with the gauge); Dynamo starts as pure mashing without spark or overload; phase 1 is single player vs. NPCs only, with the architecture prepared for multiplayer (2.2).
+Decided: Härtner is held (with the gauge); Dynamo starts as pure mashing without spark or overload; phase 1 is single player vs. NPCs only, with the architecture prepared for multiplayer (2.2); "Minispiele" sits in the main menu; a round lasts 45 s.
 
-1. Menu: main menu (proposed) or inside "Herausforderungen"?
-2. Round lengths (45 s / 15 s) fine?
-3. Should the pick be free from the pool, or should the player's active team / avatar matter in any way (proposed: no, minigames stay independent)?
+1. Should the pick be free from the pool, or should the player's active team / avatar matter in any way (proposed: no, minigames stay independent)?
