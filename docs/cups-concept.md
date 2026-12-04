@@ -287,7 +287,7 @@ Minimal, because a cup stage is a `RunMember` and `CupRunService` is a run servi
 ## 6. Page (`pages/cups/`)
 One routed page with three views, like `tournament` (config ↔ bracket) and `elite-four` (run view):
 
-1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows Junior, Rising, Experts, Natural and the six Region Cups (the Region Cups grouped under a \"Region Cups\" heading).
+1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows Junior, Rising, Experts, Natural and the six Region Cups (the Region Cups grouped under a "Region Cups" heading).
 2. **Config** – common settings (2.3) and the generic renderer for `ruleset.options` (2.2), the eligibility result of `checkPlayerTeam` (reasons listed, start disabled), "Cup starten" with a loading state while the teams are rolled.
 3. **Run view** – reuses the look of the Arenaleiter run: a row of stage chips (done / next / open), the next opponent card (sprite, name, title, team sprites, stage label) with "Kampf starten", "Aufgeben", and win / defeat screens ("Cup gewonnen!", "Ausgeschieden gegen …").
 
