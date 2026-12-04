@@ -132,8 +132,29 @@ To show that the interface is wide enough. The real list comes from the user.
 - *Placeholder "Offener Cup"* (`open-cup.ts`, the only ruleset in phase 1): no restrictions, the current random NPC roll.
 - *Example: Typ-Cup*: option `types` (one type); player and NPC teams must all have that type.
 - *Example: Generationen-Cup*: option `select` gen 1–6; only species of that generation (dex number range).
-- *Example: Little-Cup-like*: `fullyEvolvedOnly: false` and only unevolved species; player team checked the same way.
+- First real ruleset: see 2.5 (Nachwuchs-Cup).
 - *Example: Ohne Items*: `items: false` for NPCs and the player's held items ignored or forbidden.
+
+### 2.5 Ruleset 1: "Nachwuchs-Cup" (specified by the user)
+**Rule (user):** only Pokémon in their **first evolution stage** may take part, e.g. Pichu, Raupi, Bisasam, Habitak.
+
+**Name:** proposal "Nachwuchs-Cup" (id `first-stage`, file `rulesets/first-stage-cup.ts`). Alternatives: "Grundstufen-Cup", "Knirps-Cup". The id stays fixed, only the i18n name changes if another name is chosen.
+
+**Definition in data terms** (Gen 6 dex from `@pkmn/sim`, nat. dex 1–721):
+- *first stage* = the species has **no pre-evolution** (`!prevo`) **and can still evolve** in Gen 6 (`nfe`).
+- This gives **251 species**. Baby Pokémon count as first stage: Pichu, Pantimimi, Mampfaxo and Wonneira are in, while Pikachu, Pantimos and Chaneira are out (they have a pre-evolution).
+- Evolutions added after Gen 6 do not count (`nfe` is per generation): Porenta and Corasonn stay single-stage; Sichlor counts because Scherox exists in Gen 6.
+- **Open:** Pokémon that never evolve (Tauros, Lapras, Kangama, Porenta, …, 115 species) are **excluded** in this definition, as in the usual "Little Cup" convention. If they should be allowed, the rule becomes just `!prevo` (366 species).
+- No Gen 1–6 legendary evolves, so the "Legendäre erlauben" setting has no effect here.
+
+**Ruleset contents:**
+- `checkPlayerTeam`: every slot must be a first-stage species; otherwise the start is disabled and the offending Pokémon are listed ("Bisaflor ist keine erste Entwicklungsstufe").
+- `opponentSpec`: `fullyEvolvedOnly: false`, `species: s => s.firstStage && !s.fullyEvolved`. Team size, format and the other common settings stay free.
+- Level stays 100 like everywhere else in the app (no level 5 like the games' Little Cup).
+- **Evolith (Eviolite)** is already modelled (`item-effects.ts`, Def/SpDef ×1.5 while `canEvolve`). It fits this cup perfectly: `pickNpcItem` gets a hint to prefer it here, and the player may hold it too.
+- NPC movesets: the roll requires 3 attacks with ≥ 70 BP. 241 of the 251 species manage that; the other 10 (Raupy, Hornliu, Karpador, Waumpel, Isso, Zirpurze, Wadribie, Burmy, Zapplardin, Purmel) are simply never rolled for NPCs. The player may still use them. No moveset change needed.
+
+**Data change:** `species-gen6.json` gets a `firstStage: !s.prevo` flag (`scripts/build-team-data.mjs`, `SpeciesInfo.firstStage?`), so the check needs no `@pkmn/sim` lookup at runtime.
 
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
@@ -205,13 +226,13 @@ A separate thread plans the Masters-8 challenge (anime tournament of authored to
 - E2E smoke (`e2e/`): Herausforderungen → Cups → placeholder cup → start → first fight opens the battle screen.
 
 ## 9. Phases
-1. **Framework + placeholder:** `core/cups/` (interface, registry, config, plan, "Offener Cup"), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
+1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, "Offener Cup" placeholder, Nachwuchs-Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
 2. **Real rulesets:** one file per ruleset the user specifies, plus their i18n strings and specs. No page or service changes expected; if a ruleset needs a new kind of option or restriction, extend the schema / spec once.
 3. **Extras (optional):** trophies, per-ruleset music or scene, coop cup over `coop-run`, cup presets (save a config like Custom Battle).
 
 ## 10. Open questions for the user
-1. Which rulesets? For each: who may enter (player team rule), what NPCs roll, fixed format or free choice.
+1. Which further rulesets? For each: who may enter (player team rule), what NPCs roll, fixed format or free choice.
 2. Run rules: HP restored + PP/status carried (like Arenaleiter), or full heal (like Turnier)? Per ruleset or global?
 3. How many fights per cup, fixed per ruleset or configurable? Is there a special final opponent?
-4. Should the player's team be checked against the ruleset (blocking the start), or only the NPCs restricted?
+4. Should the player's team be checked against the ruleset (blocking the start), or only the NPCs restricted? (The Nachwuchs-Cup assumes: checked.)
 5. Should won cups be recorded (trophies)?
