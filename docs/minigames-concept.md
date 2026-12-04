@@ -25,7 +25,7 @@ The minigames have **nothing to do with the battle logic**. They do not use `cor
 **Rules (first draft, tunable in one config object):**
 - Round length **45 s**, countdown 3-2-1, "Los!".
 - Each lane has a **shadow** that grows on the ground before a rock lands (≈ 0.9–1.4 s warning, shorter over the round). Sometimes a rock lands in two lanes at once, late in the round in all four.
-- **Härtner is hold-to-brace** (press and hold, release to relax). A **Härte-Leiste** (gauge) drains while hard and refills while soft. Empty gauge = forced soft for 1.5 s ("erschöpft"). This stops "always hold".
+- **Härtner is hold-to-brace (decided)** (press and hold, release to relax). A **Härte-Leiste** (gauge) drains while hard and refills while soft. Empty gauge = forced soft for 1.5 s ("erschöpft"). This stops "always hold".
 - Rock hits a **soft** Pokémon: −1 point, the sprite shakes and is stunned 1 s (cannot brace). Rock hits a **hard** Pokémon: +1 point, "Klonk!". A perfect brace (pressed in the last 150 ms before impact) gives +2 and a sparkle.
 - Decoys (late in the round): a pebble shower that looks like a rock but does nothing; bracing for it only wastes gauge.
 - Highest score wins; ties share the place.
@@ -40,16 +40,16 @@ The minigames have **nothing to do with the battle logic**. They do not use `cor
 **Rules (first draft):**
 - Round length **15 s** (short, mashing is tiring), countdown, "Los!".
 - Each tap adds charge; charge leaks slowly, so pausing loses power. Charge drives a **lamp tower** (10 levels) and the total energy (the score) is the integral of charge over time.
-- **Funke** (spark) bonus: every few seconds a spark appears on one generator for 0.6 s. Tapping a *second button* (or swiping up on touch) while it shows gives a burst. This keeps the game from being pure speed and gives slow tappers a chance.
-- **Überladung** (overload): staying in the top level for more than 2 s blows the fuse: charge drops to half. Skilled players hover just below the top.
+- **Pure mashing (decided):** one button, no spark bonus, no overload. Spark bonus and overload are noted as possible later variants in 1.3, not part of the first version.
 - Highest energy wins.
 
 **Pokémon pool:** Pikachu, Voltobal (Voltorb), Magnetilo (Magnemite), Elekid, Pachirisu, Emolga, Dedenne, Plusle, Minun – final list in the game config.
 
-**Visuals:** charging = yellow glow pulsing faster with the charge, small spark particles; overload = flash + smoke puff; lamps on an SVG power-plant backdrop "Kraftwerk". No sprite movement besides a tiny shake on overload.
+**Visuals:** charging = yellow glow pulsing faster with the charge, small spark particles; the top lamp flashes when reached; lamps on an SVG power-plant backdrop "Kraftwerk". No sprite movement.
 
 ### 1.3 Later candidates (not in phase 1, same "no movement" rule)
 Listed only to check that the framework is wide enough:
+- *Dynamo variants*: a spark bonus (a second button during a short spark window) and an overload (staying at the top lamp too long halves the charge). Deliberately left out of the first Dynamo.
 - *Memory / "Wer ist das?"*: silhouettes appear, tap the right one first (uses sprites + `species-names.de`).
 - *Schlafmützen-Wache*: tap when a sleeping Pokémon's eyes open, not before (pure reaction timing).
 - *Beerenwaage*: tap to drop berries onto a scale, stop at the target weight (timing / estimation).
@@ -108,7 +108,7 @@ export abstract class MinigameGame {
 ```
 
 - **Events, not callbacks:** `step()` returns events like `{ kind: 'rockHit', slot, hard: true }`. The page turns them into sounds and CSS effects. This mirrors the battle engine's presenter idea in a much smaller form and is the hook for multiplayer later (events can be broadcast).
-- **NPC brains** see the same `view()` the player sees (a shadow, a spark) and react after a random reaction time drawn from their difficulty. They never read hidden state (e.g. the next rock's time before its shadow shows). Three difficulties in settings: Leicht / Normal / Schwer.
+- **NPC brains** see the same `view()` the player sees (a shadow, the lamp level) and react after a random reaction time drawn from their difficulty. They never read hidden state (e.g. the next rock's time before its shadow shows). Three difficulties in settings: Leicht / Normal / Schwer.
 - **Fixed step + seeded RNG** makes a round reproducible from its seed, which keeps tests deterministic and later lets two devices run the same round.
 
 ## 3. Pages (`pages/minigames/`)
@@ -119,7 +119,7 @@ Routes in `app.routes.ts`:
 Phases of the play page (one signal, like the tournament's config ↔ bracket switch):
 1. **Intro:** title, rules text, the button(s) explained, pick your Pokémon from the pool (NPCs get three others at random), "Start".
 2. **Countdown:** 3-2-1-Los, the four Pokémon visible.
-3. **Playing:** the game view component, a big on-screen button (touch) plus keyboard (`Space` / `Enter`, second button `ArrowUp`) and later gamepad. Timer bar on top, scores per lane.
+3. **Playing:** the game view component, a big on-screen button (touch) plus keyboard (`Space` / `Enter`) and later gamepad. Timer bar on top, scores per lane.
 4. **Result:** podium (1st–4th with sprites and scores), the winner's cry, "Nochmal" / "Anderes Spiel" / "Zurück". New highscore is highlighted.
 
 Component split so no file grows large:
@@ -134,7 +134,7 @@ pages/minigames/
     minigame-button/               big press/hold button (pointer + keyboard)
   games/
     harden-view/                   renders HardenGame.view(): lanes, shadows, rocks, gauges
-    dynamo-view/                   renders DynamoGame.view(): generators, lamp towers, sparks
+    dynamo-view/                   renders DynamoGame.view(): generators, lamp towers
   services/
     minigame-runner.service.ts     owns the clock loop (requestAnimationFrame → fixed steps)
     minigame-input.service.ts      maps pointer / keys to input(slot, button, kind)
@@ -145,7 +145,7 @@ Styles: a shared `_minigame-stage.scss` partial for the four-lane layout (2×2 o
 **Input fairness on touch:** `pointerdown` (not `click`) for low latency; `touch-action: none` on the button; a minimum interval of ~40 ms between counted taps so a bouncing finger or a held auto-repeat key does not count twice (`keydown` repeats ignored via `event.repeat`).
 
 ## 4. Sound, music, backgrounds
-- **Sound effects:** original synthesized clips via `scripts/synth-move-sounds.mjs`, recipes in a new `recipes/minigames.mjs`, output to `public/assets/sounds/misc/free/` (like `ball_open`). Needed: countdown beep, "Los!" gong, rock tumble, brace "klonk", hit thud, perfect sparkle, generator hum (loop), spark zap, fuse blow, round end whistle, podium fanfare. `AudioService` gets a small `minigameSfx(id)` method using the existing misc lookup.
+- **Sound effects:** original synthesized clips via `scripts/synth-move-sounds.mjs`, recipes in a new `recipes/minigames.mjs`, output to `public/assets/sounds/misc/free/` (like `ball_open`). Needed: countdown beep, "Los!" gong, rock tumble, brace "klonk", hit thud, perfect sparkle, generator hum (loop), top-lamp ding, round end whistle, podium fanfare. `AudioService` gets a small `minigameSfx(id)` method using the existing misc lookup.
 - **Cries:** the existing cries for the pick screen and the winner.
 - **Music:** one original upbeat minigame theme via `scripts/free-music/build.py` (recipe in the generation module it fits, theme id `minigame`), played with `playMusicTrack`. Until it exists the page runs without music (the audio service is a no-op for missing files).
 - **Backgrounds:** two new SVG scenes, `geroellhang` and `kraftwerk`, drawn by `scripts/build-backgrounds.mjs` (recipes in `scripts/backgrounds/`). They are only used by the minigame views, not by `battle-background`.
@@ -155,7 +155,7 @@ Styles: a shared `_minigame-stage.scss` partial for the four-lane layout (2×2 o
 - New settings in `SettingsService`: NPC difficulty for minigames (Leicht / Normal / Schwer, default Normal). Sound and music follow the existing audio settings.
 
 ## 6. i18n
-New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `minigames.title`, `minigames.start`, `minigames.again`, `minigames.otherGame`, `minigames.countdownGo`, `minigames.place.{1..4}`, `minigames.newRecord`, and per game `minigames.<id>.{name,rules,button,…}` (e.g. `minigames.harden.exhausted` = "Erschöpft!", `minigames.dynamo.overload` = "Überladung!").
+New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `minigames.title`, `minigames.start`, `minigames.again`, `minigames.otherGame`, `minigames.countdownGo`, `minigames.place.{1..4}`, `minigames.newRecord`, and per game `minigames.<id>.{name,rules,button,…}` (e.g. `minigames.harden.exhausted` = "Erschöpft!", `minigames.dynamo.button` = "Laden!").
 
 ## 7. Multiplayer (later phase, design kept open)
 - **Hot seat on one device:** up to 2 players on one screen, each with their own big button (left/right half) and keys (`A` / `L`). Only needs `MinigamePlayer.kind = 'human'` for two slots; no network.
@@ -163,7 +163,7 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 
 ## 8. Tests
 - `harden-game.spec.ts`: rock on hard = +1, on soft = −1 + stun, perfect brace window, gauge drain / refill / exhaustion, decoys cost gauge only, round ends at 45 s, same seed = same rock schedule.
-- `dynamo-game.spec.ts`: taps raise charge, leak without taps, overload after 2 s at the top halves charge, spark bonus only inside its window, repeat inputs inside 40 ms ignored, score = integral of charge.
+- `dynamo-game.spec.ts`: taps raise charge, leak without taps, charge capped at the top level, repeat inputs inside 40 ms ignored, score = integral of charge.
 - `npc-brain.spec.ts`: reaction times inside the difficulty range, NPCs never act before a cue is visible.
 - `results.spec.ts`: ranking with ties.
 - `minigame-score.service.spec.ts`: save, best only, sanitize.
@@ -176,9 +176,9 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 4. **Later:** hot-seat 2 players, more games from 1.3, multiplayer over sessions, a "Minispiel-Cup" (several games in a row, points per placement).
 
 ## 10. Open questions for the user
+Decided: Härtner is held (with the gauge); Dynamo starts as pure mashing without spark or overload.
+
 1. Menu: main menu (proposed) or inside "Herausforderungen"?
-2. Steinschlag: Härtner as **hold** (proposed, with a gauge) or as a **single tap** that hardens for a fixed short time with a cooldown?
-3. Dynamo: keep the spark bonus and the overload, or pure mashing (simplest, closest to the classic feel)?
-4. Round lengths (45 s / 15 s) fine?
-5. Should the pick be free from the pool, or should the player's active team / avatar matter in any way (proposed: no, minigames stay independent)?
-6. Is a local 2-player hot seat wanted early, or is single player enough for now?
+2. Round lengths (45 s / 15 s) fine?
+3. Should the pick be free from the pool, or should the player's active team / avatar matter in any way (proposed: no, minigames stay independent)?
+4. Is a local 2-player hot seat wanted early, or is single player enough for now?
