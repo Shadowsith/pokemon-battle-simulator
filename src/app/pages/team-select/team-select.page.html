@@ -34,35 +34,47 @@
     }
   </section>
 
-  <div class="hub-actions">
-    <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="startBattle()">
-      {{ 'teamSelect.startRandom' | translate }}
-    </ion-button>
-    <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToCustomBattle()">
-      {{ 'teamSelect.customBattle' | translate }}
-    </ion-button>
-    <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToTournament()">
-      {{ 'teamSelect.tournament' | translate }}
-    </ion-button>
-    <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToGyms()">
-      {{ 'teamSelect.gymChallenge' | translate }}
-    </ion-button>
-    <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToEliteFour()">
-      {{ 'teamSelect.eliteFour' | translate }}
-    </ion-button>
-    @if (multiplayerAvailable) {
-      <ion-button expand="block" (click)="goToMultiplayer()">{{
-        'teamSelect.multiplayer' | translate
+  @if (menu() === 'challenges') {
+    <div class="hub-actions">
+      <h2 class="menu-title">{{ 'teamSelect.challenges' | translate }}</h2>
+      <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToTournament()">
+        {{ 'teamSelect.tournament' | translate }}
+      </ion-button>
+      <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToGyms()">
+        {{ 'teamSelect.gymChallenge' | translate }}
+      </ion-button>
+      <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToEliteFour()">
+        {{ 'teamSelect.eliteFour' | translate }}
+      </ion-button>
+      <ion-button expand="block" fill="clear" color="medium" (click)="closeChallenges()">{{
+        'teamSelect.back' | translate
       }}</ion-button>
-    }
-    <ion-button expand="block" fill="outline" (click)="goToTeams()">{{
-      'teamSelect.teamBuilder' | translate
-    }}</ion-button>
-    <ion-button expand="block" fill="outline" color="medium" (click)="goToDebugBattle()">{{
-      'teamSelect.debugBattle' | translate
-    }}</ion-button>
-    <ion-button expand="block" fill="clear" color="medium" (click)="goToSettings()">{{
-      'teamSelect.settings' | translate
-    }}</ion-button>
-  </div>
+    </div>
+  } @else {
+    <div class="hub-actions">
+      <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="startBattle()">
+        {{ 'teamSelect.startRandom' | translate }}
+      </ion-button>
+      <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToCustomBattle()">
+        {{ 'teamSelect.customBattle' | translate }}
+      </ion-button>
+      <ion-button expand="block" (click)="openChallenges()">
+        {{ 'teamSelect.challenges' | translate }}
+      </ion-button>
+      @if (multiplayerAvailable) {
+        <ion-button expand="block" (click)="goToMultiplayer()">{{
+          'teamSelect.multiplayer' | translate
+        }}</ion-button>
+      }
+      <ion-button expand="block" fill="outline" (click)="goToTeams()">{{
+        'teamSelect.teamBuilder' | translate
+      }}</ion-button>
+      <ion-button expand="block" fill="outline" color="medium" (click)="goToDebugBattle()">{{
+        'teamSelect.debugBattle' | translate
+      }}</ion-button>
+      <ion-button expand="block" fill="clear" color="medium" (click)="goToSettings()">{{
+        'teamSelect.settings' | translate
+      }}</ion-button>
+    </div>
+  }
 </ion-content>
