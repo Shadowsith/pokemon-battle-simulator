@@ -3,12 +3,12 @@
     <div class="trainer-overlay intro" (click)="beginFight()">
       <div class="vs-row">
         <figure class="vs-trainer">
-          <img class="flip" [src]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
+          <img class="flip" [appTrainerImage]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
           <figcaption>{{ 'battle.you' | translate }}</figcaption>
         </figure>
         <span class="vs-badge">VS</span>
         <figure class="vs-trainer">
-          <img [src]="npcAvatar()" [alt]="npcName()" />
+          <img [appTrainerImage]="npcAvatar()" [alt]="npcName()" />
           <figcaption>{{ npcName() }}</figcaption>
         </figure>
       </div>
@@ -23,11 +23,11 @@
     <div class="trainer-overlay result">
       <div class="vs-row">
         <figure class="vs-trainer" [class.dim]="outcome() === 'loss'">
-          <img class="flip" [src]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
+          <img class="flip" [appTrainerImage]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
           <figcaption>{{ 'battle.you' | translate }}</figcaption>
         </figure>
         <figure class="vs-trainer" [class.dim]="outcome() === 'win'">
-          <img [src]="npcAvatar()" [alt]="npcName()" />
+          <img [appTrainerImage]="npcAvatar()" [alt]="npcName()" />
           <figcaption>{{ npcName() }}</figcaption>
         </figure>
       </div>
@@ -90,7 +90,7 @@
         #playerPanel
         side="player"
         [name]="'battle.you' | translate"
-        [avatar]="playerAvatar()"
+        [trainerId]="playerAvatar()"
         [emblems]="playerEmblems()"
       />
       <div class="field-frame">
@@ -232,7 +232,7 @@
         #opponentPanel
         side="opponent"
         [name]="npcName()"
-        [avatar]="npcAvatar()"
+        [trainerId]="npcAvatar()"
         [emblems]="opponentEmblems()"
       />
     </div>

@@ -25,7 +25,7 @@
           @if (opponent(); as o) {
             <p class="panel-line">{{ 'tournament.vs' | translate: { round: nextRoundLabel() } }}</p>
             <div class="opponent">
-              <img class="opponent-avatar" [src]="avatarPath(o.trainerId)" [alt]="o.name" />
+              <img class="opponent-avatar" [appTrainerImage]="o.trainerId" [alt]="o.name" />
               <strong>{{ o.name }}</strong>
             </div>
             <div class="mon-row">
@@ -120,7 +120,7 @@
     <div class="sheet-overlay" (click)="shownId.set(null)">
       <div class="sheet" (click)="$event.stopPropagation()">
         <div class="sheet-head">
-          <img [src]="avatarPath(e.trainerId)" [alt]="e.name" width="48" height="48" />
+          <img [appTrainerImage]="e.trainerId" [alt]="e.name" width="48" height="48" />
           <strong>{{ e.name }}</strong>
           <button type="button" class="cb-btn" (click)="shownId.set(null)">
             {{ 'tournament.close' | translate }}

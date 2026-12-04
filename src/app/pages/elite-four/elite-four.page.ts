@@ -13,7 +13,7 @@ import { LanguageService } from '../../core/services/language.service';
 import { TrainerRunService } from '../../core/services/trainer-run.service';
 import { TeamService } from '../../core/services/team.service';
 import type { BattleFormat } from '../../core/battle/battle-format';
-import { TrainerImageService } from '../../core/services/trainer-image.service';
+import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 type MemberState = 'beaten' | 'next' | 'lost' | 'upcoming';
 type ChallengeKind = 'elite-four' | 'gyms';
@@ -21,7 +21,7 @@ type ChallengeKind = 'elite-four' | 'gyms';
 @Component({
   selector: 'app-elite-four',
   standalone: true,
-  imports: [IonContent, IonButton, IonIcon, RouterLink, TranslatePipe],
+  imports: [TrainerImageDirective, IonContent, IonButton, IonIcon, RouterLink, TranslatePipe],
   templateUrl: './elite-four.page.html',
   styleUrl: './elite-four.page.scss',
 })
@@ -37,8 +37,6 @@ export class EliteFourPage {
   /** Translation key prefix for this mode's texts ("eliteFour.modes.<kind>"). */
   readonly modeKey = `eliteFour.modes.${this.kind}`;
 
-  private readonly trainerImages = inject(TrainerImageService);
-  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly typeColor = typeColor;
   readonly regions: RunRegion[] = this.kind === 'gyms' ? GYM_REGIONS : ELITE_FOUR_REGIONS;
 

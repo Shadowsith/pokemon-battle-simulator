@@ -26,9 +26,12 @@ export class TrainerImageService {
       });
   }
 
+  /** Whether `path(id)` currently resolves to the artwork, not the sprite. */
+  showsArtwork(id: string): boolean {
+    return this.settings.trainerArtwork() && this.artworkIds().has(id);
+  }
+
   path(id: string): string {
-    return this.settings.trainerArtwork() && this.artworkIds().has(id)
-      ? trainerArtworkPath(id)
-      : trainerAvatarPath(id);
+    return this.showsArtwork(id) ? trainerArtworkPath(id) : trainerAvatarPath(id);
   }
 }

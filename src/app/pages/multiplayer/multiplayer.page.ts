@@ -10,7 +10,7 @@ import { LanguageService } from '../../core/services/language.service';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { SessionService } from '../../core/multiplayer/session.service';
 import { SessionInfo } from '../../core/multiplayer/transport';
-import { TrainerImageService } from '../../core/services/trainer-image.service';
+import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 /**
  * Multiplayer entry page (docs/multiplayer-concept.md, section "UI"):
@@ -21,7 +21,7 @@ import { TrainerImageService } from '../../core/services/trainer-image.service';
 @Component({
   selector: 'app-multiplayer',
   standalone: true,
-  imports: [IonContent, IonButton, IonSelect, IonSelectOption, ItemIconComponent, TranslatePipe],
+  imports: [TrainerImageDirective, IonContent, IonButton, IonSelect, IonSelectOption, ItemIconComponent, TranslatePipe],
   templateUrl: './multiplayer.page.html',
   styleUrl: './multiplayer.page.scss',
 })
@@ -31,8 +31,6 @@ export class MultiplayerPage implements OnInit {
   readonly session = inject(SessionService);
 
   readonly spritePath = frontSpritePath;
-  private readonly trainerImages = inject(TrainerImageService);
-  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly format = signal<BattleFormat>('singles');
   /** PvP 1 vs 1, or coop: both players together against an NPC / through a run (doubles, 3 Pokémon each). */
   readonly mode = signal<'pvp-1v1' | 'coop' | 'coop-run'>('pvp-1v1');

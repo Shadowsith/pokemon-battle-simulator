@@ -28,14 +28,14 @@ import { heldItem, knownItemId } from '../../core/models/item.model';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { ItemPickerComponent } from '../../shared/item-picker/item-picker.component';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
-import { TrainerImageService } from '../../core/services/trainer-image.service';
+import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 type Picker = { kind: 'species' } | { kind: 'move'; pokeIndex: number; slot: number };
 
 @Component({
   selector: 'app-custom-battle',
   standalone: true,
-  imports: [
+  imports: [TrainerImageDirective, 
     IonContent,
     IonButton,
     IonIcon,
@@ -57,8 +57,6 @@ export class CustomBattlePage {
   readonly customBattleSvc = inject(CustomBattleService);
 
   readonly avatars = TRAINER_AVATARS;
-  private readonly trainerImages = inject(TrainerImageService);
-  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly spritePath = frontSpritePath;
   readonly typeColor = typeColor;
   readonly moveSlots = Array.from({ length: MOVES_PER_POKEMON }, (_, i) => i);

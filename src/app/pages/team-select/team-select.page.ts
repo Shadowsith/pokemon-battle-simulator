@@ -8,19 +8,18 @@ import { SessionService } from '../../core/multiplayer/session.service';
 import { GameNameService } from '../../core/services/game-name.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
-import { TrainerImageService } from '../../core/services/trainer-image.service';
+import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 @Component({
   selector: 'app-team-select',
   standalone: true,
-  imports: [IonContent, IonButton, TranslatePipe],
+  imports: [TrainerImageDirective, IonContent, IonButton, TranslatePipe],
   templateUrl: './team-select.page.html',
   styleUrl: './team-select.page.scss',
 })
 export class TeamSelectPage {
   private readonly router = inject(Router);
   private readonly settings = inject(SettingsService);
-  private readonly trainerImages = inject(TrainerImageService);
   private readonly gn = inject(GameNameService);
   readonly teamService = inject(TeamService);
 
@@ -35,7 +34,7 @@ export class TeamSelectPage {
     return this.gn.species(mon.speciesNum, mon.name);
   }
 
-  readonly avatarPath = computed(() => this.trainerImages.path(this.settings.trainerAvatar()));
+  readonly avatarId = computed(() => this.settings.trainerAvatar());
   readonly avatarLabel = computed(
     () => TRAINER_AVATARS.find((a) => a.id === this.settings.trainerAvatar())?.label ?? '',
   );

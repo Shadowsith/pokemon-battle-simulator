@@ -11,14 +11,31 @@
 @media (max-width: 639px) {
   /* No zoom here: the field takes the screen width and its own height. */
   .field-slot {
-    display: block;
     flex: none;
     min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .field-frame {
     width: auto;
     height: auto;
+  }
+
+  /* Trainers as compact rows (see trainer-panel): the opponent above the
+     field, the player below it. They carry the party balls, so the in-field
+     / caption rows hide, as on large screens. */
+  app-trainer-panel {
+    display: flex;
+    height: auto;
+
+    &.opponent {
+      order: -1;
+    }
+  }
+
+  .party-indicator {
+    display: none;
   }
 
   .field {

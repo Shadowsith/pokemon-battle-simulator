@@ -33,6 +33,12 @@
   object-fit: contain;
   image-rendering: pixelated;
 
+  /* Artwork is 3:4 (see TrainerImageDirective). */
+  &.trainer-artwork {
+    width: 120px;
+    height: 160px;
+  }
+
   &.flip {
     transform: scaleX(-1);
   }
@@ -43,4 +49,47 @@ app-party-balls {
   display: grid;
   grid-template-columns: repeat(3, var(--ball-size));
   gap: 8px;
+}
+
+/* Narrow screens (same breakpoint as battle-portrait.scss): a compact row
+   above (opponent) or below (player) the field. The player's sprite sits
+   left like their Pokémon, the foe's right. The square box crops 3:4
+   artworks to the upper body; square sprites stay whole. */
+@media (max-width: 639px) {
+  :host {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    padding: 4px 12px;
+  }
+
+  .trainer-name {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: left;
+  }
+
+  /* Player: sprite, name, balls. Foe: name, balls, sprite. */
+  :host(.player) .trainer-sprite {
+    order: -1;
+  }
+
+  :host(.opponent) .trainer-sprite {
+    order: 1;
+  }
+
+  .trainer-sprite,
+  .trainer-sprite.trainer-artwork {
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  app-party-balls {
+    --ball-size: 14px;
+    grid-template-columns: repeat(6, var(--ball-size));
+    gap: 5px;
+  }
 }

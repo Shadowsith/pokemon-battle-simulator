@@ -106,7 +106,7 @@
         <div class="mp-seat" [class.off]="!seat.connected">
           <img
             class="mp-avatar"
-            [src]="avatarPath(seat.avatarId)"
+            [appTrainerImage]="seat.avatarId"
             [alt]="seat.name"
             width="40"
             height="40"

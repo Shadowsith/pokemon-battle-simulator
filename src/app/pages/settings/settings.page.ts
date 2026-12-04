@@ -15,12 +15,12 @@ import { LanguageService } from '../../core/services/language.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { Theme } from '../../core/models/theme.model';
-import { TrainerImageService } from '../../core/services/trainer-image.service';
+import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [IonContent, IonRange, IonButton, IonIcon, RouterLink, TranslatePipe],
+  imports: [TrainerImageDirective, IonContent, IonRange, IonButton, IonIcon, RouterLink, TranslatePipe],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
 })
@@ -66,8 +66,6 @@ export class SettingsPage {
 
   readonly avatars = TRAINER_AVATARS;
   readonly selected = this.settings.trainerAvatar;
-  private readonly trainerImages = inject(TrainerImageService);
-  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
 
   readonly trainerArtwork = this.settings.trainerArtwork;
 

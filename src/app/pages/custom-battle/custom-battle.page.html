@@ -170,7 +170,7 @@
             (click)="chooseAvatar(avatar.id)"
           >
             <img
-              [src]="avatarPath(avatar.id)"
+              [appTrainerImage]="avatar.id"
               [alt]="avatar.label"
               width="72"
               height="72"

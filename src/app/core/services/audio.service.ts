@@ -56,9 +56,12 @@ export class AudioService {
       const v = this.settings.musicVolume();
       if (this.music) this.music.volume = v;
     });
-    // Restart a playing track in the newly selected music folder.
+    // Restart a playing track in the newly selected music folder (not on the effect's first run).
+    let source = this.settings.musicSource();
     effect(() => {
-      this.settings.musicSource();
+      const next = this.settings.musicSource();
+      if (next === source) return;
+      source = next;
       if (this.music && this.musicTracks.length) this.playMusic(this.musicTracks);
     });
   }
@@ -87,6 +90,7 @@ export class AudioService {
 
   /** Loop the first track of `tracks` that loads, moving on when a file is missing. */
   private playMusic(tracks: string[]): void {
+    this.releaseMusic();
     this.musicTracks = tracks;
     const [track, ...rest] = tracks;
     if (!track) return;
@@ -111,11 +115,17 @@ export class AudioService {
 
   /** Stop and release the looping battle theme. */
   stopBattleMusic(): void {
-    if (!this.music) return;
-    this.music.pause();
-    this.music.src = '';
-    this.music = null;
+    this.releaseMusic();
     this.musicTracks = [];
+  }
+
+  /** Pause and drop the current music element, so only one track can ever be playing. */
+  private releaseMusic(): void {
+    if (!this.music) return;
+    const old = this.music;
+    this.music = null;
+    old.pause();
+    old.src = '';
   }
 
   playMove(showdownId?: string): void {

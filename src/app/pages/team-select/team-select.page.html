@@ -2,7 +2,7 @@
   <header class="hub-head">
     <h1>{{ 'app.title' | translate }}</h1>
     <button type="button" class="trainer-badge" (click)="goToSettings()">
-      <img [src]="avatarPath()" [alt]="avatarLabel()" width="40" height="40" />
+      <img [appTrainerImage]="avatarId()" [alt]="avatarLabel()" width="64" height="64" />
       <span class="trainer-text"
         ><small>{{ 'teamSelect.trainer' | translate }}</small
         >{{ avatarLabel() }}</span

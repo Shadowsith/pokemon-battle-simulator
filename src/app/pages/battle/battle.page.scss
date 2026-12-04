@@ -455,19 +455,20 @@ app-trainer-panel {
   align-items: center;
   gap: 10px;
   padding: 6px 12px;
-  border: 1px solid #d6d6d6;
+  border: 1px solid var(--app-border-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--app-surface);
+  color: var(--app-text);
   cursor: pointer;
   font-family: inherit;
   text-align: left;
 
   &:hover:not(:disabled) {
-    background: #f2f2f2;
+    background: var(--app-surface-alt);
   }
 
   &.active {
-    border-color: #222;
+    border-color: var(--app-text);
   }
 
   &.fainted {
@@ -509,7 +510,7 @@ app-trainer-panel {
 
 .party-hp-track {
   height: 6px;
-  background: #ddd;
+  background: var(--app-border);
   border-radius: 3px;
   overflow: hidden;
 }
@@ -532,14 +533,15 @@ app-trainer-panel {
   gap: 22px;
   padding: 24px;
   text-align: center;
-  background: #fff;
+  background: var(--ion-background-color, #fff);
+  color: var(--app-text);
 
   &.intro {
     cursor: pointer;
   }
 
   &.result {
-    background: #fbfbfa;
+    background: var(--app-surface);
   }
 }
 
@@ -563,6 +565,11 @@ app-trainer-panel {
     image-rendering: pixelated;
   }
 
+  img.trainer-artwork {
+    width: 120px;
+    height: 160px;
+  }
+
   img.flip {
     transform: scaleX(-1);
   }
@@ -570,7 +577,7 @@ app-trainer-panel {
   figcaption {
     font-size: 13px;
     font-weight: 600;
-    color: #333;
+    color: var(--app-text);
   }
 
   &.dim {
@@ -589,7 +596,7 @@ app-trainer-panel {
 .trainer-text {
   margin: 0;
   font-size: 15px;
-  color: #333;
+  color: var(--app-text);
   max-width: 340px;
 }
 
@@ -597,8 +604,8 @@ app-trainer-panel {
   padding: 10px 26px;
   border: none;
   border-radius: 999px;
-  background: #2b2f38;
-  color: #fff;
+  background: var(--app-text);
+  color: var(--ion-background-color, #fff);
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
@@ -780,8 +787,8 @@ app-trainer-panel {
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 4px;
-  background: #e8eefc;
-  color: #2b4f86;
+  background: var(--app-accent-soft);
+  color: var(--app-accent-text);
 }
 
 .command-prompt {

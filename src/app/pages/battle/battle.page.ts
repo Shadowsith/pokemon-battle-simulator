@@ -61,7 +61,7 @@ import { BattleFlowService } from './services/battle-flow.service';
 import { BattleSetupService } from './services/battle-setup.service';
 import { BattleStageService } from './services/battle-stage.service';
 import { BattleStateService } from './services/battle-state.service';
-import { TrainerImageService } from '../../core/services/trainer-image.service';
+import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line';
 
 /**
@@ -79,6 +79,7 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     DebugPanelComponent,
     PartyBallsComponent,
     TrainerPanelComponent,
+    TrainerImageDirective,
     TranslatePipe,
   ],
   providers: [
@@ -107,7 +108,6 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly tournament = inject(TournamentService);
   private readonly settings = inject(SettingsService);
-  private readonly trainerImages = inject(TrainerImageService);
   private readonly teamService = inject(TeamService);
   private readonly animation = inject(MoveAnimationService);
   private readonly audio = inject(AudioService);
@@ -253,8 +253,8 @@ export class BattlePage implements OnInit, OnDestroy {
   );
 
   /** Trainer avatars shown on the intro and result screens. */
-  readonly playerAvatar = computed(() => this.trainerImages.path(this.settings.trainerAvatar()));
-  readonly npcAvatar = computed(() => this.trainerImages.path(this.state.npcAvatarId()));
+  readonly playerAvatar = computed(() => this.settings.trainerAvatar());
+  readonly npcAvatar = computed(() => this.state.npcAvatarId());
 
   /** The prompt the target question replaced, restored when the menu closes. */
   private promptBeforeTarget: LogLine | null = null;

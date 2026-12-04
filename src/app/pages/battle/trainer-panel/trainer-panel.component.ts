@@ -1,6 +1,7 @@
 import { Component, input } from '@angular/core';
 import { Side } from '../../../core/battle/battle-format';
 import { PartyBallsComponent } from '../party-balls/party-balls.component';
+import { TrainerImageDirective } from '../../../shared/trainer-image/trainer-image.directive';
 import { PartyEmblem } from '../battle.types';
 
 /**
@@ -11,10 +12,10 @@ import { PartyEmblem } from '../battle.types';
 @Component({
   selector: 'app-trainer-panel',
   standalone: true,
-  imports: [PartyBallsComponent],
+  imports: [PartyBallsComponent, TrainerImageDirective],
   template: `
     <span class="trainer-name">{{ name() }}</span>
-    <img class="trainer-sprite" [class.flip]="side() === 'player'" [src]="avatar()" [alt]="name()" />
+    <img class="trainer-sprite" [class.flip]="side() === 'player'" [appTrainerImage]="trainerId()" [alt]="name()" />
     <app-party-balls [emblems]="emblems()" />
   `,
   styleUrl: './trainer-panel.component.scss',
@@ -23,6 +24,6 @@ import { PartyEmblem } from '../battle.types';
 export class TrainerPanelComponent {
   readonly side = input.required<Side>();
   readonly name = input.required<string>();
-  readonly avatar = input.required<string>();
+  readonly trainerId = input.required<string>();
   readonly emblems = input.required<PartyEmblem[]>();
 }

@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 12px;
+  padding: 8px 14px 8px 10px;
   background: var(--app-surface);
   border: 1px solid var(--app-border);
   border-radius: 12px;
@@ -25,9 +25,16 @@
   flex: 0 0 auto;
 
   img {
-    width: 40px;
-    height: 40px;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
     image-rendering: pixelated;
+
+    /* 3:4 artwork fills the badge height instead of shrinking into a square */
+    &.trainer-artwork {
+      width: 54px;
+      height: 72px;
+    }
   }
 }
 

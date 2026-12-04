@@ -18,18 +18,19 @@
 }
 
 .team-name-input {
+  color: var(--app-text);
   flex: 1;
   min-width: 0;
   font-size: 20px;
   font-weight: 700;
   border: none;
-  border-bottom: 2px solid #e2e2e2;
+  border-bottom: 2px solid var(--app-border);
   padding: 2px 2px 4px;
   background: transparent;
 
   &:focus {
     outline: none;
-    border-bottom-color: #3c6cb4;
+    border-bottom-color: var(--app-accent);
   }
 }
 
@@ -38,7 +39,7 @@
   max-width: 720px;
   margin: 10px auto 0;
   font-size: 12px;
-  color: #666;
+  color: var(--app-muted);
 }
 
 /* --- team list ------------------------------------------------------- */
@@ -52,14 +53,14 @@
 }
 
 .saved-team {
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--app-border);
   border-radius: 12px;
   padding: 12px 14px;
-  background: #fff;
+  background: var(--app-surface);
 
   &.active {
-    border-color: #3c6cb4;
-    background: #f2f6fc;
+    border-color: var(--app-accent);
+    background: var(--app-accent-soft);
   }
 }
 
@@ -78,8 +79,8 @@
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: #fff;
-  background: #3c6cb4;
+  color: var(--app-accent-contrast);
+  background: var(--app-accent);
   padding: 2px 6px;
   border-radius: 4px;
 }
@@ -100,7 +101,7 @@
 .empty-slot {
   width: 40px;
   height: 40px;
-  border: 1px dashed #dcdcdc;
+  border: 1px dashed var(--app-border-strong);
   border-radius: 8px;
 }
 
@@ -110,8 +111,9 @@
   gap: 6px;
 
   button {
-    border: 1px solid #d6d6d6;
-    background: #fff;
+    color: var(--app-text);
+    border: 1px solid var(--app-border-strong);
+    background: var(--app-surface);
     border-radius: 8px;
     padding: 6px 12px;
     font: inherit;
@@ -119,7 +121,7 @@
     cursor: pointer;
 
     &:hover:not(:disabled) {
-      background: #f2f2f2;
+      background: var(--app-surface-alt);
     }
 
     &:disabled {
@@ -128,14 +130,14 @@
     }
 
     &.use {
-      border-color: #3c6cb4;
-      color: #2b4f86;
+      border-color: var(--app-accent);
+      color: var(--app-accent-text);
       font-weight: 600;
     }
 
     &.danger {
       color: #c0392b;
-      border-color: #e6c3bd;
+      border-color: var(--app-danger-border);
     }
   }
 }
@@ -157,8 +159,9 @@
   background: var(--ion-background-color, #fff);
 
   button {
-    border: 1px solid #d6d6d6;
-    background: #fff;
+    color: var(--app-text);
+    border: 1px solid var(--app-border-strong);
+    background: var(--app-surface);
     border-radius: 8px;
     padding: 6px 12px;
     font: inherit;
@@ -166,7 +169,7 @@
     cursor: pointer;
 
     &:hover:not(:disabled) {
-      background: #f2f2f2;
+      background: var(--app-surface-alt);
     }
 
     &:disabled {
@@ -175,9 +178,9 @@
     }
 
     &.primary {
-      border-color: #3c6cb4;
-      background: #3c6cb4;
-      color: #fff;
+      border-color: var(--app-accent);
+      background: var(--app-accent);
+      color: var(--app-accent-contrast);
       font-weight: 600;
     }
   }
@@ -204,8 +207,8 @@
 }
 
 .saved-team.selected {
-  border-color: #3c6cb4;
-  box-shadow: 0 0 0 1px #3c6cb4;
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 1px var(--app-accent);
 }
 
 .team-check {
@@ -224,7 +227,7 @@
 
 .import-row {
   padding: 10px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--app-border);
 
   &.skipped {
     opacity: 0.55;
@@ -256,26 +259,27 @@
 
 .segmented {
   display: flex;
-  border: 1px solid #d6d6d6;
+  border: 1px solid var(--app-border-strong);
   border-radius: 8px;
   overflow: hidden;
 
   button {
     flex: 1;
     border: none;
-    background: #fff;
+    background: var(--app-surface);
+    color: var(--app-text);
     padding: 6px 4px;
     font: inherit;
     font-size: 13px;
     cursor: pointer;
 
     & + button {
-      border-left: 1px solid #d6d6d6;
+      border-left: 1px solid var(--app-border-strong);
     }
 
     &.on {
-      background: #3c6cb4;
-      color: #fff;
+      background: var(--app-accent);
+      color: var(--app-accent-contrast);
       font-weight: 600;
     }
   }
@@ -283,7 +287,7 @@
 
 .import-actions {
   padding: 12px;
-  border-top: 1px solid #eee;
+  border-top: 1px solid var(--app-border);
 
   .wide-btn:disabled {
     opacity: 0.5;
@@ -303,10 +307,10 @@
 
 .mon-card {
   position: relative;
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--app-border);
   border-radius: 12px;
   padding: 12px;
-  background: #fff;
+  background: var(--app-surface);
   cursor: grab;
   transition: opacity 0.12s, box-shadow 0.12s, border-color 0.12s, transform 0.12s;
 
@@ -332,7 +336,7 @@
   gap: 4px;
   margin-bottom: 8px;
   padding-right: 20px; /* clear the absolute × button */
-  color: #b0b0b0;
+  color: var(--app-muted);
 }
 
 .drag-grip {
@@ -345,7 +349,7 @@
 .mon-pos {
   font-size: 10px;
   font-weight: 700;
-  color: #999;
+  color: var(--app-muted);
   min-width: 12px;
 }
 
@@ -355,18 +359,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #dcdcdc;
+  border: 1px solid var(--app-border-strong);
   border-radius: 6px;
-  background: #fafafa;
-  color: #555;
+  background: var(--app-surface-alt);
+  color: var(--app-text);
   font: inherit;
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    border-color: #9bb0cc;
-    color: #222;
+    border-color: var(--app-hover-border);
+    color: var(--app-text);
   }
 
   &:disabled {
@@ -383,7 +387,7 @@
   background: none;
   font-size: 18px;
   line-height: 1;
-  color: #aaa;
+  color: var(--app-muted);
   cursor: pointer;
 
   &:hover {
@@ -419,7 +423,7 @@
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  color: #fff;
+  color: #ffffff;
   padding: 1px 6px;
   border-radius: 999px;
 }
@@ -432,13 +436,14 @@
 }
 
 .move-slot {
+  color: var(--app-text);
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 7px 9px;
-  border: 1px dashed #cfcfcf;
+  border: 1px dashed var(--app-border-strong);
   border-radius: 8px;
-  background: #fbfbfb;
+  background: var(--app-surface-alt);
   cursor: pointer;
   font: inherit;
   font-size: 12px;
@@ -447,17 +452,17 @@
 
   &.set {
     border-style: solid;
-    border-color: #d6d6d6;
-    background: #fff;
+    border-color: var(--app-border-strong);
+    background: var(--app-surface);
   }
 
   &:hover {
-    border-color: #9bb0cc;
+    border-color: var(--app-hover-border);
   }
 }
 
 .move-empty {
-  color: #999;
+  color: var(--app-muted);
 }
 
 .move-name {
@@ -480,10 +485,10 @@
   justify-content: center;
   gap: 4px;
   min-height: 96px;
-  border: 2px dashed #d6d6d6;
+  border: 2px dashed var(--app-border-strong);
   border-radius: 12px;
-  background: #fbfbfb;
-  color: #888;
+  background: var(--app-surface-alt);
+  color: var(--app-muted);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -494,8 +499,8 @@
   }
 
   &:hover {
-    border-color: #9bb0cc;
-    color: #4a6da8;
+    border-color: var(--app-hover-border);
+    color: var(--app-accent-text);
   }
 }
 
@@ -518,14 +523,14 @@
   border: 1px solid transparent;
 
   &.primary {
-    background: #3c6cb4;
-    color: #fff;
+    background: var(--app-accent);
+    color: var(--app-accent-contrast);
   }
 
   &.ghost {
     background: none;
-    border-color: #d6d6d6;
-    color: #666;
+    border-color: var(--app-border-strong);
+    color: var(--app-muted);
   }
 }
 
@@ -547,7 +552,7 @@
   max-height: 80vh;
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--app-surface);
   border-radius: 16px 16px 0 0;
   overflow: hidden;
 }
@@ -556,22 +561,24 @@
   display: flex;
   gap: 8px;
   padding: 12px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--app-border);
 }
 
 .picker-search {
+  color: var(--app-text);
   flex: 1;
   padding: 9px 12px;
-  border: 1px solid #d6d6d6;
+  border: 1px solid var(--app-border-strong);
   border-radius: 8px;
   font: inherit;
   font-size: 14px;
+  background: var(--app-surface);
 }
 
 .picker-close {
   border: none;
   background: #2b2f38;
-  color: #fff;
+  color: #ffffff;
   border-radius: 8px;
   padding: 0 16px;
   font: inherit;
@@ -585,6 +592,7 @@
 }
 
 .pick-row {
+  color: var(--app-text);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -598,7 +606,7 @@
   text-align: left;
 
   &:hover:not(:disabled) {
-    background: #f2f5fa;
+    background: var(--app-surface-alt);
   }
 
   &:disabled {
@@ -632,12 +640,12 @@
 
 .pick-sub {
   font-size: 11px;
-  color: #777;
+  color: var(--app-muted);
 }
 
 .pick-tag {
   font-size: 10px;
-  color: #4a6da8;
+  color: var(--app-accent-text);
   font-weight: 700;
 }
 
@@ -646,22 +654,23 @@
   margin: 16px auto 0;
   padding: 20px;
   text-align: center;
-  color: #999;
+  color: var(--app-muted);
   font-size: 13px;
 }
 
 /* --- held item slot ------------------------------------------------- */
 
 .item-slot {
+  color: var(--app-text);
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
   margin-top: 6px;
   padding: 4px 8px;
-  border: 1px dashed #d6d6d6;
+  border: 1px dashed var(--app-border-strong);
   border-radius: 8px;
-  background: #fafafa;
+  background: var(--app-surface-alt);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -669,19 +678,19 @@
 
   &.set {
     border-style: solid;
-    background: #fff;
+    background: var(--app-surface);
   }
 
   &:hover {
-    background: #f2f5fa;
+    background: var(--app-surface-alt);
   }
 }
 
 .item-name {
   font-weight: 600;
-  color: #333;
+  color: var(--app-text);
 }
 
 .item-empty {
-  color: #888;
+  color: var(--app-muted);
 }

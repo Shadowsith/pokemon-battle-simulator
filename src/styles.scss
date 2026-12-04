@@ -28,8 +28,9 @@ body {
 }
 
 /* Trainer anime artwork (3:4, smooth) replaces square pixel sprites in boxes
-   that the pages style for sprites - keep it whole and unpixelated. */
-img[src*='assets/trainers/artwork/'] {
+   that the pages style for sprites - keep it whole and unpixelated. Set by
+   TrainerImageDirective; !important beats the pages' scoped sprite rules. */
+img.trainer-artwork {
   image-rendering: auto !important;
   object-fit: contain;
 }

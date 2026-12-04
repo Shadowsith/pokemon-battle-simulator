@@ -18,13 +18,13 @@ import { TeamService } from '../../core/services/team.service';
 import { TournamentService } from '../../core/services/tournament.service';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
 import { TournamentBracketComponent } from './tournament-bracket/tournament-bracket.component';
-import { TrainerImageService } from '../../core/services/trainer-image.service';
+import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 /** Tournament mode: settings, then the bracket with the player's next match. */
 @Component({
   selector: 'app-tournament',
   standalone: true,
-  imports: [
+  imports: [TrainerImageDirective, 
     IonContent,
     IonButton,
     IonIcon,
@@ -43,8 +43,6 @@ export class TournamentPage {
   readonly svc = inject(TournamentService);
 
   readonly sizes = TOURNAMENT_SIZES;
-  private readonly trainerImages = inject(TrainerImageService);
-  readonly avatarPath = (id: string): string => this.trainerImages.path(id);
   readonly spritePath = frontSpritePath;
 
   readonly config = signal<TournamentConfig>(defaultTournamentConfig());

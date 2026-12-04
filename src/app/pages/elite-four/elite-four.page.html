@@ -33,7 +33,7 @@
         <div class="member-preview">
           @for (m of region.members; track m.trainerId + m.name) {
             <figure class="preview-cell">
-              <img [src]="avatarPath(m.trainerId)" [alt]="m.name" />
+              <img [appTrainerImage]="m.trainerId" [alt]="m.name" />
               <figcaption>{{ m.name }}</figcaption>
             </figure>
           }
@@ -111,7 +111,7 @@
             </span>
             <img
               class="track-avatar"
-              [src]="avatarPath(row.member.trainerId)"
+              [appTrainerImage]="row.member.trainerId"
               [alt]="row.member.name"
             />
             <span class="track-id">
