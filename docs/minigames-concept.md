@@ -11,7 +11,7 @@ The minigames have **nothing to do with the battle logic**. They do not use `cor
 
 ## Assumptions (please confirm)
 1. **Menu placement:** "Minispiele" is a new button in the **main menu** of the start page, below "Herausforderungen" (not inside the Herausforderungen submenu from PR #1, because a minigame is not a challenge and needs no team). It is **never disabled**: no active team is needed.
-2. **Phase 1 = two games, single player vs. 3 NPCs** on one device. Local multiplayer (hot seat on one screen or over the existing `core/multiplayer/` sessions) comes later.
+2. **Phase 1 = two games, single player vs. 3 NPCs** on one device (decided). Local multiplayer (hot seat on one screen or over the existing `core/multiplayer/` sessions) comes later; the architecture is prepared for it (section 2.2).
 3. **No Pokémon movement:** sprites stay in place. They only get effects that fit the move animation rule in `CLAUDE.md`: tint, glow, a squash (`scaleY`), a short shake (translate), particles around them. Never mirrored, turned or rotated.
 4. **Each player picks one Pokémon from a short list per game** (thematically fitting species), NPCs get the others. The pick is cosmetic only: all Pokémon play by the same rules.
 
@@ -64,7 +64,10 @@ core/minigames/
   minigame-registry.ts   MINIGAMES, minigameById(id)
   minigame-clock.ts      fixed-step tick loop (60 Hz), injectable time source
   minigame-rng.ts        seeded RNG (reuses the engine's rng implementation, no Math.random)
-  minigame-player.ts     MinigamePlayer: slot, species, human | npc, score, place
+  minigame-player.ts     MinigamePlayer: slot, species, score, place
+  minigame-session.ts    MinigameSession: game + seats + clock + sink (the one loop)
+  seat-controller.ts     SeatController base, LocalSeat, NpcSeat (RemoteSeat later)
+  minigame-sink.ts       MinigameSink port (DomMinigameSink lives in the page)
   npc-brain.ts           NpcBrain base: reaction time, accuracy, tap rate by difficulty
   results.ts             ranking, ties, podium
   harden/                "Steinschlag"
@@ -110,6 +113,35 @@ export abstract class MinigameGame {
 - **Events, not callbacks:** `step()` returns events like `{ kind: 'rockHit', slot, hard: true }`. The page turns them into sounds and CSS effects. This mirrors the battle engine's presenter idea in a much smaller form and is the hook for multiplayer later (events can be broadcast).
 - **NPC brains** see the same `view()` the player sees (a shadow, the lamp level) and react after a random reaction time drawn from their difficulty. They never read hidden state (e.g. the next rock's time before its shadow shows). Three difficulties in settings: Leicht / Normal / Schwer.
 - **Fixed step + seeded RNG** makes a round reproducible from its seed, which keeps tests deterministic and later lets two devices run the same round.
+
+### 2.2 Multiplayer-ready from day one
+Phase 1 is single player vs. NPCs only (decided). The architecture is still cut so that multiplayer is an add-on, not a rewrite. The rules, the seats and the screen never know whether a seat is a local human, an NPC or a remote player.
+
+**Seats and controllers.** Each of the four slots is a *seat* driven by a `SeatController`, the minigame counterpart of the battle engine's `SideController`:
+
+```ts
+export abstract class SeatController {
+  constructor(readonly slot: number) {}
+  /** Called every fixed step with the slot's view; returns the inputs it makes this step. */
+  abstract poll(view: MinigameView, time: number): MinigameInput[];
+}
+// Phase 1:
+class LocalSeat extends SeatController {}   // buffers pointer / key events from MinigameInputService
+class NpcSeat extends SeatController {}     // wraps the game's NpcBrain
+// Later, no change to the game or the page:
+class RemoteSeat extends SeatController {}  // inputs that arrived over the session (host side)
+```
+
+**One driver, one loop.** `MinigameSession` (Angular-free, in `core/minigames/`) owns the game, the seats and the clock. Each fixed step it polls every seat, feeds the inputs to `game.input()`, calls `game.step()` and hands the resulting events to a `MinigameSink`. The page only provides a sink (`DomMinigameSink`: sounds + CSS effects) and an input source. This is the same split as engine ↔ `BattlePresenter` ↔ `DomPresenter`.
+
+**Rules for the game classes, so they stay network-friendly:**
+- Inputs are plain data with a step number: `{ slot, button, kind: 'down' | 'up', step }`. Never DOM events.
+- Events and the view are plain JSON (no class instances, no functions, no DOM refs), so they can be sent over the wire unchanged.
+- All randomness through the seeded `MinigameRng`, all time through the fixed step counter; no `Math.random`, no `Date.now`, no `requestAnimationFrame` inside `core/minigames/`.
+- `game.snapshot()` / `MinigameGame.restore(snapshot)` from the start: needed later to resync a guest that joins late or lags; in phase 1 only used by tests.
+- `view(slot)` takes the viewer's slot, so a later guest sees its own lane highlighted (like `perspective` in battles); phase 1 always passes the local slot.
+
+**What multiplayer adds later (section 7), without touching the games:** a `RemoteSeat` on the host, a `BroadcastMinigameSink` + a fan-out sink (host screen + broadcast, like `FanOutPresenter`), a guest-side `MinigameEventPlayer` that renders received events through the same `DomMinigameSink`, and a new message kind in `core/multiplayer/protocol`. Hot seat on one device is just two `LocalSeat`s with different keys.
 
 ## 3. Pages (`pages/minigames/`)
 Routes in `app.routes.ts`:
@@ -157,8 +189,8 @@ Styles: a shared `_minigame-stage.scss` partial for the four-lane layout (2×2 o
 ## 6. i18n
 New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `minigames.title`, `minigames.start`, `minigames.again`, `minigames.otherGame`, `minigames.countdownGo`, `minigames.place.{1..4}`, `minigames.newRecord`, and per game `minigames.<id>.{name,rules,button,…}` (e.g. `minigames.harden.exhausted` = "Erschöpft!", `minigames.dynamo.button` = "Laden!").
 
-## 7. Multiplayer (later phase, design kept open)
-- **Hot seat on one device:** up to 2 players on one screen, each with their own big button (left/right half) and keys (`A` / `L`). Only needs `MinigamePlayer.kind = 'human'` for two slots; no network.
+## 7. Multiplayer (later phase, prepared by 2.2)
+- **Hot seat on one device:** up to 2 players on one screen, each with their own big button (left/right half) and keys (`A` / `L`). Only needs two `LocalSeat`s; no network.
 - **Over the existing sessions:** the host runs `MinigameGame` (it already is deterministic and event-based), the guest sends its button events and replays the host's events, exactly like `BattleLink` does for battles. Latency matters for reaction games, so the guest's own inputs are shown immediately and the host's timestamps decide. Needs a new message kind in `core/multiplayer/protocol` and is a separate plan.
 
 ## 8. Tests
@@ -166,6 +198,7 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 - `dynamo-game.spec.ts`: taps raise charge, leak without taps, charge capped at the top level, repeat inputs inside 40 ms ignored, score = integral of charge.
 - `npc-brain.spec.ts`: reaction times inside the difficulty range, NPCs never act before a cue is visible.
 - `results.spec.ts`: ranking with ties.
+- `minigame-session.spec.ts`: four `NpcSeat`s play a full round headless; same seed + same inputs = same events and results; `snapshot()` → `restore()` → continuing gives the same result as never pausing.
 - `minigame-score.service.spec.ts`: save, best only, sanitize.
 - E2E smoke (`e2e/`): start page → Minispiele → Dynamo → start → (clock sped up in test mode) → podium shown.
 
@@ -176,9 +209,8 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 4. **Later:** hot-seat 2 players, more games from 1.3, multiplayer over sessions, a "Minispiel-Cup" (several games in a row, points per placement).
 
 ## 10. Open questions for the user
-Decided: Härtner is held (with the gauge); Dynamo starts as pure mashing without spark or overload.
+Decided: Härtner is held (with the gauge); Dynamo starts as pure mashing without spark or overload; phase 1 is single player vs. NPCs only, with the architecture prepared for multiplayer (2.2).
 
 1. Menu: main menu (proposed) or inside "Herausforderungen"?
 2. Round lengths (45 s / 15 s) fine?
 3. Should the pick be free from the pool, or should the player's active team / avatar matter in any way (proposed: no, minigames stay independent)?
-4. Is a local 2-player hot seat wanted early, or is single player enough for now?
