@@ -85,7 +85,7 @@ export interface CupRuleset {
 
 ```ts
 export interface CupOpponentSpec {
-  teamSize: number;                       // 1..6
+  teamSize: number;                       // 1..6, = CupConfig "Pokémon pro Team"
   /** Species pool filter on top of the global ones (fully evolved, legendaries setting). */
   species?: (s: SpeciesInfo) => boolean;
   /** Whether the default "fully evolved only" filter applies (a little-cup-like rule turns it off). */
@@ -129,9 +129,9 @@ Shown above the ruleset's own options, each can be pinned by `ruleset.fixed`:
 |---|---|---|
 | Format | Einzel / Doppel (doubles needs 2+ Pokémon) | Einzel |
 | Number of stages | 3–8 | 5 |
-| Opponent team size | 1–6, or "steigend" (grows from small to 6 over the run) | 6 |
+| **Pokémon pro Team** (user) | 1–6, applies to the NPCs **and** the player (see 2.11); doubles needs ≥ 2 | 6 |
 | Background | like `opponent-rules` (random or a fixed scene) | random |
-| Final opponent | on/off: the last stage is a stronger "Cup-Champion" (6 Pokémon, best roll of N, own title) | on |
+| Final opponent | on/off: the last stage is a stronger "Cup-Champion" (best roll of N, own title, same team size) | on |
 
 Format and background reuse the controls of `shared/opponent-rules`. If that component grows too many inputs, its format/background part is split into a small `shared/battle-basics` component that both use.
 
@@ -254,6 +254,17 @@ Consequences of the dex-number rule (stated so they can be changed): later evolu
 - Different NPC teams in the same run may share a species (54 species for up to 8 × 6 slots).
 - The species clause is a shared helper (`core/cups/rules/species-clause.ts`) so other cups can switch it on later.
 
+### 2.11 Team size and the player's team selection (specified by the user)
+**Rule (user):** the number of Pokémon per team is a setting of every cup, the player has to keep to it as well, and if the player's team holds more Pokémon, the player picks which ones take part.
+
+- **Setting:** "Pokémon pro Team" (1–6, default 6, doubles ≥ 2) in the common settings (2.3). It replaces the opponent-only team size of `opponent-rules`; there is no "growing" team size, because both sides always have the same count. A ruleset may pin it via `fixed.teamSize`.
+- **More Pokémon than the setting** (e.g. 6 in the team, cup with 3): after "Cup starten" a **team selection** step opens ("Wähle 3 Pokémon"). The player taps exactly N Pokémon of the active team; the tap order is the party order, so the first pick leads. Pokémon the ruleset forbids are greyed out with the reason (e.g. "Bisaflor: keine erste Entwicklungsstufe"), so a mixed team can still enter a Junior Cup with its eligible members.
+- **Exactly N:** no selection step, the whole team enters (still checked).
+- **Fewer than N** (assumed): the start is disabled ("Dein Team hat nur 2 Pokémon, dieser Cup verlangt 3"). The player lowers the setting or fills the team.
+- **Eligibility is checked on the selection**, not the whole team: `checkPlayerTeam` receives the N chosen Pokémon. Team-wide rules (one legendary at most, species clause) also count only the selection. "Cup starten" is enabled when at least one valid selection exists (enough eligible members).
+- **The selection is fixed for the whole run** and stored in the run as a snapshot (`CupRun.entry: TeamPokemon[]`), like the tournament's locked multiplayer team (`TournamentFight.team`). Editing the team in the team builder during a run therefore does not change the cup team, and `RunCarry` (keyed by party slot) stays consistent.
+- Component: `pages/cups/cup-team-pick` (bottom sheet with the team's six sprites, counter "2 / 3", "Bestätigen"). It is generic and can later serve the tournament or Custom Battle.
+
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
 - `speciesFilter?`, `fullyEvolvedOnly?` (default true), `legendaries?` (default: setting), `maxLegendaries?` (skip further legendaries once the cap is reached, like the distinct-type rule)
@@ -280,6 +291,7 @@ Stored as `pbs.cupRun`:
 interface CupRun extends TrainerRunBase {   // index, status, lostTo, carry, format
   config: CupConfig;                         // incl. rulesetId + ruleset version
   stages: CupStage[];                        // CupStage extends RunMember { labelKey: string; strength: number }
+  entry: TeamPokemon[];                      // the player's chosen Pokémon (2.11), snapshot for the whole run
 }
 ```
 
@@ -294,7 +306,7 @@ Optional, later: `pbs.cupTrophies` records won cups per ruleset (shown as a trop
 
 ## 5. Battle screen hookup (`pages/battle/`)
 Minimal, because a cup stage is a `RunMember` and `CupRunService` is a run service:
-- `battle-setup.service.ts`: add `cupSvc` to the list in `takeChallenge()`. `pickFormat()` already reads the run's format. `pickScene()`: cup runs use `config.background` (random outdoor scene per fight when "random"). `runMusic()`: cups get a random theme (or a `musicTheme` from the ruleset later).
+- `battle-setup.service.ts`: add `cupSvc` to the list in `takeChallenge()`. The player's party is `run.entry` instead of the active team (the same override path the tournament uses for `TournamentFight.team`; `pickFormat()` counts that party). `pickFormat()` already reads the run's format. `pickScene()`: cup runs use `config.background` (random outdoor scene per fight when "random"). `runMusic()`: cups get a random theme (or a `musicTheme` from the ruleset later).
 - `applyRunCarry()`: skipped when the ruleset's carry is `'full'`.
 - `battle.page.ts`: `continueRun()` already calls `svc.recordOutcome(won, carry)` and returns to `svc.route` = `/cups`. Nothing new.
 - VS intro: the stage's title (e.g. "Cup-Herausforderer", final "Cup-Champion") via `npcNameOverride` like gym leaders.
@@ -303,7 +315,7 @@ Minimal, because a cup stage is a `RunMember` and `CupRunService` is a run servi
 One routed page with three views, like `tournament` (config ↔ bracket) and `elite-four` (run view):
 
 1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows Junior, Rising, Experts, Natural, Legendary and the six Region Cups (the Region Cups grouped under a "Region Cups" heading).
-2. **Config** – common settings (2.3) and the generic renderer for `ruleset.options` (2.2), the eligibility result of `checkPlayerTeam` (reasons listed, start disabled), "Cup starten" with a loading state while the teams are rolled.
+2. **Config** – common settings (2.3) and the generic renderer for `ruleset.options` (2.2), the eligibility result (reasons listed, start disabled when no valid selection exists), "Cup starten" → team selection when the team is larger than the setting (2.11) → loading state while the NPC teams are rolled.
 3. **Run view** – reuses the look of the Arenaleiter run: a row of stage chips (done / next / open), the next opponent card (sprite, name, title, team sprites, stage label) with "Kampf starten", "Aufgeben", and win / defeat screens ("Cup gewonnen!", "Ausgeschieden gegen …").
 
 If an active cup run exists, opening `/cups` goes straight to the run view (like the gym page). Components split per view (`cup-list`, `cup-config`, `cup-run`, `cup-option-field`) so no file grows large; styles reuse `shared/styles/_config-form.scss` and the elite-four run styles (extract the shared run-row SCSS into a partial instead of copying it).
@@ -318,9 +330,9 @@ A separate thread plans the Masters-8 challenge (anime tournament of authored to
 - **No cup-specific code in shared files** beyond adding `cupSvc` to `takeChallenge()` and one menu button.
 
 ## 8. Tests
-- `core/cups/*.spec.ts`: registry ids unique; option sanitize (clamp, defaults, unknown keys); `cup-plan` stage count / growing team size / final stage; each ruleset's `checkPlayerTeam` and `opponentSpec`.
+- `core/cups/*.spec.ts`: registry ids unique; option sanitize (clamp, defaults, unknown keys); `cup-plan` stage count / team size / final stage; selection rules (exactly N, fewer than N blocked, ineligible members not selectable, team-wide rules on the selection only); each ruleset's `checkPlayerTeam` and `opponentSpec`.
 - `npc-team.service.spec.ts`: new filters (species filter honoured, banned moves never picked, `items: false` → no items), old callers unchanged.
-- `cup-run.service.spec.ts`: start rolls N stages, win advances, final win = `won`, loss = `lost` with `lostTo`, carry vs full heal, resume from storage, unknown ruleset / version → run dropped.
+- `cup-run.service.spec.ts`: start rolls N stages, win advances, final win = `won`, loss = `lost` with `lostTo`, carry vs full heal, the run fights with `entry` and ignores later team-builder edits, resume from storage, unknown ruleset / version → run dropped.
 - Regression: existing `trainer-run` / gym / elite-four specs stay green after the extraction.
 - E2E smoke (`e2e/`): Herausforderungen → Cups → Experts Cup → start → first fight opens the battle screen.
 
