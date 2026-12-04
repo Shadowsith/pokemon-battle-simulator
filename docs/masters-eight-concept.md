@@ -1,12 +1,12 @@
-# Concept: Masters 8 challenge ("Masters-8-Turnier")
+# Concept: Masters 8 challenge ("Masters-8-Herausforderung")
 
 **Status:** plan only, **not implemented** (2026-12-04). Open decisions are marked **[Entscheidung]**.
 
 ## 1. Context
 
-The anime *Pokémon Reisen / Pokémon Journeys* ends its World Coronation Series with the **Masters Eight Tournament**: the eight best trainers in the world fight a knockout tournament, and Ash wins it. The app already has three challenge modes behind the "Herausforderungen" submenu (PR #1): **Turnier**, **Arenaleiter**, **Top-Vier**. This doc plans a fourth one that recreates the Masters 8 with authored teams.
+The anime *Pokémon Reisen / Pokémon Journeys* ends its World Coronation Series with the **Masters Eight Tournament**: the eight best trainers in the world fight a knockout tournament, and Ash wins it. The app already has three challenge modes behind the "Herausforderungen" submenu (PR #1): **Turnier**, **Arenaleiter**, **Top-Vier**. This doc plans a fourth one with the eight Masters and their authored teams.
 
-The games have no Ash, so **Red takes Ash's place** with Ash's team. The player joins the bracket as a ninth trainer would, by taking one Master's seat (see 4.2).
+**It is a challenge run, not a tournament** (decided 2026-12-04): the player fights the eight Masters one after another, in the order they were knocked out in the anime. The games have no Ash, so **Red takes Ash's place** with Ash's team. Ash won the tournament, so Red is the last opponent, the final.
 
 ## 2. Research: the anime tournament
 
@@ -112,7 +112,7 @@ Stand-in table for A:
 
 ### 3.3 Roster (proposal, Gen 6 rules, option A)
 
-Order = lead first. **QF** marks the 3 that fight a quarterfinal. Moves are `@pkmn/sim` ids. All 48 sets below were checked against `public/assets/data/learnsets-gen6.json` (2026-12-04); the roster spec must still pass the same learnset test as the gym rosters (`gym-leader.model.spec.ts` style). Items follow the existing roster style (one item each, no duplicates needed).
+Order = lead first. **QF** marks the 3 that fought the anime quarterfinal (kept in the data for an optional 3 vs 3 setting, see 4.3). Moves are `@pkmn/sim` ids. All 48 sets below were checked against `public/assets/data/learnsets-gen6.json` (2026-12-04); the roster spec must still pass the same learnset test as the gym rosters (`gym-leader.model.spec.ts` style). Items follow the existing roster style (one item each, no duplicates needed).
 
 **Delion (Leon)** — QF: Gewaldro, Glurak, Maxax
 - Glurak: flamethrower, airslash, dragonpulse, ancientpower
@@ -180,87 +180,89 @@ Order = lead first. **QF** marks the 3 that fight a quarterfinal. Moves are `@pk
 
 ## 4. Game design
 
-### 4.1 Flow
+### 4.1 Order of opponents
+
+Knocked out in this order (episode order, see 2.3), the winner last:
+
+| Fight | Opponent | Out in | Music (gen) |
+|---|---|---|---|
+| 1 | Alain | Quarterfinal vs Leon (EP1204) | 6 |
+| 2 | Siegfried (Lance) | Quarterfinal vs Diantha (EP1205) | 2 |
+| 3 | Lilia (Iris) | Quarterfinal vs Cynthia (EP1206) | 5 |
+| 4 | Troy (Steven) | Quarterfinal vs Ash (EP1207) | 3 |
+| 5 | Diantha | Semifinal vs Leon (EP1211) | 6 |
+| 6 | Cynthia | Semifinal vs Ash (EP1214) | 4 |
+| 7 | Delion (Leon) | Final vs Ash (EP1221) | 6 (no gen 8 track yet) |
+| 8 | **Rot (Red, as Ash)** | Champion: **final fight** | 1 |
+
+The order is fixed. Nothing is random, so no NPC-vs-NPC results, no bracket and no seat choice are needed.
+
+### 4.2 Flow
 
 1. **Herausforderungen → "Masters 8"** (button disabled unless `teamService.activeReady()`, like the others).
-2. **Config view:** the eight Masters as cards (rank, sprite, title, team icons). The player picks the seat to take (4.2). Rules summary: "Viertelfinale 3 gegen 3, Halbfinale und Finale 6 gegen 6, Einzelkampf". Toggle "Kanonischer Verlauf" (4.4). "Turnier starten".
-3. **Bracket view:** reuse `<app-tournament-bracket>` with the fixed anime pairings. Next-match card shows round, opponent and team (`tournament-opponent`, `tournament-team-sheet` reused).
-4. **Quarterfinal only: "Wähle 3 Pokémon"** from the active team before the fight (order = lead first). The opponent uses their QF trio.
-5. Semifinal and final: full active team vs the opponent's six. Full heal before each round, as in the anime and in the Turnier mode.
-6. **End states:** won → "Du bist Weltmeister!" with a stored completion mark; lost → "Ausgeschieden gegen X", champion shown. "Neuer Versuch" / "Zum Menü".
+2. **Start view:** a short intro text and the eight opponents in order with sprite, rank and title. Format choice singles/doubles as in Top-Vier, default singles (the anime fought singles). "Herausforderung starten".
+3. **Run view:** the list of opponents with their state (geschlagen / nächster / offen), the next opponent's team, "Kampf starten".
+4. One loss ends the run ("Ausgeschieden gegen X", "Neuer Versuch").
+5. After the win against Rot: "Du hast die Masters 8 bezwungen!" plus a stored completion mark.
 
-### 4.2 [Entscheidung] The player's seat
+This is exactly the Top-Vier flow, so the mode is a third use of the run page (`pages/elite-four`) and of `TrainerRunService`.
 
-The bracket has exactly 8 seats and Red is fixed. Proposal: **the player replaces one Master of their choice** and takes over that Master's bracket position; default seat **Lilia (rank 7)**, so Red vs Troy and the anime half of the bracket stay intact. Choosing Delion's seat gives "Leon's path", choosing Red is not allowed.
+### 4.3 Between fights and team size
 
-Alternative for later: **"Masters-Marathon"**, a gauntlet against all eight in reverse rank order (Rot … Delion) like the Top-Vier run (`TrainerRunService`, HP/status carry). Cheap to add once the roster exists, but it is not a tournament.
+- Same rules as Top-Vier: HP is restored for every fight, spent PP and lingering status carry over (`RunCarry`). This keeps the three challenge runs consistent. The anime had a full heal; if the Masters run should be easier, a "full heal" flag on the run service is a small addition.
+- Every Master fights with **6 Pokémon**. [Entscheidung, later] An optional "Anime-Teamgröße" setting could let fights 1–4 use only the 3 quarterfinal Pokémon (the data keeps them as `quarterTeam`). The player still uses their whole team, so no pick-3 dialog is needed.
 
-### 4.3 Seeding
+### 4.4 Presentation
 
-Fixed anime bracket, not shuffled: `[Delion, Alain, Siegfried, Diantha, Cynthia, Lilia, Troy, Rot]`, the player's id replacing the chosen Master. `TournamentBracket.create()` shuffles today; it needs a `TournamentBracket.seeded(ids)` factory (pure, tested) that keeps the given order.
-
-### 4.4 NPC vs NPC matches
-
-- Default: instant result by team strength (`resolveRound`, as in Turnier).
-- **"Kanonischer Verlauf" on:** a match whose two entrants met in the anime gets the anime result (Delion > Alain, Diantha > Siegfried, Cynthia > Lilia, Rot > Troy, Delion > Diantha, Rot > Cynthia, Rot > Delion). Other pairings fall back to strength. Implemented as an optional `decide(a, b)` override passed to the bracket's resolver.
-
-### 4.5 Presentation
-
-- Background: `arena-night` for the final, `arena-day` before (stadium scenes exist). A dedicated "stadium" scene for `build-backgrounds.mjs` is optional.
-- Music: the opponent's home generation's `elite4_gen<N>` theme (Rot → gen1, Cynthia → gen4, Troy → gen3, Siegfried → gen2, Diantha/Alain → gen6, Lilia → gen5, Delion → no gen 8 track: gen6, or the free-music engine gets a "masters" theme later). Extend `runMusic()` for this source.
-- Opponent intro line with rank and title ("Rang 1 · Delion, Monarch der Galar-Region").
+- Background: the stadium scenes `arena-day` for fights 1–7, `arena-night` for the final against Rot. A dedicated stadium scene for `build-backgrounds.mjs` is optional.
+- Music: `elite4_gen<N>` of the opponent's home generation (table above). This needs the generation per member, not per region, because the run mixes regions. For the final a special theme from the free-music engine can come later.
+- VS intro shows rank and title ("Rang 1 · Delion, Monarch der Galar-Region"). Before the final a short extra line, for example "Der Champ der Masters 8 erwartet dich: Rot".
 - Trainer artwork: the existing "Trainer-Darstellung" setting already covers these ids if artwork exists.
 
 ## 5. Power-ups (later phase)
 
-Phase 1 has none: the anime power-ups are represented by strong sets and items only. A later phase could add **Mega Evolution only** (stat/type swap from `@pkmn/sim` Mega formes in Gen 6, one per side and battle, NPC triggers it on its signature Pokémon: Glurak (Alain, X), Metagross, Guardevoir, Knakrack, Lucario (Rot)). That needs Mega sprites, an animation, an engine rule and a menu toggle, so it gets its own concept doc. Z-Moves and Dynamax stay out (Gen 7/8 mechanics).
+Phase 1 has none: the anime power-ups are represented by strong sets and items only. A later phase could add **Mega Evolution only** (stat/type swap from `@pkmn/sim` Mega formes in Gen 6, one per side and battle, the NPC triggers it on its signature Pokémon: Glurak (Alain, X), Metagross, Guardevoir, Knakrack, Lucario (Rot)). That needs Mega sprites, an animation, an engine rule and a menu toggle, so it gets its own concept doc. Z-Moves and Dynamax stay out (Gen 7/8 mechanics).
 
 ## 6. Technical plan
 
-Follows the existing structure; no file over 1000 lines.
+Built on the run infrastructure of Top-Vier and Arenaleiter; no file over 1000 lines.
 
 ### 6.1 Models — `core/models/masters-eight/`
-- `masters-eight.model.ts`: `MasterEntrant extends RunMember` with `rank`, `region`, `gen` (music), `quarterTeam: RunMon[]` (3), `team: RunMon[]` (6), optional `animeNote` per mon ("im Anime: Rillaboom"). `MASTERS_EIGHT: MasterEntrant[]`, `MASTERS_BRACKET_ORDER`, `CANON_RESULTS`.
-- One file per trainer or per half (`masters-eight-top.model.ts`, `masters-eight-bottom.model.ts`) to keep files small, re-exported from the entry file.
-- `masters-eight.model.spec.ts`: 8 entrants, ranks 1–8 unique, every QF mon is in the team, every move/species/item resolves, learnset legality (same check as the gym spec).
+- `MasterMember extends RunMember` with `rank`, `gen` (music), optional `quarterTeam: RunMon[]` (3), optional per-mon `animeNote` ("im Anime: Rillaboom").
+- `MASTERS_EIGHT: RunRegion<MasterMember>`: one region `masters` (`gen` unused for music, see 6.3), members in the order of 4.1. Split into small files (for example one per pair of trainers) and re-exported from `masters-eight.model.ts`.
+- `masters-eight.model.spec.ts`: 8 members in the fixed order, Rot last, ranks 1–8 unique, every `quarterTeam` mon is in `team`, every species/move/item resolves, learnset legality (same check as the gym spec).
 
-### 6.2 Bracket core — `core/battle/tournament-bracket.ts`
-- `TournamentBracket.seeded(ids)` (fixed order).
-- `resolveRound(..., decide?)` / `resolveAll(..., decide?)`: optional fixed result per pairing before the strength roll.
-- Specs for both.
+### 6.2 Service — `core/services/masters-eight-run.service.ts`
+- `MastersEightRunService extends TrainerRunService<MasterMember>`, like `EliteFourRunService`: `route = '/masters-eight'`, `musicTheme = 'elite4'`, storage key `pbs.mastersEightRun`, `lookupRegion` returns the one region.
+- Completion mark `pbs.mastersEight.won` (date of first win) for the start view. If other runs want the same, it moves into the base class.
+- Spec as for the other run services: start, advance, loss, win after Rot, reload, broken data rejected.
 
-### 6.3 Service — `core/services/masters-eight.service.ts`
-- Option 1 (preferred): extract the bracket lifecycle of `TournamentService` (persist / load / sanitize, `nextMatch`, `recordOutcome`, `setPending` / `takePending`, `knockedOutBy`, `champion`) into an abstract `BracketRunService` and let `TournamentService` (rolled entrants) and `MastersEightService` (authored entrants) extend it, the same way `TrainerRunService` serves Gym and Top-Vier.
-- State: `{ seat: string, canon: boolean, rounds, status, lostTo }`; entrants are rebuilt from the roster, not stored. Storage key `pbs.mastersEight`.
-- `nextFight()` returns a `TournamentFight`-shaped object: opponent team for the round (QF trio or six), `format: 'singles'`, `partyLimit: 3 | 6`, `report`, `returnRoute: '/masters-eight'`.
-- Completion mark `pbs.mastersEight.won` (date of first win) for the config view.
+### 6.3 Battle screen
+- `battle-setup.service.ts`: add the service to `takeChallenge()` (next to Top-Vier and Arenaleiter). Opponent, sprite and name already come from `RunMember`.
+- `runMusic()`: prefer a member's own `gen` over the region's (only Masters members have one).
+- `pickBackground()`: stadium scene for this mode, night for the last member.
+- `battle.page.ts`: `inRunBattle` / `continueRun()` already handle `TrainerRunService` runs.
 
-### 6.4 Battle screen
-- `battle-setup.service.ts`: one more opponent source (or reuse the `tournament` source if the service hands over a `TournamentFight`). New: honour a **party limit / chosen slots** for the player (QF 3 of 6). The coop run already plays with 3 Pokémon per player; reuse its trimming path.
-- `battle.page.ts`: `inRunBattle` / `continueRun()` already handle tournament fights via `report()`.
-- `runMusic()` / `pickScene()` per 4.5.
-
-### 6.5 Pages
-- Route `masters-eight` in `app.routes.ts` (lazy).
-- `pages/masters-eight/`: page with config / bracket / result views; child `masters-seat-picker` (8 cards); `party-pick` (choose 3, reusable later for other 3 vs 3 modes). Bracket, opponent card and team sheet reused from `pages/tournament/`.
+### 6.4 Page
+- Route `masters-eight` in `app.routes.ts` with `data: { challenge: 'masters' }`, using `EliteFourPage`.
+- `EliteFourPage`: a third `ChallengeKind` `'masters'`: picks `MastersEightRunService`, has a single region, so the region picker is hidden; shows rank instead of the region label. The kind switch is growing (gyms / elite-four / masters), so move the per-kind differences (service, regions, texts, badge display) into a small `ChallengeKindConfig` object per kind instead of more ternaries.
 - `team-select`: "Masters 8" button in the Herausforderungen submenu.
-- i18n: `public/assets/i18n/de.json` / `en.json` keys under `mastersEight.*`.
+- i18n: `eliteFour.modes.masters.*` in `public/assets/i18n/de.json` / `en.json`.
 
-### 6.6 Tests
-- Unit: roster spec, bracket `seeded` / `decide`, service lifecycle (seat replace, QF limit, canon results, loss resolves to a champion, reload, broken data rejected).
-- E2E (Playwright): start with a seat, see the bracket, open a QF, the pick-3 dialog limits to 3.
+### 6.5 Tests
+- Unit: roster spec, run service spec, page kind config.
+- E2E (Playwright): open Masters 8 from the submenu, start, see Alain as the first opponent and Rot as the last.
 
 ## 7. Phases
 
-1. Roster data + spec (option A).
-2. Bracket `seeded` + `decide`, `BracketRunService` refactor (Turnier behaviour unchanged, its specs stay green).
-3. `MastersEightService` + page + submenu entry + party pick.
-4. Battle hookup, music, backgrounds, i18n, E2E.
-5. Optional: Masters-Marathon, Mega Evolution, Gen 8 species (option B/C), multiplayer (both players in the bracket via `TournamentRun`).
+1. Roster data + spec (option A, Gen 6 stand-ins).
+2. `MastersEightRunService` + route + page kind config + submenu button + i18n.
+3. Battle hookup: music per member, stadium background, intro line, E2E.
+4. Optional: anime team size (3 vs 3 for fights 1–4), full-heal flag, Mega Evolution, Gen 8 species (option B/C), a free-music final theme, coop run in multiplayer (the coop run already plays Top-Vier and Arenaleiter, so a third challenge kind there).
 
 ## 8. Open decisions
 
 1. **Gen 8 Pokémon:** stand-ins (A, recommended), add them (B), or A now and B later (C).
-2. **Player seat:** replace a Master of choice (recommended, default Lilia) or only the Marathon variant.
-3. **Name in the menu:** "Masters 8", "Masters-Acht" or "Meister-Acht-Turnier".
+2. **Name in the menu:** "Masters 8", "Masters-Acht" or "Meister-Acht".
+3. **Team size:** 6 vs 6 in every fight (recommended for phase 1) or the anime's 3 vs 3 for the first four.
 4. **Movesets:** the sets in 3.3 are a proposal; a learnset check during authoring may swap single moves.
