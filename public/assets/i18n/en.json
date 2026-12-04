@@ -104,9 +104,13 @@
     "activeNone": "No team selected. Create one in the team builder.",
     "startRandom": "Start random battle",
     "customBattle": "Custom battle",
+    "challenges": "Challenges",
+    "minigames": "Minigames",
+    "back": "Back",
     "tournament": "Tournament",
     "gymChallenge": "Gym leader challenge",
     "eliteFour": "Elite Four challenge",
+    "cups": "Cups",
     "multiplayer": "Multiplayer (local network)",
     "teamBuilder": "Team builder",
     "debugBattle": "Debug battle",
@@ -280,6 +284,104 @@
       "generic": "Round {{n}}"
     }
   },
+  "cups": {
+    "title": "Cups",
+    "intro": "A series of battles against random trainers following the cup's rules. Your team's HP is restored between battles – spent PP and status conditions stay. One loss ends the cup.",
+    "groups": {
+      "main": "Cups",
+      "region": "Region Cups"
+    },
+    "locked": "Your active team has no eligible Pokémon",
+    "teamSize": "Pokémon per team (you and the opponents)",
+    "stages": "Number of battles",
+    "champion": "Cup Champion in the last battle",
+    "championHint": "The last opponent gets the strongest of three rolled teams.",
+    "start": "Start cup",
+    "starting": "Rolling opponents…",
+    "needReady": "You need a battle-ready active team.",
+    "pickHint": "After starting, you pick {{count}} Pokémon from your team.",
+    "blocked": "Your team can't enter like this:",
+    "tooFew": "Your team only has {{have}} Pokémon, this cup requires {{need}}.",
+    "rollFailed": "These rules didn't leave enough Pokémon for full opponent teams. Try fewer Pokémon per team.",
+    "noRun": "No cup running.",
+    "pick": {
+      "title": "Pick {{count}} Pokémon",
+      "hint": "The order you pick in is the battle order – the first Pokémon leads.",
+      "counter": "{{n}} / {{count}}",
+      "confirm": "Confirm"
+    },
+    "stage": {
+      "fight": "Battle {{n}} of {{count}}",
+      "final": "Final"
+    },
+    "championTitle": "Cup Champion",
+    "doublesTag": "Doubles",
+    "yourTeam": "Your team",
+    "vs": "vs. {{name}}",
+    "startFight": "Start battle",
+    "forfeit": "Give up",
+    "won": "🏆 You won the {{cup}}!",
+    "lostTo": "Knocked out by {{name}}",
+    "again": "Enter again",
+    "otherCup": "Another cup",
+    "toMenu": "To menu",
+    "issue": {
+      "unknown": "{{name}} is unknown.",
+      "notFirstStage": "{{name}} is not a first evolution stage that can still evolve.",
+      "notSecondStage": "{{name}} doesn't have exactly one pre-evolution.",
+      "notNatural": "{{name}}: doesn't learn {{move}} by itself (only level-up and evolution count).",
+      "notLegendary": "{{name}} is not legendary.",
+      "otherRegion": "{{name}} is not from this region.",
+      "tooManyLegendaries": "{{name}}: at most one legendary Pokémon per team.",
+      "duplicate": "{{name}} appears twice in the team."
+    },
+    "rulesets": {
+      "junior": {
+        "name": "Junior Cup",
+        "description": "Only Pokémon in their first evolution stage that can still evolve (e.g. Pichu, Bulbasaur, Spearow)."
+      },
+      "rising": {
+        "name": "Rising Cup",
+        "description": "Only Pokémon with exactly one pre-evolution (e.g. Pikachu, Ivysaur, Arbok)."
+      },
+      "experts": {
+        "name": "Experts Cup",
+        "description": "All Pokémon allowed, at most one legendary per team. Opponents field final evolutions."
+      },
+      "natural": {
+        "name": "Natural Cup",
+        "description": "All Pokémon, but only with moves they learn by level-up or evolution – no TMs or HMs."
+      },
+      "legendary": {
+        "name": "Legendary Cup",
+        "description": "Only legendary Pokémon, none twice in a team."
+      },
+      "region-kanto": {
+        "name": "Kanto Cup",
+        "description": "Only Pokémon from Kanto (No. 1–151), at most one legendary per team."
+      },
+      "region-johto": {
+        "name": "Johto Cup",
+        "description": "Only Pokémon from Johto (No. 152–251), at most one legendary per team."
+      },
+      "region-hoenn": {
+        "name": "Hoenn Cup",
+        "description": "Only Pokémon from Hoenn (No. 252–386), at most one legendary per team."
+      },
+      "region-sinnoh": {
+        "name": "Sinnoh Cup",
+        "description": "Only Pokémon from Sinnoh (No. 387–493), at most one legendary per team."
+      },
+      "region-einall": {
+        "name": "Unova Cup",
+        "description": "Only Pokémon from Unova (No. 494–649), at most one legendary per team."
+      },
+      "region-kalos": {
+        "name": "Kalos Cup",
+        "description": "Only Pokémon from Kalos (No. 650–721), at most one legendary per team."
+      }
+    }
+  },
   "eliteFour": {
     "badgeSoon": "coming soon",
     "formatAria": "Battle format",
@@ -335,11 +437,14 @@
       "versionMismatch": "Please update both apps.",
       "sessionFull": "Session is full.",
       "sessionStarted": "The session has already started.",
-      "lanPhase3": "LAN transport on native devices comes in phase 3 (Capacitor plugin).",
       "noValidTeam": "{{name}} has no valid team yet.",
       "notReady": "{{name}} is not ready yet.",
       "noTarget": "No target session specified.",
       "sessionNotFound": "Session not found (no active host)."
+    },
+    "permission": {
+      "denied": "Local network access is turned off. Without it the app can't find or host games.",
+      "openSettings": "Open settings"
     },
     "validation": {
       "noTeam": "No team received.",
@@ -607,5 +712,46 @@
     "reset": "Reset",
     "leave": "Leave debug",
     "hpLine": "{{cur}}/{{max}} HP"
+  },
+  "minigames": {
+    "title": "Minigames",
+    "pick": "Pick your Pokémon",
+    "difficulty": "Opponents",
+    "difficulties": {
+      "easy": "Easy",
+      "normal": "Normal",
+      "hard": "Hard"
+    },
+    "start": "Let's go!",
+    "best": "Record: {{score}}",
+    "noBest": "No record yet",
+    "you": "You",
+    "go": "Go!",
+    "again": "Play again",
+    "changePick": "Change Pokémon",
+    "otherGame": "Other game",
+    "newRecord": "New record!",
+    "won": "You win!",
+    "placeOf": "Place {{place}}",
+    "controlsHold": "Controls: hold the big button (or hold Space / Enter).",
+    "controlsTap": "Controls: tap the big button as fast as you can (or Space / Enter).",
+    "hintHold": "Hold",
+    "hintTap": "Tap fast",
+    "harden": {
+      "name": "Rockfall",
+      "tagline": "Hold Harden at the right moment.",
+      "rules": "Rocks tumble down the slope. A growing shadow shows where one is about to land. Hold Harden so the rock bounces off: +1 point, +2 at the last moment. But the hardness gauge drains while you hold – when it runs empty you are briefly exhausted. A rock that hits you unprotected costs a point. Careful: pebble showers (dashed shadow) do nothing.",
+      "button": "Harden",
+      "score": "points",
+      "exhausted": "Exhausted!",
+      "perfect": "Perfect!"
+    },
+    "dynamo": {
+      "name": "Dynamo",
+      "tagline": "Tap like crazy to charge the generator.",
+      "rules": "Tap as fast as you can to charge your generator and light up the lamp tower. The charge leaks all the time – the fuller, the faster. Keep a steady pace to collect the most energy in 45 seconds.",
+      "button": "Charge!",
+      "score": "energy"
+    }
   }
 }

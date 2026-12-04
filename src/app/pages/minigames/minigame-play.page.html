@@ -1,0 +1,77 @@
+<ion-content class="ion-padding">
+  @if (def; as d) {
+    <header class="cb-head">
+      <ion-button fill="clear" class="back-link" routerLink="/minigames">
+        <ion-icon slot="start" name="arrow-back" />
+        {{ 'common.back' | translate }}
+      </ion-button>
+      <h1>{{ d.i18nKey + '.name' | translate }}</h1>
+    </header>
+
+    @switch (phase()) {
+      @case ('intro') {
+        <app-minigame-intro
+          [def]="d"
+          [species]="species()"
+          [difficulty]="difficulty()"
+          [record]="record()"
+          (speciesChange)="pickSpecies($event)"
+          (difficultyChange)="setDifficulty($event)"
+          (start)="start()"
+        />
+      }
+      @case ('result') {
+        <app-minigame-podium
+          [results]="results()"
+          [playerSlot]="0"
+          [scoreKey]="d.i18nKey + '.score'"
+          [newRecord]="newRecord()"
+        />
+        <div class="result-actions">
+          <ion-button expand="block" (click)="again()">{{ 'minigames.again' | translate }}</ion-button>
+          <ion-button expand="block" fill="outline" (click)="toIntro()">{{ 'minigames.changePick' | translate }}</ion-button>
+          <ion-button expand="block" fill="clear" color="medium" routerLink="/minigames">{{
+            'minigames.otherGame' | translate
+          }}</ion-button>
+        </div>
+      }
+      @default {
+        <div class="play">
+          <div class="timer">
+            <div class="timer-fill" [style.width.%]="timePct()" [class.low]="secondsLeft() <= 10"></div>
+            <span class="timer-text">{{ secondsLeft() }} s</span>
+          </div>
+
+          <div class="stage-wrap">
+            @if (view(); as v) {
+              @switch (d.id) {
+                @case ('harden') {
+                  <app-harden-view [view]="asHarden(v)" [effects]="effects()" />
+                }
+                @case ('dynamo') {
+                  <app-dynamo-view [view]="asDynamo(v)" [effects]="effects()" />
+                }
+              }
+            }
+            @if (countdown()) {
+              <div class="countdown">
+                @for (c of [countdown()]; track c) {
+                  <span>{{ c }}</span>
+                }
+              </div>
+            }
+          </div>
+
+          <app-minigame-button
+            [label]="d.i18nKey + '.button' | translate"
+            [hint]="(d.buttonMode === 'hold' ? 'minigames.hintHold' : 'minigames.hintTap') | translate"
+            [disabled]="phase() !== 'playing'"
+            [held]="keyHeld()"
+            (pressed)="press()"
+            (released)="release()"
+          />
+        </div>
+      }
+    }
+  }
+</ion-content>

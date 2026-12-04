@@ -112,3 +112,10 @@
   flex-direction: column;
   gap: 4px;
 }
+
+.menu-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-muted);
+  margin: 0 0 8px;
+}

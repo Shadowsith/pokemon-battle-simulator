@@ -137,7 +137,7 @@
 
       @switch (r.status) {
         @case ('active') {
-          <div class="ef-panel">
+          <div class="run-panel">
             @if (nextMember(); as m) {
               <p class="panel-line">{{ 'eliteFour.nextFight' | translate: { name: m.name } }}</p>
               <ion-button expand="block" (click)="startNextFight()">{{
@@ -150,7 +150,7 @@
           </div>
         }
         @case ('won') {
-          <div class="ef-panel win">
+          <div class="run-panel win">
             <p class="panel-headline">{{ modeKey + '.won' | translate: wonParams() }}</p>
             <ion-button expand="block" (click)="restartRun()">{{
               'eliteFour.restart' | translate
@@ -161,7 +161,7 @@
           </div>
         }
         @case ('lost') {
-          <div class="ef-panel loss">
+          <div class="run-panel loss">
             <p class="panel-headline">{{ 'eliteFour.lostTo' | translate: { name: r.lostTo } }}</p>
             <p class="panel-line">{{ modeKey + '.lost' | translate }}</p>
             <ion-button expand="block" (click)="restartRun()">{{

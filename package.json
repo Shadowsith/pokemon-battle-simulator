@@ -13,6 +13,7 @@
     "cap:add:android": "npx cap add android",
     "cap:add:electron": "npx cap add @capawesome/capacitor-electron",
     "cap:open:android": "npx cap open android",
+    "cap:open:ios": "npx cap open ios",
     "cap:open:electron": "npm run build:electron-plugins && npx cap open @capawesome/capacitor-electron",
     "cap:run:electron": "npm run build:electron-plugins && ELECTRON_RUN_AS_NODE= npx cap run @capawesome/capacitor-electron",
     "build:electron-plugins": "tsc -p plugins/local-multiplayer/electron/tsconfig.json",
