@@ -260,7 +260,7 @@ Consequences of the dex-number rule (stated so they can be changed): later evolu
 - **Setting:** "Pokémon pro Team" (1–6, default 6, doubles ≥ 2) in the common settings (2.3). It replaces the opponent-only team size of `opponent-rules`; there is no "growing" team size, because both sides always have the same count. A ruleset may pin it via `fixed.teamSize`.
 - **More Pokémon than the setting** (e.g. 6 in the team, cup with 3): after "Cup starten" a **team selection** step opens ("Wähle 3 Pokémon"). The player taps exactly N Pokémon of the active team; the tap order is the party order, so the first pick leads. Pokémon the ruleset forbids are greyed out with the reason (e.g. "Bisaflor: keine erste Entwicklungsstufe"), so a mixed team can still enter a Junior Cup with its eligible members.
 - **Exactly N:** no selection step, the whole team enters (still checked).
-- **Fewer than N** (assumed): the start is disabled ("Dein Team hat nur 2 Pokémon, dieser Cup verlangt 3"). The player lowers the setting or fills the team.
+- **Fewer than N** (confirmed): the start is disabled ("Dein Team hat nur 2 Pokémon, dieser Cup verlangt 3"). The player lowers the setting or fills the team.
 - **Eligibility is checked on the selection**, not the whole team: `checkPlayerTeam` receives the N chosen Pokémon. Team-wide rules (one legendary at most, species clause) also count only the selection. "Cup starten" is enabled when at least one valid selection exists (enough eligible members).
 - **The selection is fixed for the whole run** and stored in the run as a snapshot (`CupRun.entry: TeamPokemon[]`), like the tournament's locked multiplayer team (`TournamentFight.team`). Editing the team in the team builder during a run therefore does not change the cup team, and `RunCarry` (keyed by party slot) stays consistent.
 - Component: `pages/cups/cup-team-pick` (bottom sheet with the team's six sprites, counter "2 / 3", "Bestätigen"). It is generic and can later serve the tournament or Custom Battle.
@@ -342,8 +342,9 @@ A separate thread plans the Masters-8 challenge (anime tournament of authored to
 3. **Extras (optional):** trophies, per-ruleset music or scene, coop cup over `coop-run`, cup presets (save a config like Custom Battle).
 
 ## 10. Open questions for the user
-1. Which further rulesets? For each: who may enter (player team rule), what NPCs roll, fixed format or free choice.
-2. Run rules: HP restored + PP/status carried (like Arenaleiter), or full heal (like Turnier)? Per ruleset or global?
-3. How many fights per cup, fixed per ruleset or configurable? Is there a special final opponent?
-4. Should the player's team be checked against the ruleset (blocking the start), or only the NPCs restricted? (The Junior Cup assumes: checked.)
-5. Should won cups be recorded (trophies)?
+Answered: the rulesets (2.5–2.10), the player's team is checked (2.11), team size for both sides (2.11).
+
+Still open (the plan uses the stated default until answered):
+1. Run rules: HP restored + PP/status carried (like Arenaleiter), or full heal (like Turnier)? Per ruleset or global? *Default: like Arenaleiter, for every cup.*
+2. How many fights per cup, fixed or configurable? Is there a special final opponent? *Default: configurable 3–8 (5), final "Cup-Champion" on.*
+3. Should won cups be recorded (trophies)? *Default: phase 3.*
