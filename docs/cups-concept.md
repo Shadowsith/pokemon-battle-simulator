@@ -1,6 +1,6 @@
 # Technical concept: Cups mode ("Cups")
 
-**Status:** plan only, nothing implemented. The concrete rulesets are still open and will be specified by the user later. Everything below that names a ruleset is an *example* or a *placeholder*.
+**Status:** plan only, nothing implemented. Three rulesets are specified by the user (2.5–2.7: Junior, Rising, Experts Cup); more may follow. Rulesets in 2.4 are *examples* only.
 
 ## Context
 The app has three challenge modes, grouped in the start page's "Herausforderungen" submenu (PR #1): Turnier, Arenaleiter-Herausforderung and Top-Vier.
@@ -233,7 +233,7 @@ Minimal, because a cup stage is a `RunMember` and `CupRunService` is a run servi
 ## 6. Page (`pages/cups/`)
 One routed page with three views, like `tournament` (config ↔ bracket) and `elite-four` (run view):
 
-1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows only the placeholder.
+1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows Junior, Rising and Experts Cup.
 2. **Config** – common settings (2.3) and the generic renderer for `ruleset.options` (2.2), the eligibility result of `checkPlayerTeam` (reasons listed, start disabled), "Cup starten" with a loading state while the teams are rolled.
 3. **Run view** – reuses the look of the Arenaleiter run: a row of stage chips (done / next / open), the next opponent card (sprite, name, title, team sprites, stage label) with "Kampf starten", "Aufgeben", and win / defeat screens ("Cup gewonnen!", "Ausgeschieden gegen …").
 
@@ -253,7 +253,7 @@ A separate thread plans the Masters-8 challenge (anime tournament of authored to
 - `npc-team.service.spec.ts`: new filters (species filter honoured, banned moves never picked, `items: false` → no items), old callers unchanged.
 - `cup-run.service.spec.ts`: start rolls N stages, win advances, final win = `won`, loss = `lost` with `lostTo`, carry vs full heal, resume from storage, unknown ruleset / version → run dropped.
 - Regression: existing `trainer-run` / gym / elite-four specs stay green after the extraction.
-- E2E smoke (`e2e/`): Herausforderungen → Cups → placeholder cup → start → first fight opens the battle screen.
+- E2E smoke (`e2e/`): Herausforderungen → Cups → Experts Cup → start → first fight opens the battle screen.
 
 ## 9. Phases
 1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, Junior Cup, Rising Cup, Experts Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
