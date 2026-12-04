@@ -80,6 +80,8 @@ const OUT_DIR = join(TRAINERS_DIR, 'artwork');
 const MANIFEST = join(OUT_DIR, 'index.json');
 const POLL_MS = 2000;
 const TIMEOUT_MS = 5 * 60 * 1000;
+/** A freshly created prediction can answer 404 for a short while; keep polling that long. */
+const NOT_FOUND_GRACE_MS = 30 * 1000;
 
 /** Display name for a sprite id - mirrors the fallback of trainerLabel() in trainer.model.ts. */
 function trainerName(id) {
@@ -118,9 +120,16 @@ class AtlasImageClient {
   }
 
   async #poll(id) {
-    const deadline = Date.now() + TIMEOUT_MS;
-    while (Date.now() < deadline) {
-      const { data } = await this.#request(`${API}/prediction/${id}`);
+    const start = Date.now();
+    while (Date.now() < start + TIMEOUT_MS) {
+      let data;
+      try {
+        ({ data } = await this.#request(`${API}/prediction/${id}`));
+      } catch (err) {
+        if (err.status !== 404 || Date.now() > start + NOT_FOUND_GRACE_MS) throw err;
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        continue;
+      }
       if (data.status === 'completed' || data.status === 'succeeded') return data.outputs[0];
       if (data.status === 'failed') throw new Error(data.error || 'Generation failed');
       await new Promise((r) => setTimeout(r, POLL_MS));
@@ -134,7 +143,7 @@ class AtlasImageClient {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.#key}` },
     });
     const text = await res.text();
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${url}: ${text}`);
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status} ${url}: ${text}`), { status: res.status });
     return JSON.parse(text);
   }
 }

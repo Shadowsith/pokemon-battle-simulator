@@ -10,15 +10,20 @@
 
 export const FAME_RANKING = [
   // Anime regulars and franchise faces
-  'red', 'misty', 'brock', 'blue', 'giovanni', 'cynthia', 'serena', 'may', 'dawn', 'n',
-  'lillie', 'leon', 'marnie', 'lance', 'steven', 'erika', 'sabrina', 'silver', 'hop',
-  'green', 'leaf', 'ethan', 'brendan', 'hilda', 'gloria',
+  'red', 'misty', 'brock', 'blue', 'giovanni', 'cynthia', 'serena', 'may', 'dawn', 'n', 'lillie',
+  'leon', 'marnie', 'lance', 'steven', 'erika', 'sabrina', 'silver', 'hop', 'green', 'leaf',
+  'ethan', 'brendan', 'hilda', 'gloria',
   // Well known among players
-  'nessa', 'nemona', 'lyra', 'cyrus', 'hilbert', 'rosa', 'bede', 'gladion', 'guzma',
-  'selene', 'elio', 'victor', 'calem', 'lucas', 'kris', 'barry', 'cheren', 'bianca',
+  'nessa', 'nemona', 'lyra', 'cyrus', 'hilbert', 'rosa', 'bede', 'gladion', 'guzma', 'selene',
+  'elio', 'victor', 'calem', 'lucas', 'kris', 'barry', 'cheren', 'bianca',
   // Less known
-  'hau', 'jasmine', 'morty', 'wally', 'volkner', 'nate', 'hugh', 'flannery', 'florian',
-  'juliana',
+  'hau', 'jasmine', 'morty', 'wally', 'volkner', 'nate', 'hugh', 'flannery', 'florian', 'juliana',
+  'poppy', 'rika', 'rei', 'adaman', 'irida', 'acerola', 'lana', 'mallow', 'mina', 'lysandre',
+  'lusamine', 'shauna', 'lisia', 'zinnia', 'sonia', 'arven', 'kieran', 'carmine', 'perrin',
+  'marley', 'ingo', 'emmet', 'sycamore', 'phoebe', 'grimsley', 'shauntal', 'caitlin', 'siebold',
+  'iris', 'diantha', 'lacey', 'bugsy', 'whitney', 'clair', 'roxanne', 'wallace', 'liza', 'tate',
+  'gardenia', 'candice', 'burgh', 'elesa', 'skyla', 'roxie', 'korrina', 'viola', 'kabu', 'raihan',
+  'piers', 'bea', 'allister', 'larry', 'iono',
 ];
 
 /** Characters ranked above this index are generated with Nano Banana, the rest with Seedream. */
