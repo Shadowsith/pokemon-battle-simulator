@@ -1,0 +1,52 @@
+@let d = def();
+<section class="cb-section">
+  @switch (d.kind) { @case ('toggle') {
+  <label class="check-row">
+    <input
+      type="checkbox"
+      [checked]="value() === true"
+      (change)="valueChange.emit($any($event.target).checked)"
+    />
+    <span>{{ d.labelKey | translate }}</span>
+  </label>
+  } @case ('stepper') {
+  <span class="cb-label">{{ d.labelKey | translate }}</span>
+  <div class="cb-stepper">
+    <button type="button" class="cb-btn" [disabled]="asNumber() <= d.min" (click)="step(-1)">
+      −
+    </button>
+    <span class="cb-count">{{ asNumber() }}</span>
+    <button type="button" class="cb-btn" [disabled]="asNumber() >= d.max" (click)="step(1)">
+      +
+    </button>
+  </div>
+  } @case ('select') {
+  <label class="cb-label" [for]="'opt-' + d.key">{{ d.labelKey | translate }}</label>
+  <select
+    class="cb-select"
+    [id]="'opt-' + d.key"
+    [value]="value()"
+    (change)="valueChange.emit($any($event.target).value)"
+  >
+    @for (c of d.choices; track c.value) {
+    <option [value]="c.value">{{ c.labelKey | translate }}</option>
+    }
+  </select>
+  } @case ('types') {
+  <span class="cb-label">{{ d.labelKey | translate }}</span>
+  <div class="type-chips">
+    @for (t of types; track t) {
+    <button
+      type="button"
+      class="type-chip"
+      [class.on]="asList().includes(t)"
+      [style.background]="asList().includes(t) ? typeColor(t) : ''"
+      [disabled]="!asList().includes(t) && asList().length >= d.max"
+      (click)="toggleType(t, d.max)"
+    >
+      {{ 'type.' + t | translate }}
+    </button>
+    }
+  </div>
+  } }
+</section>

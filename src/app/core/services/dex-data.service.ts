@@ -4,6 +4,7 @@ import { MoveInfo, SpeciesInfo } from '../models/team.model';
 const SPECIES_URL = 'assets/data/species-gen6.json';
 const MOVES_URL = 'assets/data/moves-gen6.json';
 const LEARNSETS_URL = 'assets/data/learnsets-gen6.json';
+const NATURAL_LEARNSETS_URL = 'assets/data/learnsets-natural-gen6.json';
 
 /**
  * Loads the static Gen 6 team-builder data (built by scripts/build-team-data.mjs):
@@ -15,6 +16,7 @@ export class DexDataService {
   private speciesP?: Promise<SpeciesInfo[]>;
   private movesP?: Promise<Record<string, MoveInfo>>;
   private learnsetsP?: Promise<Record<string, string[]>>;
+  private naturalP?: Promise<Record<string, string[]>>;
 
   species(): Promise<SpeciesInfo[]> {
     return (this.speciesP ??= fetchJson<SpeciesInfo[]>(SPECIES_URL, []));
@@ -32,6 +34,17 @@ export class DexDataService {
   async legalMoves(speciesId: string): Promise<string[]> {
     const all = await this.learnsets();
     return all[speciesId] ?? [];
+  }
+
+  /** Moves the species (or a pre-evolution) learns by level-up or on evolution (Natural Cup). */
+  async naturalMoves(speciesId: string): Promise<string[]> {
+    const all = await this.naturalLearnsets();
+    return all[speciesId] ?? [];
+  }
+
+  /** The whole level-up / evolution learnset table (species id → move ids). */
+  naturalLearnsets(): Promise<Record<string, string[]>> {
+    return (this.naturalP ??= fetchJson<Record<string, string[]>>(NATURAL_LEARNSETS_URL, {}));
   }
 }
 

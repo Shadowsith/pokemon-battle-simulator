@@ -1,0 +1,30 @@
+<div class="result-head">
+  @if (player(); as p) {
+    <h2 [class.win]="p.place === 1">
+      {{ (p.place === 1 ? 'minigames.won' : 'minigames.placeOf') | translate: { place: p.place } }}
+    </h2>
+  }
+  @if (newRecord()) {
+    <p class="new-record">{{ 'minigames.newRecord' | translate }}</p>
+  }
+</div>
+
+<div class="podium">
+  @for (r of podium(); track r.slot) {
+    <div [class]="'step place-' + r.place + (r.slot === playerSlot() ? ' me' : '')">
+      <img [src]="sprite(r.species)" [alt]="name(r.species)" />
+      <span class="who">{{ r.slot === playerSlot() ? ('minigames.you' | translate) : name(r.species) }}</span>
+      <span class="score">{{ r.score }} {{ scoreKey() | translate }}</span>
+      <div class="block">{{ r.place }}</div>
+    </div>
+  }
+</div>
+
+@for (r of rest(); track r.slot) {
+  <div class="rest-row" [class.me]="r.slot === playerSlot()">
+    <span class="place">{{ r.place }}.</span>
+    <img [src]="sprite(r.species)" [alt]="name(r.species)" />
+    <span class="who">{{ r.slot === playerSlot() ? ('minigames.you' | translate) : name(r.species) }}</span>
+    <span class="score">{{ r.score }} {{ scoreKey() | translate }}</span>
+  </div>
+}

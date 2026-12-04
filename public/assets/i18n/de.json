@@ -105,10 +105,12 @@
     "startRandom": "Zufälligen Kampf starten",
     "customBattle": "Benutzerdefinierter Kampf",
     "challenges": "Herausforderungen",
+    "minigames": "Minispiele",
     "back": "Zurück",
     "tournament": "Turnier",
     "gymChallenge": "Arenaleiter-Herausforderung",
     "eliteFour": "Top-Vier-Herausforderung",
+    "cups": "Cups",
     "multiplayer": "Mehrspieler (lokales Netzwerk)",
     "teamBuilder": "Team-Builder",
     "debugBattle": "Debug-Kampf",
@@ -280,6 +282,104 @@
       "quarter": "Viertelfinale",
       "round16": "Achtelfinale",
       "generic": "Runde {{n}}"
+    }
+  },
+  "cups": {
+    "title": "Cups",
+    "intro": "Eine Reihe von Kämpfen gegen zufällige Trainer nach dem Regelwerk des Cups. Zwischen den Kämpfen werden die KP deines Teams aufgefüllt – verbrauchte AP und Statusprobleme bleiben. Eine Niederlage beendet den Cup.",
+    "groups": {
+      "main": "Cups",
+      "region": "Region Cups"
+    },
+    "locked": "Dein aktives Team hat kein passendes Pokémon",
+    "teamSize": "Pokémon pro Team (für dich und die Gegner)",
+    "stages": "Anzahl Kämpfe",
+    "champion": "Cup-Champion im letzten Kampf",
+    "championHint": "Der letzte Gegner bekommt das stärkste von drei ausgelosten Teams.",
+    "start": "Cup starten",
+    "starting": "Gegner werden ausgelost…",
+    "needReady": "Du brauchst ein kampfbereites aktives Team.",
+    "pickHint": "Nach dem Start wählst du {{count}} Pokémon aus deinem Team.",
+    "blocked": "Dein Team kann so nicht antreten:",
+    "tooFew": "Dein Team hat nur {{have}} Pokémon, dieser Cup verlangt {{need}}.",
+    "rollFailed": "Mit diesem Regelwerk ließen sich keine vollständigen Gegnerteams bilden. Versuche es mit weniger Pokémon pro Team.",
+    "noRun": "Kein Cup aktiv.",
+    "pick": {
+      "title": "Wähle {{count}} Pokémon",
+      "hint": "Die Reihenfolge deiner Auswahl ist die Kampfreihenfolge – das erste Pokémon kämpft zuerst.",
+      "counter": "{{n}} / {{count}}",
+      "confirm": "Bestätigen"
+    },
+    "stage": {
+      "fight": "Kampf {{n}} von {{count}}",
+      "final": "Finale"
+    },
+    "championTitle": "Cup-Champion",
+    "doublesTag": "Doppel",
+    "yourTeam": "Dein Team",
+    "vs": "gegen {{name}}",
+    "startFight": "Kampf starten",
+    "forfeit": "Aufgeben",
+    "won": "🏆 Du hast den {{cup}} gewonnen!",
+    "lostTo": "Ausgeschieden gegen {{name}}",
+    "again": "Nochmal antreten",
+    "otherCup": "Anderer Cup",
+    "toMenu": "Zum Menü",
+    "issue": {
+      "unknown": "{{name}} ist unbekannt.",
+      "notFirstStage": "{{name}} ist keine erste Entwicklungsstufe mit Weiterentwicklung.",
+      "notSecondStage": "{{name}} hat nicht genau eine Vorentwicklung.",
+      "notNatural": "{{name}}: {{move}} lernt es nicht selbst (nur Level-Up und Entwicklung zählen).",
+      "notLegendary": "{{name}} ist nicht legendär.",
+      "otherRegion": "{{name}} stammt nicht aus dieser Region.",
+      "tooManyLegendaries": "{{name}}: höchstens ein legendäres Pokémon pro Team.",
+      "duplicate": "{{name}} ist doppelt im Team."
+    },
+    "rulesets": {
+      "junior": {
+        "name": "Junior Cup",
+        "description": "Nur Pokémon in der ersten Entwicklungsstufe, die sich noch weiterentwickeln können (z. B. Pichu, Bisasam, Habitak)."
+      },
+      "rising": {
+        "name": "Rising Cup",
+        "description": "Nur Pokémon mit genau einer Vorentwicklung (z. B. Pikachu, Bisaknosp, Arbok)."
+      },
+      "experts": {
+        "name": "Experts Cup",
+        "description": "Alle Pokémon erlaubt, höchstens ein legendäres pro Team. Die Gegner setzen auf Endentwicklungen."
+      },
+      "natural": {
+        "name": "Natural Cup",
+        "description": "Alle Pokémon, aber nur mit Attacken, die sie per Level-Up oder Entwicklung lernen – keine TMs oder VMs."
+      },
+      "legendary": {
+        "name": "Legendary Cup",
+        "description": "Nur legendäre Pokémon, keines doppelt im Team."
+      },
+      "region-kanto": {
+        "name": "Kanto Cup",
+        "description": "Nur Pokémon aus Kanto (Nr. 1–151), höchstens ein legendäres pro Team."
+      },
+      "region-johto": {
+        "name": "Johto Cup",
+        "description": "Nur Pokémon aus Johto (Nr. 152–251), höchstens ein legendäres pro Team."
+      },
+      "region-hoenn": {
+        "name": "Hoenn Cup",
+        "description": "Nur Pokémon aus Hoenn (Nr. 252–386), höchstens ein legendäres pro Team."
+      },
+      "region-sinnoh": {
+        "name": "Sinnoh Cup",
+        "description": "Nur Pokémon aus Sinnoh (Nr. 387–493), höchstens ein legendäres pro Team."
+      },
+      "region-einall": {
+        "name": "Einall Cup",
+        "description": "Nur Pokémon aus Einall (Nr. 494–649), höchstens ein legendäres pro Team."
+      },
+      "region-kalos": {
+        "name": "Kalos Cup",
+        "description": "Nur Pokémon aus Kalos (Nr. 650–721), höchstens ein legendäres pro Team."
+      }
     }
   },
   "eliteFour": {
@@ -612,5 +712,46 @@
     "reset": "Zurücksetzen",
     "leave": "Debug verlassen",
     "hpLine": "{{cur}}/{{max}} KP"
+  },
+  "minigames": {
+    "title": "Minispiele",
+    "pick": "Wähle dein Pokémon",
+    "difficulty": "Gegner",
+    "difficulties": {
+      "easy": "Leicht",
+      "normal": "Normal",
+      "hard": "Schwer"
+    },
+    "start": "Los geht's!",
+    "best": "Rekord: {{score}}",
+    "noBest": "Noch kein Rekord",
+    "you": "Du",
+    "go": "Los!",
+    "again": "Nochmal",
+    "changePick": "Pokémon wechseln",
+    "otherGame": "Anderes Spiel",
+    "newRecord": "Neuer Rekord!",
+    "won": "Gewonnen!",
+    "placeOf": "{{place}}. Platz",
+    "controlsHold": "Steuerung: großen Knopf gedrückt halten (oder Leertaste / Enter halten).",
+    "controlsTap": "Steuerung: großen Knopf so schnell wie möglich antippen (oder Leertaste / Enter).",
+    "hintHold": "Halten",
+    "hintTap": "Schnell tippen",
+    "harden": {
+      "name": "Steinschlag",
+      "tagline": "Halte Härtner im richtigen Moment.",
+      "rules": "Steine poltern den Hang hinunter. Ein wachsender Schatten zeigt, wo einer gleich landet. Halte Härtner, damit der Stein abprallt: +1 Punkt, im letzten Moment sogar +2. Aber die Härte-Leiste leert sich beim Halten – ist sie leer, bist du kurz erschöpft. Trifft dich ein Stein ungeschützt, verlierst du einen Punkt. Achtung: Kieselschauer (gestrichelter Schatten) tun nichts.",
+      "button": "Härtner",
+      "score": "Punkte",
+      "exhausted": "Erschöpft!",
+      "perfect": "Perfekt!"
+    },
+    "dynamo": {
+      "name": "Dynamo",
+      "tagline": "Tippe, was das Zeug hält, und lade den Generator.",
+      "rules": "Tippe so schnell du kannst, um deinen Generator aufzuladen und den Lampenturm zum Leuchten zu bringen. Die Ladung fließt ständig ab – je voller, desto schneller. Wer gleichmäßig durchhält, sammelt in 45 Sekunden die meiste Energie.",
+      "button": "Laden!",
+      "score": "Energie"
+    }
   }
 }

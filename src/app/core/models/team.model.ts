@@ -31,6 +31,10 @@ export interface SpeciesInfo {
   fullyEvolved?: boolean;
   /** True for Legendary / Mythical / Sub-Legendary species. The NPC roll can be told to skip these. */
   legendary?: boolean;
+  /** 1 + number of pre-evolutions (Pichu 1, Pikachu 2, Raichu 3). Cup rules. */
+  evoStage?: number;
+  /** Dex numbers of the direct (Gen 1-6) evolutions. Cup rules. */
+  evos?: number[];
 }
 
 export interface MoveInfo {
