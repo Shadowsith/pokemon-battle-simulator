@@ -9,11 +9,11 @@ The minigames have **nothing to do with the battle logic**. They do not use `cor
 
 **Originality rule:** the games below take only the *mechanic* as inspiration (a timed "brace" reaction game and a button-mash charging game). Names, rules details, layout, art, backgrounds, sounds and music are our own. Nothing is copied from the Stadium games (no assets, no screens, no music, no level layout). Pokémon are shown with the existing Showdown sprites like everywhere else in the app.
 
-## Assumptions (please confirm)
+## Assumptions (all confirmed, see section 10)
 1. **Menu placement (decided):** "Minispiele" is a new button in the **main menu** of the start page, below "Herausforderungen" (not inside the Herausforderungen submenu from PR #1, because a minigame is not a challenge and needs no team). It is **never disabled**: no active team is needed.
 2. **Phase 1 = two games, single player vs. 3 NPCs** on one device (decided). Local multiplayer (hot seat on one screen or over the existing `core/multiplayer/` sessions) comes later; the architecture is prepared for it (section 2.2).
 3. **No Pokémon movement:** sprites stay in place. They only get effects that fit the move animation rule in `CLAUDE.md`: tint, glow, a squash (`scaleY`), a short shake (translate), particles around them. Never mirrored, turned or rotated.
-4. **Each player picks one Pokémon from a short list per game** (thematically fitting species), NPCs get the others. The pick is cosmetic only: all Pokémon play by the same rules.
+4. **(Decided)** **Each player picks one Pokémon from a short list per game** (thematically fitting species), NPCs get the others. The pick is cosmetic only: all Pokémon play by the same rules.
 
 ---
 
@@ -208,7 +208,11 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 3. **Polish:** minigame theme music, `kraftwerk` background, difficulty setting, podium fanfare.
 4. **Later:** hot-seat 2 players, more games from 1.3, multiplayer over sessions, a "Minispiel-Cup" (several games in a row, points per placement).
 
-## 10. Open questions for the user
-Decided: Härtner is held (with the gauge); Dynamo starts as pure mashing without spark or overload; phase 1 is single player vs. NPCs only, with the architecture prepared for multiplayer (2.2); "Minispiele" sits in the main menu; a round lasts 45 s.
-
-1. Should the pick be free from the pool, or should the player's active team / avatar matter in any way (proposed: no, minigames stay independent)?
+## 10. Decisions
+All open questions are answered:
+- Härtner is held (with the gauge).
+- Dynamo starts as pure mashing, without spark or overload.
+- Phase 1 is single player vs. NPCs only; the architecture is prepared for multiplayer (2.2).
+- "Minispiele" sits in the main menu.
+- A round lasts 45 s.
+- Minigames are independent of the active team: the player picks freely from the game's species pool.
