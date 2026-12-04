@@ -6,9 +6,8 @@ import * as path from 'node:path';
 const WINDOW_ICON = path.join(__dirname, '..', 'assets', 'icon.png');
 
 export default defineConfig({
-  // Angular's build emits critical-CSS <link media="print" onload="…"> tags.
-  // scripts/strip-inline-onload.mjs rewrites those to media="all" post-build,
-  // so the strict default CSP (script-src 'self', no unsafe-inline) is safe.
+  // angular.json turns off critical-CSS inlining: its <link media="print" onload="…">
+  // handler would be blocked by the strict default CSP (script-src 'self').
   window: {
     width: 1200,
     height: 800,

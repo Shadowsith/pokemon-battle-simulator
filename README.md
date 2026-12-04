@@ -36,6 +36,12 @@ npm run cap:open:electron # same, without rebuilding first
 cd electron && npm run pack   # packages installers with electron-builder into electron/dist
 ```
 
+The desktop app's LAN multiplayer back end is a local Capacitor plugin in
+`plugins/local-multiplayer/` (TypeScript, compiled to `electron/dist/` by
+`npm run build:electron-plugins`, which `postinstall`, `cap:sync` and
+`cap:run:electron` run first). On Windows the firewall asks for access the first
+time the app hosts a game.
+
 Window size and other platform options live in
 `electron/capacitor.electron.config.ts`. Always pass the full package name to
 the Capacitor CLI for this platform (e.g. `npx cap sync @capawesome/capacitor-electron`)

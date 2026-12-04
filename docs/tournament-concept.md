@@ -1,90 +1,349 @@
 # Technical concept: tournament mode ("Turnier")
 
-**Status:** implemented · **Scope:** single-player knockout bracket against NPCs
+**Status:**
+- Part A, single player: **implemented**. It describes the code as built.
+- Part B, multiplayer tournament: **concept, not implemented**.
 
 ## Context
-The app has single fights (random / Custom Battle) and linear runs (Arenaleiter, Top-Vier). A knockout tournament adds a new mode: the player and 3/7/15 NPC trainers are placed in a bracket shown as a diagram. The player fights their matches. NPC-vs-NPC matches get an instant result. The tournament is configured with the same random-opponent settings as Custom Battles.
+The app has single fights (random / Custom Battle) and linear runs (Arenaleiter, Top-Vier). A knockout tournament adds a new mode. The player and 3/7/15 NPC trainers are placed in a bracket, which is shown as a diagram. The player fights their own matches; NPC-vs-NPC matches get an instant result. The tournament uses the same random-opponent settings as Custom Battles.
 
 Decisions (confirmed):
 - Bracket sizes: **4, 8 or 16** entrants.
-- NPC vs NPC: **instant result**, a weighted random pick by team strength (base stat total). No fight is shown.
+- NPC vs NPC: **instant result**, a weighted random pick by team strength. No fight is shown.
 - Between rounds: **full heal**. Nothing carries over, so `RunCarry` is not used.
-- Opponents: **one shared set of random settings**. Every NPC rolls its own team and trainer sprite when the tournament is created. Teams are fixed for the whole tournament and shown in the bracket.
+- Opponents: **one shared set of random settings**. Each NPC rolls its own team and trainer sprite when the tournament is created. Teams stay fixed for the whole tournament and are shown in the bracket.
 
-## Design
+---
 
-### 1. Share the random-opponent settings (refactor, `core/models/custom-battle.model.ts`)
-`CustomBattleConfig` mixes opponent-roll rules with Custom-only fields. Pull the shared part out so both modes use one owner:
-- New `RandomOpponentRules` = `format`, `opponentCount`, `forceDistinctTypes`, `distinctTypes`, `forceSingleType`, `singleType`, `background`.
-- `CustomBattleConfig extends RandomOpponentRules` and adds `mode`, `team`, `avatarId`.
-- Split `clampConfig` into `clampRules(r)` (the format/count/type rules) plus the Custom-only trimming of `team`. `configToNpcOptions` becomes `rulesToNpcOptions(r: RandomOpponentRules)`. Existing callers keep working; `custom-battle.model.spec.ts` must stay green.
+# Part A: single player (implemented)
 
-### 2. Shared settings UI (`shared/opponent-rules/opponent-rules.component.ts`)
-Move these sections from `pages/custom-battle/custom-battle.page.html` into a standalone component: format (singles/doubles + `canDouble` hint), team size stepper, distinct-types / single-type toggles and type chips, and background select. The component takes `rules` as input and emits `rulesChange`, and runs `clampRules` internally. The matching methods (`setFormat`, `stepCount`, `toggleForceDistinct`, `toggleDistinctType`, `setSingleType`, `setBackground`, …) move out of `custom-battle.page.ts`. The Custom Battle page then uses `<app-opponent-rules>` and keeps its mode, team editor, avatar and presets. Styles move with the component.
+## A1. Shared random-opponent settings (`core/models/custom-battle.model.ts`)
+- `RandomOpponentRules` holds the opponent-roll part of the settings: `format`, `opponentCount`, `forceDistinctTypes`, `distinctTypes`, `forceSingleType`, `singleType`, `background`.
+- `CustomBattleConfig extends RandomOpponentRules` and adds the Custom-only fields `mode`, `team` and `avatarId`.
+- Helpers:
+  - `defaultOpponentRules()`
+  - `clampRules(r)`: enforces the format, count and type rules.
+  - `sanitizeRules(raw)`: reads stored data.
+  - `rulesToNpcOptions(r)`: turns the rules into `NpcTeamService` options.
+- `custom-battle.service` sanitizes through these helpers. Saved presets still load.
 
-### 3. Pure bracket logic (`core/battle/tournament-bracket.ts`, Angular-free class)
-- `TournamentBracket.create(entrantIds: string[])`: shuffle, then build `rounds: TournamentMatch[][]` with `{ a, b, winner }`. Round 0 is filled; later rounds start empty.
-- `playerMatch(playerId)`: the player's open match, or null.
-- `record(round, index, winnerId)`: sets the winner and moves them into the next round's slot.
-- `resolveRound(round, strength, rng)`: decides every open NPC-only match in a round. P(A) = sAᵏ / (sAᵏ + sBᵏ) with a fixed exponent (about 3), so stronger teams usually win but upsets happen.
-- `champion()`, `isFinished()`, plus `toJSON` / `from(json)` for persistence.
-- The tests pass in their own `rng` so results are repeatable.
+## A2. Shared settings UI (`shared/opponent-rules/opponent-rules.component.ts`)
+A standalone component. Its inputs are `rules` and an optional `countLabel`; its output is `rulesChange`. It applies `clampRules` itself and holds:
+- format (singles/doubles, with the `canDouble` hint)
+- team size stepper
+- distinct-types / single-type toggles and type chips
+- background select
 
-### 4. Model + service
-- `core/models/tournament.model.ts`:
-  - `TournamentConfig = RandomOpponentRules & { size: 4 | 8 | 16 }`, plus a default and a `clampTournamentConfig` helper.
-  - `TournamentMon { speciesNum, name, types, moves: string[], item }`: a stored roll. It is the shape that `setOpponentMons` already accepts.
-  - `TournamentEntrant { id, name, trainerId, isPlayer, team: TournamentMon[], strength }`.
-  - `Tournament { config, entrants, bracket, status: 'active' | 'won' | 'lost', lostTo }`.
-- `core/services/tournament.service.ts` (`providedIn: 'root'`, signal state, localStorage key `pbs.tournament` with sanitize/load/persist, same pattern as `TrainerRunService`):
-  - `async create(config)`:
-    - Roll `size − 1` teams with `NpcTeamService.generate(opponentCount, rulesToNpcOptions(config))`.
-    - Pick distinct sprites with `TrainerRosterService.randomId(exclude)` and name them with `trainerLabel()`. If two names are the same, add a suffix.
-    - Compute strength as the sum of base stat totals. Look up by dex number with the @pkmn/sim Dex, the same way `DamageCalcService.lookupSpecies` does. Implemented by summing the existing `DamageCalcService.statLine()` (level-100 stats), so no new lookup was needed.
-    - The player entrant uses the active team's name and the avatar from settings.
-  - `currentOpponent`: a computed signal. `setPending()` / `takePending()` work as a one-time hand-off to the battle screen, like the other modes.
-  - `recordOutcome(won)`:
-    - Record the player's match and resolve the rest of that round.
-    - On a win, advance; after the final, the status is `won`.
-    - On a loss, the status is `lost`. The remaining rounds are resolved instantly so the bracket still shows a champion.
-  - `reset()`.
-  - `route = '/tournament'`.
+The Custom Battle page and the tournament page both embed `<app-opponent-rules>`. Form styles shared by the config pages live in `shared/styles/_config-form.scss`.
 
-### 5. Battle screen hookup (`pages/battle/services/battle-setup.service.ts`, `battle.page.ts/html`)
-- Add a third source: `readonly tournament = inject(TournamentService).takePending()`, which holds the entrant plus the config.
-- `prepare()`: `setOpponentMons(entrant.team)`, `npcAvatarId` = the entrant's sprite, `npcNameOverride` = the entrant's name. Use random music.
-- `pickFormat()`: use the tournament format (and keep the existing check for at least 2 player Pokémon).
-- `pickScene()`: use the tournament `background` (`'random'` → `randomOutdoorScene()` for each match).
-- No `applyRunCarry`, because every round starts with a full heal.
-- Result screen: show "Weiter" for tournament fights too. Add a `tournamentContinue()` next to `challengeContinue()`; it calls `recordOutcome(won)` and navigates to `/tournament`. These are small additions; `battle.page.ts` is already oversized, so the logic stays in the service.
+## A3. Pure bracket logic (`core/battle/tournament-bracket.ts`)
+`TournamentBracket` is an Angular-free class over entrant ids. A match is `{ a, b, winner }`; `a` and `b` stay `null` until the matches that feed them are decided.
 
-### 6. Tournament page (`pages/tournament/`)
-- Route `tournament` in `app.routes.ts`.
-- The hub button "Turnier" in `team-select.page.html/.ts` is disabled unless `activeReady()`.
-- **Config view**: bracket size chips (4 / 8 / 16), `<app-opponent-rules>`, and "Turnier starten". Starting shows a loading state while the teams are rolled.
-- **Bracket view**: a `tournament-bracket` child component.
-  - The bracket is drawn as columns (Viertelfinale / Halbfinale / Finale, named by distance from the final).
-  - Each match is a card with two entrant rows (avatar + name). The winner is shown bold, the loser dimmed, and the player's path is highlighted.
-  - CSS grid lays out the columns, with connector lines drawn by borders/pseudo-elements. On phones the bracket scrolls horizontally.
-- **Next-match card**: the opponent's avatar, name and team sprites, plus "Kampf starten".
-- **End state**: "🏆 Du hast das Turnier gewonnen!" or "Ausgeschieden gegen X – Turniersieger: Y", with "Neues Turnier" and "Zum Menü".
-- Tapping an entrant row shows that entrant's team in a small popover/sheet.
-- The view is restored from localStorage after a reload.
+| Member | Behaviour |
+|---|---|
+| `static create(ids, rng = Math.random)` | Shuffles the ids (Fisher–Yates) and builds `size/2, size/4, …, 1` matches. It fills round 0 and throws unless the size is a power of two (≥ 2). |
+| `static from(raw, ids)` | Rebuilds a bracket from JSON. It returns `null` unless every round has the right length, every id is in `ids`, and every winner is one of the match's two entrants. |
+| `openMatch(id)` | Returns `{ round, index, match }` for the undecided match with both slots filled in which `id` plays, or `null` (the entrant is out, waiting, or the champion). |
+| `record(round, index, winnerId)` | Sets the winner and moves them into slot `a` (even index) or `b` (odd index) of match `index/2` in the next round. It ignores an unknown winner and an already decided match. |
+| `resolveRound(round, strength, rng, except?)` | Decides every open match of one round that does not involve `except`. P(A) = sAᵏ / (sAᵏ + sBᵏ) with `STRENGTH_EXPONENT = 4`, and each strength is at least 1. |
+| `resolveAll(strength, rng)` | Resolves round by round until a champion exists. It is used after the player is knocked out. |
+| `champion()`, `isFinished()`, `rounds`, `roundCount`, `toJSON()` | Read access and persistence. |
 
-## Files
-- Modify: `core/models/custom-battle.model.ts`, `core/services/custom-battle.service.ts` (sanitize via `clampRules`), `pages/custom-battle/custom-battle.page.{ts,html,scss}`, `pages/battle/services/battle-setup.service.ts`, `pages/battle/battle.page.{ts,html}`, `core/services/damage-calc.service.ts` (`baseStatTotal`), `app.routes.ts`, `pages/team-select/team-select.page.{ts,html}`, `CLAUDE.md` (add mode + files to the overview).
-- New: `shared/opponent-rules/*`, `core/battle/tournament-bracket.ts` (+ spec), `core/models/tournament.model.ts`, `core/services/tournament.service.ts` (+ spec), `pages/tournament/tournament.page.*`, `pages/tournament/tournament-bracket/*`.
+The spec (`tournament-bracket.spec.ts`) checks the following:
+- 2/3/4 rounds for 4/8/16 entrants, and power-of-two sizes only
+- `record` advances the winner and ignores foreign winners
+- `except` is never decided
+- a seeded rng gives the same results
+- the stronger team wins most of many trials
+- a JSON round-trip works, and broken data is rejected
 
-## Verification
-- `CHROME_BIN=/usr/bin/chromium ng test --browsers=ChromeHeadless --watch=false`:
-  - The existing specs still pass, `custom-battle.model.spec` included.
-  - New `tournament-bracket.spec.ts`: sizes 4/8/16 build 2/3/4 rounds; `record` advances the winner; `resolveRound` never decides a player match; a seeded rng gives repeatable results; a stronger team wins most of 1000 trials; JSON round-trip.
-  - New `tournament.service.spec.ts`: sanitize rejects broken storage data; a loss resolves the rest of the bracket to a champion; a win in the final sets `won`.
-- `ng build` compiles.
-- Manual check via the run skill (`ionic serve`):
-  - Custom Battle settings still work and saved presets still load.
-  - Start an 8-player tournament: the bracket renders on a phone-width viewport and the next opponent's team is shown.
-  - Win a fight: back on the bracket, the other quarter-finals are decided and you advance with a full-HP team.
-  - Reload mid-tournament: it resumes.
-  - Lose a match: the end screen names the champion.
-  - Doubles format and the background setting apply to the tournament fights.
+## A4. Model (`core/models/tournament.model.ts`)
+- `TOURNAMENT_SIZES = [4, 8, 16]` and `TournamentSize`.
+- `TournamentConfig extends RandomOpponentRules { size }`, with `defaultTournamentConfig()` (size 8), `isTournamentSize` and `clampTournamentConfig`.
+- `TournamentMon { speciesNum, name, types, moves (@pkmn/sim ids), item }`. This is the stored roll, in the shape `BattleSetupService.setOpponentMons` accepts.
+- `TournamentEntrant { id, name, trainerId, isPlayer, team, strength }`. The player's `team` is empty because they fight with the active team.
+- `Tournament { config, entrants, rounds, status: 'active' | 'won' | 'lost', lostTo }`:
+  - It stores the bracket's JSON (`rounds`), not the class.
+  - `lostTo` is the *name* of the entrant who knocked the player out.
+- `PLAYER_ENTRANT_ID = 'player'`.
+- `roundLabelKey(round, roundCount)` names a round by its distance from the final: final, semi, quarter, round of 16, else generic.
+
+## A5. Service (`core/services/tournament.service.ts`)
+The service is `providedIn: 'root'`. It holds its state in signals and persists to localStorage under `pbs.tournament`.
+
+- **Signals:**
+  - `tournament`
+  - `bracket`: rebuilt by `TournamentBracket.from` on every change
+  - `nextMatch`: the player's `openMatch`, only while the status is `active`
+  - `currentOpponent`
+  - `champion`
+  - helper `entrant(id)`
+- **`create(config)`:**
+  - Clamps the config.
+  - Rolls `size − 1` NPC teams and the sprites in parallel.
+  - **Sprites:** shuffles `TrainerRosterService.all()` without the player's avatar, and gives each NPC a different one. A tiny pool (missing manifest) repeats sprites instead of leaving gaps.
+  - **Names:** `trainerLabel(trainerId)`. A repeated name gets a counter ("Ass-Trainer 2").
+  - **Teams:** `NpcTeamService.generate(opponentCount, rulesToNpcOptions(cfg))`. If the type rules give too few Pokémon for the format (a rare mono type), the team is rolled again without type rules.
+  - **Strength:** the sum of each Pokémon's level-100 stat line from the existing `DamageCalcService.statLine()`. No new lookup was added.
+  - **Player entrant:** id `player`, name "Du", sprite = the trainer avatar from settings, strength 0.
+  - Builds the bracket with `TournamentBracket.create` and saves it.
+- **Hand-off:**
+  - `setPending()` stores `{ opponent, config }` as a `TournamentFight`.
+  - `takePending()` hands it to the battle screen exactly once.
+- **`recordOutcome(won)`:**
+  - Records the player's open match.
+  - On a win, it calls `resolveRound(thatRound, …, except = player)`. The status becomes `won` once the player is champion; otherwise it stays `active`.
+  - On a loss, it calls `resolveAll`, so the bracket still ends with a champion, and sets the status to `lost` with `lostTo`.
+- `reset()` clears both the state and the pending fight.
+- `route = '/tournament'`.
+- `sanitizeTournament(raw)` is exported. It rejects the stored data if:
+  - the size is wrong
+  - an entrant is missing or broken
+  - an id appears twice
+  - the `player` entrant is missing
+  - an NPC has no team
+  - the bracket is invalid or does not fit the size
+  - the status is unknown
+
+  Unknown items become `null` through `knownItemId`.
+
+The spec (`tournament.service.spec.ts`) checks:
+- resume from storage
+- the one-time hand-off
+- a win advances and decides the round's other matches
+- three wins mean `won`
+- a loss resolves the bracket to a champion
+- broken stored data is rejected
+
+## A6. Battle screen hookup
+- `pages/battle/services/battle-setup.service.ts`:
+  - `readonly tournament = inject(TournamentService).takePending()` is the third opponent source, next to Custom Battle and challenge runs.
+  - `prepare()`: `setOpponentMons(opponent.team)`, `npcAvatarId` = the entrant's sprite, `npcNameOverride` = the entrant's name. The music is random, because `runMusic` only covers gym and Elite Four runs.
+  - `pickFormat()` uses `config.format`. The existing rule still applies: fewer than 2 player Pokémon means singles.
+  - `pickScene()` uses `config.background`, and `'random'` rolls `randomOutdoorScene()` for each match.
+  - No `applyRunCarry`: every match starts at full HP.
+- `pages/battle/battle.page.ts`:
+  - `inRunBattle` covers challenge runs and tournament matches, so the result screen shows "Weiter".
+  - `continueRun()` handles both. For a tournament match it calls `tournament.recordOutcome(won)` and navigates to `tournament.route`.
+
+## A7. Pages
+- Route `tournament` in `app.routes.ts`. The hub button "Turnier" (`team-select`) is disabled unless `teamService.activeReady()`.
+- `pages/tournament/tournament.page.*`:
+  - **Config view:**
+    - size chips (4/8/16)
+    - `<app-opponent-rules>` with the label "pro Team"
+    - "Turnier starten", with a "starting" loading state while the teams are rolled
+    - The format falls back to singles if the active team has fewer than 2 Pokémon (`canDouble`).
+  - **Bracket view:**
+    - `<app-tournament-bracket>` and a hint line.
+    - **Next-match card:** the round label ("Viertelfinale", via `roundLabelKey`, recomputed on language change), the opponent's sprite and name, their team sprites, and "Kampf starten" (`setPending()` → `/battle`).
+    - "Aufgeben" resets the tournament.
+  - **End states:**
+    - "won"
+    - "lost to X, champion Y"
+    - each with "Neues Turnier" and "Zum Menü"
+  - **Team sheet:** tapping an NPC entrant opens an overlay with that entrant's team.
+  - **Reload:** the service reloads from localStorage, so a reload resumes.
+- `pages/tournament/tournament-bracket/`:
+  - An input-driven component: inputs `rounds`, `entrants` and `nextKey` (`"round:index"` of the player's open match); output `entrantSelected`.
+  - One column per round, with matches grouped in feeding pairs and CSS connector lines.
+  - The winner is shown bold, the loser dimmed, and the player's path and next match are highlighted.
+  - It scrolls sideways on phones.
+
+## A8. Verification (done)
+- Karma specs for the bracket and the service, listed above. `custom-battle.model.spec` stays green.
+- E2E: `e2e/single-player.spec.ts` › "tournament match reaches the battle page".
+
+---
+
+# Part B: multiplayer tournament (concept)
+
+## B1. Goal
+Two players on two devices (local multiplayer, `core/multiplayer/`) enter **one shared bracket** filled up with NPC trainers. Each player fights their own matches. If the two players meet in the bracket, that match is a real **PvP battle** over the existing host/guest link. The bracket, the NPC field and the results are the same on both devices.
+
+## B2. Decisions (proposed)
+
+| Topic | Decision | Why |
+|---|---|---|
+| Players | **2** (seats 0/1, `maxSeats: 2`) | Same as all current modes. The transports and session have only been tested with one guest. Section B9 lists what 3–4 players need. |
+| Sizes and rules | Same as single player: 4/8/16 entrants, `RandomOpponentRules`. The **host** chooses them in the lobby. | Reuses `TournamentConfig` and `<app-opponent-rules>`. |
+| Seeding | The two players start in **opposite halves** of the bracket. Positions within each half are random. | They can only meet in the final, and neither player ever waits for the other before that (see B5). |
+| Human vs NPC | Played **locally** on the player's own device with the single-player battle path. The device reports the result to the host. | No engine or protocol work for these matches. Both players can fight at the same time. Trusting the guest's report is fine for local play (the same trust model as today: the guest already receives the full opposing party, see `multiplayer-server-concept.md`). |
+| Human vs human | A **PvP 1 vs 1 battle** over `BattleLink`, with the host's engine as authority. It uses the tournament format (singles or doubles) and full teams (up to 6). | Reuses the whole PvP stack. |
+| NPC vs NPC | Instant, weighted by strength, as in single player. It is decided by the **host only**, as soon as both entrants of the match are known. | One source of truth. Results come out early, so players' next opponents are known early. |
+| Teams | Each player's lobby-validated team is **locked** at the start and used for every match (NPC and PvP). | The bracket shows that team. Switching the active team mid-tournament has no effect. |
+| Healing | Full heal every match. | Same as single player. |
+| Persistence | **In memory** for the session's lifetime, on the host (authority) and the guest (mirror). | Same as the coop run: resuming needs the same partner and teams. It also never overwrites the single-player save `pbs.tournament`. |
+| Leaving | If the guest is lost after the grace period, its open match counts as a loss (an NPC opponent advances; in PvP, the host wins). If the host leaves, the session ends: the guest sees "Verbindung verloren" and the tournament is over. | Same as the existing session rules. |
+
+## B3. Shared core changes (single player keeps working)
+1. **`TournamentBracket`** (`core/battle/tournament-bracket.ts`):
+   - `create(ids, rng, apart: readonly string[] = [])` places up to two `apart` ids in opposite halves: a random slot in the top half for the first, in the bottom half for the second. The others are shuffled into the free slots.
+   - `resolveRound` / `resolveAll` take `except: ReadonlySet<string>` instead of a single id. Matches involving any of these ids are never decided instantly.
+   - `resolveAll(strength, rng, except)` then also means "decide every NPC-only match whose two entrants are known". The host calls it after every result.
+   - New `knockedOutBy(id): string | null` (the winner of the match `id` lost, or null). Both devices use it to show each player's state without a stored status.
+   - Single player calls with `new Set([PLAYER_ENTRANT_ID])` and gets the same results as before.
+2. **Model** (`tournament.model.ts`):
+   - `TournamentEntrant` gets an optional `seat?: number` for human entrants in multiplayer, with ids `seat0` / `seat1`.
+   - `isPlayer` stays true for every human entrant.
+   - `sanitizeTournament(raw, humanIds = [PLAYER_ENTRANT_ID])` moves into the model file, so the guest can validate the host's state with `['seat0', 'seat1']`. It checks for human entrants instead of `player` only. `TournamentService.load` passes the default.
+3. **Rolling** (`TournamentService`): `create` is split.
+   - New public `rollEntrants(cfg, humans: { id, name, trainerId, seat? }[])` rolls `size − humans.length` NPCs. It excludes every human's avatar from the sprite pool and reuses the existing name, fallback and strength logic.
+   - `create(config)` becomes `rollEntrants` with the single "Du" entrant, plus `TournamentBracket.create` and `set`.
+   - The multiplayer host calls `rollEntrants` with both seats (names and avatars from the lobby). It then seeds with `apart = ['seat0', 'seat1']`.
+4. **Hand-off** (`TournamentFight`): it becomes mode-neutral, so the battle screen needs no multiplayer-specific code for NPC matches:
+   ```ts
+   interface TournamentFight {
+     opponent: TournamentEntrant;
+     config: TournamentConfig;
+     /** Multiplayer: the locked lobby team; absent = the active team. */
+     team?: TeamPokemon[];
+     /** Called with the outcome when the player presses "Weiter". */
+     report(won: boolean): void;
+     /** Page the result screen returns to. */
+     returnRoute: string;
+   }
+   ```
+   - `TournamentService` keeps the one hand-off slot: `setPending(fight?)`. Without an argument it builds the single-player fight, with `report = recordOutcome` and `returnRoute = '/tournament'`. `takePending()` is unchanged.
+   - `BattleSetupService` uses `fight.team` for the player party when it is set.
+   - `battle.page.continueRun()` calls `fight.report(won)` and navigates to `fight.returnRoute`, instead of using `TournamentService` directly.
+
+## B4. Multiplayer host logic (`core/multiplayer/tournament-run.ts`, new)
+`TournamentRun` is a plain, Angular-free class next to `CoopRun`. It lives on the host only.
+
+```ts
+class TournamentRun {
+  constructor(tournament: Tournament, rng?: Rng);
+  get state(): MpTournamentState;              // what is broadcast
+  openMatch(seat: number): MatchRef | null;    // seat → 'seat0' / 'seat1'
+  report(seat: number, round: number, index: number, won: boolean): boolean; // human vs NPC
+  recordPvp(round: number, index: number, winnerSeat: number): boolean;      // human vs human
+  forfeit(seat: number): boolean;              // lost guest / "Turnier aufgeben"
+  setBusy(seat: number, on: boolean): void;    // "is fighting" marker for the other device
+  pvpMatch(): MatchRef | null;                 // open match with both humans
+  isFinished(): boolean;
+}
+interface MpTournamentState { tournament: Tournament; busy: number[]; }
+```
+
+- **`report`** only counts if `(round, index)` is that seat's open match and the opponent is an NPC. A repeated or stale report changes nothing and returns `false`, like `CoopRun.record`.
+- **After every change**, it calls `bracket.resolveAll(strength, rng, humansStillIn)`. Once no human is left in the bracket, it calls it with an empty set, so a champion always exists.
+- **`Tournament.status` / `lostTo`** are not used in multiplayer. Each device derives each player's state from the bracket:
+  - `openMatch`: can fight now
+  - slot still empty: waiting
+  - `knockedOutBy`: out
+  - `champion`: won
+
+Spec (`tournament-run.spec.ts`, plain classes with a seeded rng):
+- a foreign, stale or repeated report is ignored
+- NPC matches are decided as soon as both entrants are known
+- the humans meet at the earliest in the final
+- a PvP result advances the winner
+- a forfeit counts as a loss
+- when both humans are out, the bracket is resolved to a champion
+
+## B5. Flow
+1. **Lobby:**
+   - The host picks the mode "Turnier", the size chips and `<app-opponent-rules>`.
+   - Doubles is only allowed if both validated teams have at least 2 Pokémon.
+   - The `lobby` message carries `tournament: TournamentConfig`, and `format` is the config's format.
+   - Ready works as today.
+2. **Start (host):**
+   - `SessionService.start()` calls `rollEntrants` for both seats, seeds the bracket, creates `TournamentRun` and broadcasts `tournament`.
+   - `HostSession.begin()` (new) sets `started` without emitting a battle `start`: the lobby is closed to new seats and reattach catch-up is turned on.
+   - Both devices show the **tournament hub**.
+3. **Human vs NPC match:** the player presses "Kampf starten".
+   - The device sends `tournamentFight { round, index }`. The host marks the seat as busy and broadcasts, so the other device shows "X kämpft gegen Y".
+   - The device builds the `TournamentFight` with the locked team, `report = won => session.reportTournament(round, index, won)` and `returnRoute = '/multiplayer'`, then opens `/battle` as a **local** battle (no `BattleLink`).
+   - On "Weiter", it sends `tournamentReport { round, index, won }`. The host's own report goes straight to `TournamentRun.report`.
+   - The host applies the result, clears the busy mark, resolves NPC matches and broadcasts.
+4. **Human vs human match** (only possible in the final, because of the seeding):
+   - Each player presses "Kampf starten" (`tournamentFight`). The host waits for both: "Warte auf X …".
+   - The host then starts a PvP battle through `HostSession.startBattle(extras)` (new: `start` if no battle has run yet, otherwise `restart`) with `extras.tournament = { round, index }`, the config's background (`'random'` is rolled for each match) and the locked full teams.
+   - The battle runs exactly as PvP 1 vs 1.
+   - When the battle reaches its result, the host's `BattleFlowService.finish()` calls `session.recordTournamentPvp(round, index, winnerSeat)`, the same way it already reports a coop-run leg.
+   - The result screen shows "Weiter" (not "Revanche") and both devices return to the hub.
+5. **End:**
+   - The tournament is over when the bracket has a champion.
+   - The hub shows "🏆 X hat das Turnier gewonnen!" (a player or an NPC) and each player's own result ("Ausgeschieden gegen Y").
+   - Buttons: "Neues Turnier" (host only: back to the lobby with the same seats, ready reset) and "Lobby verlassen".
+6. **Knocked out early:** the player watches the bracket live and can leave.
+   - A guest who leaves early ends nothing for the host. The host only plays NPCs from then on.
+   - A host who leaves ends the session. The hub warns about this before leaving.
+
+## B6. Protocol (`core/multiplayer/protocol.ts`)
+Bump `PROTOCOL_VERSION` to **2**. The lobby mode guard changes, and the hello check (`msg.protocol !== PROTOCOL_VERSION`) cleanly rejects an older app with "Bitte beide Apps aktualisieren."
+
+| Message | Direction | Payload | Guard / handling |
+|---|---|---|---|
+| `lobby` (extended) | host → client | `mode: 'tournament'`, `tournament?: TournamentConfig` | The mode is added to the guard. The guest reads the config through `clampTournamentConfig`, for display only. |
+| `tournament` (new) | host → client | `state: unknown` (`MpTournamentState`) | Shape-checked only (`'state' in raw`). The guest validates it with `sanitizeTournament(state.tournament, ['seat0','seat1'])` and drops it if the result is `null`. It is sent after every change and in `sendCatchUp` for a reattached guest. |
+| `tournamentFight` (new) | client → host | `round`, `index` | Numbers. The host only accepts the seat's own open match. |
+| `tournamentReport` (new) | client → host | `round`, `index`, `won` | Numbers / boolean. The host checks it with `TournamentRun.report`. |
+| `start` (extended) | host → client | `EngineConfig.tournament?: { round, index }` | The battle page shows "Weiter" and returns to the hub. |
+
+Session wiring:
+- `MultiplayerMode` gets `'tournament'`.
+- `assignmentFor` treats it like `'pvp-1v1'` (seat 0 = `player`, seat 1 = `opponent`, `pos: null`).
+- `emitStart` passes full teams for it, not the multi-battle slice, and copies `extras.tournament` into the config.
+- `HostSession.dispatch` forwards the two new client messages through a `tournament$` subject. `ClientSession` exposes the `tournament` state as a signal through `SessionService`.
+- The tournament logic itself stays in `TournamentRun` and `SessionService`. `session.ts` (~800 lines) only gets the dispatch cases, `begin()` and `startBattle()`.
+
+## B7. UI
+- `pages/multiplayer/`: the mode select gets "Turnier". In host mode, the lobby shows the size chips and `<app-opponent-rules>`; the guest sees the chosen settings as text.
+- **New child component `pages/multiplayer/tournament-hub/`**, shown once the session has a tournament state. It contains:
+  - `<app-tournament-bracket>` (reused unchanged; `nextKey` = the local seat's open match). A second highlight for the partner's path needs a `highlightIds` input instead of the fixed `PLAYER_ENTRANT_ID`.
+  - the next-match card with these states:
+    - "Kampf starten"
+    - "Warte auf X …" (PvP vote, or the partner is still in the match that feeds yours)
+    - "X kämpft gegen Y"
+    - "Ausgeschieden gegen Y"
+    - end state
+  - the team sheet on tap.
+- So the single-player page and the hub stay the same, the **next-match card** and the **team sheet** move from `tournament.page.html` into small shared components in `pages/tournament/` (`tournament-next-match`, `tournament-team-sheet`). Both pages use them.
+- i18n: new keys under `multiplayer.tournament.*` (German UI) and `multiplayer.mode.tournament`.
+
+## B8. Files
+- Modify:
+  - `core/battle/tournament-bracket.ts` (+ spec): `apart`, `except` set, `knockedOutBy`
+  - `core/models/tournament.model.ts`: `seat`, `sanitizeTournament(raw, humanIds)`
+  - `core/services/tournament.service.ts` (+ spec): `rollEntrants`, neutral `setPending`
+  - `pages/battle/services/battle-setup.service.ts`: `fight.team`
+  - `pages/battle/battle.page.ts`: `continueRun` via `fight.report`; "Weiter" for `config.tournament`
+  - `pages/battle/services/battle-flow.service.ts`: PvP result → `recordTournamentPvp`
+  - `core/battle/engine/events.ts`: mode, `EngineConfig.tournament`
+  - `core/multiplayer/protocol.ts` (+ spec)
+  - `core/multiplayer/session.ts` (+ spec): dispatch, `begin`, `startBattle`, catch-up, `assignmentFor`
+  - `core/multiplayer/session.service.ts`: host / start / report / state signal
+  - `pages/multiplayer/multiplayer.page.*`
+  - `pages/tournament/tournament.page.html`: extracted card and sheet
+  - `public/assets/i18n/*.json`
+  - `CLAUDE.md`, `docs/multiplayer-concept.md` (modes table, handover)
+- New:
+  - `core/multiplayer/tournament-run.ts` (+ spec)
+  - `pages/multiplayer/tournament-hub/*`
+  - `pages/tournament/tournament-next-match/*`
+  - `pages/tournament/tournament-team-sheet/*`
+
+## B9. Open points / later
+- **3–4 players:** the bracket logic already works for any number of human entrants (the `except` set). The hard part is a PvP match between two guests. Either the host runs a battle it does not take part in (its screen spectates, both guests get a `RemoteController`), or guests talk to each other directly. The current transports and `BattleLink` support neither. Seeding with more players: spread them over the quarters.
+- **Spectating** the partner's NPC match live: not planned. That match runs locally on the partner's device, and the "kämpft gerade" marker is the only sign.
+- **Cheating:** the host trusts the guest's NPC-match report (local play only). A server version would run those matches on the server, see `multiplayer-server-concept.md`.
+
+## B10. Verification
+- Karma (`CHROME_BIN=/usr/bin/chromium npx ng test --watch=false --browsers=ChromeHeadless`):
+  - bracket: `apart` puts the two ids in opposite halves for 4/8/16; `except` with two ids is never decided; `knockedOutBy`
+  - `tournament-run.spec.ts`: as listed in B4
+  - `protocol.spec.ts`: the new messages and the `tournament` lobby mode pass the guard; broken payloads are rejected; v1 messages are rejected
+  - `session.spec.ts` over `LoopbackTransport`:
+    - the guest receives the state after `begin`
+    - a guest report is broadcast
+    - both `tournamentFight` votes start a PvP battle with `config.tournament` and full teams
+    - a reattached guest receives the state in its catch-up
+    - a lost guest's open match counts as a loss
+  - The existing tournament, coop and PvP specs stay green, and single-player results are unchanged.
+- `npx tsc -p tsconfig.app.json --noEmit`, `npx ng build --configuration development`.
+- E2E (`npm run e2e`, two tabs over BroadcastChannel):
+  - The host creates a 4-entrant tournament; both tabs show the same bracket.
+  - The guest starts its NPC semi-final; the host tab shows "kämpft gerade".
+  - The guest forfeits that battle; the host's bracket shows the NPC advancing and the guest as knocked out.

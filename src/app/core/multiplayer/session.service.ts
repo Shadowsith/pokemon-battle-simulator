@@ -124,7 +124,8 @@ export class SessionService implements OnDestroy {
   private ensureTransport(): MultiplayerTransport {
     if (!this.transport) {
       const platform = Capacitor.getPlatform();
-      if (platform === 'android') this.transport = new LanTransport();
+      // Android: java plugin; Electron: plugins/local-multiplayer (same API, interoperable).
+      if (platform === 'android' || platform === 'electron') this.transport = new LanTransport();
       else if (Capacitor.isNativePlatform()) throw new Error(`LAN-Transport für ${platform} folgt in Phase 3.`);
       else this.transport = new BroadcastChannelTransport();
     }

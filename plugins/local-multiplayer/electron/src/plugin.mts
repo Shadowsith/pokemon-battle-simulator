@@ -1,0 +1,162 @@
+import type { ElectronPluginContext } from '@capawesome/capacitor-electron/plugin';
+import Bonjour from 'bonjour-service';
+import { connect, isIPv4 } from 'node:net';
+import { LanHost } from './lan-host.mjs';
+import { LanEvents, LanPeer } from './lan-peer.mjs';
+
+/**
+ * Electron back end of the `LocalMultiplayer` plugin, the same API as the
+ * Android one (android/…/multiplayer/LocalMultiplayerPlugin.java and
+ * src/app/core/multiplayer/local-multiplayer.plugin.ts): DNS-SD
+ * `_pbsim._tcp` for discovery, a TCP server on the host, one TCP connection
+ * per guest. Runs in the main process. Bytes cross the bridge as base64;
+ * framing and the protocol live in the renderer (lan-transport.ts), so
+ * Electron and Android talk to each other unchanged.
+ * Events: `data`, `peer`, `serviceFound`, `serviceLost`.
+ */
+
+const SERVICE_TYPE = { type: 'pbsim', protocol: 'tcp' } as const;
+const HOST_PEER = 'host';
+const CONNECT_TIMEOUT_MS = 5000;
+
+class LocalMultiplayerImpl implements LanEvents {
+  private bonjour: Bonjour | null = null;
+  private host: LanHost | null = null;
+  private advertised: Bonjour.Service | null = null;
+  private browser: Bonjour.Browser | null = null;
+  private client: LanPeer | null = null;
+
+  constructor(private readonly context: ElectronPluginContext) {}
+
+  async advertise(opts: { serviceName?: string; txt?: Record<string, string> }): Promise<{ port: number }> {
+    if (!opts.serviceName) throw new Error('serviceName fehlt');
+    await this.stopHosting();
+    let server: LanHost;
+    try {
+      server = await LanHost.open(this);
+    } catch (e) {
+      throw new Error(`Server konnte nicht gestartet werden: ${(e as Error).message}`);
+    }
+    this.host = server;
+    this.advertised = this.mdns().publish({
+      ...SERVICE_TYPE,
+      name: opts.serviceName,
+      port: server.port,
+      txt: opts.txt ?? {},
+    });
+    this.advertised.on('error', (e: unknown) => console.warn('[LocalMultiplayer] publish', e));
+    return { port: server.port };
+  }
+
+  async startDiscovery(): Promise<void> {
+    if (this.browser) return;
+    const browser = this.mdns().find(SERVICE_TYPE);
+    browser.on('up', (service) => this.context.notifyListeners('serviceFound', toJs(service)));
+    browser.on('txt-update', (service) => this.context.notifyListeners('serviceFound', toJs(service)));
+    browser.on('down', (service) => this.context.notifyListeners('serviceLost', { serviceName: service.name }));
+    this.browser = browser;
+  }
+
+  async stopDiscovery(): Promise<void> {
+    this.browser?.stop();
+    this.browser = null;
+  }
+
+  async connect(opts: { host?: string; port?: number }): Promise<{ peer: string }> {
+    const { host, port } = opts;
+    if (!host || !Number.isInteger(port)) throw new Error('host / port fehlen');
+    const socket = await new Promise<import('node:net').Socket>((resolve, reject) => {
+      const s = connect({ host, port: port!, timeout: CONNECT_TIMEOUT_MS });
+      const fail = (reason: string) => {
+        s.destroy();
+        reject(new Error(`Verbindung zum Host fehlgeschlagen: ${reason}`));
+      };
+      s.once('connect', () => {
+        s.removeAllListeners('error');
+        s.removeAllListeners('timeout');
+        s.setTimeout(0);
+        resolve(s);
+      });
+      s.once('timeout', () => fail('Zeitüberschreitung'));
+      s.once('error', (e) => fail(e.message));
+    });
+    this.client?.close();
+    const peer = new LanPeer(HOST_PEER, socket, this);
+    this.client = peer;
+    // Reported before resolving, as on Android: the transport relies on it.
+    this.onPeer(HOST_PEER, true);
+    return { peer: HOST_PEER };
+  }
+
+  async send(opts: { peer?: string; data?: string }): Promise<void> {
+    const { peer, data } = opts;
+    if (!peer || data === undefined) throw new Error('peer / data fehlen');
+    const bytes = Buffer.from(data, 'base64');
+    if (this.client && (peer === HOST_PEER || peer === 'all')) this.client.send(bytes);
+    else this.host?.send(peer, bytes);
+  }
+
+  async close(): Promise<void> {
+    await this.stopDiscovery();
+    await this.stopHosting();
+    this.client?.close();
+    this.client = null;
+    this.bonjour?.destroy();
+    this.bonjour = null;
+  }
+
+  onData(peer: string, chunk: Buffer): void {
+    this.context.notifyListeners('data', { peer, data: chunk.toString('base64') });
+  }
+
+  onPeer(peer: string, connected: boolean): void {
+    this.context.notifyListeners('peer', { peer, state: connected ? 'connected' : 'lost' });
+  }
+
+  /** One multicast DNS socket for publishing and browsing, opened on first use. */
+  private mdns(): Bonjour {
+    this.bonjour ??= new Bonjour({}, (e: unknown) => console.warn('[LocalMultiplayer] mdns', e));
+    return this.bonjour;
+  }
+
+  private async stopHosting(): Promise<void> {
+    // A DNS-SD goodbye, so guests drop the session from their list; awaited so
+    // that close() doesn't destroy the socket before it is sent.
+    const advertised = this.advertised;
+    this.advertised = null;
+    if (advertised) await new Promise<void>((resolve) => advertised.stop(() => resolve()));
+    this.host?.close();
+    this.host = null;
+  }
+}
+
+/** A found service in the shape the renderer expects (`LanService`). */
+function toJs(service: Bonjour.Service) {
+  const txt: Record<string, string> = {};
+  for (const [key, value] of Object.entries((service.txt ?? {}) as Record<string, unknown>)) {
+    // bonjour-service decodes an empty value ("name=") as the key "name=" without a value.
+    if (value == null) txt[key.replace(/=$/, '')] = '';
+    else txt[key] = String(value);
+  }
+  return { serviceName: service.name, host: pickAddress(service), port: service.port, txt };
+}
+
+/**
+ * The address the answer came from is the host's interface on our network,
+ * which matters with several adapters (VPN, virtual switches). Otherwise the
+ * first IPv4 address, then any.
+ */
+function pickAddress(service: Bonjour.Service): string | null {
+  const referer = service.referer?.address;
+  if (referer && isIPv4(referer)) return referer;
+  const addresses = service.addresses ?? [];
+  return addresses.find((a) => isIPv4(a)) ?? addresses[0] ?? null;
+}
+
+// Discovery contract of @capawesome/capacitor-electron: registration name and bridged methods.
+(LocalMultiplayerImpl as unknown as Record<string, unknown>)['__capacitorElectronPlugin'] = {
+  name: 'LocalMultiplayer',
+  methods: ['advertise', 'startDiscovery', 'stopDiscovery', 'connect', 'send', 'close'],
+};
+
+export { LocalMultiplayerImpl as LocalMultiplayer };
