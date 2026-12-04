@@ -1,0 +1,32 @@
+<ion-content class="ion-padding">
+  <header class="cb-head">
+    <ion-button fill="clear" class="back-link" routerLink="/team-select">
+      <ion-icon slot="start" name="arrow-back" />
+      {{ 'common.back' | translate }}
+    </ion-button>
+    <h1>{{ 'minigames.title' | translate }}</h1>
+  </header>
+
+  <div class="game-grid">
+    @for (g of games; track g.id) {
+      <a [class]="'game-card ' + g.id" [routerLink]="['/minigames', g.id]">
+        <div class="preview">
+          @for (num of g.speciesPool.slice(0, 3); track num) {
+            <img [src]="sprite(num)" alt="" />
+          }
+        </div>
+        <div class="info">
+          <h2>{{ g.i18nKey + '.name' | translate }}</h2>
+          <p>{{ g.i18nKey + '.tagline' | translate }}</p>
+          <small>
+            @if ((scores.scores()[g.id]?.best ?? 0) > 0) {
+              {{ 'minigames.best' | translate: { score: scores.scores()[g.id]!.best } }}
+            } @else {
+              {{ 'minigames.noBest' | translate }}
+            }
+          </small>
+        </div>
+      </a>
+    }
+  </div>
+</ion-content>

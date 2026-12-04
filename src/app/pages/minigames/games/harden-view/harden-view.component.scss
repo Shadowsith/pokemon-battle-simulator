@@ -1,0 +1,187 @@
+@use '../minigame-stage';
+
+.slope {
+  @include minigame-stage.stage;
+  background:
+    /* boulders on the ridge and pebbles on the slope */
+    radial-gradient(ellipse 9% 5% at 12% 29%, #6e5640 60%, transparent 62%),
+    radial-gradient(ellipse 6% 4% at 19% 29.5%, #7d6248 60%, transparent 62%),
+    radial-gradient(ellipse 11% 6% at 63% 29%, #6a523d 60%, transparent 62%),
+    radial-gradient(ellipse 5% 3% at 72% 29.5%, #806650 60%, transparent 62%),
+    radial-gradient(ellipse 7% 4% at 92% 29.5%, #6e5640 60%, transparent 62%),
+    radial-gradient(circle at 30% 48%, rgba(60, 40, 25, 0.35) 0 4px, transparent 5px),
+    radial-gradient(circle at 78% 55%, rgba(60, 40, 25, 0.35) 0 5px, transparent 6px),
+    radial-gradient(circle at 52% 66%, rgba(60, 40, 25, 0.3) 0 3px, transparent 4px),
+    radial-gradient(circle at 10% 72%, rgba(60, 40, 25, 0.3) 0 4px, transparent 5px),
+    radial-gradient(circle at 88% 40%, rgba(60, 40, 25, 0.3) 0 3px, transparent 4px),
+    radial-gradient(ellipse 60% 30% at 20% 8%, rgba(255, 255, 255, 0.18), transparent 70%),
+    linear-gradient(180deg, #7aa6c9 0%, #b9cfdc 28%, #9b7a5a 29%, #7d5f43 60%, #5c4430 100%);
+}
+
+.lane {
+  @include minigame-stage.lane;
+}
+
+.sky {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 120px;
+}
+
+.rock {
+  --drop: 0;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 46px;
+  height: 40px;
+  margin-left: -23px;
+  border-radius: 45% 55% 40% 60% / 55% 45% 55% 45%;
+  background: radial-gradient(circle at 35% 30%, #b7a594, #7a6553 55%, #4d3e31);
+  box-shadow: inset -4px -5px 0 rgba(0, 0, 0, 0.25);
+  /* Falls from above the lane down to the Pokémon's head (bottom of the sky area). */
+  transform: translateY(calc(var(--drop) * (100cqh - 36px) - 30px));
+
+  &.decoy {
+    background: none;
+    box-shadow: none;
+
+    i {
+      position: absolute;
+      width: 10px;
+      height: 9px;
+      border-radius: 50%;
+      background: #b39f8b;
+    }
+
+    i:nth-child(1) { left: 4px; top: 6px; }
+    i:nth-child(2) { left: 20px; top: 0; }
+    i:nth-child(3) { left: 30px; top: 16px; }
+    i:nth-child(4) { left: 12px; top: 22px; }
+  }
+}
+
+.sky {
+  container-type: size;
+}
+
+.ground {
+  position: relative;
+  height: 96px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.shadow {
+  --s: 0.2;
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  width: 70px;
+  height: 18px;
+  margin-left: -35px;
+  border-radius: 50%;
+  background: rgba(20, 10, 0, 0.55);
+  transform: scale(var(--s));
+
+  &.decoy {
+    background: none;
+    border: 2px dashed rgba(30, 15, 0, 0.5);
+  }
+}
+
+.mon {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transform-origin: 50% 100%;
+  transition: filter 60ms, transform 60ms;
+
+  /* Härtner: metallic tint and a slight squash; the sprite never turns. */
+  &.hard {
+    transform: scaleY(0.92) scaleX(1.03);
+    filter: grayscale(0.7) brightness(1.25) contrast(1.2) drop-shadow(0 0 5px #e8f1ff) drop-shadow(0 0 2px #fff);
+  }
+
+  &.stunned {
+    animation: shake 0.25s linear infinite;
+    filter: brightness(0.8) sepia(0.3);
+  }
+
+  &.exhausted {
+    opacity: 0.65;
+  }
+}
+
+@keyframes shake {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -4px 0; }
+  75% { translate: 4px 0; }
+}
+
+.gauge {
+  @include minigame-stage.bar;
+
+  .fill {
+    background: linear-gradient(90deg, #9fb6cc, #e6eef7);
+  }
+
+  &.empty .fill {
+    background: #d0453a;
+  }
+}
+
+.fx-text {
+  @include minigame-stage.float-text;
+
+  &.block { color: #fff; }
+  &.perfect { color: #ffe066; font-size: 26px; }
+  &.hit { color: #ff6b5e; }
+  &.tired { color: #ffb3a8; font-size: 14px; }
+  &.perfect-label { top: -4px; font-size: 13px; color: #ffe066; }
+}
+
+.fx-burst {
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  width: 70px;
+  height: 70px;
+  margin-left: -35px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: burst 0.45s ease-out forwards;
+
+  &.block,
+  &.perfect {
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.9), rgba(200, 220, 255, 0) 70%);
+  }
+
+  &.perfect {
+    background: radial-gradient(circle, rgba(255, 240, 150, 0.95), rgba(255, 220, 80, 0) 70%);
+  }
+
+  &.hit {
+    background: radial-gradient(circle, rgba(150, 110, 70, 0.9), rgba(120, 90, 60, 0) 70%);
+  }
+}
+
+.fx-dust {
+  position: absolute;
+  bottom: 70px;
+  left: 50%;
+  width: 60px;
+  height: 30px;
+  margin-left: -30px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(220, 200, 170, 0.8), transparent 70%);
+  animation: burst 0.5s ease-out forwards;
+}
+
+@keyframes burst {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(1.4); opacity: 0; }
+}

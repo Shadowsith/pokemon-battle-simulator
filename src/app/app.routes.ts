@@ -40,6 +40,14 @@ export const routes: Routes = [
   {
     path: 'cups',
     loadComponent: () => import('./pages/cups/cups.page').then((m) => m.CupsPage)
+    path: 'minigames',
+    loadComponent: () =>
+      import('./pages/minigames/minigames.page').then((m) => m.MinigamesPage)
+  },
+  {
+    path: 'minigames/:id',
+    loadComponent: () =>
+      import('./pages/minigames/minigame-play.page').then((m) => m.MinigamePlayPage)
   },
   {
     path: 'battle',

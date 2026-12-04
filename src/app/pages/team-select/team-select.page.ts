@@ -73,6 +73,10 @@ export class TeamSelectPage {
   goToCups(): void {
     this.router.navigateByUrl('/cups');
   }
+  
+  goToMinigames(): void {
+    this.router.navigateByUrl('/minigames');
+  }
 
   goToTeams(): void {
     this.router.navigateByUrl('/teams');
