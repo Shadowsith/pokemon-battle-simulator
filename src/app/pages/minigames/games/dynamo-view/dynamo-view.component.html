@@ -1,0 +1,22 @@
+<div class="plant">
+  @for (lane of lanes(); track lane.seat.slot) {
+    @let s = lane.seat;
+    <div class="lane" [class.me]="s.slot === view().viewer" [class.flash]="topFlash(s.slot)">
+      <div class="tower">
+        @for (n of lampRows(); track n) {
+          <span class="lamp" [class.on]="s.level >= n" [class.top]="n === view().lamps"></span>
+        }
+      </div>
+      <div class="generator" [style.--glow]="lane.glow">
+        <span class="sparks" [class.active]="lane.glow > 0.05"></span>
+        <img class="mon" [src]="sprite(s.species)" [alt]="name(s.species)" />
+        <div class="dynamo-box"><span class="coil"></span></div>
+      </div>
+      <div class="hud">
+        <div class="charge"><div class="fill" [style.width.%]="lane.pct"></div></div>
+        <span class="who">{{ s.slot === view().viewer ? ('minigames.you' | translate) : name(s.species) }}</span>
+        <span class="score">{{ s.score }}</span>
+      </div>
+    </div>
+  }
+</div>

@@ -166,6 +166,11 @@ export class AudioService {
     if (file) this.play(this.moveSources(file));
   }
 
+  /** A minigame sound effect (`mg_<id>`, synthesized into assets/sounds/misc/free/). */
+  playMinigameSfx(id: string): void {
+    this.play(this.miscSources(`mg_${id}`));
+  }
+
   /** A misc clip: the self-made free version first, the regular clip as fallback. */
   private miscSources(file: string): string[] {
     return [`assets/sounds/misc/free/${file}.mp3`, `assets/sounds/misc/${file}.mp3`];

@@ -70,6 +70,10 @@ export class TeamSelectPage {
     this.router.navigateByUrl('/elite-four');
   }
 
+  goToMinigames(): void {
+    this.router.navigateByUrl('/minigames');
+  }
+
   goToTeams(): void {
     this.router.navigateByUrl('/teams');
   }

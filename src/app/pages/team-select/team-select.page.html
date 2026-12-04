@@ -61,6 +61,9 @@
       <ion-button expand="block" (click)="openChallenges()">
         {{ 'teamSelect.challenges' | translate }}
       </ion-button>
+      <ion-button expand="block" (click)="goToMinigames()">
+        {{ 'teamSelect.minigames' | translate }}
+      </ion-button>
       @if (multiplayerAvailable) {
         <ion-button expand="block" (click)="goToMultiplayer()">{{
           'teamSelect.multiplayer' | translate

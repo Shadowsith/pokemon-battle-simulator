@@ -105,6 +105,7 @@
     "startRandom": "Start random battle",
     "customBattle": "Custom battle",
     "challenges": "Challenges",
+    "minigames": "Minigames",
     "back": "Back",
     "tournament": "Tournament",
     "gymChallenge": "Gym leader challenge",
@@ -609,5 +610,46 @@
     "reset": "Reset",
     "leave": "Leave debug",
     "hpLine": "{{cur}}/{{max}} HP"
+  },
+  "minigames": {
+    "title": "Minigames",
+    "pick": "Pick your Pokémon",
+    "difficulty": "Opponents",
+    "difficulties": {
+      "easy": "Easy",
+      "normal": "Normal",
+      "hard": "Hard"
+    },
+    "start": "Let's go!",
+    "best": "Record: {{score}}",
+    "noBest": "No record yet",
+    "you": "You",
+    "go": "Go!",
+    "again": "Play again",
+    "changePick": "Change Pokémon",
+    "otherGame": "Other game",
+    "newRecord": "New record!",
+    "won": "You win!",
+    "placeOf": "Place {{place}}",
+    "controlsHold": "Controls: hold the big button (or hold Space / Enter).",
+    "controlsTap": "Controls: tap the big button as fast as you can (or Space / Enter).",
+    "hintHold": "Hold",
+    "hintTap": "Tap fast",
+    "harden": {
+      "name": "Rockfall",
+      "tagline": "Hold Harden at the right moment.",
+      "rules": "Rocks tumble down the slope. A growing shadow shows where one is about to land. Hold Harden so the rock bounces off: +1 point, +2 at the last moment. But the hardness gauge drains while you hold – when it runs empty you are briefly exhausted. A rock that hits you unprotected costs a point. Careful: pebble showers (dashed shadow) do nothing.",
+      "button": "Harden",
+      "score": "points",
+      "exhausted": "Exhausted!",
+      "perfect": "Perfect!"
+    },
+    "dynamo": {
+      "name": "Dynamo",
+      "tagline": "Tap like crazy to charge the generator.",
+      "rules": "Tap as fast as you can to charge your generator and light up the lamp tower. The charge leaks all the time – the fuller, the faster. Keep a steady pace to collect the most energy in 45 seconds.",
+      "button": "Charge!",
+      "score": "energy"
+    }
   }
 }

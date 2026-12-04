@@ -105,6 +105,7 @@
     "startRandom": "Zufälligen Kampf starten",
     "customBattle": "Benutzerdefinierter Kampf",
     "challenges": "Herausforderungen",
+    "minigames": "Minispiele",
     "back": "Zurück",
     "tournament": "Turnier",
     "gymChallenge": "Arenaleiter-Herausforderung",
@@ -609,5 +610,46 @@
     "reset": "Zurücksetzen",
     "leave": "Debug verlassen",
     "hpLine": "{{cur}}/{{max}} KP"
+  },
+  "minigames": {
+    "title": "Minispiele",
+    "pick": "Wähle dein Pokémon",
+    "difficulty": "Gegner",
+    "difficulties": {
+      "easy": "Leicht",
+      "normal": "Normal",
+      "hard": "Schwer"
+    },
+    "start": "Los geht's!",
+    "best": "Rekord: {{score}}",
+    "noBest": "Noch kein Rekord",
+    "you": "Du",
+    "go": "Los!",
+    "again": "Nochmal",
+    "changePick": "Pokémon wechseln",
+    "otherGame": "Anderes Spiel",
+    "newRecord": "Neuer Rekord!",
+    "won": "Gewonnen!",
+    "placeOf": "{{place}}. Platz",
+    "controlsHold": "Steuerung: großen Knopf gedrückt halten (oder Leertaste / Enter halten).",
+    "controlsTap": "Steuerung: großen Knopf so schnell wie möglich antippen (oder Leertaste / Enter).",
+    "hintHold": "Halten",
+    "hintTap": "Schnell tippen",
+    "harden": {
+      "name": "Steinschlag",
+      "tagline": "Halte Härtner im richtigen Moment.",
+      "rules": "Steine poltern den Hang hinunter. Ein wachsender Schatten zeigt, wo einer gleich landet. Halte Härtner, damit der Stein abprallt: +1 Punkt, im letzten Moment sogar +2. Aber die Härte-Leiste leert sich beim Halten – ist sie leer, bist du kurz erschöpft. Trifft dich ein Stein ungeschützt, verlierst du einen Punkt. Achtung: Kieselschauer (gestrichelter Schatten) tun nichts.",
+      "button": "Härtner",
+      "score": "Punkte",
+      "exhausted": "Erschöpft!",
+      "perfect": "Perfekt!"
+    },
+    "dynamo": {
+      "name": "Dynamo",
+      "tagline": "Tippe, was das Zeug hält, und lade den Generator.",
+      "rules": "Tippe so schnell du kannst, um deinen Generator aufzuladen und den Lampenturm zum Leuchten zu bringen. Die Ladung fließt ständig ab – je voller, desto schneller. Wer gleichmäßig durchhält, sammelt in 45 Sekunden die meiste Energie.",
+      "button": "Laden!",
+      "score": "Energie"
+    }
   }
 }
