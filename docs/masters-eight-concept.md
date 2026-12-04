@@ -92,9 +92,9 @@ Steven, Lance, Alain and Iris only fought the 3 vs 3 quarterfinal, so their 6-mo
 | Abilities (Libero, Serene Grace …) | not modelled | Ignore, as everywhere else. |
 | Level | always 100 | Nothing to do. |
 
-### 3.2 [Entscheidung] Gen 8 Pokémon
+### 3.2 Gen 8 Pokémon (decided: Gen 6 stand-ins)
 
-- **A (recommended): Gen 6 stand-ins.** Keep the Gen 1–6 scope from `CLAUDE.md`. Each Gen 8 Pokémon gets the closest Gen 1–6 match by role, type and the moves it used. The team sheet notes the stand-in ("im Anime: Rillaboom"). Cost: roster data only.
+- **A (chosen 2026-12-04): Gen 6 stand-ins.** Keep the Gen 1–6 scope from `CLAUDE.md`. Each Gen 8 Pokémon gets the closest Gen 1–6 match by role, type and the moves it used. The team sheet notes the stand-in ("im Anime: Rillaboom"). Cost: roster data only.
 - **B: add the 7 Gen 8 species** (and ~12 moves). Needs: dex/learnset build beyond #721, `Dex.forGen(8)` lookups for those entries, sprites/cries for #810–#887 (check whether the Showdown set offers them in the app's style), German names, 12 move animations + sounds, damage-calc checks. Much larger, and it breaks the documented scope.
 - **C: A now, B later** as an optional "Original-Teams" switch once the dex grows.
 
@@ -258,11 +258,11 @@ Built on the run infrastructure of Top-Vier and Arenaleiter; no file over 1000 l
 1. Roster data + spec (option A, Gen 6 stand-ins).
 2. `MastersEightRunService` + route + page kind config + submenu button + i18n.
 3. Battle hookup: music per member, stadium background, intro line, E2E.
-4. Optional: anime team size (3 vs 3 for fights 1–4), full-heal flag, Mega Evolution, Gen 8 species (option B/C), a free-music final theme, coop run in multiplayer (the coop run already plays Top-Vier and Arenaleiter, so a third challenge kind there).
+4. Optional: anime team size (3 vs 3 for fights 1–4), full-heal flag, Mega Evolution, Gen 8 species (option B, only if the dex scope grows), a free-music final theme, coop run in multiplayer (the coop run already plays Top-Vier and Arenaleiter, so a third challenge kind there).
 
 ## 8. Open decisions
 
-1. **Gen 8 Pokémon:** stand-ins (A, recommended), add them (B), or A now and B later (C).
+1. ~~Gen 8 Pokémon~~: decided, Gen 6 stand-ins (option A).
 2. **Name in the menu:** "Masters 8", "Masters-Acht" or "Meister-Acht".
 3. **Team size:** 6 vs 6 in every fight (recommended for phase 1) or the anime's 3 vs 3 for the first four.
 4. **Movesets:** the sets in 3.3 are a proposal; a learnset check during authoring may swap single moves.
