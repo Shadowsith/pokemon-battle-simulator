@@ -1,6 +1,6 @@
 /* Half the column gap: each connector is drawn half by the feeding pair, half by the next match. */
 $stub: 12px;
-$line: #c4ccd8;
+$line: var(--app-border-strong);
 
 :host {
   display: block;
@@ -26,7 +26,7 @@ $line: #c4ccd8;
   margin: 0 0 6px;
   font-size: 12px;
   font-weight: 700;
-  color: #666;
+  color: var(--app-muted);
   text-align: center;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -78,18 +78,18 @@ $line: #c4ccd8;
 
 .match {
   width: 100%;
-  border: 1px solid #dcdcdc;
+  border: 1px solid var(--app-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--app-surface);
   overflow: hidden;
 
   &.mine {
-    border-color: #9db6dc;
+    border-color: var(--app-hover-border);
   }
 
   &.next {
-    border-color: #3c6cb4;
-    box-shadow: 0 0 0 2px rgba(60, 108, 180, 0.25);
+    border-color: var(--app-accent);
+    box-shadow: 0 0 0 2px var(--app-accent-soft);
   }
 }
 
@@ -104,21 +104,21 @@ $line: #c4ccd8;
   background: none;
   font: inherit;
   font-size: 13px;
-  color: #333;
+  color: var(--app-text);
   text-align: left;
   cursor: pointer;
 
   & + .slot {
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--app-border);
   }
 
   &.empty {
-    color: #aaa;
+    color: var(--app-muted);
     cursor: default;
   }
 
   &.player {
-    background: #eef3fb;
+    background: var(--app-accent-soft);
   }
 
   &.winner {

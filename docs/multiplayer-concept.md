@@ -155,6 +155,7 @@ interface MultiplayerTransport {
 | PvP 2 vs 2 | 4 | doubles; each player owns one slot (a multi battle) | Each player brings 3 (the games' multi-battle rule) |
 | Coop vs NPC | 2 | multi battle: players on positions 0 / 1, against one NPC trainer (doubles) | 3 each; NPC: random roll (as many as both players bring) |
 | Coop run | 2 | Top-Vier / Arenaleiter as multi battles | 3 each; status / PP of the shared party carry over; progress kept on the host for the session |
+| Tournament | 2 | knockout bracket with NPCs; NPC matches local on each device, the final (if both reach it) PvP 1 vs 1 | Each player's lobby team, up to 6; see [tournament-concept.md](tournament-concept.md), part B |
 
 - **Engine extension for multi battles:** a side has `parties[owner]`, and each position is bound to an owner. Replacements only come from the owner's own party, and only the owner chooses targets for its slot. Doubles targeting, spread, Helping Hand, redirection and Protect are reused unchanged.
 - Coop runs use their own `CoopRun` on the host (not the single-player `TrainerRunService`, whose run is saved per device). The NPC side uses its authored team in doubles format (the existing doubles path), on the challenge's scene and music.

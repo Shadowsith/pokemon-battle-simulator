@@ -2,7 +2,7 @@
 
 **Status:**
 - Part A, single player: **implemented**. It describes the code as built.
-- Part B, multiplayer tournament: **concept, not implemented**.
+- Part B, multiplayer tournament: **implemented** (2026-12-04). Section B0 lists where the code differs from the concept below.
 
 ## Context
 The app has single fights (random / Custom Battle) and linear runs (Arenaleiter, Top-Vier). A knockout tournament adds a new mode. The player and 3/7/15 NPC trainers are placed in a bracket, which is shown as a diagram. The player fights their own matches; NPC-vs-NPC matches get an instant result. The tournament uses the same random-opponent settings as Custom Battles.
@@ -156,12 +156,33 @@ The spec (`tournament.service.spec.ts`) checks:
 
 ---
 
-# Part B: multiplayer tournament (concept)
+# Part B: multiplayer tournament
+
+## B0. As built (2026-12-04)
+The concept below was implemented with these differences and simplifications:
+- **Entrant ids** are `seat0` / `seat1` (`seatEntrantId(seat)` in `tournament.model.ts`). `TournamentEntrant` got no `seat` field.
+- **`sanitizeTournament(raw, humanIds)`** stays in `tournament.service.ts`.
+- **`TournamentRun`** (`core/multiplayer/tournament-run.ts`) names its methods `report`, `finalMatch`, `voteFinal`, `recordFinal` and `forfeit`. `state` is the `Tournament` itself; there is no busy marker, so the other device never shows "X kämpft gegen Y".
+- **No `HostSession.begin()` / `startBattle()`**:
+  - `HostSession.setTournament(state)` broadcasts the state, keeps it, and sends it to every guest the host welcomes (a reattach included).
+  - New devices are already turned away because both seats stay taken.
+  - The final is the only battle of a tournament, so the host starts it with the plain `start({ tournament, background })`.
+- **1 vs 1 modes:** `isOneVsOneMode(mode)` in `events.ts` (`'pvp-1v1'` and `'tournament'`) drives `assignmentFor` and the full teams in `emitStart`.
+- **Session lifetime:** `BattleFlowService.dispose()` does not leave the session after a final (`config.tournament`), so the hub still shows the result.
+- **Tournament end:** "Neues Turnier" was left out. The hub's end state only offers leaving the session.
+- **Shared UI:** the bracket got a `highlightId` input. The opponent display and the team sheet were extracted as `tournament-opponent` / `tournament-team-sheet`, and the panel styles as `pages/tournament/_tournament-panel.scss`.
+- **Final result:** the PvP final's result reaches the bracket from `BattleFlowService.finish()` on the host (`SessionService.recordTournamentFinal`). The E2E test does not reach the final; specs cover the start config and the vote / record logic.
 
 ## B1. Goal
-Two players on two devices (local multiplayer, `core/multiplayer/`) enter **one shared bracket** filled up with NPC trainers. Each player fights their own matches. If the two players meet in the bracket, that match is a real **PvP battle** over the existing host/guest link. The bracket, the NPC field and the results are the same on both devices.
+Two players on two devices (local multiplayer, `core/multiplayer/`) enter **one shared bracket** filled up with NPC trainers. The bracket, the NPC field and the results are the same on both devices.
 
-## B2. Decisions (proposed)
+Confirmed scope:
+- **2 players.** Exactly two human entrants (host + one guest). More players are out of scope.
+- **Parallel NPC matches.** Each player fights their own matches against NPCs at the same time as the other player. Neither waits for the other.
+- **Meeting only in the final.** The two players start in opposite halves of the bracket, so they can meet at most in the final. That match is a real **PvP battle** over the existing host/guest link.
+
+## B2. Decisions
+"Players", "Seeding" and "Human vs NPC" (parallel play) were confirmed (see B1); the other rows were implemented as proposed.
 
 | Topic | Decision | Why |
 |---|---|---|

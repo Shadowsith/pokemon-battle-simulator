@@ -11,6 +11,7 @@ import {
   WireRequest
 } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
+import type { TournamentConfig } from '../models/tournament.model';
 import { PeerId } from './transport';
 
 /**
@@ -21,7 +22,7 @@ import { PeerId } from './transport';
  * end additionally frames the bytes (framing.ts).
  */
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 // --- lobby -----------------------------------------------------------------
 
@@ -88,8 +89,26 @@ export interface LeaveMessage {
   t: 'leave';
 }
 
+/** Tournament: this seat wants to fight its open match (the final: the host starts it once both did). */
+export interface TournamentFightMessage {
+  v: number;
+  t: 'tournamentFight';
+  round: number;
+  index: number;
+}
+/** Tournament: the outcome of this seat's NPC match, played on its own device. */
+export interface TournamentReportMessage {
+  v: number;
+  t: 'tournamentReport';
+  round: number;
+  index: number;
+  won: boolean;
+}
+
 export type ClientMessage =
   | HelloMessage
+  | TournamentFightMessage
+  | TournamentReportMessage
   | SetTeamMessage
   | ReadyMessage
   | RematchMessage
@@ -119,6 +138,8 @@ export interface LobbyMessage {
   seats: LobbySeat[];
   /** Coop run: the challenge and region. */
   run?: CoopRunChoice;
+  /** Tournament: the host's settings (size, opponent rules). */
+  tournament?: TournamentConfig;
 }
 export interface TeamRejectedMessage {
   v: number;
@@ -160,7 +181,15 @@ export interface RunStateMessage {
   carry: unknown;
 }
 
+/** Tournament: the whole tournament (entrants + bracket), sent after every change; the guest sanitizes it. */
+export interface TournamentStateMessage {
+  v: number;
+  t: 'tournament';
+  state: unknown;
+}
+
 export type HostMessage =
+  | TournamentStateMessage
   | WelcomeMessage
   | RejectMessage
   | LobbyMessage
@@ -202,6 +231,8 @@ const str = (x: unknown): x is string => typeof x === 'string';
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const bool = (x: unknown): x is boolean => typeof x === 'boolean';
 const arr = Array.isArray;
+
+const MODES: readonly MultiplayerMode[] = ['pvp-1v1', 'pvp-2v2', 'coop', 'coop-run', 'tournament'];
 
 const SLOT_REF = /^[po][01]$/;
 const isSlotRef = (x: unknown): x is SlotRef => str(x) && SLOT_REF.test(x);
@@ -329,7 +360,7 @@ function guardMessage(raw: unknown): Message | null {
     case 'reject':
       return str(raw['reason']) ? (msg as RejectMessage) : null;
     case 'lobby':
-      return (raw['mode'] === 'pvp-1v1' || raw['mode'] === 'pvp-2v2' || raw['mode'] === 'coop' || raw['mode'] === 'coop-run') &&
+      return MODES.includes(raw['mode'] as MultiplayerMode) &&
         (raw['format'] === 'singles' || raw['format'] === 'doubles') &&
         arr(raw['seats']) &&
         raw['seats'].every(isLobbySeat)
@@ -349,6 +380,12 @@ function guardMessage(raw: unknown): Message | null {
       return num(raw['seq']) && 'view' in raw ? (msg as SnapshotMessage) : null;
     case 'ping':
       return num(raw['seq']) ? (msg as PingMessage) : null;
+    case 'tournament':
+      return 'state' in raw ? (msg as TournamentStateMessage) : null;
+    case 'tournamentFight':
+      return num(raw['round']) && num(raw['index']) ? (msg as TournamentFightMessage) : null;
+    case 'tournamentReport':
+      return num(raw['round']) && num(raw['index']) && bool(raw['won']) ? (msg as TournamentReportMessage) : null;
     case 'runState':
       return 'run' in raw && 'carry' in raw ? (msg as RunStateMessage) : null;
     default:

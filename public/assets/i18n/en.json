@@ -360,7 +360,8 @@
       "pvp-1v1": "PvP 1 vs 1",
       "pvp-2v2": "PvP 2 vs 2",
       "coop": "Coop vs NPC",
-      "coop-run": "Coop challenge"
+      "coop-run": "Coop challenge",
+      "tournament": "Tournament"
     },
     "coopNote": "You team up in a double battle against an NPC trainer. Each of you brings the first 3 Pokémon of your team.",
     "partnerTakenOver": "The connection to {{name}} was lost – the AI takes over.",
@@ -375,6 +376,15 @@
       "next": "Fight {{n}} of {{total}} won! On to the next trainer.",
       "won": "Challenge complete – all {{total}} trainers defeated!",
       "lost": "The challenge is over (fight {{n}} of {{total}})."
+    },
+    "tournament": {
+      "note": "Knockout tournament against random NPC trainers. You start in different halves and play your NPC matches at the same time, each on your own device. You can meet in the final at the earliest. Teams are healed before every match.",
+      "perTeam": "{{count}} Pokémon per NPC",
+      "waitFinal": "Waiting for {{name}} to start the final …",
+      "waitOpponent": "Waiting for {{name}} …",
+      "spectating": "You can keep following the tournament.",
+      "leaveHost": "Leave session (ends the tournament)",
+      "needTwo": "Doubles needs 2 Pokémon per team."
     }
   },
   "transfer": {

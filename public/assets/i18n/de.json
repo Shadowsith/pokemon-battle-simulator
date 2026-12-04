@@ -360,7 +360,8 @@
       "pvp-1v1": "PvP 1 gegen 1",
       "pvp-2v2": "PvP 2 gegen 2",
       "coop": "Koop gegen NPC",
-      "coop-run": "Koop-Herausforderung"
+      "coop-run": "Koop-Herausforderung",
+      "tournament": "Turnier"
     },
     "coopNote": "Ihr kämpft zu zweit im Doppelkampf gegen einen NPC-Trainer. Jeder bringt die ersten 3 Pokémon seines Teams mit.",
     "partnerTakenOver": "Die Verbindung zu {{name}} ist abgebrochen – die KI übernimmt.",
@@ -375,6 +376,15 @@
       "next": "Kampf {{n}} von {{total}} gewonnen! Weiter zum nächsten Trainer.",
       "won": "Herausforderung gemeistert – alle {{total}} Trainer besiegt!",
       "lost": "Die Herausforderung ist vorbei (Kampf {{n}} von {{total}})."
+    },
+    "tournament": {
+      "note": "K.-o.-Turnier gegen zufällige NPC-Trainer. Ihr startet in verschiedenen Hälften und spielt eure Kämpfe gegen NPCs gleichzeitig, jeder auf seinem Gerät. Ihr könnt euch höchstens im Finale begegnen. Vor jedem Kampf wird geheilt.",
+      "perTeam": "{{count}} Pokémon pro NPC",
+      "waitFinal": "Warte, bis {{name}} das Finale startet …",
+      "waitOpponent": "Warte auf {{name}} …",
+      "spectating": "Du kannst das Turnier weiter verfolgen.",
+      "leaveHost": "Session verlassen (beendet das Turnier)",
+      "needTwo": "Doppelkampf braucht 2 Pokémon pro Team."
     }
   },
   "transfer": {

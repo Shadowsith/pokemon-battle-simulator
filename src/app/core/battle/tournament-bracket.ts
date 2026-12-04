@@ -28,15 +28,28 @@ const STRENGTH_EXPONENT = 4;
 export class TournamentBracket {
   private constructor(private readonly _rounds: TournamentMatch[][]) {}
 
-  /** Shuffled bracket; `ids.length` must be a power of two (>= 2). */
-  static create(ids: readonly string[], rng: Rng = Math.random): TournamentBracket {
+  /**
+   * Shuffled bracket; `ids.length` must be a power of two (>= 2). Up to two
+   * `apart` ids are placed in opposite halves (a random slot in each), so they
+   * can meet in the final at the earliest.
+   */
+  static create(ids: readonly string[], rng: Rng = Math.random, apart: readonly string[] = []): TournamentBracket {
     const n = ids.length;
     if (n < 2 || (n & (n - 1)) !== 0) throw new Error(`bracket size must be a power of two, got ${n}`);
-    const order = [...ids];
-    for (let i = order.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [order[i], order[j]] = [order[j], order[i]];
-    }
+    if (apart.length > 2 || apart.some((id) => !ids.includes(id))) throw new Error('apart: at most two known ids');
+    const shuffle = <T>(list: T[]): T[] => {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      return list;
+    };
+    const rest = shuffle(ids.filter((id) => !apart.includes(id)));
+    const order: (string | null)[] = new Array(n).fill(null);
+    apart.forEach((id, half) => {
+      order[half * (n / 2) + Math.floor(rng() * (n / 2))] = id;
+    });
+    for (let i = 0; i < n; i++) if (order[i] === null) order[i] = rest.shift()!;
     const rounds: TournamentMatch[][] = [];
     for (let size = n / 2; size >= 1; size /= 2) {
       rounds.push(Array.from({ length: size }, () => ({ a: null, b: null, winner: null })));
@@ -112,20 +125,37 @@ export class TournamentBracket {
 
   /**
    * Gives every open match of `round` an instant result, weighted by team
-   * strength. Matches involving `except` (the player) are left alone.
+   * strength. Matches involving an id in `except` (the human players) are left alone.
    */
-  resolveRound(round: number, strength: (id: string) => number, rng: Rng = Math.random, except?: string): void {
+  resolveRound(
+    round: number,
+    strength: (id: string) => number,
+    rng: Rng = Math.random,
+    except: ReadonlySet<string> = new Set()
+  ): void {
     this._rounds[round]?.forEach((m, index) => {
-      if (m.winner !== null || m.a === null || m.b === null || m.a === except || m.b === except) return;
+      if (m.winner !== null || m.a === null || m.b === null || except.has(m.a) || except.has(m.b)) return;
       const sa = Math.max(1, strength(m.a)) ** STRENGTH_EXPONENT;
       const sb = Math.max(1, strength(m.b)) ** STRENGTH_EXPONENT;
       this.record(round, index, rng() < sa / (sa + sb) ? m.a : m.b);
     });
   }
 
-  /** Resolves every remaining match, round by round (after the player is out). */
-  resolveAll(strength: (id: string) => number, rng: Rng = Math.random): void {
-    for (let round = 0; round < this._rounds.length; round++) this.resolveRound(round, strength, rng);
+  /**
+   * Resolves every match whose two entrants are known, round by round, except
+   * those involving `except`. With an empty set the bracket ends with a champion.
+   */
+  resolveAll(strength: (id: string) => number, rng: Rng = Math.random, except: ReadonlySet<string> = new Set()): void {
+    for (let round = 0; round < this._rounds.length; round++) this.resolveRound(round, strength, rng, except);
+  }
+
+  /** Who knocked `id` out (the winner of the match `id` lost), or null while `id` is still in. */
+  knockedOutBy(id: string): string | null {
+    for (const round of this._rounds) {
+      const m = round.find((x) => x.winner !== null && x.winner !== id && (x.a === id || x.b === id));
+      if (m) return m.winner;
+    }
+    return null;
   }
 
   /** The tournament winner once the final is decided, else null. */

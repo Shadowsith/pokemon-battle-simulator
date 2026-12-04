@@ -8,12 +8,14 @@ import {
   MULTI_TEAM_SIZE,
   MultiplayerMode,
   SeatAssignment,
+  isOneVsOneMode,
   WireAnswer,
   WireRequest,
   teamPreviewOf
 } from '../battle/engine/events';
 import { randomSeed } from '../battle/engine/rng';
 import { TeamPokemon } from '../models/team.model';
+import type { TournamentConfig } from '../models/tournament.model';
 import {
   AckMessage,
   ClientMessage,
@@ -32,6 +34,8 @@ import {
   SnapshotMessage,
   StartMessage,
   TeamRejectedMessage,
+  TournamentFightMessage,
+  TournamentReportMessage,
   WelcomeMessage,
   decodeMessage,
   encodeMessage
@@ -86,6 +90,14 @@ export interface SessionOptions {
   turnSeconds?: number;
   /** Host, coop run: the challenge and region, shown in the lobby. */
   run?: CoopRunChoice;
+  /** Host, tournament: the settings, shown in the lobby. */
+  tournament?: TournamentConfig;
+}
+
+/** A tournament message from a seat, forwarded by the host. */
+export interface SeatTournamentMessage {
+  seat: number;
+  msg: TournamentFightMessage | TournamentReportMessage;
 }
 
 export interface SeatState {
@@ -287,7 +299,7 @@ export abstract class MultiplayerSession {
 
 /** Where seat `seat` fights for a mode (1 vs 1: one owner per side, pos null). */
 export function assignmentFor(mode: MultiplayerMode, seat: number, name: string, avatarId: string): SeatAssignment {
-  if (mode === 'pvp-1v1') {
+  if (isOneVsOneMode(mode)) {
     return { seat, side: seat === 0 ? 'player' : 'opponent', pos: null, name, avatarId, npc: false };
   }
   // Multi battles: seats 0/1 on the player side, 2/3 on the opponent side.
@@ -321,6 +333,11 @@ export class HostSession extends MultiplayerSession {
   private started = false;
   /** The current battle's NPC / field / run leg (kept for a rematch). */
   private extras: StartExtras = {};
+  /** Tournament: the latest state, resent to a guest that (re)joins. */
+  private tournamentState: unknown = null;
+  private readonly tournamentSub = new Subject<SeatTournamentMessage>();
+  /** Tournament messages from the guests' seats. */
+  readonly tournament$: Observable<SeatTournamentMessage> = this.tournamentSub.asObservable();
 
   constructor(opts: SessionOptions) {
     super({ ...opts, role: 'host' });
@@ -390,6 +407,12 @@ export class HostSession extends MultiplayerSession {
       case 'rematch':
         this.onRematch(msg, from);
         break;
+      case 'tournamentFight':
+      case 'tournamentReport': {
+        const seat = this.seatByPeer(from);
+        if (seat) this.tournamentSub.next({ seat: seat.seat, msg });
+        break;
+      }
       case 'command':
         this.commandsSub.next(msg);
         break;
@@ -442,6 +465,7 @@ export class HostSession extends MultiplayerSession {
     this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'welcome', sessionId: this.sessionId, seat: seat.seat });
     this.markConnected(from);
     this.broadcastLobby();
+    if (this.tournamentState !== null) this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'tournament', state: this.tournamentState });
     if (this.started && reattached) this.sendCatchUp(from);
   }
 
@@ -547,7 +571,8 @@ export class HostSession extends MultiplayerSession {
       mode: this.mode,
       format: this.format,
       seats,
-      ...(this.opts.run ? { run: this.opts.run } : {})
+      ...(this.opts.run ? { run: this.opts.run } : {}),
+      ...(this.opts.tournament ? { tournament: this.opts.tournament } : {})
     };
   }
 
@@ -609,10 +634,11 @@ export class HostSession extends MultiplayerSession {
       seats: this.seatList.map((s) => assignmentFor(this.mode, s.seat, s.name, s.avatarId)),
       // Multi battles: each player brings their first three.
       teams: Object.fromEntries(
-        this.seatList.map((s) => [s.seat, this.mode === 'pvp-1v1' ? s.team! : s.team!.slice(0, MULTI_TEAM_SIZE)])
+        this.seatList.map((s) => [s.seat, isOneVsOneMode(this.mode) ? s.team! : s.team!.slice(0, MULTI_TEAM_SIZE)])
       ),
       ...(this.extras.npc ? { npc: this.extras.npc } : {}),
-      ...(this.extras.run ? { run: this.extras.run } : {})
+      ...(this.extras.run ? { run: this.extras.run } : {}),
+      ...(this.extras.tournament ? { tournament: this.extras.tournament } : {})
     };
     const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', config };
     this.broadcastMsg(msg);
@@ -639,6 +665,17 @@ export class HostSession extends MultiplayerSession {
     this.sendMsg(peer, { v: PROTOCOL_VERSION, t: 'snapshot', seq, view });
   }
 
+  /** Tournament: broadcast the new state (and keep it for guests that join or reattach later). */
+  setTournament(state: unknown): void {
+    this.tournamentState = state;
+    this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'tournament', state });
+  }
+
+  /** A seat's validated team (the host's tournament rolls around the lobby teams). */
+  teamOf(seat: number): TeamPokemon[] | null {
+    return this.seats.get(seat)?.team ?? null;
+  }
+
   sendRunState(run: unknown, carry: unknown): void {
     this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'runState', run, carry });
   }
@@ -655,6 +692,9 @@ export class ClientSession extends MultiplayerSession {
   /** Sent in every hello, so the host recognizes this device when it reconnects. */
   private readonly clientId = `cl-${Math.random().toString(36).slice(2, 10)}`;
   readonly joined$: Observable<WelcomeMessage>;
+  private readonly tournamentSub = new Subject<unknown>();
+  /** Tournament: each state the host sends (unchecked; the caller sanitizes it). */
+  readonly tournament$: Observable<unknown> = this.tournamentSub.asObservable();
 
   constructor(opts: SessionOptions) {
     super({ ...opts, role: 'client' });
@@ -763,6 +803,9 @@ export class ClientSession extends MultiplayerSession {
       case 'snapshot':
         this.snapshotSub.next(msg);
         break;
+      case 'tournament':
+        this.tournamentSub.next(msg.state);
+        break;
       case 'leave':
         this.declareLost(this.hostPeerId());
         break;
@@ -788,6 +831,16 @@ export class ClientSession extends MultiplayerSession {
 
   sendAck(seq: number): void {
     this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'ack', seq });
+  }
+
+  /** Tournament: this seat wants to fight its open match. */
+  sendTournamentFight(round: number, index: number): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'tournamentFight', round, index });
+  }
+
+  /** Tournament: the outcome of this seat's NPC match. */
+  sendTournamentReport(round: number, index: number, won: boolean): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'tournamentReport', round, index, won });
   }
 }
 

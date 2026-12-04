@@ -19,7 +19,7 @@
                       type="button"
                       class="slot"
                       [class.empty]="!e"
-                      [class.player]="id === playerId"
+                      [class.player]="id === highlightId()"
                       [class.winner]="m.winner !== null && m.winner === id"
                       [class.loser]="m.winner !== null && m.winner !== id"
                       [disabled]="!e"

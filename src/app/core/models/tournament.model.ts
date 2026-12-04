@@ -58,6 +58,11 @@ export interface Tournament {
 /** Id of the player's entrant. */
 export const PLAYER_ENTRANT_ID = 'player';
 
+/** Multiplayer tournament: the entrant id of a session seat ("seat0" / "seat1"). */
+export function seatEntrantId(seat: number): string {
+  return `seat${seat}`;
+}
+
 /** Translation key for a round's label, counted back from the final (`n` = round + 1 for the generic case). */
 export function roundLabelKey(round: number, roundCount: number): string {
   switch (roundCount - round) {

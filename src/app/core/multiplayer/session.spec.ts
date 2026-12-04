@@ -5,6 +5,7 @@ import { LobbyMessage, PROTOCOL_VERSION, encodeMessage } from './protocol';
 import { LoopbackNetwork, LoopbackTransport } from './loopback-transport';
 import { CoopRun } from './coop-run';
 import { ClientSession, HostSession } from './session';
+import { defaultTournamentConfig } from '../models/tournament.model';
 
 const APP = '1.0.0';
 const legalMoves = async (speciesId: string) =>
@@ -206,6 +207,55 @@ describe('multiplayer session over loopback', () => {
     expect(config.teams[1]).toEqual(team);
     await host.close();
     await client.close();
+  });
+
+  it('tournament: settings in the lobby, the state reaches the guest (also after a reattach), guest messages reach the host, the final is 1 vs 1 with full teams', async () => {
+    const config = { ...defaultTournamentConfig(), size: 4 as const };
+    const { network, host, client, info } = await setup({ mode: 'tournament', tournament: config });
+    const lobbies: LobbyMessage[] = [];
+    client.lobby$.subscribe((l) => lobbies.push(l));
+    await client.join();
+    await sleep(0);
+    expect(lobbies.at(-1)?.mode).toBe('tournament');
+    expect(lobbies.at(-1)?.tournament?.size).toBe(4);
+
+    const states: unknown[] = [];
+    client.tournament$.subscribe((s) => states.push(s));
+    host.setTournament({ round: 1 });
+    await sleep(0);
+    expect(states).toEqual([{ round: 1 }]);
+
+    const fromGuest: string[] = [];
+    host.tournament$.subscribe(({ seat, msg }) => fromGuest.push(`${seat}:${msg.t}`));
+    client.sendTournamentReport(0, 1, true);
+    client.sendTournamentFight(1, 0);
+    await sleep(0);
+    expect(fromGuest).toEqual(['1:tournamentReport', '1:tournamentFight']);
+
+    // A guest that rejoins with the same device id gets the latest state.
+    const again = makeClient(network, info, { name: 'Gast', avatarId: 'blue' });
+    (again as unknown as { clientId: string }).clientId = (client as unknown as { clientId: string }).clientId;
+    const resent: unknown[] = [];
+    again.tournament$.subscribe((s) => resent.push(s));
+    await again.join();
+    await sleep(0);
+    expect(resent).toEqual([{ round: 1 }]);
+
+    await host.setLocalTeam([...team, ...team, ...team, ...team]);
+    again.setTeam([...team, ...team, ...team, ...team]);
+    await sleep(0);
+    again.setReady(true);
+    await sleep(0);
+    const final = host.start({ tournament: { round: 1, index: 0 } });
+    expect(final.tournament).toEqual({ round: 1, index: 0 });
+    expect(final.seats.map((s) => [s.seat, s.side, s.pos])).toEqual([
+      [0, 'player', null],
+      [1, 'opponent', null]
+    ]);
+    expect(final.teams[0].length).toBe(4);
+    await host.close();
+    await client.close();
+    await again.close();
   });
 
   it('host seat is ready once its team is valid (the host has no ready toggle)', async () => {

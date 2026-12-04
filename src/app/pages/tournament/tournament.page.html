@@ -24,15 +24,7 @@
         <div class="t-panel">
           @if (opponent(); as o) {
             <p class="panel-line">{{ 'tournament.vs' | translate: { round: nextRoundLabel() } }}</p>
-            <div class="opponent">
-              <img class="opponent-avatar" [appTrainerImage]="o.trainerId" [alt]="o.name" />
-              <strong>{{ o.name }}</strong>
-            </div>
-            <div class="mon-row">
-              @for (mon of o.team; track $index) {
-                <img [src]="spritePath(mon.speciesNum)" [alt]="mon.name" [title]="mon.name" />
-              }
-            </div>
+            <app-tournament-opponent [entrant]="o" />
             <ion-button
               expand="block"
               [disabled]="!teamService.activeReady()"
@@ -117,24 +109,6 @@
 
   <!-- ---------- entrant team sheet ---------- -->
   @if (shown(); as e) {
-    <div class="sheet-overlay" (click)="shownId.set(null)">
-      <div class="sheet" (click)="$event.stopPropagation()">
-        <div class="sheet-head">
-          <img [appTrainerImage]="e.trainerId" [alt]="e.name" width="48" height="48" />
-          <strong>{{ e.name }}</strong>
-          <button type="button" class="cb-btn" (click)="shownId.set(null)">
-            {{ 'tournament.close' | translate }}
-          </button>
-        </div>
-        <ul class="sheet-list">
-          @for (mon of e.team; track $index) {
-            <li>
-              <img [src]="spritePath(mon.speciesNum)" [alt]="mon.name" width="56" height="56" />
-              <span>{{ mon.name }}</span>
-            </li>
-          }
-        </ul>
-      </div>
-    </div>
+    <app-tournament-team-sheet [entrant]="e" (closed)="shownId.set(null)" />
   }
 </ion-content>

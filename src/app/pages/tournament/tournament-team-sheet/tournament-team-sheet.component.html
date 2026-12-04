@@ -1,0 +1,20 @@
+@let e = entrant();
+<div class="sheet-overlay" (click)="closed.emit()">
+  <div class="sheet" (click)="$event.stopPropagation()">
+    <div class="sheet-head">
+      <img [appTrainerImage]="e.trainerId" [alt]="e.name" width="48" height="48" />
+      <strong>{{ e.name }}</strong>
+      <button type="button" class="cb-btn" (click)="closed.emit()">
+        {{ 'tournament.close' | translate }}
+      </button>
+    </div>
+    <ul class="sheet-list">
+      @for (mon of e.team; track $index) {
+        <li>
+          <img [src]="spritePath(mon.speciesNum)" [alt]="mon.name" width="56" height="56" />
+          <span>{{ mon.name }}</span>
+        </li>
+      }
+    </ul>
+  </div>
+</div>

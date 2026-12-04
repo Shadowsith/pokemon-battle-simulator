@@ -138,7 +138,12 @@ export interface SeatAssignment {
   npc: boolean;
 }
 
-export type MultiplayerMode = 'pvp-1v1' | 'pvp-2v2' | 'coop' | 'coop-run';
+export type MultiplayerMode = 'pvp-1v1' | 'pvp-2v2' | 'coop' | 'coop-run' | 'tournament';
+
+/** Battles with one player per side, each with their whole team (PvP 1 vs 1, a tournament final). */
+export function isOneVsOneMode(mode: MultiplayerMode): boolean {
+  return mode === 'pvp-1v1' || mode === 'tournament';
+}
 
 /** Pokémon each player brings into a multi battle (coop, 2 vs 2), as in the games. */
 export const MULTI_TEAM_SIZE = 3;
@@ -197,6 +202,14 @@ export interface EngineConfig {
   npc?: NpcTrainer;
   /** Coop run: this fight's place in the run. */
   run?: CoopRunLeg;
+  /** Tournament: the bracket match this PvP battle decides. */
+  tournament?: TournamentMatchRef;
+}
+
+/** A match in a multiplayer tournament's bracket. */
+export interface TournamentMatchRef {
+  round: number;
+  index: number;
 }
 
 /** Coop modes: both players on the player side, against an NPC. */

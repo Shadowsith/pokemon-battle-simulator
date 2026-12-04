@@ -170,7 +170,8 @@ export class BattleFlowService {
     this.dom.stopMusic();
     this.subs.unsubscribe();
     this.battleSubs.unsubscribe();
-    if (this.link) void this.session.leave();
+    // A tournament final hands back to the hub, which keeps the session (and the bracket) alive.
+    if (this.link && !this.link.config.tournament) void this.session.leave();
   }
 
   /** Dismiss the intro and fight it out. */
@@ -323,6 +324,11 @@ export class BattleFlowService {
     if (this.link?.host && this.link.config.run && s.phase() === 'result') {
       const won = s.outcome() === 'win';
       this.session.recordRunOutcome(this.link.config.run.index, won, won ? this.setup.snapshotRunCarry() : null);
+    }
+    // Tournament final host: the bracket records the winner.
+    const final = this.link?.host ? this.link.config.tournament : undefined;
+    if (final && s.phase() === 'result') {
+      this.session.recordTournamentFinal(final.round, final.index, s.outcome() === 'win');
     }
     this.local.cancel();
     s.isAnimating.set(false);

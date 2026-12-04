@@ -13,7 +13,7 @@ import { MultiplayerTransport, PeerEvent, PeerId, PeerMessage, SessionInfo } fro
  * frame (4-byte length + payload, framing.ts), reassembled per peer here.
  */
 
-const MODES: readonly MultiplayerMode[] = ['pvp-1v1', 'pvp-2v2', 'coop', 'coop-run'];
+const MODES: readonly MultiplayerMode[] = ['pvp-1v1', 'pvp-2v2', 'coop', 'coop-run', 'tournament'];
 const FORMATS: readonly BattleFormat[] = ['singles', 'doubles'];
 /** A DNS-SD TXT entry holds at most 255 bytes; names are cut well below. */
 const MAX_NAME_CHARS = 60;

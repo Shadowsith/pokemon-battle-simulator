@@ -12,7 +12,9 @@
     <p class="mp-error">{{ err }}</p>
   }
 
-  @if (session.phase() === 'idle') {
+  @if (session.tournament()) {
+    <app-tournament-hub (left)="leave()" />
+  } @else if (session.phase() === 'idle') {
     <p class="mp-note">
       {{ 'multiplayer.idleNote' | translate }}
     </p>
@@ -27,6 +29,7 @@
       <ion-select-option value="pvp-1v1">{{ 'multiplayer.mode.pvp-1v1' | translate }}</ion-select-option>
       <ion-select-option value="coop">{{ 'multiplayer.mode.coop' | translate }}</ion-select-option>
       <ion-select-option value="coop-run">{{ 'multiplayer.mode.coop-run' | translate }}</ion-select-option>
+      <ion-select-option value="tournament">{{ 'multiplayer.mode.tournament' | translate }}</ion-select-option>
     </ion-select>
 
     @if (mode() === 'coop-run') {
@@ -52,7 +55,30 @@
         }
       </ion-select>
     }
-    @if (mode() !== 'pvp-1v1') {
+    @if (mode() === 'tournament') {
+      <p class="mp-note">{{ 'multiplayer.tournament.note' | translate }}</p>
+      <section class="cb-section">
+        <span class="cb-label">{{ 'tournament.entrants' | translate }}</span>
+        <div class="cb-segment">
+          @for (size of tournamentSizes; track size) {
+            <button
+              type="button"
+              class="seg-btn"
+              [class.active]="tournamentConfig().size === size"
+              (click)="setTournamentSize(size)"
+            >
+              {{ 'tournament.sizes' | translate: { count: size } }}
+            </button>
+          }
+        </div>
+      </section>
+      <app-opponent-rules
+        [rules]="tournamentConfig()"
+        [canDouble]="canDouble()"
+        [countLabel]="'tournament.perTeam' | translate"
+        (rulesChange)="setTournamentRules($event)"
+      />
+    } @else if (mode() !== 'pvp-1v1') {
       <p class="mp-note">{{ (mode() === 'coop-run' ? 'multiplayer.coopRunNote' : 'multiplayer.coopNote') | translate }}</p>
     } @else {
       <ion-select
@@ -91,11 +117,15 @@
     }}</ion-button>
   }
 
-  @if (session.phase() === 'lobby') {
+  @if (session.phase() === 'lobby' && !session.tournament()) {
     @if (session.lobby(); as lobby) {
       <p class="mp-note">{{ formatLabel(lobby.format) }} · {{ session.modeLabel(lobby.mode) }}</p>
       @if (lobby.run; as run) {
         <p class="mp-note">{{ runLabel(run) }}</p>
+      }
+      @if (lobby.tournament; as tc) {
+        <p class="mp-note">{{ tournamentLabel(tc) }}</p>
+        <p class="mp-note">{{ 'multiplayer.tournament.note' | translate }}</p>
       }
       @if (lobby.mode === 'coop' || lobby.mode === 'coop-run') {
         <p class="mp-note">
@@ -158,7 +188,7 @@
           {{ 'multiplayer.turnTimer' | translate }}
         </ion-button>
         <ion-button expand="block" [disabled]="busy() || !session.canStart()" (click)="start()">{{
-          'multiplayer.startBattle' | translate
+          (lobby.mode === 'tournament' ? 'tournament.start' : 'multiplayer.startBattle') | translate
         }}</ion-button>
       }
     }
@@ -167,7 +197,7 @@
     }}</ion-button>
   }
 
-  @if (session.phase() === 'battle') {
+  @if (session.phase() === 'battle' && !session.tournament()) {
     <p class="mp-note">
       {{ 'multiplayer.battleNote' | translate }}
     </p>

@@ -170,7 +170,8 @@ export class BattleSetupService {
 
   /** Singles or doubles for this battle. Doubles needs 2+ Pokémon in the player's team. */
   private pickFormat(): BattleFormat {
-    if (this.state.debug || this.state.playerTeam().length < 2) return 'singles';
+    const size = this.tournament?.team?.length ?? this.state.playerTeam().length;
+    if (this.state.debug || size < 2) return 'singles';
     if (this.customBattle) return this.customBattle.format;
     if (this.tournament) return this.tournament.config.format;
     if (this.challenge) return this.challenge.svc.run()?.format ?? 'singles';
@@ -327,8 +328,10 @@ export class BattleSetupService {
       team.map((p) => ({ ...p, currentHp: p.maxHp, status: freshStatus(), boosts: freshBoosts() }))
     );
     s.activeOpponent.set(s.initialActive(s.opponentTeam().length));
-    s.playerTeam.set(s.derivePlayerTeam());
-    s.playerMovesets.set(s.derivePlayerMovesets());
+    // A multiplayer tournament's NPC match uses the team locked in the lobby.
+    const own = this.tournament?.team;
+    s.playerTeam.set(s.derivePlayerTeam(own));
+    s.playerMovesets.set(s.derivePlayerMovesets(own));
     s.owners = { player: null, opponent: null };
     s.ppSides = { player: true, opponent: false };
     s.activePlayer.set(s.initialActive(s.playerTeam().length));

@@ -1,5 +1,5 @@
 import { BattleBackground, background, sceneForGymType, timeOfDay } from '../battle/battle-background';
-import { CoopChallenge, CoopRunChoice, CoopRunLeg, NpcTrainer } from '../battle/engine/events';
+import { CoopChallenge, CoopRunChoice, CoopRunLeg, NpcTrainer, TournamentMatchRef } from '../battle/engine/events';
 import { ELITE_FOUR_REGIONS } from '../models/elite-four.model';
 import { GYM_REGIONS } from '../models/gym-leader.model';
 import type { GymLeader, RunMember, RunRegion } from '../models/trainer-run.model';
@@ -10,11 +10,12 @@ export function coopRunRegions(challenge: CoopChallenge): RunRegion[] {
   return (challenge === 'gyms' ? GYM_REGIONS : ELITE_FOUR_REGIONS).filter((r) => r.available && r.members.length);
 }
 
-/** What the host starts a battle with besides the seats: the NPC, the field and a run's leg. */
+/** What the host starts a battle with besides the seats: the NPC, the field, a run's leg or a tournament match. */
 export interface StartExtras {
   npc?: NpcTrainer;
   background?: BattleBackground;
   run?: CoopRunLeg;
+  tournament?: TournamentMatchRef;
 }
 
 /**

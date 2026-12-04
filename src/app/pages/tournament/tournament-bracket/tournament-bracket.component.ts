@@ -29,9 +29,9 @@ export class TournamentBracketComponent {
   readonly entrants = input.required<readonly TournamentEntrant[]>();
   /** The player's open match ("round:index"), highlighted. */
   readonly nextKey = input<string | null>(null);
+  /** The entrant whose path is highlighted (this device's player). */
+  readonly highlightId = input<string>(PLAYER_ENTRANT_ID);
   readonly entrantSelected = output<string>();
-
-  readonly playerId = PLAYER_ENTRANT_ID;
 
   private readonly byId = computed(() => new Map(this.entrants().map((e) => [e.id, e] as const)));
 
@@ -54,7 +54,7 @@ export class TournamentBracketComponent {
   }
 
   isPlayerMatch(m: Readonly<TournamentMatch>): boolean {
-    return m.a === PLAYER_ENTRANT_ID || m.b === PLAYER_ENTRANT_ID;
+    return m.a === this.highlightId() || m.b === this.highlightId();
   }
 
   select(id: string | null): void {

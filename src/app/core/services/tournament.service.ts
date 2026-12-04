@@ -12,6 +12,7 @@ import {
   clampTournamentConfig,
   isTournamentSize
 } from '../models/tournament.model';
+import type { TeamPokemon } from '../models/team.model';
 import { DamageCalcService } from './damage-calc.service';
 import { NpcPokemon, NpcTeamService } from './npc-team.service';
 import { SettingsService } from './settings.service';
@@ -19,10 +20,23 @@ import { TrainerRosterService } from './trainer-roster.service';
 
 const STORE_KEY = 'pbs.tournament';
 
-/** The fight handed to the battle screen. */
+/** The fight handed to the battle screen (single player or a multiplayer tournament's NPC match). */
 export interface TournamentFight {
   opponent: TournamentEntrant;
   config: TournamentConfig;
+  /** Multiplayer: the team locked in the lobby; absent = the active team. */
+  team?: TeamPokemon[];
+  /** Called with the outcome when the player presses "Weiter". */
+  report(won: boolean): void;
+  /** Page the result screen returns to. */
+  returnRoute: string;
+}
+
+/** A human entrant to roll a field around. */
+export interface HumanEntrant {
+  id: string;
+  name: string;
+  trainerId: string;
 }
 
 /**
@@ -78,10 +92,21 @@ export class TournamentService {
   /** Rolls the NPC field and starts a fresh tournament. */
   async create(config: TournamentConfig): Promise<void> {
     const cfg = clampTournamentConfig(config);
-    const npcCount = cfg.size - 1;
-    const playerAvatar = this.settings.trainerAvatar();
+    const player: HumanEntrant = { id: PLAYER_ENTRANT_ID, name: 'Du', trainerId: this.settings.trainerAvatar() };
+    const entrants = await this.rollEntrants(cfg, [player]);
+    const bracket = TournamentBracket.create(entrants.map((e) => e.id));
+    this.set({ config: cfg, entrants, rounds: bracket.toJSON(), status: 'active', lostTo: null });
+  }
+
+  /**
+   * The humans plus `size − humans` rolled NPC trainers (distinct sprites
+   * other than the humans' avatars, unique names, fixed teams and strengths).
+   */
+  async rollEntrants(config: TournamentConfig, humans: readonly HumanEntrant[]): Promise<TournamentEntrant[]> {
+    const cfg = clampTournamentConfig(config);
+    const npcCount = cfg.size - humans.length;
     const [sprites, teams] = await Promise.all([
-      this.pickSprites(npcCount, playerAvatar),
+      this.pickSprites(npcCount, humans.map((h) => h.trainerId)),
       Promise.all(Array.from({ length: npcCount }, () => this.rollTeam(cfg)))
     ]);
 
@@ -100,23 +125,22 @@ export class TournamentService {
         strength: this.teamStrength(team)
       };
     });
-    const player: TournamentEntrant = {
-      id: PLAYER_ENTRANT_ID,
-      name: 'Du',
-      trainerId: playerAvatar,
-      isPlayer: true,
-      team: [],
-      strength: 0
-    };
-    const entrants = [player, ...npcs];
-    const bracket = TournamentBracket.create(entrants.map((e) => e.id));
-    this.set({ config: cfg, entrants, rounds: bracket.toJSON(), status: 'active', lostTo: null });
+    const people: TournamentEntrant[] = humans.map((h) => ({ ...h, isPlayer: true, team: [], strength: 0 }));
+    return [...people, ...npcs];
   }
 
-  setPending(): void {
+  /** Stores the fight the battle screen takes next; without one, the single-player tournament's next match. */
+  setPending(fight?: TournamentFight): void {
+    if (fight) {
+      this.pending = fight;
+      return;
+    }
     const t = this._tournament();
     const opponent = this.currentOpponent();
-    this.pending = t && opponent ? { opponent, config: t.config } : null;
+    this.pending =
+      t && opponent
+        ? { opponent, config: t.config, report: (won) => this.recordOutcome(won), returnRoute: this.route }
+        : null;
   }
 
   takePending(): TournamentFight | null {
@@ -140,7 +164,7 @@ export class TournamentService {
 
     bracket.record(ref.round, ref.index, won ? PLAYER_ENTRANT_ID : opponentId);
     if (won) {
-      bracket.resolveRound(ref.round, strength, Math.random, PLAYER_ENTRANT_ID);
+      bracket.resolveRound(ref.round, strength, Math.random, new Set([PLAYER_ENTRANT_ID]));
     } else {
       bracket.resolveAll(strength);
     }
@@ -160,15 +184,15 @@ export class TournamentService {
 
   // --- rolling --------------------------------------------------------
 
-  /** `count` distinct trainer sprites other than the player's. */
-  private async pickSprites(count: number, exclude: string): Promise<string[]> {
-    const pool = (await this.roster.all()).filter((id) => id !== exclude);
+  /** `count` distinct trainer sprites other than the humans' avatars. */
+  private async pickSprites(count: number, exclude: readonly string[]): Promise<string[]> {
+    const pool = (await this.roster.all()).filter((id) => !exclude.includes(id));
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
     // Tiny pools (missing manifest) repeat sprites rather than leave gaps.
-    return Array.from({ length: count }, (_, i) => pool[i % Math.max(1, pool.length)] ?? exclude);
+    return Array.from({ length: count }, (_, i) => pool[i % Math.max(1, pool.length)] ?? exclude[0]);
   }
 
   /** One NPC party; drops the type rules if they yield nothing (rare mono types). */
@@ -221,8 +245,11 @@ export class TournamentService {
   }
 }
 
-/** Reads a stored tournament; null if anything structural is broken. */
-export function sanitizeTournament(v: unknown): Tournament | null {
+/**
+ * Reads a stored (or, in multiplayer, received) tournament; null if anything
+ * structural is broken. `humanIds` are the entrants without an NPC team.
+ */
+export function sanitizeTournament(v: unknown, humanIds: readonly string[] = [PLAYER_ENTRANT_ID]): Tournament | null {
   if (!v || typeof v !== 'object') return null;
   const t = v as Record<string, unknown>;
   const c = (t['config'] ?? {}) as Record<string, unknown>;
@@ -230,11 +257,11 @@ export function sanitizeTournament(v: unknown): Tournament | null {
   const config: TournamentConfig = clampTournamentConfig({ ...sanitizeRules(c), size: c['size'] });
 
   if (!Array.isArray(t['entrants'])) return null;
-  const entrants = (t['entrants'] as unknown[]).map(sanitizeEntrant);
+  const entrants = (t['entrants'] as unknown[]).map((e) => sanitizeEntrant(e, humanIds));
   if (entrants.length !== config.size || entrants.some((e) => e === null)) return null;
   const list = entrants as TournamentEntrant[];
   const ids = new Set(list.map((e) => e.id));
-  if (ids.size !== list.length || !ids.has(PLAYER_ENTRANT_ID)) return null;
+  if (ids.size !== list.length || !humanIds.every((id) => ids.has(id))) return null;
 
   const bracket = TournamentBracket.from(t['rounds'], ids);
   if (!bracket || 2 ** bracket.roundCount !== config.size) return null;
@@ -249,7 +276,7 @@ export function sanitizeTournament(v: unknown): Tournament | null {
   };
 }
 
-function sanitizeEntrant(v: unknown): TournamentEntrant | null {
+function sanitizeEntrant(v: unknown, humanIds: readonly string[]): TournamentEntrant | null {
   if (!v || typeof v !== 'object') return null;
   const e = v as Record<string, unknown>;
   if (typeof e['id'] !== 'string' || typeof e['name'] !== 'string' || typeof e['trainerId'] !== 'string') {
@@ -257,7 +284,7 @@ function sanitizeEntrant(v: unknown): TournamentEntrant | null {
   }
   const team = Array.isArray(e['team']) ? (e['team'] as unknown[]).map(sanitizeMon) : [];
   if (team.some((m) => m === null)) return null;
-  const isPlayer = e['id'] === PLAYER_ENTRANT_ID;
+  const isPlayer = humanIds.includes(e['id']);
   if (!isPlayer && !team.length) return null;
   return {
     id: e['id'],

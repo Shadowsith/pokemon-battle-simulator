@@ -3,7 +3,6 @@ import { Router, RouterLink } from '@angular/router';
 import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
-import { frontSpritePath } from '../../core/models/pokemon.model';
 import type { RandomOpponentRules } from '../../core/models/custom-battle.model';
 import {
   TOURNAMENT_SIZES,
@@ -18,13 +17,14 @@ import { TeamService } from '../../core/services/team.service';
 import { TournamentService } from '../../core/services/tournament.service';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
 import { TournamentBracketComponent } from './tournament-bracket/tournament-bracket.component';
-import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
+import { TournamentOpponentComponent } from './tournament-opponent/tournament-opponent.component';
+import { TournamentTeamSheetComponent } from './tournament-team-sheet/tournament-team-sheet.component';
 
 /** Tournament mode: settings, then the bracket with the player's next match. */
 @Component({
   selector: 'app-tournament',
   standalone: true,
-  imports: [TrainerImageDirective, 
+  imports: [
     IonContent,
     IonButton,
     IonIcon,
@@ -32,6 +32,8 @@ import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.
     TranslatePipe,
     OpponentRulesComponent,
     TournamentBracketComponent,
+    TournamentOpponentComponent,
+    TournamentTeamSheetComponent,
   ],
   templateUrl: './tournament.page.html',
   styleUrl: './tournament.page.scss',
@@ -43,7 +45,6 @@ export class TournamentPage {
   readonly svc = inject(TournamentService);
 
   readonly sizes = TOURNAMENT_SIZES;
-  readonly spritePath = frontSpritePath;
 
   readonly config = signal<TournamentConfig>(defaultTournamentConfig());
   /** True while the NPC teams are being rolled. */

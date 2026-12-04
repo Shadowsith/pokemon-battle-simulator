@@ -5,6 +5,8 @@ import {
   TranslateNoOpLoader,
 } from '@ngx-translate/core';
 import { DexDataService } from '../services/dex-data.service';
+import { defaultTournamentConfig, TournamentEntrant } from '../models/tournament.model';
+import { HumanEntrant, TournamentService } from '../services/tournament.service';
 import { SessionService } from './session.service';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -82,6 +84,53 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
     expect(b.startConfig()).toBeTruthy();
     expect(b.startConfig()?.seats.length).toBe(2);
     expect(b.startConfig()?.teams[1].length).toBe(1);
+  });
+
+  it('tournament: after both local NPC matches the final starts as a battle on both devices', async () => {
+    const tournaments = TestBed.inject(TournamentService);
+    // Two fixed NPCs instead of rolled teams.
+    spyOn(tournaments, 'rollEntrants').and.callFake(async (_cfg, humans: readonly HumanEntrant[]) => [
+      ...humans.map((h): TournamentEntrant => ({ ...h, isPlayer: true, team: [], strength: 0 })),
+      ...[0, 1].map(
+        (i): TournamentEntrant => ({
+          id: `npc${i}`,
+          name: `NPC ${i}`,
+          trainerId: 'lass',
+          isPlayer: false,
+          team: [{ speciesNum: 6, name: 'Glurak', types: ['Fire', 'Flying'], moves: ['tackle'], item: null }],
+          strength: 500,
+        }),
+      ),
+    ]);
+    await a.host('tournament', 'singles', undefined, undefined, { ...defaultTournamentConfig(), size: 4 });
+    b.startDiscovery();
+    await sleep(1200);
+    await b.join(b.discovered()[0]);
+    b.setReady(true);
+    await sleep(100);
+    await a.start();
+    await sleep(100);
+    expect(a.tournamentSeat()?.kind).toBe('fight');
+    expect(b.tournamentSeat()?.kind).toBe('fight');
+
+    // Each device plays its semi-final locally: the battle page asks the session for a battle (there is none) and wins.
+    for (const svc of [a, b]) {
+      expect(svc.fightTournament()).toBeTrue();
+      expect(svc.takeBattle()).toBeNull();
+      tournaments.takePending()!.report(true);
+      await sleep(100);
+    }
+    const final = a.tournamentSeat();
+    expect(final?.kind === 'fight' && final.final).toBeTrue();
+
+    // Both ask for the final: it starts, and both devices have a battle to open.
+    expect(a.fightTournament()).toBeFalse();
+    expect(b.fightTournament()).toBeFalse();
+    await sleep(100);
+    expect(a.phase()).toBe('battle');
+    expect(b.startConfig()?.tournament).toEqual({ round: 1, index: 0 });
+    expect(a.hasPendingBattle()).toBeTrue();
+    expect(b.hasPendingBattle()).toBeTrue();
   });
 
   it('reports a rejection when joining a full session', async () => {

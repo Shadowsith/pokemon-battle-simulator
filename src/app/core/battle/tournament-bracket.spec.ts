@@ -50,10 +50,36 @@ describe('TournamentBracket', () => {
 
   it('never resolves the excepted entrant\'s match', () => {
     const b = TournamentBracket.create(ids(8), seeded(4));
-    b.resolveRound(0, () => 500, seeded(5), 'e0');
+    b.resolveRound(0, () => 500, seeded(5), new Set(['e0']));
     const mine = b.openMatch('e0');
     expect(mine?.round).toBe(0);
     expect(b.rounds[0].filter((m) => m.winner !== null).length).toBe(3);
+  });
+
+  it('puts two apart ids in opposite halves', () => {
+    for (const n of [4, 8, 16]) {
+      for (let seed = 0; seed < 20; seed++) {
+        const order = TournamentBracket.create(ids(n), seeded(seed), ['e0', 'e1']).rounds[0].flatMap((m) => [m.a, m.b]);
+        expect(new Set(order).size).toBe(n);
+        expect(order.indexOf('e0')).toBeLessThan(n / 2);
+        expect(order.indexOf('e1')).toBeGreaterThanOrEqual(n / 2);
+      }
+    }
+  });
+
+  it('resolveAll leaves the excepted entrants\' matches open and reports who knocked out whom', () => {
+    const b = TournamentBracket.create(ids(8), seeded(11), ['e0', 'e1']);
+    const humans = new Set(['e0', 'e1']);
+    b.resolveAll(() => 500, seeded(12), humans);
+    expect(b.openMatch('e0')?.round).toBe(0);
+    expect(b.openMatch('e1')?.round).toBe(0);
+    expect(b.rounds[0].filter((m) => m.winner !== null).length).toBe(2);
+    expect(b.rounds[1].every((m) => m.winner === null)).toBe(true);
+    const r = b.openMatch('e0')!;
+    const foe = r.match.a === 'e0' ? r.match.b! : r.match.a!;
+    expect(b.knockedOutBy('e0')).toBeNull();
+    b.record(r.round, r.index, foe);
+    expect(b.knockedOutBy('e0')).toBe(foe);
   });
 
   it('gives repeatable results for the same seed', () => {

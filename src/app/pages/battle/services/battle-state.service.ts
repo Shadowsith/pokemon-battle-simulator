@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MOVE_LIBRARY, Move } from '../../../core/models/move.model';
 import { BattlePokemon } from '../../../core/models/pokemon.model';
-import { isBattleReady } from '../../../core/models/team.model';
+import { TeamPokemon, isBattleReady } from '../../../core/models/team.model';
 import { SlotPos } from '../../../core/battle/battle-format';
 import { BattleBackground } from '../../../core/battle/battle-background';
 import { BattleState } from '../../../core/battle/engine/battle-state';
@@ -80,20 +80,23 @@ export class BattleStateService extends BattleState {
     this.opponentMovesets.set([fallbackOpponentMoves(this.moveNameFor)]);
   }
 
-  /** The player's built team at full health (or the prototype trio when none is ready). */
-  derivePlayerTeam(): BattlePokemon[] {
-    return derivePlayerTeam(this.teamService.activeTeam()?.pokemon ?? [], (d) => this.hp(d), this.nameFor);
+  /** The player's built team (default: the active one) at full health (or the prototype trio when none is ready). */
+  derivePlayerTeam(built: TeamPokemon[] = this.activeMons()): BattlePokemon[] {
+    return derivePlayerTeam(built, (d) => this.hp(d), this.nameFor);
   }
 
   /** The player's built picks per party slot, or the whole library when no team is
    *  selected (move-animation testing). */
-  derivePlayerMovesets(): Move[][] {
-    const built = this.teamService.activeTeam()?.pokemon ?? [];
+  derivePlayerMovesets(built: TeamPokemon[] = this.activeMons()): Move[][] {
     if (!isBattleReady(built)) {
       const library = MOVE_LIBRARY.map((m) => ({ ...m, name: this.moveNameFor(m.showdownId, m.name) }));
       return this.playerTeam().map(() => library);
     }
     return built.map((mon) => movesByIds(mon.moves, this.moveNameFor));
+  }
+
+  private activeMons(): TeamPokemon[] {
+    return this.teamService.activeTeam()?.pokemon ?? [];
   }
 
   /** Show `line` as the prompt until the next log line (null clears it). */

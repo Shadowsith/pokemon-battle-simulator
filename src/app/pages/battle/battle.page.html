@@ -50,6 +50,9 @@
           <ion-button (click)="continueRun()">{{
             'battle.result.continue' | translate
           }}</ion-button>
+        } @else if (inTournamentFinal) {
+          <p class="trainer-text">{{ logText() }}</p>
+          <ion-button (click)="toTournamentHub()">{{ 'battle.result.continue' | translate }}</ion-button>
         } @else if (coopRun(); as run) {
           <p class="trainer-text">{{ logText() }}</p>
           <p class="trainer-text run-result">

@@ -6,7 +6,18 @@ import { BattleFormat } from '../../core/battle/battle-format';
 import { CoopChallenge, CoopRunChoice } from '../../core/battle/engine/events';
 import { coopRunRegions } from '../../core/multiplayer/coop-run';
 import { frontSpritePath } from '../../core/models/pokemon.model';
+import type { RandomOpponentRules } from '../../core/models/custom-battle.model';
+import {
+  TOURNAMENT_SIZES,
+  TournamentConfig,
+  TournamentSize,
+  clampTournamentConfig,
+  defaultTournamentConfig,
+} from '../../core/models/tournament.model';
 import { LanguageService } from '../../core/services/language.service';
+import { TeamService } from '../../core/services/team.service';
+import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
+import { TournamentHubComponent } from './tournament-hub/tournament-hub.component';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { SessionService } from '../../core/multiplayer/session.service';
 import { SessionInfo } from '../../core/multiplayer/transport';
@@ -21,7 +32,17 @@ import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.
 @Component({
   selector: 'app-multiplayer',
   standalone: true,
-  imports: [TrainerImageDirective, IonContent, IonButton, IonSelect, IonSelectOption, ItemIconComponent, TranslatePipe],
+  imports: [
+    TrainerImageDirective,
+    IonContent,
+    IonButton,
+    IonSelect,
+    IonSelectOption,
+    ItemIconComponent,
+    TranslatePipe,
+    OpponentRulesComponent,
+    TournamentHubComponent,
+  ],
   templateUrl: './multiplayer.page.html',
   styleUrl: './multiplayer.page.scss',
 })
@@ -29,12 +50,18 @@ export class MultiplayerPage implements OnInit {
   private readonly router = inject(Router);
   private readonly nav = inject(NavController);
   private readonly lang = inject(LanguageService);
+  private readonly teams = inject(TeamService);
   readonly session = inject(SessionService);
 
   readonly spritePath = frontSpritePath;
   readonly format = signal<BattleFormat>('singles');
-  /** PvP 1 vs 1, or coop: both players together against an NPC / through a run (doubles, 3 Pokémon each). */
-  readonly mode = signal<'pvp-1v1' | 'coop' | 'coop-run'>('pvp-1v1');
+  /** PvP 1 vs 1, coop (both players together against an NPC / through a run), or a knockout tournament. */
+  readonly mode = signal<'pvp-1v1' | 'coop' | 'coop-run' | 'tournament'>('pvp-1v1');
+  /** Tournament: bracket size and opponent rules, chosen by the host. */
+  readonly tournamentConfig = signal<TournamentConfig>(defaultTournamentConfig());
+  readonly tournamentSizes = TOURNAMENT_SIZES;
+  /** Doubles needs at least two Pokémon in the host's active team (the guest's is checked at the start). */
+  readonly canDouble = computed(() => (this.teams.activeTeam()?.pokemon.length ?? 0) >= 2);
   /** Coop run: Top-Vier or the gym leaders, and the region. */
   readonly challenge = signal<CoopChallenge>('elite-four');
   readonly regionId = signal('kanto');
@@ -59,7 +86,12 @@ export class MultiplayerPage implements OnInit {
     this.busy.set(true);
     try {
       const run: CoopRunChoice = { challenge: this.challenge(), regionId: this.regionId() };
-      await this.session.host(this.mode(), this.format(), this.turnTimer() ? 60 : undefined, run);
+      const t = this.tournamentConfig();
+      const tournament = clampTournamentConfig({
+        ...t,
+        format: t.format === 'doubles' && this.canDouble() ? 'doubles' : 'singles',
+      });
+      await this.session.host(this.mode(), this.format(), this.turnTimer() ? 60 : undefined, run, tournament);
     } catch (e) {
       this.session.setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -83,7 +115,7 @@ export class MultiplayerPage implements OnInit {
 
   setMode(ev: Event): void {
     const value = (ev as CustomEvent<{ value: string }>).detail.value;
-    if (value === 'pvp-1v1' || value === 'coop' || value === 'coop-run') this.mode.set(value);
+    if (value === 'pvp-1v1' || value === 'coop' || value === 'coop-run' || value === 'tournament') this.mode.set(value);
   }
 
   setChallenge(ev: Event): void {
@@ -102,6 +134,21 @@ export class MultiplayerPage implements OnInit {
   runLabel(run: CoopRunChoice): string {
     const region = coopRunRegions(run.challenge).find((r) => r.id === run.regionId);
     return `${this.lang.t(`multiplayer.challenge.${run.challenge}`)} · ${region?.label ?? run.regionId}`;
+  }
+
+  setTournamentSize(size: TournamentSize): void {
+    this.tournamentConfig.update((c) => ({ ...c, size }));
+  }
+
+  setTournamentRules(rules: RandomOpponentRules): void {
+    this.tournamentConfig.update((c) => clampTournamentConfig({ ...c, ...rules }));
+  }
+
+  /** Lobby line of a tournament: entrants and Pokémon per NPC team. */
+  tournamentLabel(c: TournamentConfig): string {
+    return `${this.lang.t('tournament.sizes', { count: c.size })} · ${this.lang.t('multiplayer.tournament.perTeam', {
+      count: c.opponentCount,
+    })}`;
   }
 
   toggleReady(): void {

@@ -9,7 +9,6 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { TournamentService } from '../../core/services/tournament.service';
 import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
 import '../../shared/icons';
 import { Move } from '../../core/models/move.model';
@@ -106,7 +105,6 @@ export class BattlePage implements OnInit, OnDestroy {
   opponentPanelRef!: ElementRef<HTMLElement>;
 
   private readonly router = inject(Router);
-  private readonly tournament = inject(TournamentService);
   private readonly settings = inject(SettingsService);
   private readonly teamService = inject(TeamService);
   private readonly animation = inject(MoveAnimationService);
@@ -126,6 +124,8 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly inCustomBattle = this.setup.customBattle !== null;
   /** A run leg or tournament match: the result screen hands back to that mode's page. */
   readonly inRunBattle = this.setup.challenge !== null || this.setup.tournament !== null;
+  /** A multiplayer tournament final: the result screen hands back to the tournament hub. */
+  readonly inTournamentFinal = !!this.setup.multiplayer?.config.tournament;
   /** A multiplayer battle: no rematch, the result screen leads back out. */
   readonly inMultiplayer = this.setup.multiplayer !== null;
   /** Multiplayer: false once the peer crossed the grace period (banner during the wait). */
@@ -390,6 +390,11 @@ export class BattlePage implements OnInit, OnDestroy {
     this.session.rematch();
   }
 
+  /** Tournament final over: back to the multiplayer hub, which shows the bracket's result. */
+  toTournamentHub(): void {
+    this.router.navigateByUrl('/multiplayer');
+  }
+
   toTeamSelect(): void {
     this.router.navigateByUrl('/team-select');
   }
@@ -397,9 +402,10 @@ export class BattlePage implements OnInit, OnDestroy {
   /** Run leg / tournament match over: report the outcome and hand back to that mode's page. */
   continueRun(): void {
     const won = this.outcome() === 'win';
-    if (this.setup.tournament) {
-      this.tournament.recordOutcome(won);
-      this.router.navigateByUrl(this.tournament.route);
+    const fight = this.setup.tournament;
+    if (fight) {
+      fight.report(won);
+      this.router.navigateByUrl(fight.returnRoute);
       return;
     }
     const challenge = this.setup.challenge;

@@ -37,7 +37,9 @@ describe('protocol codec', () => {
       { v: PROTOCOL_VERSION, t: 'command', requestId: 'r3', answer: { kind: 'pick', partyIdx: 1 } },
       { v: PROTOCOL_VERSION, t: 'command', requestId: 'r4', answer: { kind: 'forfeit' } },
       { v: PROTOCOL_VERSION, t: 'ack', seq: 12 },
-      { v: PROTOCOL_VERSION, t: 'pong' }
+      { v: PROTOCOL_VERSION, t: 'pong' },
+      { v: PROTOCOL_VERSION, t: 'tournamentFight', round: 2, index: 0 },
+      { v: PROTOCOL_VERSION, t: 'tournamentReport', round: 0, index: 3, won: false }
     ];
     for (const m of msgs) expect(roundTrip(m)).toEqual(m);
   });
@@ -93,7 +95,10 @@ describe('protocol codec', () => {
       },
       { v: PROTOCOL_VERSION, t: 'snapshot', seq: 30, view: { hp: [] } },
       { v: PROTOCOL_VERSION, t: 'ping', seq: 3 },
-      { v: PROTOCOL_VERSION, t: 'runState', run: { a: 1 }, carry: null }
+      { v: PROTOCOL_VERSION, t: 'runState', run: { a: 1 }, carry: null },
+      { v: PROTOCOL_VERSION, t: 'tournament', state: { entrants: [], rounds: [] } },
+      { v: PROTOCOL_VERSION, t: 'lobby', mode: 'tournament', format: 'doubles', seats: [] },
+      { v: PROTOCOL_VERSION, t: 'start', config: { ...config, mode: 'tournament', tournament: { round: 2, index: 0 } } }
     ];
     for (const m of msgs) expect(roundTrip(m)).toEqual(m);
   });
@@ -102,6 +107,7 @@ describe('protocol codec', () => {
     expect(decodeMessage(new TextEncoder().encode('not json'))).toBeNull();
     expect(decodeMessage(new TextEncoder().encode('{"v":999,"t":"ping"}'))).toBeNull();
     expect(decodeMessage(new TextEncoder().encode('{"v":1,"t":"explode"}'))).toBeNull();
+    expect(decodeMessage(new TextEncoder().encode('{"v":1,"t":"ping","seq":1}'))).toBeNull(); // protocol v1 apps
     expect(decodeMessage(new TextEncoder().encode('[]'))).toBeNull();
   });
 
@@ -116,5 +122,8 @@ describe('protocol codec', () => {
     expect(bad('welcome', { sessionId: 's', seat: 'one' })).toBeNull();
     expect(bad('lobby', { mode: 'pvp-1v1', format: 'triples', seats: [] })).toBeNull();
     expect(bad('ack', {})).toBeNull();
+    expect(bad('tournamentReport', { round: 0, index: 1 })).toBeNull();
+    expect(bad('tournamentFight', { round: '1', index: 0 })).toBeNull();
+    expect(bad('tournament', {})).toBeNull();
   });
 });

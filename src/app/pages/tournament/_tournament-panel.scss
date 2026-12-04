@@ -1,0 +1,36 @@
+/* Next-match / end-state panel shared by the tournament page and the multiplayer tournament hub. */
+
+.t-panel {
+  max-width: 640px;
+  margin: 18px auto 0;
+  padding: 16px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+
+  &.win {
+    border-color: var(--app-success-border);
+    background: var(--app-success-soft);
+  }
+
+  &.loss {
+    border-color: var(--app-danger-border);
+    background: var(--app-danger-soft);
+  }
+}
+
+.panel-headline {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.panel-line {
+  margin: 0;
+  font-size: 14px;
+  color: var(--app-label);
+}
