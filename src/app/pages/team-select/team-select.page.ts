@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonContent, IonButton } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -26,6 +26,9 @@ export class TeamSelectPage {
   /** Local multiplayer exists in the native apps and in dev builds (two tabs). */
   readonly multiplayerAvailable = SessionService.available();
 
+  /** Which menu the hub shows: the main menu or the "Herausforderungen" submenu. */
+  readonly menu = signal<'main' | 'challenges'>('main');
+
   readonly spritePath = frontSpritePath;
   readonly slotIndexes = [0, 1, 2, 3, 4, 5];
 
@@ -38,6 +41,14 @@ export class TeamSelectPage {
   readonly avatarLabel = computed(
     () => TRAINER_AVATARS.find((a) => a.id === this.settings.trainerAvatar())?.label ?? '',
   );
+
+  openChallenges(): void {
+    this.menu.set('challenges');
+  }
+
+  closeChallenges(): void {
+    this.menu.set('main');
+  }
 
   startBattle(): void {
     this.router.navigateByUrl('/battle');
