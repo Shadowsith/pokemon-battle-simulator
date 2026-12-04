@@ -1,6 +1,6 @@
 # Technical concept: Minigames ("Minispiele")
 
-**Status:** plan only, nothing implemented.
+**Status:** phases 1 and 2 implemented (framework, Dynamo, Steinschlag, pages, highscores, sounds). Open: section 9, phase 3 and later. Where the implementation differs from the first plan, the text below says so ("Implemented:").
 
 ## Context
 Next to the battle modes, the app gets a small arcade corner: short party games that last 30–60 seconds, four Pokémon side by side, one of them played by the player, three by NPCs, with a winner podium at the end. The feel is that of the classic console party minigames from the Stadium era: one simple button mechanic, readable at a glance, a loud countdown, a short round, instant ranking.
@@ -30,7 +30,7 @@ The minigames have **nothing to do with the battle logic**. They do not use `cor
 - Decoys (late in the round): a pebble shower that looks like a rock but does nothing; bracing for it only wastes gauge.
 - Highest score wins; ties share the place.
 
-**Pokémon pool (Gen 1–6, all learn Härtner):** Safcon (Metapod), Kokuna (Kakuna), Schaloko (Silcoon), Panekon (Cascoon), Purmel (Spewpa), Shelgon, Muschas (Shellder), Kleinstein (Geodude) – final list in the game config.
+**Pokémon pool (Gen 1–6, all learn Härtner):** Safcon (Metapod), Kokuna (Kakuna), Schaloko (Silcoon), Panekon (Cascoon), Puponcho (Spewpa), Kleinstein (Geodude), Kabuto – checked against the Gen 6 learnsets (Shelgon and Shellder do not learn Härtner and were dropped). The list lives in `harden-config.ts`.
 
 **Visuals:** hard state = grey metallic tint + slight `scaleY(0.94)` squash + an outline glow; hit = translate shake + dust particles; rock = an `FxGlyphs`-style rock element falling straight down its lane. New SVG backdrop "Geröllhang" from `scripts/build-backgrounds.mjs`.
 
@@ -181,10 +181,12 @@ Styles: a shared `_minigame-stage.scss` partial for the four-lane layout (2×2 o
 - **Cries:** the existing cries for the pick screen and the winner.
 - **Music:** one original upbeat minigame theme via `scripts/free-music/build.py` (recipe in the generation module it fits, theme id `minigame`), played with `playMusicTrack`. Until it exists the page runs without music (the audio service is a no-op for missing files).
 - **Backgrounds:** two new SVG scenes, `geroellhang` and `kraftwerk`, drawn by `scripts/build-backgrounds.mjs` (recipes in `scripts/backgrounds/`). They are only used by the minigame views, not by `battle-background`.
+  *Implemented:* for now both scenes are pure CSS gradients in the view components (slope with boulders, power-plant grid); the SVG scenes stay a polish step.
 
 ## 5. Persistence and settings
 - `pbs.minigameScores`: per game id the best score, the date and the species, plus the count of wins. Sanitized on load (unknown game ids dropped).
 - New settings in `SettingsService`: NPC difficulty for minigames (Leicht / Normal / Schwer, default Normal). Sound and music follow the existing audio settings.
+  *Implemented:* the difficulty is chosen on the intro screen and stored with the last picked species in `pbs.minigamePrefs` (`MinigameScoreService`), not in the settings page.
 
 ## 6. i18n
 New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `minigames.title`, `minigames.start`, `minigames.again`, `minigames.otherGame`, `minigames.countdownGo`, `minigames.place.{1..4}`, `minigames.newRecord`, and per game `minigames.<id>.{name,rules,button,…}` (e.g. `minigames.harden.exhausted` = "Erschöpft!", `minigames.dynamo.button` = "Laden!").
@@ -203,9 +205,9 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 - E2E smoke (`e2e/`): start page → Minispiele → Dynamo → start → (clock sped up in test mode) → podium shown.
 
 ## 9. Phases
-1. **Framework + Dynamo:** `core/minigames/` base, clock, rng, NPC brain, `DynamoGame`, list + play pages, menu button, highscores, tests. Dynamo first because it has the fewest moving parts (no falling objects).
-2. **Steinschlag:** `HardenGame`, its view, `geroellhang` background, sound recipes.
-3. **Polish:** minigame theme music, `kraftwerk` background, difficulty setting, podium fanfare.
+1. **Framework + Dynamo:** done.
+2. **Steinschlag:** done (view with CSS background, sound recipes in `scripts/move-sounds/recipes/minigames.mjs`).
+3. **Polish (open):** minigame theme music via `scripts/free-music/build.py`, SVG backgrounds `geroellhang` / `kraftwerk`, gamepad input.
 4. **Later:** hot-seat 2 players, more games from 1.3, multiplayer over sessions, a "Minispiel-Cup" (several games in a row, points per placement).
 
 ## 10. Decisions

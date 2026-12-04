@@ -1,0 +1,101 @@
+import { MoveSfx } from '../move-sfx.mjs';
+import { env } from '../track.mjs';
+
+/**
+ * Minigame sounds (docs/minigames-concept.md, section 4), rendered as
+ * `mg_<id>` into assets/sounds/misc/free/ and played by
+ * `AudioService.playMinigameSfx(id)`. Original GBA-style gestures, no samples.
+ */
+export const MINIGAMES = {
+  /** Countdown beep (3, 2, 1). */
+  mg_count: () => {
+    const s = new MoveSfx(0.25, 0x3c01);
+    s.pulse(0, 0.16, { freq: () => 880, gain: env.decay(0.45, 1.2), duty: 0.5 });
+    return s;
+  },
+
+  /** "Los!": higher, longer beep with a bright chord tail. */
+  mg_go: () => {
+    const s = new MoveSfx(0.7, 0x3c02);
+    s.pulse(0, 0.32, { freq: () => 1760, gain: env.decay(0.45, 0.8), duty: 0.5 });
+    s.chord(0.05, 0.55, [84, 88, 91, 96], { rate: 0.03, gain: 0.2, voice: 'pulse' });
+    return s;
+  },
+
+  /** A rock starts to tumble down: a falling whistle with a little grit. */
+  mg_rock_fall: () => {
+    const s = new MoveSfx(0.6, 0x3c03);
+    s.pulse(0, 0.55, { freq: (u) => 1400 * Math.pow(0.45, u), gain: (u) => 0.16 * Math.min(1, u * 6) * (1 - 0.5 * u), duty: 0.125 });
+    s.noise(0, 0.5, { clock: (u) => 3000 - 1500 * u, gain: (u) => 0.06 * Math.sin(Math.PI * u) });
+    return s;
+  },
+
+  /** Rock bounces off a hardened shell: metallic clonk. */
+  mg_block: () => {
+    const s = new MoveSfx(0.4, 0x3c04);
+    s.noise(0, 0.04, { clock: () => 14000, gain: env.decay(0.4, 1), short: true });
+    s.pulse(0, 0.25, { freq: () => 620, gain: env.decay(0.35, 2.5), duty: 0.25 });
+    s.pulse(0, 0.2, { freq: () => 1487, gain: env.decay(0.2, 3), duty: 0.125 });
+    return s;
+  },
+
+  /** Perfect brace: the clonk plus a rising sparkle jingle. */
+  mg_perfect: () => {
+    const s = new MoveSfx(0.7, 0x3c05);
+    s.noise(0, 0.04, { clock: () => 15000, gain: env.decay(0.4, 1), short: true });
+    s.pulse(0, 0.22, { freq: () => 700, gain: env.decay(0.3, 2.5), duty: 0.25 });
+    s.arpeggio(0.06, [84, 88, 91, 96], 0.05, { gain: 0.24, duty: 0.25 });
+    s.sparkle(0.1, 0.45, 6, { lo: 3500, hi: 6500, gain: 0.12 });
+    return s;
+  },
+
+  /** Rock hits a soft Pokémon: dull thud and a small falling squeak. */
+  mg_hit: () => {
+    const s = new MoveSfx(0.5, 0x3c06);
+    s.thud(0, 0.6, 0.8);
+    s.pulse(0.08, 0.2, { freq: (u) => 900 * Math.pow(0.5, u), gain: env.decay(0.18, 1.5), duty: 0.5 });
+    return s;
+  },
+
+  /** Härte-Leiste empty: a tired descending "bwoop". */
+  mg_exhausted: () => {
+    const s = new MoveSfx(0.6, 0x3c07);
+    s.wave(0, 0.5, { freq: (u) => 520 * Math.pow(0.4, u), gain: env.decay(0.35, 1) });
+    return s;
+  },
+
+  /** A lamp of the tower lights up: short soft blip. */
+  mg_lamp: () => {
+    const s = new MoveSfx(0.12, 0x3c08);
+    s.pulse(0, 0.07, { freq: () => 1320, gain: env.decay(0.22, 1.5), duty: 0.25 });
+    return s;
+  },
+
+  /** Top lamp reached: electric zap plus a bright ding. */
+  mg_top_lamp: () => {
+    const s = new MoveSfx(0.6, 0x3c09);
+    s.noise(0, 0.15, { clock: (u) => 8000 + 6000 * Math.sin(40 * u), gain: env.attackDecay(0.25, 0.1) });
+    s.pulse(0.02, 0.4, { freq: () => 2093, gain: env.decay(0.3, 1.2), duty: 0.5 });
+    s.sparkle(0.02, 0.3, 5, { lo: 3000, hi: 6000, gain: 0.12 });
+    return s;
+  },
+
+  /** Round over: two-tone referee whistle. */
+  mg_whistle: () => {
+    const s = new MoveSfx(0.8, 0x3c0a);
+    const trill = (u) => 1 + 0.03 * Math.sin(2 * Math.PI * 28 * u);
+    s.pulse(0, 0.22, { freq: (u) => 2400 * trill(u), gain: (u) => 0.3 * Math.min(1, u * 10), duty: 0.5 });
+    s.pulse(0.26, 0.45, { freq: (u) => 2400 * trill(u), gain: env.decay(0.3, 0.8), duty: 0.5 });
+    return s;
+  },
+
+  /** Podium: a short original victory phrase. */
+  mg_fanfare: () => {
+    const s = new MoveSfx(1.6, 0x3c0b);
+    s.arpeggio(0, [72, 76, 79], 0.11, { gain: 0.3, duty: 0.5 });
+    s.arpeggio(0.36, [84], 0.6, { gain: 0.32, duty: 0.5, hold: 0.6 });
+    s.chord(0.36, 1.1, [72, 76, 79, 84], { rate: 0.035, gain: 0.18, voice: 'wave' });
+    s.arpeggio(0.36, [48], 0.8, { gain: 0.25, duty: 0.5, voice: 'wave', hold: 0.8 });
+    return s;
+  },
+};

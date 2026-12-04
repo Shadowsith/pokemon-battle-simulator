@@ -1,0 +1,126 @@
+@use '../minigame-stage';
+
+.plant {
+  @include minigame-stage.stage;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 2px, transparent 2px 40px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.04) 0 2px, transparent 2px 40px),
+    linear-gradient(180deg, #1d2338 0%, #2b3352 65%, #3a3f4f 66%, #262a35 100%);
+}
+
+.lane {
+  @include minigame-stage.lane;
+
+  &.flash {
+    animation: flash 0.5s ease-out;
+  }
+}
+
+@keyframes flash {
+  from { background: rgba(255, 240, 140, 0.5); }
+}
+
+.tower {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding-bottom: 6px;
+}
+
+.lamp {
+  width: 26px;
+  flex: 0 1 18px;
+  min-height: 8px;
+  border-radius: 6px;
+  background: #3b4157;
+  border: 1px solid #555d7a;
+  transition: background 80ms, box-shadow 80ms;
+
+  &.on {
+    background: #ffe36b;
+    border-color: #fff4b0;
+    box-shadow: 0 0 10px 2px rgba(255, 220, 80, 0.7);
+  }
+
+  &.top.on {
+    background: #fff;
+    box-shadow: 0 0 16px 5px rgba(255, 240, 160, 0.95);
+  }
+}
+
+.generator {
+  --glow: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mon {
+  position: relative;
+  z-index: 1;
+  width: 76px;
+  height: 76px;
+  margin-bottom: -10px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  /* Glows brighter with the charge; the sprite itself never moves or turns. */
+  filter: brightness(calc(1 + var(--glow) * 0.35))
+    drop-shadow(0 0 calc(var(--glow) * 10px) rgba(255, 230, 90, calc(var(--glow) * 0.95)));
+}
+
+.sparks {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 84px;
+  height: 70px;
+  margin-left: -42px;
+  pointer-events: none;
+  opacity: 0;
+
+  &.active {
+    opacity: calc(0.25 + var(--glow) * 0.75);
+    background:
+      radial-gradient(circle at 15% 30%, #fff8b0 0 2px, transparent 3px),
+      radial-gradient(circle at 85% 40%, #fff8b0 0 2px, transparent 3px),
+      radial-gradient(circle at 30% 85%, #ffe36b 0 2px, transparent 3px),
+      radial-gradient(circle at 75% 80%, #ffe36b 0 2px, transparent 3px);
+    animation: spark calc(0.6s - var(--glow) * 0.45s) steps(2) infinite;
+  }
+}
+
+@keyframes spark {
+  50% { transform: scale(1.15) rotate(25deg); }
+}
+
+.dynamo-box {
+  width: 70px;
+  height: 34px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #8a93a8, #5a6276);
+  border: 2px solid #3b4255;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.coil {
+  width: 40px;
+  height: 12px;
+  border-radius: 6px;
+  background: repeating-linear-gradient(90deg, #c27b2c 0 3px, #8a5418 3px 5px);
+  box-shadow: 0 0 calc(var(--glow) * 12px) rgba(255, 210, 80, var(--glow));
+}
+
+.charge {
+  @include minigame-stage.bar;
+
+  .fill {
+    background: linear-gradient(90deg, #f0b52a, #ffe36b);
+  }
+}

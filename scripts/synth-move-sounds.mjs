@@ -2,7 +2,8 @@
 /**
  * Synthesizes original, GBA-style move sounds from scratch (no samples) into
  * public/assets/sounds/moves/free/<showdownId>.mp3, and the non-move battle
- * sounds (recipes/misc.mjs, e.g. ball_open) into public/assets/sounds/misc/free/.
+ * sounds (recipes/misc.mjs, e.g. ball_open) and the minigame sounds
+ * (recipes/minigames.mjs, mg_*) into public/assets/sounds/misc/free/.
  *
  * Each recipe (scripts/move-sounds/recipes/<type>.mjs) only borrows the
  * *shape* of a move (timing taken from its battle animation, rough
@@ -19,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RECIPES } from './move-sounds/recipes/index.mjs';
+import { MINIGAMES } from './move-sounds/recipes/minigames.mjs';
 import { MISC } from './move-sounds/recipes/misc.mjs';
 
 const SOUNDS = join(dirname(fileURLToPath(import.meta.url)), '../public/assets/sounds');
@@ -27,6 +29,7 @@ const SOUNDS = join(dirname(fileURLToPath(import.meta.url)), '../public/assets/s
 const JOBS = new Map([
   ...Object.entries(RECIPES).map(([id, recipe]) => [id, { recipe, dir: join(SOUNDS, 'moves/free') }]),
   ...Object.entries(MISC).map(([id, recipe]) => [id, { recipe, dir: join(SOUNDS, 'misc/free') }]),
+  ...Object.entries(MINIGAMES).map(([id, recipe]) => [id, { recipe, dir: join(SOUNDS, 'misc/free') }]),
 ]);
 
 function render(id) {

@@ -1,0 +1,230 @@
+import { Component, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { IonButton, IonContent, IonIcon } from '@ionic/angular/standalone';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import '../../shared/icons';
+import { randomSeed } from '../../core/battle/engine/rng';
+import { DynamoView } from '../../core/minigames/dynamo/dynamo-game';
+import { HardenView } from '../../core/minigames/harden/harden-game';
+import { MinigameDef, minigameById, soloSetup } from '../../core/minigames/minigame-registry';
+import { MinigameGame, MinigameStateBase } from '../../core/minigames/minigame-game';
+import { MinigameSession } from '../../core/minigames/minigame-session';
+import { MinigameDifficulty, MinigameResult, MinigameViewBase } from '../../core/minigames/minigame-types';
+import { LocalSeat, NpcSeat, SeatController } from '../../core/minigames/seat-controller';
+import { AudioService } from '../../core/services/audio.service';
+import { MinigameScoreService } from '../../core/services/minigame-score.service';
+import { MinigameButtonComponent } from './components/minigame-button/minigame-button.component';
+import { MinigameIntroComponent } from './components/minigame-intro/minigame-intro.component';
+import { MinigamePodiumComponent } from './components/minigame-podium/minigame-podium.component';
+import { DynamoViewComponent } from './games/dynamo-view/dynamo-view.component';
+import { HardenViewComponent } from './games/harden-view/harden-view.component';
+import { DomMinigameSink } from './services/dom-minigame-sink';
+import { MinigameRunner } from './services/minigame-runner';
+
+type Phase = 'intro' | 'countdown' | 'playing' | 'result';
+
+/** The local player always sits in slot 0 in single player. */
+const PLAYER_SLOT = 0;
+
+/** Keys that act as the game button. */
+const ACTION_KEYS = new Set([' ', 'Spacebar', 'Enter']);
+
+/**
+ * Hosts one minigame round: intro (pick + difficulty) → countdown → play →
+ * podium. The rules run in `core/minigames/` through a `MinigameSession`;
+ * this page only provides the seats' input, the frame loop and the sink.
+ */
+@Component({
+  selector: 'app-minigame-play',
+  standalone: true,
+  imports: [
+    IonContent,
+    IonButton,
+    IonIcon,
+    RouterLink,
+    TranslatePipe,
+    MinigameIntroComponent,
+    MinigamePodiumComponent,
+    MinigameButtonComponent,
+    HardenViewComponent,
+    DynamoViewComponent,
+  ],
+  templateUrl: './minigame-play.page.html',
+  styleUrl: './minigame-play.page.scss',
+})
+export class MinigamePlayPage implements OnDestroy {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly audio = inject(AudioService);
+  private readonly translate = inject(TranslateService);
+  readonly scores = inject(MinigameScoreService);
+
+  readonly def: MinigameDef | undefined = minigameById(this.route.snapshot.paramMap.get('id'));
+
+  readonly phase = signal<Phase>('intro');
+  readonly species = signal<number>(this.initialSpecies());
+  readonly difficulty = computed(() => this.scores.prefs().difficulty);
+  readonly record = computed(() => (this.def ? this.scores.scores()[this.def.id] : undefined));
+
+  /** Countdown label: 3, 2, 1, then "Los!". */
+  readonly countdown = signal<string>('');
+  readonly view = signal<MinigameViewBase | null>(null);
+  readonly results = signal<MinigameResult[]>([]);
+  readonly newRecord = signal(false);
+  readonly keyHeld = signal(false);
+
+  readonly timePct = computed(() => {
+    const v = this.view();
+    return v ? (v.timeLeftMs / v.durationMs) * 100 : 100;
+  });
+  readonly secondsLeft = computed(() => Math.ceil((this.view()?.timeLeftMs ?? 0) / 1000));
+
+  /** The current round's sink (its effects drive the lane animations). */
+  private readonly sink = signal<DomMinigameSink | null>(null);
+  private runner: MinigameRunner<MinigameViewBase> | null = null;
+  private localSeat: LocalSeat | null = null;
+  private game: MinigameGame<MinigameStateBase, MinigameViewBase> | null = null;
+  private timers: ReturnType<typeof setTimeout>[] = [];
+
+  readonly effects = computed(() => this.sink()?.effects() ?? []);
+
+  constructor() {
+    if (!this.def) this.router.navigateByUrl('/minigames');
+  }
+
+  asHarden(v: MinigameViewBase): HardenView {
+    return v as HardenView;
+  }
+
+  asDynamo(v: MinigameViewBase): DynamoView {
+    return v as DynamoView;
+  }
+
+  pickSpecies(num: number): void {
+    this.species.set(num);
+    if (this.def) this.scores.setSpecies(this.def.id, num);
+    this.audio.playCry(num);
+  }
+
+  setDifficulty(d: MinigameDifficulty): void {
+    this.scores.setDifficulty(d);
+  }
+
+  /** Builds the round and runs the countdown. */
+  start(): void {
+    const def = this.def;
+    if (!def) return;
+    this.teardown();
+    const seed = randomSeed();
+    const setup = soloSetup(def, this.species(), seed);
+    const game = def.create(setup);
+    this.localSeat = new LocalSeat(PLAYER_SLOT);
+    const seats: SeatController[] = setup.seats.map((s) =>
+      s.kind === 'local' ? this.localSeat! : new NpcSeat(def.createNpc(s.slot, this.difficulty(), seed)),
+    );
+    const sink = new DomMinigameSink(this.audio, PLAYER_SLOT);
+    this.sink.set(sink);
+    const session = new MinigameSession(game, seats, sink);
+    this.game = game;
+    this.runner = new MinigameRunner(
+      session,
+      PLAYER_SLOT,
+      (v) => this.view.set(v),
+      () => this.finish(),
+    );
+    this.view.set(game.view(PLAYER_SLOT));
+    this.results.set([]);
+    this.newRecord.set(false);
+    this.phase.set('countdown');
+
+    const steps = ['3', '2', '1'];
+    steps.forEach((label, i) =>
+      this.later(i * 800, () => {
+        this.countdown.set(label);
+        this.audio.playMinigameSfx('count');
+      }),
+    );
+    this.later(steps.length * 800, () => {
+      this.countdown.set(this.translate.instant('minigames.go'));
+      this.audio.playMinigameSfx('go');
+      this.phase.set('playing');
+      this.runner?.start();
+    });
+    this.later(steps.length * 800 + 700, () => this.countdown.set(''));
+  }
+
+  press(): void {
+    if (this.phase() === 'playing' && this.def) this.localSeat?.press(this.def.button);
+  }
+
+  release(): void {
+    if (this.def) this.localSeat?.release(this.def.button);
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeyDown(ev: KeyboardEvent): void {
+    if (!ACTION_KEYS.has(ev.key) || this.phase() !== 'playing') return;
+    ev.preventDefault();
+    if (ev.repeat) return;
+    this.keyHeld.set(true);
+    this.press();
+  }
+
+  @HostListener('document:keyup', ['$event'])
+  onKeyUp(ev: KeyboardEvent): void {
+    if (!ACTION_KEYS.has(ev.key)) return;
+    if (this.phase() === 'playing') ev.preventDefault();
+    this.keyHeld.set(false);
+    this.release();
+  }
+
+  again(): void {
+    this.start();
+  }
+
+  toIntro(): void {
+    this.teardown();
+    this.phase.set('intro');
+  }
+
+  private finish(): void {
+    const game = this.game;
+    const def = this.def;
+    if (!game || !def) return;
+    const results = game.results();
+    const me = results.find((r) => r.slot === PLAYER_SLOT)!;
+    this.newRecord.set(this.scores.submit(def.id, me.score, me.species, me.place === 1));
+    this.results.set(results);
+    this.keyHeld.set(false);
+    this.later(900, () => {
+      this.phase.set('result');
+      this.audio.playMinigameSfx('fanfare');
+      this.audio.playCry(results[0].species);
+    });
+  }
+
+  private initialSpecies(): number {
+    if (!this.def) return 0;
+    return this.scores.prefs().species[this.def.id] ?? this.def.speciesPool[0];
+  }
+
+  private later(ms: number, fn: () => void): void {
+    this.timers.push(setTimeout(fn, ms));
+  }
+
+  private teardown(): void {
+    for (const t of this.timers) clearTimeout(t);
+    this.timers = [];
+    this.runner?.stop();
+    this.runner = null;
+    this.sink()?.dispose();
+    this.sink.set(null);
+    this.localSeat = null;
+    this.game = null;
+    this.countdown.set('');
+  }
+
+  ngOnDestroy(): void {
+    this.teardown();
+  }
+}

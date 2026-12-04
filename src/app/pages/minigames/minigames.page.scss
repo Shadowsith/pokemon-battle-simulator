@@ -1,0 +1,67 @@
+@use '../../shared/styles/config-form';
+
+.game-grid {
+  max-width: 640px;
+  margin: 12px auto 0;
+  display: grid;
+  gap: 12px;
+}
+
+.game-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  color: #fff;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  transition: transform 80ms;
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &.harden {
+    background: linear-gradient(135deg, #8a6a4b, #5c4430);
+  }
+
+  &.dynamo {
+    background: linear-gradient(135deg, #2b3352, #c79a1c);
+  }
+}
+
+.preview {
+  display: flex;
+  flex: 0 0 auto;
+
+  img {
+    width: 56px;
+    height: 56px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    margin-right: -14px;
+  }
+}
+
+.info {
+  padding-left: 14px;
+
+  h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 800;
+  }
+
+  p {
+    margin: 2px 0 4px;
+    font-size: 13px;
+    opacity: 0.92;
+  }
+
+  small {
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.85;
+  }
+}

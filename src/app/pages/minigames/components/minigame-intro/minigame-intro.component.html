@@ -1,0 +1,50 @@
+<section class="cb-section">
+  <p class="rules">{{ def().i18nKey + '.rules' | translate }}</p>
+  <p class="cb-hint">
+    {{ (def().buttonMode === 'hold' ? 'minigames.controlsHold' : 'minigames.controlsTap') | translate }}
+  </p>
+  <p class="record">
+    @if (record(); as r) {
+      @if (r.best > 0) {
+        {{ 'minigames.best' | translate: { score: r.best } }}
+      } @else {
+        {{ 'minigames.noBest' | translate }}
+      }
+    } @else {
+      {{ 'minigames.noBest' | translate }}
+    }
+  </p>
+</section>
+
+<section class="cb-section">
+  <span class="cb-label">{{ 'minigames.pick' | translate }}</span>
+  <div class="pick-grid">
+    @for (num of def().speciesPool; track num) {
+      <button
+        type="button"
+        class="pick"
+        [class.on]="num === species()"
+        [attr.aria-pressed]="num === species()"
+        (click)="speciesChange.emit(num)"
+      >
+        <img [src]="sprite(num)" [alt]="name(num)" />
+        <span>{{ name(num) }}</span>
+      </button>
+    }
+  </div>
+</section>
+
+<section class="cb-section">
+  <span class="cb-label">{{ 'minigames.difficulty' | translate }}</span>
+  <div class="cb-segment">
+    @for (d of difficulties; track d) {
+      <button type="button" class="seg-btn" [class.active]="d === difficulty()" (click)="difficultyChange.emit(d)">
+        {{ 'minigames.difficulties.' + d | translate }}
+      </button>
+    }
+  </div>
+</section>
+
+<section class="cb-section">
+  <button type="button" class="cb-btn start" (click)="start.emit()">{{ 'minigames.start' | translate }}</button>
+</section>

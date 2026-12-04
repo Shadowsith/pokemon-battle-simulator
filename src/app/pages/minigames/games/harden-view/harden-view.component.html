@@ -1,0 +1,57 @@
+<div class="slope">
+  @for (lane of lanes(); track lane.seat.slot) {
+    @let s = lane.seat;
+    <div class="lane" [class.me]="s.slot === view().viewer">
+      <div class="sky">
+        @for (r of lane.rocks; track r.id) {
+          @if (rockVisible(r)) {
+            <div class="rock" [class.decoy]="r.decoy" [style.--drop]="rockDrop(r)">
+              @if (r.decoy) {
+                <i></i><i></i><i></i><i></i>
+              }
+            </div>
+          }
+        }
+      </div>
+
+      <div class="ground">
+        @for (r of lane.rocks; track r.id) {
+          <div class="shadow" [class.decoy]="r.decoy" [style.--s]="shadowScale(r)"></div>
+        }
+        <img
+          class="mon"
+          [src]="sprite(s.species)"
+          [alt]="name(s.species)"
+          [class.hard]="s.hard"
+          [class.stunned]="s.stunned"
+          [class.exhausted]="s.exhausted"
+        />
+        @for (e of effectsFor(s.slot); track e.id) {
+          @switch (e.kind) {
+            @case ('exhausted') {
+              <span class="fx-text tired">{{ 'minigames.harden.exhausted' | translate }}</span>
+            }
+            @case ('decoy') {
+              <span class="fx-dust"></span>
+            }
+            @default {
+              <span [class]="'fx-text ' + e.kind">{{ effectText(e) }}</span>
+              @if (e.kind === 'perfect') {
+                <span class="fx-text perfect-label">{{ 'minigames.harden.perfect' | translate }}</span>
+              }
+              <span [class]="'fx-burst ' + e.kind"></span>
+            }
+          }
+        }
+      </div>
+
+      <div class="hud">
+        <div class="gauge" [class.empty]="s.exhausted">
+          <div class="fill" [style.width.%]="lane.gaugePct"></div>
+        </div>
+        <span class="who">{{ s.slot === view().viewer ? ('minigames.you' | translate) : name(s.species) }}</span>
+        <span class="score">{{ s.score }}</span>
+      </div>
+    </div>
+  }
+</div>

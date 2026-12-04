@@ -1,0 +1,74 @@
+@use '../../shared/styles/config-form';
+
+.play {
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timer {
+  position: relative;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  overflow: hidden;
+}
+
+.timer-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4fc36b, #9be36f);
+  transition: width 100ms linear;
+
+  &.low {
+    background: linear-gradient(90deg, #e2523f, #f29c1f);
+  }
+}
+
+.timer-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-wrap {
+  position: relative;
+}
+
+.countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+
+  span {
+    font-size: 72px;
+    font-weight: 900;
+    color: #fff;
+    -webkit-text-stroke: 3px #3a2300;
+    text-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+    animation: pop 0.8s ease-out;
+  }
+}
+
+@keyframes pop {
+  from { transform: scale(1.8); opacity: 0; }
+  30% { transform: scale(1); opacity: 1; }
+}
+
+.result-actions {
+  max-width: 520px;
+  margin: 18px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
