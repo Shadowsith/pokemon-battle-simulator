@@ -1,6 +1,6 @@
 # Technical concept: Cups mode ("Cups")
 
-**Status:** plan only, nothing implemented. Four rulesets are specified by the user (2.5–2.8: Junior, Rising, Experts, Natural Cup); more may follow. Rulesets in 2.4 are *examples* only.
+**Status:** plan only, nothing implemented. Five rulesets are specified by the user (2.5–2.9: Junior, Rising, Experts, Natural Cup and the six Region Cups); more may follow. Rulesets in 2.4 are *examples* only.
 
 ## Context
 The app has three challenge modes, grouped in the start page's "Herausforderungen" submenu (PR #1): Turnier, Arenaleiter-Herausforderung and Top-Vier.
@@ -43,7 +43,8 @@ core/cups/
   cup-plan.ts            builds the stage list (sizes, escalation, final)
   rulesets/
     index.ts             re-exports every ruleset into the registry
-    junior-cup.ts / rising-cup.ts / experts-cup.ts
+    junior-cup.ts / rising-cup.ts / experts-cup.ts / natural-cup.ts
+    region-cup.ts        one class, one instance per region
     <ruleset>.ts         one file per ruleset the user specifies later
 ```
 
@@ -211,6 +212,33 @@ To show that the interface is wide enough. The real list comes from the user.
 - **NPC movesets need a relaxed rule:** with level-up moves only, an average final stage has ~17 legal moves instead of ~78, and only 316 of 384 still find 3 attacks with ≥ 70 BP (Impoleon, Schwalboss, Smogmog, … would never appear). `CupOpponentSpec` therefore gets `moveset?: { minDamagingBp?: number; minDamaging?: number }`; the Natural Cup lowers the bar (e.g. 2 attacks, ≥ 60 BP; tuned by a spec that counts how many species pass) so most final stages stay in the pool.
 - Legendaries: no extra cap (only the Experts Cup has one); the global setting applies to NPCs.
 
+### 2.9 Ruleset family 5: "Region Cups" (specified by the user)
+**Rule (user):** in the Kanto Cup only Kanto Pokémon are allowed, in the Johto Cup only Johto Pokémon, and so on.
+
+**Cups and names:** six cups, one card each in the cup list: Kanto Cup, Johto Cup, Hoenn Cup, Sinnoh Cup, Einall Cup (en: Unova Cup), Kalos Cup. The cup word stays English like the other cups; the region name follows the UI language, using the region labels the gym rosters already have. Ids `region-kanto` … `region-kalos`.
+
+**Implementation:** one parametrised ruleset class, not six files: `rulesets/region-cup.ts` exports `RegionCupRuleset` (constructor takes the region id and its dex range) and the registry adds one instance per region. A seventh region later is one line.
+
+**Which Pokémon belong to a region:** by **national dex number**, i.e. the generation that introduced the species:
+
+| Cup | Dex range | Species | NPC pool (see below) | of which legendary |
+|---|---|---|---|---|
+| Kanto | 1–151 | 151 | 81 | 5 |
+| Johto | 152–251 | 100 | 69 | 6 |
+| Hoenn | 252–386 | 135 | 78 | 10 |
+| Sinnoh | 387–493 | 107 | 75 | 14 |
+| Einall | 494–649 | 156 | 82 | 13 |
+| Kalos | 650–721 | 72 | 38 | 6 |
+
+Consequences of the dex-number rule (stated so they can be changed): later evolutions of old Pokémon belong to their own region, so Magnezone, Rihornior and Togekiss are **not** in the Kanto Cup but in the Sinnoh Cup; Pichu (Johto) is not in the Kanto Cup, Pikachu (Kanto) not in the Johto Cup. The regional Pokédexes of the games (e.g. Johto's dex with many Kanto Pokémon) are deliberately not used, because they differ per game version.
+
+**NPC teams:** NPCs focus on the strongest form available **within the region**: a species qualifies when none of its evolutions is in the same dex range. So the Kanto Cup NPCs may field Magneton, Golbat, Rizeros, Sichlor, Chaneira or Porygon (their evolutions are from later regions), which the normal `fullyEvolved` filter would drop. Baby Pokémon are excluded from the NPC pool (a species whose evolution has a *lower* dex number: Pichu, Pii, Elekid, Azurill, Mampfaxo, …); the player may still use them.
+
+**Ruleset contents:**
+- `checkPlayerTeam`: every slot's dex number must be in the cup's range; otherwise the start is disabled and the Pokémon from other regions are listed.
+- `opponentSpec`: `fullyEvolvedOnly: false`, `species: s => inRange(s.num) && finalInRegion(s) && !isBaby(s)`. Needs the evolution data in `species-gen6.json`: an `evos: number[]` field (dex numbers of direct evolutions) next to `evoStage`.
+- Moves and items: no extra restrictions. Legendaries: no cap, the global setting applies to NPCs (the Sinnoh Cup has 14 legendaries, so with the setting on NPC teams may hold several; a cap like the Experts Cup is easy to add if wanted).
+
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
 - `speciesFilter?`, `fullyEvolvedOnly?` (default true), `legendaries?` (default: setting), `maxLegendaries?` (skip further legendaries once the cap is reached, like the distinct-type rule)
@@ -259,7 +287,7 @@ Minimal, because a cup stage is a `RunMember` and `CupRunService` is a run servi
 ## 6. Page (`pages/cups/`)
 One routed page with three views, like `tournament` (config ↔ bracket) and `elite-four` (run view):
 
-1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows Junior, Rising and Experts Cup.
+1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows Junior, Rising, Experts, Natural and the six Region Cups (the Region Cups grouped under a \"Region Cups\" heading).
 2. **Config** – common settings (2.3) and the generic renderer for `ruleset.options` (2.2), the eligibility result of `checkPlayerTeam` (reasons listed, start disabled), "Cup starten" with a loading state while the teams are rolled.
 3. **Run view** – reuses the look of the Arenaleiter run: a row of stage chips (done / next / open), the next opponent card (sprite, name, title, team sprites, stage label) with "Kampf starten", "Aufgeben", and win / defeat screens ("Cup gewonnen!", "Ausgeschieden gegen …").
 
@@ -282,7 +310,7 @@ A separate thread plans the Masters-8 challenge (anime tournament of authored to
 - E2E smoke (`e2e/`): Herausforderungen → Cups → Experts Cup → start → first fight opens the battle screen.
 
 ## 9. Phases
-1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, Junior Cup, Rising Cup, Experts Cup, Natural Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
+1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, Junior Cup, Rising Cup, Experts Cup, Natural Cup, the six Region Cups), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
 2. **Real rulesets:** one file per ruleset the user specifies, plus their i18n strings and specs. No page or service changes expected; if a ruleset needs a new kind of option or restriction, extend the schema / spec once.
 3. **Extras (optional):** trophies, per-ruleset music or scene, coop cup over `coop-run`, cup presets (save a config like Custom Battle).
 
