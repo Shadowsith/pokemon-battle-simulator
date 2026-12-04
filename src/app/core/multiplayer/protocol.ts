@@ -22,7 +22,7 @@ import { PeerId } from './transport';
  * end additionally frames the bytes (framing.ts).
  */
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 // --- lobby -----------------------------------------------------------------
 
@@ -71,12 +71,15 @@ export interface RematchMessage {
 export interface CommandMessage {
   v: number;
   t: 'command';
+  /** Which battle this answer belongs to (parallel tournament battles). */
+  battle?: string;
   requestId: string;
   answer: WireAnswer;
 }
 export interface AckMessage {
   v: number;
   t: 'ack';
+  battle?: string;
   seq: number;
 }
 export interface PongMessage {
@@ -149,22 +152,27 @@ export interface TeamRejectedMessage {
 export interface StartMessage {
   v: number;
   t: 'start';
+  /** Which battle this starts ('main' outside tournaments, "round:index" in one). */
+  battle?: string;
   config: EngineConfig;
 }
 export interface EventsMessage {
   v: number;
   t: 'events';
+  battle?: string;
   fromSeq: number;
   events: BattleEvent[];
 }
 export interface RequestMessage {
   v: number;
   t: 'request';
+  battle?: string;
   request: WireRequest;
 }
 export interface SnapshotMessage {
   v: number;
   t: 'snapshot';
+  battle?: string;
   seq: number;
   /** Opaque engine view state for a reconnecting client. */
   view: unknown;
@@ -346,11 +354,11 @@ function guardMessage(raw: unknown): Message | null {
     case 'rematch':
       return bool(raw['on']) ? (msg as RematchMessage) : null;
     case 'command':
-      return str(raw['requestId']) && isAnswer(raw['answer'])
+      return (raw['battle'] === undefined || str(raw['battle'])) && str(raw['requestId']) && isAnswer(raw['answer'])
         ? (msg as CommandMessage)
         : null;
     case 'ack':
-      return num(raw['seq']) ? (msg as AckMessage) : null;
+      return (raw['battle'] === undefined || str(raw['battle'])) && num(raw['seq']) ? (msg as AckMessage) : null;
     case 'pong':
       return msg as PongMessage;
     case 'leave':
@@ -369,15 +377,24 @@ function guardMessage(raw: unknown): Message | null {
     case 'teamRejected':
       return str(raw['reason']) ? (msg as TeamRejectedMessage) : null;
     case 'start':
-      return isEngineConfig(raw['config']) ? (msg as StartMessage) : null;
+      return (raw['battle'] === undefined || str(raw['battle'])) && isEngineConfig(raw['config'])
+        ? (msg as StartMessage)
+        : null;
     case 'events':
-      return num(raw['fromSeq']) && arr(raw['events']) && raw['events'].every(isBattleEvent)
+      return (raw['battle'] === undefined || str(raw['battle'])) &&
+        num(raw['fromSeq']) &&
+        arr(raw['events']) &&
+        raw['events'].every(isBattleEvent)
         ? (msg as EventsMessage)
         : null;
     case 'request':
-      return isRequest(raw['request']) ? (msg as RequestMessage) : null;
+      return (raw['battle'] === undefined || str(raw['battle'])) && isRequest(raw['request'])
+        ? (msg as RequestMessage)
+        : null;
     case 'snapshot':
-      return num(raw['seq']) && 'view' in raw ? (msg as SnapshotMessage) : null;
+      return (raw['battle'] === undefined || str(raw['battle'])) && num(raw['seq']) && 'view' in raw
+        ? (msg as SnapshotMessage)
+        : null;
     case 'ping':
       return num(raw['seq']) ? (msg as PingMessage) : null;
     case 'tournament':

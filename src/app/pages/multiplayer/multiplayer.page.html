@@ -134,6 +134,9 @@
       }
       @if (lobby.tournament; as tc) {
         <p class="mp-note">{{ tournamentLabel(tc) }}</p>
+        <p class="mp-note">
+          {{ 'multiplayer.tournament.players' | translate: { count: lobby.seats.length, max: tc.size } }}
+        </p>
         <p class="mp-note">{{ 'multiplayer.tournament.note' | translate }}</p>
       }
       @if (lobby.mode === 'coop' || lobby.mode === 'coop-run') {
@@ -141,6 +144,7 @@
           {{ (lobby.mode === 'coop-run' ? 'multiplayer.coopRunNote' : 'multiplayer.coopNote') | translate }}
         </p>
       }
+      <div class="mp-seats">
       @for (seat of lobby.seats; track seat.seat) {
         <div class="mp-seat" [class.off]="!seat.connected">
           <img
@@ -178,6 +182,7 @@
           }}</span>
         </div>
       }
+      </div>
       @if (!session.isHost()) {
         <ion-button
           expand="block"

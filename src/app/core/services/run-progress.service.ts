@@ -4,6 +4,7 @@ import type { RunMember } from '../models/trainer-run.model';
 import type { TeamPokemon } from '../models/team.model';
 import type { BattleFormat } from '../battle/battle-format';
 import type { SceneId } from '../battle/battle-background';
+import type { BattleBackground } from '../battle/battle-background';
 import type { BattleMusicTheme } from './audio.service';
 
 /** Battle state that survives between fights of a run (HP is always restored). */
@@ -81,6 +82,11 @@ export abstract class RunProgressService<
 
   /** Scene for a member's fight; null = the battle screen decides. */
   sceneFor(_member: M): SceneId | 'random' | null {
+    return null;
+  }
+
+  /** Full background override for a member's fight; null = the battle screen decides. */
+  backgroundFor(_member: M): BattleBackground | null {
     return null;
   }
 

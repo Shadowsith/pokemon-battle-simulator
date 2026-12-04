@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { IonApp, IonRouterOutlet } from '@ionic/angular/standalone';
+import { ButtonColorService } from './core/services/button-color.service';
 import { LanguageService } from './core/services/language.service';
 import { ThemeService } from './core/services/theme.service';
 
@@ -15,4 +16,6 @@ export class App {
   private readonly language = inject(LanguageService);
   /** Injecting at bootstrap applies the persisted theme to the document. */
   private readonly theme = inject(ThemeService);
+  /** Injecting at bootstrap applies the persisted button color to the document. */
+  private readonly buttonColor = inject(ButtonColorService);
 }

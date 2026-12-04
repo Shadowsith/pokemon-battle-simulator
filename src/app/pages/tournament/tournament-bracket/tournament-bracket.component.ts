@@ -31,6 +31,10 @@ export class TournamentBracketComponent {
   readonly nextKey = input<string | null>(null);
   /** The entrant whose path is highlighted (this device's player). */
   readonly highlightId = input<string>(PLAYER_ENTRANT_ID);
+  /** Other human entrants (multiplayer): marked with a border. */
+  readonly humanIds = input<readonly string[]>([]);
+  /** PvP matches running right now ("round:index"), marked as running. */
+  readonly runningKeys = input<readonly string[]>([]);
   readonly entrantSelected = output<string>();
 
   private readonly byId = computed(() => new Map(this.entrants().map((e) => [e.id, e] as const)));
@@ -55,6 +59,15 @@ export class TournamentBracketComponent {
 
   isPlayerMatch(m: Readonly<TournamentMatch>): boolean {
     return m.a === this.highlightId() || m.b === this.highlightId();
+  }
+
+  /** A match between two humans (a PvP match) or one involving another human player. */
+  isHuman(id: string | null): boolean {
+    return !!id && this.humanIds().includes(id);
+  }
+
+  isRunning(round: number, index: number): boolean {
+    return this.runningKeys().includes(`${round}:${index}`);
   }
 
   select(id: string | null): void {

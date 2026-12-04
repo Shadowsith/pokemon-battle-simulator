@@ -37,6 +37,9 @@
   @if (menu() === 'challenges') {
     <div class="hub-actions">
       <h2 class="menu-title">{{ 'teamSelect.challenges' | translate }}</h2>
+      <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToCups()">
+        {{ 'teamSelect.cups' | translate }}
+      </ion-button>
       <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToTournament()">
         {{ 'teamSelect.tournament' | translate }}
       </ion-button>
@@ -46,8 +49,8 @@
       <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToEliteFour()">
         {{ 'teamSelect.eliteFour' | translate }}
       </ion-button>
-      <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToCups()">
-        {{ 'teamSelect.cups' | translate }}
+      <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToMastersEight()">
+        {{ 'teamSelect.mastersEight' | translate }}
       </ion-button>
       <ion-button expand="block" fill="clear" color="medium" (click)="closeChallenges()">{{
         'teamSelect.back' | translate

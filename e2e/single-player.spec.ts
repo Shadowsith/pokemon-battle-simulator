@@ -48,6 +48,25 @@ test.describe('single player flows', () => {
     await expect(page.locator('.player-sprite').first()).toBeVisible();
   });
 
+  test('Masters 8 run: Alain first, Rot last, reaches the battle page', async ({ page }) => {
+    await page.goto('/masters-eight');
+    // Single fixed order: no region picker, the preview lists all eight Masters.
+    await expect(page.locator('.region-row')).toHaveCount(0);
+    await expect(page.locator('.preview-cell')).toHaveCount(8);
+    await expect(page.locator('.preview-cell figcaption').first()).toContainText('Alain');
+    await expect(page.locator('.preview-cell figcaption').last()).toContainText('Rot');
+
+    await page.getByRole('button', { name: 'Start challenge' }).click();
+    // Run view: the track lists the Masters in knockout order, Rot as the final fight.
+    await expect(page.locator('.track-name').first()).toHaveText('Alain');
+    await expect(page.locator('.track-name').last()).toHaveText('Rot');
+    await page.getByRole('button', { name: 'Start fight' }).click();
+    await page.waitForURL('**/battle');
+
+    await beginFight(page);
+    await expect(page.locator('.opponent-sprite').first()).toBeVisible();
+  });
+
   test('tournament match reaches the battle page', async ({ page }) => {
     await page.goto('/tournament');
     await page.getByRole('button', { name: 'Start tournament' }).click();

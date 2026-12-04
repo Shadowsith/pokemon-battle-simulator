@@ -1,4 +1,4 @@
-import { Observable, Subject, Subscription, firstValueFrom, timeout } from 'rxjs';
+import { EMPTY, Observable, Subject, Subscription, firstValueFrom, timeout } from 'rxjs';
 import { BattleFormat, Side, SlotPos } from '../battle/battle-format';
 import { background, randomOutdoorScene, timeOfDay } from '../battle/battle-background';
 import {
@@ -41,8 +41,15 @@ import {
   encodeMessage
 } from './protocol';
 import { StartExtras } from './coop-run';
+import { HostBattle } from './host-battle';
+import { matchKey } from './tournament-run';
 import { MultiplayerTransport, PeerEvent, PeerId, SessionInfo } from './transport';
 import { validateTeam } from './team-validation';
+
+/** The battle id of a start config: "round:index" for a tournament PvP match, else 'main'. */
+export function battleIdOf(config: EngineConfig): string {
+  return config.tournament ? matchKey(config.tournament.round, config.tournament.index) : 'main';
+}
 
 /**
  * Session / lobby layer (docs/multiplayer-concept.md, section C), plain
@@ -127,7 +134,8 @@ export abstract class MultiplayerSession {
   readonly lobby$: Observable<LobbyMessage>;
   readonly start$: Observable<EngineConfig>;
   readonly events$: Observable<EventsMessage>;
-  readonly requests$: Observable<WireRequest>;
+  /** The full request message, so a battle page can filter parallel battles by `battle`. */
+  readonly requests$: Observable<RequestMessage>;
   readonly snapshot$: Observable<SnapshotMessage>;
   readonly commands$: Observable<CommandMessage>;
   readonly acks$: Observable<AckMessage>;
@@ -138,7 +146,7 @@ export abstract class MultiplayerSession {
   protected readonly lobbySub = new Subject<LobbyMessage>();
   protected readonly startSub = new Subject<EngineConfig>();
   protected readonly eventsSub = new Subject<EventsMessage>();
-  protected readonly requestsSub = new Subject<WireRequest>();
+  protected readonly requestsSub = new Subject<RequestMessage>();
   protected readonly snapshotSub = new Subject<SnapshotMessage>();
   protected readonly commandsSub = new Subject<CommandMessage>();
   protected readonly acksSub = new Subject<AckMessage>();
@@ -314,10 +322,8 @@ export class HostSession extends MultiplayerSession {
   readonly format: BattleFormat;
   readonly maxSeats: number;
   readonly turnSeconds: number;
-  /** Emits when a disconnected seat reattaches mid-battle, so the host can resend the open request. */
+  /** Emits when a disconnected seat reattached mid-'main'-battle, so the host can resend the open request. */
   readonly reattach$: Observable<PeerId>;
-  /** Set by the host's battle flow: the full BattleView for a reconnecting guest. */
-  snapshotProvider: ((seq: number) => unknown) | null = null;
   /**
    * What the next start brings once every seat confirmed (a coop run: the next
    * trainer); null from it = nothing follows. Unset: a rematch with the same extras.
@@ -325,10 +331,9 @@ export class HostSession extends MultiplayerSession {
   nextStart: (() => StartExtras | null) | null = null;
   private readonly seats = new Map<number, SeatState>();
   private readonly lastPong = new Map<PeerId, number>();
-  private readonly lastAck = new Map<PeerId, number>();
   private readonly rematchVotes = new Set<number>();
-  /** Every battle event sent so far, for the catch-up of a reconnecting guest. */
-  private readonly eventLog: BattleEvent[] = [];
+  /** Every battle this host runs ('main' outside tournaments, one "round:index" per tournament PvP match). */
+  private readonly battles = new Map<string, HostBattle>();
   private readonly reattachSub = new Subject<PeerId>();
   private started = false;
   /** The current battle's NPC / field / run leg (kept for a rematch). */
@@ -338,6 +343,9 @@ export class HostSession extends MultiplayerSession {
   private readonly tournamentSub = new Subject<SeatTournamentMessage>();
   /** Tournament messages from the guests' seats. */
   readonly tournament$: Observable<SeatTournamentMessage> = this.tournamentSub.asObservable();
+  private readonly seatCommandsSub = new Subject<{ seat: number; msg: CommandMessage }>();
+  /** A guest's answer, with the seat it came from (routed to the battle it belongs to). */
+  readonly seatCommands$: Observable<{ seat: number; msg: CommandMessage }> = this.seatCommandsSub.asObservable();
 
   constructor(opts: SessionOptions) {
     super({ ...opts, role: 'host' });
@@ -413,11 +421,14 @@ export class HostSession extends MultiplayerSession {
         if (seat) this.tournamentSub.next({ seat: seat.seat, msg });
         break;
       }
-      case 'command':
+      case 'command': {
         this.commandsSub.next(msg);
+        const seat = this.seatByPeer(from);
+        if (seat) this.seatCommandsSub.next({ seat: seat.seat, msg });
         break;
+      }
       case 'ack':
-        this.lastAck.set(from, msg.seq);
+        this.battles.get(msg.battle ?? 'main')?.noteAck(from, msg.seq);
         this.acksSub.next(msg);
         break;
       case 'leave':
@@ -429,7 +440,7 @@ export class HostSession extends MultiplayerSession {
   private onHello(msg: Extract<ClientMessage, { t: 'hello' }>, from: PeerId): void {
     const reject = (reason: string) => this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'reject', reason });
     if (msg.protocol !== PROTOCOL_VERSION || msg.appVersion !== this.opts.appVersion) {
-      reject('Bitte beide Apps aktualisieren.');
+      reject('Bitte alle Apps aktualisieren.');
       return;
     }
     // Reattach the seat of the same device (its clientId; the host may not have noticed the drop
@@ -440,6 +451,10 @@ export class HostSession extends MultiplayerSession {
     if (reattached?.peer && reattached.peer !== from) this.movePeer(reattached.peer, from);
     let seat = reattached;
     if (!seat) {
+      if (this.started) {
+        reject('Die Session hat bereits begonnen.');
+        return;
+      }
       const free = this.maxSeats - this.seats.size;
       if (free <= 0) {
         reject('Session ist voll.');
@@ -472,20 +487,18 @@ export class HostSession extends MultiplayerSession {
   /** A reattached guest's old connection: forget its watchdog entry, keep its last ack for the catch-up. */
   private movePeer(old: PeerId, next: PeerId): void {
     this.lastPong.delete(old);
-    const ack = this.lastAck.get(old);
-    this.lastAck.delete(old);
-    if (ack !== undefined) this.lastAck.set(next, ack);
+    for (const b of this.battles.values()) b.moveAck(old, next);
   }
 
-  /** A reconnecting guest gets the full view, the events it missed, and (via reattach$) the open request again. */
+  /** A reconnecting guest gets, for every battle its seat plays, the view, the missed events and the open request again. */
   private sendCatchUp(peer: PeerId): void {
-    const seq = this.eventLog.at(-1)?.seq ?? 0;
-    if (this.snapshotProvider) this.sendSnapshot(peer, seq, this.snapshotProvider(seq));
-    const fromSeq = (this.lastAck.get(peer) ?? 0) + 1;
-    const events = this.eventLog.filter((e) => e.seq >= fromSeq);
-    if (events.length) this.sendMsg(peer, { v: PROTOCOL_VERSION, t: 'events', fromSeq, events });
-    this.reattachSub.next(peer);
+    const seat = this.seatByPeer(peer)?.seat;
+    for (const battle of this.battles.values()) {
+      if (seat === undefined || battle.seats.includes(seat)) battle.catchUp(peer);
+    }
   }
+
+
 
   private async onSetTeam(msg: SetTeamMessage, from: PeerId): Promise<void> {
     const seat = this.seatByPeer(from);
@@ -555,6 +568,11 @@ export class HostSession extends MultiplayerSession {
     return this.seatList.find((s) => s.peer === peer);
   }
 
+  /** The seat a transport peer belongs to, or null (the host's own seat has no peer). */
+  seatOfPeer(peer: PeerId): number | null {
+    return this.seatByPeer(peer)?.seat ?? null;
+  }
+
   private lobbyMessage(): LobbyMessage {
     const seats: LobbySeat[] = this.seatList.map((s) => ({
       seat: s.seat,
@@ -611,7 +629,17 @@ export class HostSession extends MultiplayerSession {
     }
     this.started = true;
     this.extras = extras;
-    return this.emitStart();
+    return this.emitStart(this.startId(extras), this.seatList.map((s) => s.seat));
+  }
+
+  /**
+   * Tournament: no battle starts yet (each player fights their NPC matches on
+   * their own device), but the lobby is closed to new seats and reattach
+   * catch-up is turned on.
+   */
+  begin(): void {
+    if (this.started) throw new Error('Die Session hat bereits begonnen.');
+    this.started = true;
   }
 
   /** Rematch: a second start with a fresh seed and field, once every seat confirmed (`extras`: the next coop-run fight). */
@@ -619,11 +647,43 @@ export class HostSession extends MultiplayerSession {
     if (!this.started) throw new Error('Die Session hat noch nicht begonnen.');
     this.rematchVotes.clear();
     this.extras = extras;
-    return this.emitStart();
+    return this.emitStart(this.startId(extras), this.seatList.map((s) => s.seat));
   }
 
-  private emitStart(): EngineConfig {
-    const config: EngineConfig = {
+  /** The battle id a start with these extras carries ('main', or the tournament match's "round:index"). */
+  private startId(extras: StartExtras): string {
+    return extras.tournament ? matchKey(extras.tournament.round, extras.tournament.index) : 'main';
+  }
+
+  /**
+   * Tournament PvP match: start the battle `id` ("round:index") between `seats`
+   * only, and send the start just to their devices (the host's own battle page
+   * takes it when it plays; two guests get a background battle on the host).
+   * `sides` overrides which seat stands on which engine side (match slots a/b).
+   */
+  startBattle(
+    id: string,
+    seats: readonly number[],
+    extras: StartExtras,
+    sides?: ReadonlyMap<number, Side>
+  ): EngineConfig {
+    if (!this.started) throw new Error('Die Session hat noch nicht begonnen.');
+    this.extras = extras;
+    return this.emitStart(id, seats, sides);
+  }
+
+  private emitStart(id: string, seats: readonly number[], sides?: ReadonlyMap<number, Side>): EngineConfig {
+    const config = this.buildConfig(seats, sides);
+    const battle = this.ensureBattle(id, seats, config);
+    const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', battle: id, config };
+    for (const peer of this.peersOf(seats)) this.sendMsg(peer, msg);
+    this.startSub.next(config);
+    return config;
+  }
+
+  private buildConfig(seats: readonly number[], sides?: ReadonlyMap<number, Side>): EngineConfig {
+    const inBattle = this.seatList.filter((s) => seats.includes(s.seat));
+    return {
       sessionId: this.sessionId,
       mode: this.mode,
       format: this.format,
@@ -631,38 +691,83 @@ export class HostSession extends MultiplayerSession {
       // The host rolls the field once, so both devices show the same background.
       background: this.extras.background ?? background(randomOutdoorScene(), timeOfDay(new Date())),
       ...(this.turnSeconds > 0 ? { turnSeconds: this.turnSeconds } : {}),
-      seats: this.seatList.map((s) => assignmentFor(this.mode, s.seat, s.name, s.avatarId)),
+      seats: inBattle.map((s) => {
+        const a = assignmentFor(this.mode, s.seat, s.name, s.avatarId);
+        const side = sides?.get(s.seat);
+        return side ? { ...a, side } : a;
+      }),
       // Multi battles: each player brings their first three.
       teams: Object.fromEntries(
-        this.seatList.map((s) => [s.seat, isOneVsOneMode(this.mode) ? s.team! : s.team!.slice(0, MULTI_TEAM_SIZE)])
+        inBattle.map((s) => [s.seat, isOneVsOneMode(this.mode) ? s.team! : s.team!.slice(0, MULTI_TEAM_SIZE)])
       ),
       ...(this.extras.npc ? { npc: this.extras.npc } : {}),
       ...(this.extras.run ? { run: this.extras.run } : {}),
       ...(this.extras.tournament ? { tournament: this.extras.tournament } : {})
     };
-    const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', config };
-    this.broadcastMsg(msg);
-    this.startSub.next(config);
-    return config;
+  }
+
+  private ensureBattle(id: string, seats: readonly number[], config: EngineConfig): HostBattle {
+    let b = this.battles.get(id);
+    if (b) {
+      b.config = config;
+      return b;
+    }
+    b = new HostBattle(id, seats, config, (peer, msg) => this.sendMsg(peer, msg));
+    if (id === 'main') b.reattach$.subscribe((p) => this.reattachSub.next(p));
+    this.battles.set(id, b);
+    return b;
+  }
+
+  /** The battle with `id`, if it exists. */
+  battle(id: string): HostBattle | undefined {
+    return this.battles.get(id);
+  }
+
+  /** The 'main' battle (the only one outside tournaments), created on first use. */
+  private mainBattle(): HostBattle {
+    return this.ensureBattle('main', this.seatList.map((s) => s.seat), this.buildConfig(this.seatList.map((s) => s.seat)));
+  }
+
+  /** Reattach signal of one battle ('main' for the modes without parallel battles). */
+  battleReattach$(id: string): Observable<PeerId> {
+    if (id === 'main') return this.reattach$;
+    return this.battles.get(id)?.reattach$ ?? EMPTY;
+  }
+
+  /** Set by the host's battle flow: the full BattleView for a reconnecting guest. */
+  get snapshotProvider(): ((seq: number) => unknown) | null {
+    return this.battles.get('main')?.snapshotProvider ?? null;
+  }
+  set snapshotProvider(p: ((seq: number) => unknown) | null) {
+    this.mainBattle().snapshotProvider = p;
+  }
+
+  private peersOf(seats: readonly number[]): PeerId[] {
+    return seats.map((s) => this.seats.get(s)?.peer).filter((p): p is PeerId => !!p);
   }
 
   // --- battle-phase relay ------------------------------------------------------
 
-  sendEvents(fromSeq: number, events: BattleEvent[]): void {
-    this.eventLog.push(...events);
-    this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'events', fromSeq, events });
+  /** The battle with `id`; the 'main' battle is created on first use. */
+  private battleFor(id: string): HostBattle | undefined {
+    return this.battles.get(id) ?? (id === 'main' ? this.mainBattle() : undefined);
+  }
+
+  /** Append events to the battle's log and send them to its seats' devices. */
+  sendEvents(fromSeq: number, events: BattleEvent[], battleId = 'main'): void {
+    const battle = this.battleFor(battleId);
+    battle?.emitEvents(fromSeq, events, this.peersOf(battle.seats));
   }
 
   /** Ask the device in `seat` to decide something; a seat without a connected device is skipped. */
-  sendRequest(seat: number, request: WireRequest): void {
+  sendRequest(seat: number, request: WireRequest, battleId = 'main'): void {
     const peer = this.seats.get(seat)?.peer;
     if (!peer) return;
-    const msg: RequestMessage = { v: PROTOCOL_VERSION, t: 'request', request };
-    this.sendMsg(peer, msg);
+    this.battleFor(battleId)?.sendRequest(peer, request);
   }
 
-  sendSnapshot(peer: PeerId, seq: number, view: unknown): void {
-    this.sendMsg(peer, { v: PROTOCOL_VERSION, t: 'snapshot', seq, view });
+  sendSnapshot(peer: PeerId, view: unknown, battleId = 'main'): void {
+    this.battleFor(battleId)?.sendSnapshot(peer, view);
   }
 
   /** Tournament: broadcast the new state (and keep it for guests that join or reattach later). */
@@ -798,7 +903,7 @@ export class ClientSession extends MultiplayerSession {
         this.eventsSub.next(msg);
         break;
       case 'request':
-        this.requestsSub.next(msg.request);
+        this.requestsSub.next(msg);
         break;
       case 'snapshot':
         this.snapshotSub.next(msg);
@@ -825,12 +930,18 @@ export class ClientSession extends MultiplayerSession {
     this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'rematch', on });
   }
 
-  sendAnswer(requestId: string, answer: WireAnswer): void {
-    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'command', requestId, answer });
+  sendAnswer(requestId: string, answer: WireAnswer, battle?: string): void {
+    this.sendMsg(this.hostPeerId()!, {
+      v: PROTOCOL_VERSION,
+      t: 'command',
+      ...(battle ? { battle } : {}),
+      requestId,
+      answer
+    });
   }
 
-  sendAck(seq: number): void {
-    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'ack', seq });
+  sendAck(seq: number, battle?: string): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'ack', ...(battle ? { battle } : {}), seq });
   }
 
   /** Tournament: this seat wants to fight its open match. */

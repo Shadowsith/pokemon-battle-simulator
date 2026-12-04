@@ -110,6 +110,7 @@
     "tournament": "Tournament",
     "gymChallenge": "Gym leader challenge",
     "eliteFour": "Elite Four challenge",
+    "mastersEight": "Masters 8 challenge",
     "cups": "Cups",
     "multiplayer": "Multiplayer (local network)",
     "teamBuilder": "Team builder",
@@ -398,6 +399,7 @@
     "restartAll": "Start over",
     "badgeEarned": "{{badge}} earned",
     "doublesNeed": "Double battles need at least 2 Pokémon in your active team.",
+    "rank": "Rank {{rank}}",
     "modes": {
       "elite-four": {
         "title": "Elite Four challenge",
@@ -410,6 +412,13 @@
         "hint": "Pick a region and defeat its {{n}} gym leaders in canonical order. Between fights your team's HP is fully restored – but used PP and status problems carry over. A loss ends the run.",
         "won": "🏅 You collected all badges of {{region}}!",
         "lost": "The gym leaders won't let you through. Steel yourself and try again."
+      },
+      "masters": {
+        "title": "Masters 8 challenge",
+        "hint": "The eight best trainers in the world, in the order they were knocked out of the Masters Eight Tournament. Leon, the Monarch, waits in the final – with Red, the champion, at the very end. Between fights your team's HP is fully restored – but used PP and status problems carry over. A loss ends the run.",
+        "won": "🏆 You conquered the Masters 8!",
+        "lost": "The Masters won't let you through. Steel yourself and try again.",
+        "done": "Masters 8 already conquered!"
       }
     }
   },
@@ -434,7 +443,7 @@
     "battleNote": "The battle is running on the battle screen.",
     "pokemonAlt": "Pokémon {{dex}}",
     "error": {
-      "versionMismatch": "Please update both apps.",
+      "versionMismatch": "Please update all apps.",
       "sessionFull": "Session is full.",
       "sessionStarted": "The session has already started.",
       "noValidTeam": "{{name}} has no valid team yet.",
@@ -483,13 +492,16 @@
       "lost": "The challenge is over (fight {{n}} of {{total}})."
     },
     "tournament": {
-      "note": "Knockout tournament against random NPC trainers. You start in different halves and play your NPC matches at the same time, each on your own device. You can meet in the final at the earliest. Teams are healed before every match.",
+      "note": "Knockout tournament against random NPC trainers. Up to as many players as the bracket has slots; free slots are NPCs. Everyone plays their NPC matches at the same time on their own device; against other players you fight a PvP duel. Teams are healed before every match.",
       "perTeam": "{{count}} Pokémon per NPC",
-      "waitFinal": "Waiting for {{name}} to start the final …",
-      "waitOpponent": "Waiting for {{name}} …",
+      "waitOpponent": "Waiting for an opponent …",
       "spectating": "You can keep following the tournament.",
       "leaveHost": "Leave session (ends the tournament)",
-      "needTwo": "Doubles needs 2 Pokémon per team."
+      "needTwo": "Doubles needs 2 Pokémon per team.",
+      "players": "{{count}} / {{max}} players",
+      "waitPvp": "Waiting for {{name}} to start the fight …",
+      "running": "{{count}} fights running",
+      "runningTag": "live"
     }
   },
   "transfer": {
@@ -505,7 +517,9 @@
       "challenge": "Challenger {{name}} challenges you!",
       "challengeDoubles": "{{name}} challenges you to a double battle!",
       "gymChallenge": "{{title}} {{name}} challenges you!",
-      "gymChallengeDoubles": "{{title}} {{name}} challenges you to a double battle!"
+      "gymChallengeDoubles": "{{title}} {{name}} challenges you to a double battle!",
+      "mastersChallenge": "Rank {{rank}} · {{title}} {{name}} challenges you!",
+      "mastersChallengeDoubles": "Rank {{rank}} · {{title}} {{name}} challenges you to a double battle!"
     },
     "result": {
       "win": "You won!",

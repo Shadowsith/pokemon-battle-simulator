@@ -9,24 +9,29 @@
 
   @if (view() === 'config') {
     <p class="ef-hint">{{ modeKey + '.hint' | translate: hintParams() }}</p>
+    @if (wonAt()) {
+      <p class="ef-hint done-mark">{{ modeKey + '.done' | translate }}</p>
+    }
 
-    <div class="region-list">
-      @for (r of regions; track r.id) {
-        <button
-          type="button"
-          class="region-row"
-          [class.selected]="r.id === selectedRegionId()"
-          [class.locked]="!r.available"
-          [disabled]="!r.available"
-          (click)="pickRegion(r.id)"
-        >
-          <span class="region-label">{{ r.label }}</span>
-          @if (!r.available) {
-            <span class="region-badge">{{ 'eliteFour.badgeSoon' | translate }}</span>
-          }
-        </button>
-      }
-    </div>
+    @if (regions.length > 1) {
+      <div class="region-list">
+        @for (r of regions; track r.id) {
+          <button
+            type="button"
+            class="region-row"
+            [class.selected]="r.id === selectedRegionId()"
+            [class.locked]="!r.available"
+            [disabled]="!r.available"
+            (click)="pickRegion(r.id)"
+          >
+            <span class="region-label">{{ r.label }}</span>
+            @if (!r.available) {
+              <span class="region-badge">{{ 'eliteFour.badgeSoon' | translate }}</span>
+            }
+          </button>
+        }
+      </div>
+    }
 
     @if (selectedRegion(); as region) {
       @if (region.available) {
@@ -34,7 +39,13 @@
           @for (m of region.members; track m.trainerId + m.name) {
             <figure class="preview-cell">
               <img [appTrainerImage]="m.trainerId" [alt]="m.name" />
-              <figcaption>{{ m.name }}</figcaption>
+              <figcaption>
+                {{ m.name }}
+                @if (rankOf(m); as rank) {
+                  <small>{{ 'eliteFour.rank' | translate: { rank } }}</small>
+                  <small>{{ m.title }}</small>
+                }
+              </figcaption>
             </figure>
           }
         </div>
@@ -115,6 +126,9 @@
               [alt]="row.member.name"
             />
             <span class="track-id">
+              @if (rankOf(row.member); as rank) {
+                <span class="track-rank">{{ 'eliteFour.rank' | translate: { rank } }}</span>
+              }
               <span class="track-name">{{ row.member.name }}</span>
               <span class="track-title">{{ row.member.title }}</span>
             </span>

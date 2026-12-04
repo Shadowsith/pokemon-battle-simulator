@@ -325,10 +325,13 @@ export class BattleFlowService {
       const won = s.outcome() === 'win';
       this.session.recordRunOutcome(this.link.config.run.index, won, won ? this.setup.snapshotRunCarry() : null);
     }
-    // Tournament final host: the bracket records the winner.
-    const final = this.link?.host ? this.link.config.tournament : undefined;
-    if (final && s.phase() === 'result') {
-      this.session.recordTournamentFinal(final.round, final.index, s.outcome() === 'win');
+    // Tournament PvP match host: the bracket records the winner (the engine's player side is match slot a).
+    const pvp = this.link?.host ? this.link.config.tournament : undefined;
+    if (pvp && s.phase() === 'result') {
+      const seats = this.link!.config.seats;
+      const winnerSide = s.outcome() === 'win' ? 'player' : 'opponent';
+      const winnerSeat = seats.find((x) => x.side === winnerSide)?.seat ?? 0;
+      this.session.recordTournamentPvp(pvp.round, pvp.index, winnerSeat);
     }
     this.local.cancel();
     s.isAnimating.set(false);

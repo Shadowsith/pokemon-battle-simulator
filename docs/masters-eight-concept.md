@@ -1,6 +1,6 @@
 # Concept: Masters 8 challenge ("Masters-8-Herausforderung")
 
-**Status:** plan only, **not implemented** (2026-12-04). Open decisions are marked **[Entscheidung]**.
+**Status:** phases 1–3 **implemented** (2026-12-05): roster, run service, page kind, battle hookup, i18n, tests. Open decisions are marked **[Entscheidung]**; phase 4 is still open.
 
 ## 1. Context
 

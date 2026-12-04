@@ -29,14 +29,20 @@ export class TournamentBracket {
   private constructor(private readonly _rounds: TournamentMatch[][]) {}
 
   /**
-   * Shuffled bracket; `ids.length` must be a power of two (>= 2). Up to two
-   * `apart` ids are placed in opposite halves (a random slot in each), so they
-   * can meet in the final at the earliest.
+   * Shuffled bracket; `ids.length` must be a power of two (>= 2). The `spread`
+   * ids (the human players) are placed so they meet as late as possible: the
+   * bracket is split into `k = 2^ceil(log2 h)` equal sections (each one subtree
+   * of the bracket) and every spread id gets a different random section and a
+   * random slot inside it. With two ids the sections are the two halves; with
+   * h > size/2 they are single slots, so round-0 pairings cannot be avoided.
+   * Throws when an id is unknown, appears twice, or h > size.
    */
-  static create(ids: readonly string[], rng: Rng = Math.random, apart: readonly string[] = []): TournamentBracket {
+  static create(ids: readonly string[], rng: Rng = Math.random, spread: readonly string[] = []): TournamentBracket {
     const n = ids.length;
     if (n < 2 || (n & (n - 1)) !== 0) throw new Error(`bracket size must be a power of two, got ${n}`);
-    if (apart.length > 2 || apart.some((id) => !ids.includes(id))) throw new Error('apart: at most two known ids');
+    const h = new Set(spread).size;
+    if (h !== spread.length || spread.some((id) => !ids.includes(id)) || h > n)
+      throw new Error('spread: distinct known ids, at most one per slot');
     const shuffle = <T>(list: T[]): T[] => {
       for (let i = list.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
@@ -44,11 +50,16 @@ export class TournamentBracket {
       }
       return list;
     };
-    const rest = shuffle(ids.filter((id) => !apart.includes(id)));
+    const rest = shuffle(ids.filter((id) => !spread.includes(id)));
     const order: (string | null)[] = new Array(n).fill(null);
-    apart.forEach((id, half) => {
-      order[half * (n / 2) + Math.floor(rng() * (n / 2))] = id;
-    });
+    if (h > 0) {
+      const k = 2 ** Math.ceil(Math.log2(h));
+      const sectionSize = n / k;
+      const sections = shuffle(Array.from({ length: k }, (_, i) => i));
+      spread.forEach((id, i) => {
+        order[sections[i] * sectionSize + Math.floor(rng() * sectionSize)] = id;
+      });
+    }
     for (let i = 0; i < n; i++) if (order[i] === null) order[i] = rest.shift()!;
     const rounds: TournamentMatch[][] = [];
     for (let size = n / 2; size >= 1; size /= 2) {

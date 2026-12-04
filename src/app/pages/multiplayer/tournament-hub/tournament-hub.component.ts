@@ -39,6 +39,8 @@ export class TournamentHubComponent {
   readonly bracket = this.session.tournamentBracket;
   readonly me = this.session.tournamentSeat;
   readonly myId = computed(() => seatEntrantId(this.session.mySeat()));
+  /** Entrant ids of all human players, for the bracket's markers. */
+  readonly humanIds = computed(() => this.humans().map((e) => e.id));
   /** Entrant whose team is shown in the sheet. */
   readonly shownId = signal<string | null>(null);
 
@@ -55,10 +57,14 @@ export class TournamentHubComponent {
     return s?.kind === 'fight' && b ? this.lang.t(roundLabelKey(s.round, b.roundCount), { n: s.round + 1 }) : '';
   });
 
-  /** The other player, for "Warte auf X …". */
-  readonly partner = computed(
-    () => this.tournament()?.entrants.find((e) => e.isPlayer && e.id !== this.myId()) ?? null,
-  );
+  /** All human entrants (this device's own highlighted in the bracket). */
+  readonly humans = computed(() => this.tournament()?.entrants.filter((e) => e.isPlayer) ?? []);
+
+  /** The PvP matches running right now ("round:index"), shown in the bracket. */
+  readonly running = this.session.running;
+
+  /** How many PvP battles run on the host right now (the host's hub note). */
+  readonly runningCount = computed(() => this.session.running().length);
 
   readonly champion = computed(() => {
     const id = this.bracket()?.champion() ?? null;

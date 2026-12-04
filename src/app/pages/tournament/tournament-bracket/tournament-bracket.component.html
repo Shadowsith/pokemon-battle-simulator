@@ -12,7 +12,11 @@
                   class="match"
                   [class.mine]="isPlayerMatch(m)"
                   [class.next]="nextKey() === col.round + ':' + cell.index"
+                  [class.running]="isRunning(col.round, cell.index)"
                 >
+                  @if (isRunning(col.round, cell.index)) {
+                    <span class="running-tag">{{ 'multiplayer.tournament.runningTag' | translate }}</span>
+                  }
                   @for (id of [m.a, m.b]; track $index) {
                     @let e = entrant(id);
                     <button
@@ -20,6 +24,7 @@
                       class="slot"
                       [class.empty]="!e"
                       [class.player]="id === highlightId()"
+                      [class.human]="isHuman(id) && id !== highlightId()"
                       [class.winner]="m.winner !== null && m.winner === id"
                       [class.loser]="m.winner !== null && m.winner !== id"
                       [disabled]="!e"

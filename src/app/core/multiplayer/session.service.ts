@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { Subject, Subscription } from 'rxjs';
 import { BattleFormat } from '../battle/battle-format';
 import { background, randomOutdoorScene, timeOfDay } from '../battle/battle-background';
-import { CoopRunChoice, EngineConfig, MULTI_TEAM_SIZE, MultiplayerMode, NpcTrainer } from '../battle/engine/events';
+import { CoopRunChoice, EngineConfig, MULTI_TEAM_SIZE, MultiplayerMode, NpcTrainer, WireAnswer } from '../battle/engine/events';
 import { TournamentBracket } from '../battle/tournament-bracket';
 import type { TeamPokemon } from '../models/team.model';
 import {
@@ -23,13 +23,19 @@ import { TrainerRosterService } from '../services/trainer-roster.service';
 import { SettingsService } from '../services/settings.service';
 import { TeamService } from '../services/team.service';
 import { BattleLink } from './battle-link';
+import { BackgroundBattle } from './background-battle';
 import { BroadcastChannelTransport } from './broadcast-channel-transport';
 import { LanPermission, LanTransport } from './lan-transport';
 import { CoopRun, StartExtras } from './coop-run';
 import { LobbyMessage } from './protocol';
 import { ClientSession, HostSession, MultiplayerSession, SeatTournamentMessage } from './session';
-import { TOURNAMENT_SEATS, TournamentRun } from './tournament-run';
-import { MultiplayerTransport, SessionInfo } from './transport';
+import { TournamentRun, matchKey } from './tournament-run';
+import { MultiplayerTransport, PeerId, SessionInfo } from './transport';
+import { DamageCalcService } from '../services/damage-calc.service';
+import { StatusService } from '../services/status.service';
+import { StatChangeService } from '../services/stat-change.service';
+import { Side } from '../battle/battle-format';
+import { seatFromEntrantId } from '../models/tournament.model';
 
 /**
  * Angular facade over the plain session core (core/multiplayer/session.ts):
@@ -42,7 +48,7 @@ export type MultiplayerPhase = 'idle' | 'lobby' | 'tournament' | 'battle';
 
 /** This device's place in a multiplayer tournament, as the hub shows it. */
 export type TournamentSeatState =
-  | { kind: 'fight'; round: number; index: number; opponent: TournamentEntrant; final: boolean }
+  | { kind: 'fight'; round: number; index: number; opponent: TournamentEntrant; pvp: boolean }
   | { kind: 'waiting' }
   | { kind: 'out'; by: TournamentEntrant | null }
   | { kind: 'champion' };
@@ -55,7 +61,7 @@ const APP_VERSION = '0.0.0';
 
 /** Known protocol/validation messages (German source strings) → translation keys with params. */
 const ERROR_KEYS: [RegExp, string, (m: RegExpExecArray) => Record<string, unknown>][] = [
-  [/^Bitte beide Apps aktualisieren\.$/, 'multiplayer.error.versionMismatch', () => ({})],
+  [/^Bitte alle Apps aktualisieren\.$/, 'multiplayer.error.versionMismatch', () => ({})],
   [/^Session ist voll\.$/, 'multiplayer.error.sessionFull', () => ({})],
   [/^Die Session hat bereits begonnen\.$/, 'multiplayer.error.sessionStarted', () => ({})],
   [
@@ -95,6 +101,9 @@ export class SessionService implements OnDestroy {
   private readonly npcTeam = inject(NpcTeamService);
   private readonly roster = inject(TrainerRosterService);
   private readonly tournaments = inject(TournamentService);
+  private readonly calc = inject(DamageCalcService);
+  private readonly statusSvc = inject(StatusService);
+  private readonly statSvc = inject(StatChangeService);
 
   readonly phase = signal<MultiplayerPhase>('idle');
   readonly discovered = signal<SessionInfo[]>([]);
@@ -115,8 +124,10 @@ export class SessionService implements OnDestroy {
   readonly rematch$ = this.rematchSub.asObservable();
   /** Multiplayer tournament: the shared state (host: its own run; guest: the host's last broadcast). */
   readonly tournament = signal<Tournament | null>(null);
-  /** This device asked to start the tournament final and waits for the other player. */
-  readonly finalRequested = signal(false);
+  /** PvP matches of the tournament currently running ("round:index"). */
+  readonly running = signal<string[]>([]);
+  /** This device asked to start its PvP match and waits for the opponent. */
+  readonly pvpRequested = signal(false);
   /** This device's seat (the host is seat 0). */
   readonly mySeat = computed(() => (this.isHost() ? 0 : this.seat()));
   readonly tournamentBracket = computed(() => {
@@ -136,7 +147,7 @@ export class SessionService implements OnDestroy {
     const ref = bracket.openMatch(me);
     if (!ref) return { kind: 'waiting' };
     const opponent = entrant(ref.match.a === me ? ref.match.b : ref.match.a)!;
-    return { kind: 'fight', round: ref.round, index: ref.index, opponent, final: opponent.isPlayer };
+    return { kind: 'fight', round: ref.round, index: ref.index, opponent, pvp: opponent.isPlayer };
   });
 
   readonly canStart = computed(() => {
@@ -155,6 +166,8 @@ export class SessionService implements OnDestroy {
   /** Host, tournament: the settings chosen before hosting, and the run once started. */
   private tournamentConfig: TournamentConfig | null = null;
   private tournamentRun: TournamentRun | null = null;
+  /** Host, tournament: the headless PvP battles between two guests, by match key. */
+  private readonly background = new Map<string, BackgroundBattle>();
   /** The team this device brought into the lobby (a tournament's NPC matches use it). */
   private lockedTeam: TeamPokemon[] = [];
   /** The started battle, until the battle page takes it. */
@@ -234,7 +247,8 @@ export class SessionService implements OnDestroy {
       format: mode === 'pvp-1v1' ? format : (tournamentConfig?.format ?? 'doubles'),
       run: coopRun?.choice,
       tournament: tournamentConfig ?? undefined,
-      maxSeats: 2,
+      // A tournament seats up to its bracket size; the other modes keep their two seats.
+      maxSeats: tournamentConfig ? tournamentConfig.size : 2,
       turnSeconds,
       legalMoves: (speciesId) => this.dex.legalMoves(speciesId),
     });
@@ -322,8 +336,8 @@ export class SessionService implements OnDestroy {
   // --- tournament ----------------------------------------------------------
 
   /**
-   * Host: roll the NPC field around both lobby seats (in opposite halves of the
-   * bracket) and send the tournament to the guest. No battle starts yet: each
+   * Host: roll the NPC field around every lobby seat (the humans spread over the
+   * bracket) and send the tournament to the guests. No battle starts yet: each
    * player fights their NPC matches on their own device.
    */
   private async startTournament(session: HostSession): Promise<void> {
@@ -337,9 +351,10 @@ export class SessionService implements OnDestroy {
     const entrants = await this.tournaments.rollEntrants(cfg, humans);
     if (this.session !== session) return; // left while rolling
     const ids = entrants.map((e) => e.id);
-    const bracket = TournamentBracket.create(ids, Math.random, TOURNAMENT_SEATS.map(seatEntrantId));
+    const bracket = TournamentBracket.create(ids, Math.random, humans.map((h) => h.id));
     this.lockedTeam = session.teamOf(0) ?? this.lockedTeam;
     this.tournamentRun = new TournamentRun({ config: cfg, entrants, rounds: bracket.toJSON(), status: 'active', lostTo: null });
+    session.begin(); // the lobby is closed to new seats; no battle starts yet
     this.publishTournament();
   }
 
@@ -349,57 +364,119 @@ export class SessionService implements OnDestroy {
     if (!(this.session instanceof HostSession) || !run) return;
     const state = run.state;
     this.session.setTournament(state);
-    this.showTournament(state);
+    this.showTournament(state.tournament, state.running);
   }
 
-  private showTournament(state: Tournament): void {
+  private showTournament(state: Tournament, running: string[] = []): void {
     this.tournament.set(state);
+    this.running.set(running);
     if (this.phase() === 'lobby') this.phase.set('tournament');
   }
 
-  /** Guest: a state from the host; dropped unless it is a valid two-player tournament. */
+  /** Guest: a state from the host; dropped unless it is a valid tournament for the lobby's seats. */
   private onTournamentState(raw: unknown): void {
-    const state = sanitizeTournament(raw, TOURNAMENT_SEATS.map(seatEntrantId));
-    if (state) this.showTournament(state);
+    const lobbySeats = this.lobby()?.seats ?? [];
+    const humanIds = lobbySeats.length
+      ? lobbySeats.map((s) => seatEntrantId(s.seat))
+      : [seatEntrantId(this.mySeat())];
+    const s = (raw ?? {}) as Record<string, unknown>;
+    const state = sanitizeTournament(s['tournament'], humanIds);
+    if (!state) return;
+    const running = Array.isArray(s['running']) ? s['running'].filter((k): k is string => typeof k === 'string') : [];
+    this.showTournament(state, running);
   }
 
-  /** Host: a guest reported an NPC match or asked to start the final. */
+  /** Host: a guest reported an NPC match or asked to start a PvP match. */
   private onSeatTournament({ seat, msg }: SeatTournamentMessage): void {
     const run = this.tournamentRun;
     if (!run) return;
     if (msg.t === 'tournamentReport') {
       if (run.report(seat, msg.round, msg.index, msg.won)) this.publishTournament();
     } else {
-      this.voteFinal(seat, msg.round, msg.index);
+      this.votePvp(seat, msg.round, msg.index);
     }
   }
 
-  /** Host: once both seats asked for the final, start it as a PvP battle on the tournament's field. */
-  private voteFinal(seat: number, round: number, index: number): void {
+  /** Host: once both seats of a human-vs-human match asked for it, start it (any round). */
+  private votePvp(seat: number, round: number, index: number): void {
     const session = this.session;
     const cfg = this.tournamentConfig;
-    if (!(session instanceof HostSession) || !cfg || !this.tournamentRun?.voteFinal(seat, round, index)) return;
+    const run = this.tournamentRun;
+    if (!(session instanceof HostSession) || !cfg || !run?.votePvp(seat, round, index)) return;
+    this.publishTournament();
+    const ref = run.pvpMatch(seat);
+    if (!ref) return;
     const scene = cfg.background === 'random' ? randomOutdoorScene() : cfg.background;
+    const aSeat = seatFromEntrantId(ref.match.a!)!;
+    const bSeat = seatFromEntrantId(ref.match.b!)!;
+    const key = matchKey(round, index);
+    const sides = new Map<number, Side>([
+      [aSeat, 'player'],
+      [bSeat, 'opponent'],
+    ]);
     try {
-      session.start({ tournament: { round, index }, background: background(scene, timeOfDay(new Date())) });
+      session.startBattle(
+        key,
+        [aSeat, bSeat],
+        { tournament: { round, index }, background: background(scene, timeOfDay(new Date())) },
+        sides,
+      );
+      // Host vs guest: the host's battle page plays it. Guest vs guest: headless here.
+      if (aSeat !== 0 && bSeat !== 0) this.startBackgroundBattle(key, aSeat, bSeat);
     } catch (e) {
       this.setError(e instanceof Error ? e.message : String(e));
     }
   }
 
+  /** Host: run a guest-vs-guest PvP match headless until its engine decides. */
+  private startBackgroundBattle(key: string, aSeat: number, bSeat: number): void {
+    const session = this.session;
+    if (!(session instanceof HostSession)) return;
+    const battle = session.battle(key);
+    if (!battle) return;
+    const bg = new BackgroundBattle(
+      battle,
+      aSeat,
+      bSeat,
+      { calc: this.calc, status: this.statusSvc, statChange: this.statSvc },
+      (fromSeq, events) => session.sendEvents(fromSeq, events, key),
+      (seat, request) => session.sendRequest(seat, request, key),
+      (winner) => {
+        this.background.delete(key);
+        bg.dispose();
+        if (this.tournamentRun?.recordPvp(Number(key.split(':')[0]), Number(key.split(':')[1]), winner)) {
+          this.publishTournament();
+        }
+      },
+    );
+    this.background.set(key, bg);
+    this.subs.add(
+      session.battleReattach$(key).subscribe((peer) => {
+        const seat = session.seatOfPeer(peer);
+        if (seat !== null) bg.resendPending(seat);
+      }),
+    );
+  }
+
+  /** Host: route a guest's answer to the background battle it belongs to. */
+  private onSeatCommand(seat: number, requestId: string, answer: WireAnswer, battle?: string): void {
+    if (!battle) return;
+    this.background.get(battle)?.answer(seat, requestId, answer);
+  }
+
   /**
    * "Kampf starten" on the hub. An NPC match is handed to the battle screen as
-   * a local fight (true: navigate there); the final is asked for and starts
-   * once both players did (false: stay on the hub).
+   * a local fight (true: navigate there); a human opponent is asked for and the
+   * PvP battle starts once both players did (false: stay on the hub).
    */
   fightTournament(): boolean {
     const state = this.tournamentSeat();
     const t = this.tournament();
     if (state?.kind !== 'fight' || !t) return false;
     const { round, index } = state;
-    if (state.final) {
-      this.finalRequested.set(true);
-      if (this.session instanceof HostSession) this.voteFinal(0, round, index);
+    if (state.pvp) {
+      this.pvpRequested.set(true);
+      if (this.session instanceof HostSession) this.votePvp(0, round, index);
       else if (this.session instanceof ClientSession) this.session.sendTournamentFight(round, index);
       return false;
     }
@@ -422,9 +499,9 @@ export class SessionService implements OnDestroy {
     }
   }
 
-  /** Host: the final's outcome from the host's battle engine. */
-  recordTournamentFinal(round: number, index: number, hostWon: boolean): void {
-    if (this.tournamentRun?.recordFinal(round, index, hostWon ? 0 : 1)) this.publishTournament();
+  /** Host: the outcome of a PvP match from the host's own battle engine (battle page) or a background battle. */
+  recordTournamentPvp(round: number, index: number, winnerSeat: number): void {
+    if (this.tournamentRun?.recordPvp(round, index, winnerSeat)) this.publishTournament();
   }
 
   /** Coop: a random NPC trainer with a party of `size` (the players' Pokémon together). */
@@ -508,13 +585,16 @@ export class SessionService implements OnDestroy {
     this.linkTaken = false;
     this.subs.unsubscribe();
     this.subs = new Subscription();
+    for (const bg of this.background.values()) bg.dispose();
+    this.background.clear();
     this.session = null;
     this.coopRun = null;
     this.tournamentConfig = null;
     this.tournamentRun = null;
     this.lockedTeam = [];
     this.tournament.set(null);
-    this.finalRequested.set(false);
+    this.running.set([]);
+    this.pvpRequested.set(false);
     this.phase.set('idle');
     this.lobby.set(null);
     this.seat.set(-1);
@@ -530,23 +610,47 @@ export class SessionService implements OnDestroy {
     this.subs.add(session.lobby$.subscribe((l) => this.lobby.set(l)));
     this.subs.add(
       session.start$.subscribe((config) => {
+        // A tournament PvP match this device does not play runs headless on the host; its start is not a page battle.
+        if (!config.seats.some((s) => s.seat === this.mySeat())) return;
         this.link = new BattleLink(session, config, session instanceof ClientSession ? session.seat : 0);
         this.startConfig.set(config);
         this.phase.set('battle');
         this.rematchRequested.set(false); // a new battle: "Revanche" / "Weiter" may be confirmed again
-        this.finalRequested.set(false);
+        this.pvpRequested.set(false);
         // A battle page already took the first start: this is a rematch, hand it to that page.
         if (this.linkTaken) this.rematchSub.next(config);
       }),
     );
     this.subs.add(session.reject$.subscribe((r) => this.setError(r)));
     this.subs.add(session.teamRejected$.subscribe((r) => this.setError(r)));
+    if (session instanceof HostSession) {
+      // Route a guest's answer to the background battle it belongs to.
+      this.subs.add(
+        session.seatCommands$.subscribe(({ seat, msg }) => this.onSeatCommand(seat, msg.requestId, msg.answer, msg.battle))
+      );
+    }
     this.subs.add(
       session.peerEvents$.subscribe((ev) => {
         this.connected.set(ev.state === 'connected');
-        // Host, tournament: a guest gone for good loses its open match.
-        if (ev.state === 'lost' && this.tournamentRun?.forfeit(1)) this.publishTournament();
+        if (ev.state === 'lost') this.onPeerLost(ev.peer);
       }),
     );
+  }
+
+  /**
+   * Host, tournament: a guest is gone for good. Its open match counts as a
+   * loss; a PvP battle it plays ends with its forfeit (the engine records it).
+   */
+  private onPeerLost(peer: PeerId): void {
+    const session = this.session;
+    if (!(session instanceof HostSession) || !this.tournamentRun) return;
+    const seat = session.seatOfPeer(peer);
+    if (seat === null || seat === 0) return;
+    const key = [...this.background.keys()].find((k) => {
+      const bg = this.background.get(k)!;
+      return bg.playerSeat === seat || bg.opponentSeat === seat;
+    });
+    if (key) this.background.get(key)?.forfeitSeat(seat);
+    else if (this.tournamentRun.forfeit(seat)) this.publishTournament();
   }
 }

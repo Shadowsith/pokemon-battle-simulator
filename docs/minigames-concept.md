@@ -55,6 +55,38 @@ Listed only to check that the framework is wide enough:
 - *Beerenwaage*: tap to drop berries onto a scale, stop at the target weight (timing / estimation).
 - *Echo*: a cry sequence plays, repeat it on four buttons (memory, uses cries).
 
+### 1.4 Survey: Stadium 1 + 2 minigames as base ideas
+All 21 minigames of the international Pokémon Stadium (9) and Pokémon Stadium 2 (12), checked against the "no movement" rule (assumption 3). The original titles are **references only**, to know where a mechanic comes from. Our games get their own names, rules details, layout, art and sound (originality rule). Descriptions are from memory and only as precise as the mechanic needs.
+
+**A. Works without movement (good candidates)**
+
+| Reference (game) | Pokémon there | Core mechanic | Our base idea |
+|---|---|---|---|
+| Rock Harden (S1) | Safcon, Kokuna | brace against falling rocks | **Steinschlag** – implemented |
+| Thundering Dynamo (S1) | Pikachu, Voltobal | press buttons to charge a generator | **Dynamo** – implemented (pure mashing) |
+| Snore War (S1) | Traumato | a pendulum swings; press when it passes the centre to put the others to sleep; a sleeping player mashes to wake up | *Hypnose-Pendel*: a pendulum (our own prop) swings over the four lanes; tap in the centre window = the others fall asleep (blue tint, "Zzz" particles), they must mash to wake; tapping off-centre puts **yourself** to sleep. Last one awake / most hits wins. Pool: Traumato, Hypno, Natu, Pummeluff |
+| Clefairy Says (S1) | Piepi | a sequence of directions is shown, repeat it; a mistake is punished | *Nachmacher*: a growing sequence of 4 symbols (or cries, see *Echo* in 1.3), repeat it on four buttons; a mistake = stunned for one round. Pool: Piepi, Pii, Pummeluff, Togepi |
+| Clear Cut Challenge (S2) | Sichlor, Scherox | a log passes by, slash exactly at the mark | *Kerbenschnitt*: a log slides past each lane, tap when the mark crosses the line; score by distance to the mark, perfect cut = sparkle. Slash is an effect (claw glyph), not a sprite move. Pool: Sichlor, Scherox, Pinsir, Kapilz |
+| Pichu's Power Plant (S2) | Pichu | charge, but keep the charge inside a zone; overcharging shocks you | *Spannungshalter*: tap to raise the charge, it decays; time inside the green zone scores, over the top = shock + stun. Reuses the Dynamo code (the "overload" variant from 1.3) |
+| Streaming Stampede (S2) | parade of Pokémon | count how many of one species pass by | *Zählparade*: a parade of sprites passes behind the four lanes, count the target species with a tap counter; closest count wins, exact = bonus. The players' sprites stay put; only the parade (not a player) moves along a path. Uses `species-names.de` for the target |
+| Eager Eevee (S2) | Evoli | a cover lifts; grab when it is food, not when it is a decoy | *Zugriff*: covers in each lane lift at random times; tap only when a berry shows, a decoy (e.g. a Voltobal) costs points + stun. Grabbing = the berry flies to the sprite. Pool: Evoli, Mauzi, Schlurp, Snubbull |
+
+**B. Original needs movement, but the core works stationary (adaptable)**
+
+| Reference (game) | Pokémon there | Original | Stationary adaptation |
+|---|---|---|---|
+| Magikarp's Splash (S1) | Karpador | mash to jump as high as possible | *Fontäne*: mashing builds a water column in front of the sprite instead of a jump; highest column at the end wins. Close to Dynamo, so low priority |
+| Dig! Dig! Dig! (S1) | Sandan | alternate two buttons to dig down | *Brunnenbohrer*: alternate two buttons in rhythm, a depth gauge goes down in front of the sprite; same button twice = a slip. Needs a two-button input (fits `buttons[]`) |
+| Sushi-Go-Round (S1) | Schlurp | walk along a counter and eat dishes | *Beerenband*: a conveyor runs past each lane, tap to eat the passing berry; rare berries give more, bad ones stun. The sprite stays, the band moves |
+| Ekans' Hoop Hurl (S1) | Rettan, Digda | throw at Digda that pop out of holes | *Kuckuck*: Digda-like pop-ups in each player's own field, tap the right one while it is up (touch aim, keys 1–3). No thrown Pokémon |
+| Egg Emergency (S2) | Chaneira | catch falling eggs, avoid the bad ones | *Eierfang*: the inverse of Steinschlag on the same lane engine: tap to catch an egg in the catch window, let decoys fall. Pool: Chaneira, Heiteira, Kangama |
+
+**C. Movement is the core (not suitable)**
+
+Run, Rattata, Run (S1, race with hurdles), Gutsy Golbat (S2, flying and collecting), Topsy-Turvy (S2, pushing each other out of a ring), Furret's Frolic (S2, running and collecting), Barrier Ball (S2, sliding to block balls), Rampage Rollout (S2, rolling race), Tunnel Tumble (S2, tunnel race), Delibird's Delivery (S2, moving to catch presents).
+
+**Suggested order** (most reuse first): *Spannungshalter* (Dynamo code), *Eierfang* (Steinschlag lanes), *Hypnose-Pendel*, *Kerbenschnitt*, *Zugriff*, *Zählparade*, *Nachmacher*; the B group after that.
+
 ## 2. Framework (`core/minigames/`)
 Angular-free and DOM-free like `core/battle/`, so the rules are unit-testable with a fake clock.
 

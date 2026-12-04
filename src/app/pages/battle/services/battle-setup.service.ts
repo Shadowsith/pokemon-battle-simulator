@@ -19,6 +19,8 @@ import { CustomBattleService } from '../../../core/services/custom-battle.servic
 import { EliteFourRunService } from '../../../core/services/elite-four-run.service';
 import { GameNameService } from '../../../core/services/game-name.service';
 import { GymRunService } from '../../../core/services/gym-run.service';
+import { MastersEightRunService } from '../../../core/services/masters-eight-run.service';
+import type { MasterMember } from '../../../core/models/masters-eight/masters-eight.model';
 import { NpcPokemon, NpcTeamService } from '../../../core/services/npc-team.service';
 import { SettingsService } from '../../../core/services/settings.service';
 import { TournamentFight, TournamentService } from '../../../core/services/tournament.service';
@@ -50,6 +52,7 @@ export class BattleSetupService {
   private readonly audio = inject(AudioService);
   private readonly e4Svc = inject(EliteFourRunService);
   private readonly gymSvc = inject(GymRunService);
+  private readonly mastersSvc = inject(MastersEightRunService);
   private readonly cupSvc = inject(CupRunService);
   private readonly gn = inject(GameNameService);
 
@@ -75,12 +78,17 @@ export class BattleSetupService {
   readonly gymTitle = (this.challenge?.member as GymLeader | undefined)?.badge
     ? this.challenge!.member.title.split(' ')[0]
     : null;
+  /** Rank + title for a Masters 8 member's VS intro, else null. */
+  readonly masterIntro = (() => {
+    const m = this.challenge?.member as MasterMember | undefined;
+    return m && typeof m.rank === 'number' ? { rank: m.rank, title: m.title } : null;
+  })();
 
   /** The in-flight NPC-team roll; the send-out waits on it. */
   opponentRoll: Promise<void> | null = null;
 
   private takeChallenge(): { svc: RunProgressService; member: RunMember } | null {
-    for (const svc of [this.e4Svc, this.gymSvc, this.cupSvc] as RunProgressService[]) {
+    for (const svc of [this.e4Svc, this.gymSvc, this.mastersSvc, this.cupSvc] as RunProgressService[]) {
       const member = svc.takePending();
       if (member) return { svc, member };
     }
@@ -182,11 +190,15 @@ export class BattleSetupService {
 
   /**
    * Scene for this battle (day/night from the device clock). The debug battle
-   * keeps whatever the debug panel last chose.
+   * keeps whatever the debug panel last chose; a run service with a fixed
+   * venue (Masters 8) overrides scene and time entirely.
    */
   private pickBackground(): BattleBackground {
     if (this.state.debug) return this.state.background();
-    return background(this.pickScene(), timeOfDay(new Date()));
+    return (
+      this.challenge?.svc.backgroundFor(this.challenge.member) ??
+      background(this.pickScene(), timeOfDay(new Date()))
+    );
   }
 
   private pickScene(): SceneId {

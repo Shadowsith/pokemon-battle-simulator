@@ -110,6 +110,7 @@
     "tournament": "Turnier",
     "gymChallenge": "Arenaleiter-Herausforderung",
     "eliteFour": "Top-Vier-Herausforderung",
+    "mastersEight": "Masters-8-Herausforderung",
     "cups": "Cups",
     "multiplayer": "Mehrspieler (lokales Netzwerk)",
     "teamBuilder": "Team-Builder",
@@ -398,6 +399,7 @@
     "restartAll": "Von vorn beginnen",
     "badgeEarned": "{{badge}} erhalten",
     "doublesNeed": "Für Doppelkämpfe braucht dein aktives Team mindestens 2 Pokémon.",
+    "rank": "Rang {{rank}}",
     "modes": {
       "elite-four": {
         "title": "Top-Vier-Herausforderung",
@@ -410,6 +412,13 @@
         "hint": "Wähle eine Region und besiege ihre {{n}} Arenaleiter in kanonischer Reihenfolge. Zwischen den Kämpfen werden die KP deines Teams aufgefüllt – verbrauchte AP und Statusprobleme bleiben aber bestehen. Eine Niederlage beendet den Lauf.",
         "won": "🏅 Du hast alle Orden von {{region}} gesammelt!",
         "lost": "Die Arenaleiter lassen dich nicht durch. Sammle dich und versuch es erneut."
+      },
+      "masters": {
+        "title": "Masters-8-Herausforderung",
+        "hint": "Die acht besten Trainer der Welt, in der Reihenfolge, in der sie im Masters-Acht-Turnier ausgeschieden sind. Delion, der Monarch, wartet im Finale – ganz am Ende Rot, der Champion. Zwischen den Kämpfen werden die KP deines Teams aufgefüllt – verbrauchte AP und Statusprobleme bleiben aber bestehen. Eine Niederlage beendet den Lauf.",
+        "won": "🏆 Du hast die Masters 8 bezwungen!",
+        "lost": "Die Masters lassen dich nicht durch. Sammle dich und versuch es erneut.",
+        "done": "Masters 8 bereits bezwungen!"
       }
     }
   },
@@ -434,7 +443,7 @@
     "battleNote": "Der Kampf läuft auf dem Kampfbildschirm.",
     "pokemonAlt": "Pokémon {{dex}}",
     "error": {
-      "versionMismatch": "Bitte beide Apps aktualisieren.",
+      "versionMismatch": "Bitte alle Apps aktualisieren.",
       "sessionFull": "Session ist voll.",
       "sessionStarted": "Die Session hat bereits begonnen.",
       "noValidTeam": "{{name}} hat noch kein gültiges Team.",
@@ -483,13 +492,16 @@
       "lost": "Die Herausforderung ist vorbei (Kampf {{n}} von {{total}})."
     },
     "tournament": {
-      "note": "K.-o.-Turnier gegen zufällige NPC-Trainer. Ihr startet in verschiedenen Hälften und spielt eure Kämpfe gegen NPCs gleichzeitig, jeder auf seinem Gerät. Ihr könnt euch höchstens im Finale begegnen. Vor jedem Kampf wird geheilt.",
+      "note": "K.-o.-Turnier gegen zufällige NPC-Trainer. Bis zu so viele Spieler wie das Turnier Plätze hat; freie Plätze sind NPCs. Jeder spielt seine Kämpfe gegen NPCs gleichzeitig auf seinem Gerät; gegen andere Spieler kämpft ihr als PvP-Duell. Vor jedem Kampf wird geheilt.",
       "perTeam": "{{count}} Pokémon pro NPC",
-      "waitFinal": "Warte, bis {{name}} das Finale startet …",
-      "waitOpponent": "Warte auf {{name}} …",
+      "waitOpponent": "Warte auf einen Gegner …",
       "spectating": "Du kannst das Turnier weiter verfolgen.",
       "leaveHost": "Session verlassen (beendet das Turnier)",
-      "needTwo": "Doppelkampf braucht 2 Pokémon pro Team."
+      "needTwo": "Doppelkampf braucht 2 Pokémon pro Team.",
+      "players": "{{count}} / {{max}} Spieler",
+      "waitPvp": "Warte, bis {{name}} den Kampf startet …",
+      "running": "{{count}} Kämpfe laufen gerade",
+      "runningTag": "läuft"
     }
   },
   "transfer": {
@@ -505,7 +517,9 @@
       "challenge": "Herausforderer {{name}} fordert dich heraus!",
       "challengeDoubles": "{{name}} fordert dich zu einem Doppelkampf heraus!",
       "gymChallenge": "{{title}} {{name}} fordert dich heraus!",
-      "gymChallengeDoubles": "{{title}} {{name}} fordert dich zu einem Doppelkampf heraus!"
+      "gymChallengeDoubles": "{{title}} {{name}} fordert dich zu einem Doppelkampf heraus!",
+      "mastersChallenge": "Rang {{rank}} · {{title}} {{name}} fordert dich heraus!",
+      "mastersChallengeDoubles": "Rang {{rank}} · {{title}} {{name}} fordert dich zu einem Doppelkampf heraus!"
     },
     "result": {
       "win": "Du hast gewonnen!",

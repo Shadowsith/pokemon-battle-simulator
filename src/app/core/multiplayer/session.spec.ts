@@ -296,7 +296,7 @@ describe('multiplayer session over loopback', () => {
       announce: true,
       requests: [{ slot: 'o0', moves: [{ moveId: 'tackle', pp: 35, locked: null }], switches: [] }]
     });
-    expect((await req$).requestId).toBe('r1');
+    expect((await req$).request.requestId).toBe('r1');
 
     const cmd$ = firstValueFrom(host.commands$);
     client.sendAnswer('r1', { kind: 'commands', cmds: [{ kind: 'move', moveId: 'tackle', target: 'p0' }] });
@@ -319,7 +319,7 @@ describe('multiplayer session over loopback', () => {
   it('rejects a version mismatch and a full session', async () => {
     const { network, host, client, info } = await setup();
     const oldClient = makeClient(network, info, { name: 'Alt', avatarId: 'green', appVersion: '0.9.0' });
-    await expectAsync(oldClient.join()).toBeRejectedWithError('Bitte beide Apps aktualisieren.');
+    await expectAsync(oldClient.join()).toBeRejectedWithError('Bitte alle Apps aktualisieren.');
 
     await client.join();
     const third = makeClient(network, info, { name: 'Dritter', avatarId: 'blue' });
@@ -531,5 +531,126 @@ describe('multiplayer session over loopback', () => {
     expect(states).toEqual(['interrupted', 'lost']);
     await host.close();
     await client.close();
+  });
+});
+
+describe('parallel tournament battles (part C)', () => {
+  async function setup4() {
+    const network = new LoopbackNetwork();
+    const host = new HostSession({
+      transport: new LoopbackTransport(network),
+      role: 'host',
+      name: 'Host',
+      avatarId: 'red',
+      appVersion: APP,
+      legalMoves,
+      mode: 'tournament',
+      format: 'singles',
+      maxSeats: 8,
+      tournament: { ...defaultTournamentConfig(), size: 8 }
+    });
+    const info = await host.open();
+    const guests: ClientSession[] = [];
+    for (let i = 0; i < 4; i++) {
+      const g = makeClient(network, info, { name: `G${i}`, avatarId: `a${i}` });
+      await g.join();
+      guests.push(g);
+    }
+    return { network, host, guests, info };
+  }
+
+  it('seats up to maxSeats join; after begin() no new device is accepted', async () => {
+    const { network, host, guests, info } = await setup4();
+    expect(host.seatList.length).toBe(5);
+    expect(guests.map((g) => g.seat)).toEqual([1, 2, 3, 4]);
+    host.begin();
+    const late = makeClient(network, info, { name: 'Spät', avatarId: 'x' });
+    await expectAsync(late.join()).toBeRejectedWithError('Die Session hat bereits begonnen.');
+    await host.close();
+    for (const g of guests) await g.close();
+  });
+
+  it('two guest-vs-guest battles run in parallel, each guest gets only its battle', async () => {
+    const { network, host, guests, info } = await setup4();
+    await host.setLocalTeam(team);
+    for (const g of guests) {
+      g.setTeam(team);
+      await sleep(0);
+      g.setReady(true);
+      await sleep(0);
+    }
+    host.begin();
+
+    const starts: string[][] = guests.map(() => []);
+    guests.forEach((g, i) => g.start$.subscribe((c) => starts[i].push(c.tournament ? `${c.tournament.round}:${c.tournament.index}` : 'main')));
+
+    // Match "0:0" between seats 1 and 2, match "0:1" between seats 3 and 4.
+    const cfgA = host.startBattle('0:0', [1, 2], { tournament: { round: 0, index: 0 } });
+    const cfgB = host.startBattle('0:1', [3, 4], { tournament: { round: 0, index: 1 } });
+    expect(cfgA.tournament).toEqual({ round: 0, index: 0 });
+    expect(cfgB.seats.map((s) => s.seat)).toEqual([3, 4]);
+    await sleep(0);
+    expect(starts[0]).toEqual(['0:0']);
+    expect(starts[1]).toEqual(['0:0']);
+    expect(starts[2]).toEqual(['0:1']);
+    expect(starts[3]).toEqual(['0:1']);
+
+    // Events carry the battle id; each guest only receives its own battle's.
+    const got: Record<number, string[]> = { 1: [], 2: [], 3: [], 4: [] };
+    guests.forEach((g, i) => g.events$.subscribe((m) => got[i + 1].push(m.battle ?? 'main')));
+    host.sendEvents(1, [{ seq: 1, call: { m: 'wait', ms: 10 } }], '0:0');
+    host.sendEvents(1, [{ seq: 1, call: { m: 'cry', dexId: 6 } }], '0:1');
+    await sleep(0);
+    expect(got[1]).toEqual(['0:0']);
+    expect(got[2]).toEqual(['0:0']);
+    expect(got[3]).toEqual(['0:1']);
+    expect(got[4]).toEqual(['0:1']);
+
+    // Requests go to the battle's seats only, with its battle id.
+    const reqs: Record<number, string[]> = { 1: [], 2: [], 3: [], 4: [] };
+    guests.forEach((g, i) => g.requests$.subscribe((m) => reqs[i + 1].push(m.battle ?? 'main')));
+    host.sendRequest(1, { requestId: 'r1', afterSeq: 1, kind: 'commands', announce: true, requests: [] }, '0:0');
+    host.sendRequest(4, { requestId: 'r2', afterSeq: 1, kind: 'commands', announce: true, requests: [] }, '0:1');
+    await sleep(0);
+    expect(reqs[1]).toEqual(['0:0']);
+    expect(reqs[2]).toEqual([]);
+    expect(reqs[3]).toEqual([]);
+    expect(reqs[4]).toEqual(['0:1']);
+
+    // A reattached guest gets the catch-up of its own battle only.
+    const battleA = host.battle('0:0')!;
+    battleA.snapshotProvider = () => ({ view: 'A' });
+    host.battle('0:1')!.snapshotProvider = () => ({ view: 'B' });
+    const again = makeClient(network, info, { name: 'G0', avatarId: 'a0' });
+    (again as unknown as { clientId: string }).clientId = (guests[0] as unknown as { clientId: string }).clientId;
+    const snaps: unknown[] = [];
+    const backlog: string[] = [];
+    again.snapshot$.subscribe((m) => snaps.push(m.view));
+    again.events$.subscribe((m) => backlog.push(m.battle ?? 'main'));
+    await again.join();
+    await sleep(0);
+    expect(snaps).toEqual([{ view: 'A' }]);
+    expect(backlog).toEqual(['0:0']);
+    await host.close();
+    for (const g of [...guests, again]) await g.close();
+  });
+
+  it('a guest that answers with its battle id is routed to that battle', async () => {
+    const { host, guests } = await setup4();
+    await host.setLocalTeam(team);
+    for (const g of guests) {
+      g.setTeam(team);
+      await sleep(0);
+    }
+    host.begin();
+    host.startBattle('0:0', [1, 2], { tournament: { round: 0, index: 0 } });
+    await sleep(0);
+    const seen: string[] = [];
+    host.seatCommands$.subscribe(({ seat, msg }) => seen.push(`${seat}:${msg.battle}:${msg.requestId}`));
+    guests[0].sendAnswer('r1', { kind: 'forfeit' }, '0:0');
+    await sleep(0);
+    expect(seen).toEqual(['1:0:0:r1']);
+    await host.close();
+    for (const g of guests) await g.close();
   });
 });

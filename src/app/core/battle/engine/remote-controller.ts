@@ -72,8 +72,11 @@ export class RemoteController implements SideController {
     if (!pending || pending.requestId !== requestId) return;
     this.pending = null;
     this.clearTurnTimer();
-    if (answer.kind === 'forfeit') this.onForfeit();
-    else pending.resolve(answer);
+    if (answer.kind === 'forfeit') {
+      this.onForfeit();
+      // Settle the open question too: the engine checks the phase right after and stops.
+      pending.resolve({ kind: 'commands', cmds: [] });
+    } else pending.resolve(answer);
   }
 
   private clearTurnTimer(): void {

@@ -56,15 +56,47 @@ describe('TournamentBracket', () => {
     expect(b.rounds[0].filter((m) => m.winner !== null).length).toBe(3);
   });
 
-  it('puts two apart ids in opposite halves', () => {
+  it('puts two spread ids in opposite halves', () => {
     for (const n of [4, 8, 16]) {
       for (let seed = 0; seed < 20; seed++) {
         const order = TournamentBracket.create(ids(n), seeded(seed), ['e0', 'e1']).rounds[0].flatMap((m) => [m.a, m.b]);
         expect(new Set(order).size).toBe(n);
-        expect(order.indexOf('e0')).toBeLessThan(n / 2);
-        expect(order.indexOf('e1')).toBeGreaterThanOrEqual(n / 2);
+        const half = (id: string) => Math.floor(order.indexOf(id) / (n / 2));
+        expect(half('e0')).not.toBe(half('e1'));
       }
     }
+  });
+
+  it('spreads h humans so no two meet before the latest possible round', () => {
+    // Two slots p, q first share a bracket block in round bitLength(p xor q) - 1.
+    const meetingRound = (p: number, q: number) => (p ^ q).toString(2).length - 1;
+    for (const n of [4, 8, 16]) {
+      for (let h = 2; h <= n; h++) {
+        for (let seed = 0; seed < 10; seed++) {
+          const spread = ids(h);
+          const order = TournamentBracket.create(ids(n), seeded(seed), spread).rounds[0].flatMap((m) => [m.a, m.b]);
+          expect(new Set(order).size).toBe(n);
+          // Section size = n / 2^ceil(log2 h); humans in different sections have p xor q >= s.
+          const k = 2 ** Math.ceil(Math.log2(h));
+          const s = n / k;
+          const earliest = Math.log2(s);
+          for (let i = 0; i < h; i++) {
+            for (let j = i + 1; j < h; j++) {
+              expect(meetingRound(order.indexOf(spread[i]), order.indexOf(spread[j]))).toBeGreaterThanOrEqual(earliest);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it('spread: same seed, same bracket; rejects unknown, duplicate or too many ids', () => {
+    const a = TournamentBracket.create(ids(16), seeded(1), ids(5)).toJSON();
+    const b = TournamentBracket.create(ids(16), seeded(1), ids(5)).toJSON();
+    expect(a).toEqual(b);
+    expect(() => TournamentBracket.create(ids(4), seeded(1), ['e0', 'e0'])).toThrow();
+    expect(() => TournamentBracket.create(ids(4), seeded(1), ['e0', 'zz'])).toThrow();
+    expect(() => TournamentBracket.create(ids(4), seeded(1), ids(5))).toThrow();
   });
 
   it('resolveAll leaves the excepted entrants\' matches open and reports who knocked out whom', () => {

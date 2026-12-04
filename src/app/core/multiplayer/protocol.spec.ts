@@ -36,7 +36,9 @@ describe('protocol codec', () => {
       { v: PROTOCOL_VERSION, t: 'command', requestId: 'r2', answer: { kind: 'commands', cmds: [{ kind: 'switch', to: 2 }] } },
       { v: PROTOCOL_VERSION, t: 'command', requestId: 'r3', answer: { kind: 'pick', partyIdx: 1 } },
       { v: PROTOCOL_VERSION, t: 'command', requestId: 'r4', answer: { kind: 'forfeit' } },
+      { v: PROTOCOL_VERSION, t: 'command', battle: '0:1', requestId: 'r5', answer: { kind: 'pick', partyIdx: 0 } },
       { v: PROTOCOL_VERSION, t: 'ack', seq: 12 },
+      { v: PROTOCOL_VERSION, t: 'ack', battle: '1:0', seq: 13 },
       { v: PROTOCOL_VERSION, t: 'pong' },
       { v: PROTOCOL_VERSION, t: 'tournamentFight', round: 2, index: 0 },
       { v: PROTOCOL_VERSION, t: 'tournamentReport', round: 0, index: 3, won: false }
@@ -76,7 +78,9 @@ describe('protocol codec', () => {
       },
       { v: PROTOCOL_VERSION, t: 'teamRejected', reason: 'Attacke nicht im Lernset.' },
       { v: PROTOCOL_VERSION, t: 'start', config },
+      { v: PROTOCOL_VERSION, t: 'start', battle: '0:2', config },
       { v: PROTOCOL_VERSION, t: 'events', fromSeq: 7, events: [event] },
+      { v: PROTOCOL_VERSION, t: 'events', battle: '0:2', fromSeq: 1, events: [event] },
       {
         v: PROTOCOL_VERSION,
         t: 'request',
@@ -94,6 +98,7 @@ describe('protocol codec', () => {
         request: { requestId: 'r2', afterSeq: 9, kind: 'replacement', slot: 'o1', options: [2] }
       },
       { v: PROTOCOL_VERSION, t: 'snapshot', seq: 30, view: { hp: [] } },
+      { v: PROTOCOL_VERSION, t: 'snapshot', battle: '2:1', seq: 30, view: { hp: [] } },
       { v: PROTOCOL_VERSION, t: 'ping', seq: 3 },
       { v: PROTOCOL_VERSION, t: 'runState', run: { a: 1 }, carry: null },
       { v: PROTOCOL_VERSION, t: 'tournament', state: { entrants: [], rounds: [] } },
@@ -108,6 +113,7 @@ describe('protocol codec', () => {
     expect(decodeMessage(new TextEncoder().encode('{"v":999,"t":"ping"}'))).toBeNull();
     expect(decodeMessage(new TextEncoder().encode('{"v":1,"t":"explode"}'))).toBeNull();
     expect(decodeMessage(new TextEncoder().encode('{"v":1,"t":"ping","seq":1}'))).toBeNull(); // protocol v1 apps
+    expect(decodeMessage(new TextEncoder().encode('{"v":2,"t":"ping","seq":1}'))).toBeNull(); // protocol v2 apps
     expect(decodeMessage(new TextEncoder().encode('[]'))).toBeNull();
   });
 
@@ -125,5 +131,8 @@ describe('protocol codec', () => {
     expect(bad('tournamentReport', { round: 0, index: 1 })).toBeNull();
     expect(bad('tournamentFight', { round: '1', index: 0 })).toBeNull();
     expect(bad('tournament', {})).toBeNull();
+    expect(bad('events', { battle: 7, fromSeq: 1, events: [] })).toBeNull();
+    expect(bad('start', { battle: 'main' })).toBeNull(); // no config
+    expect(bad('ack', { battle: 'x', seq: 'a' })).toBeNull();
   });
 });

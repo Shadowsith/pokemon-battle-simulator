@@ -110,3 +110,14 @@
     font-weight: 600;
   }
 }
+
+/* Up to 16 tournament seats: a compact grid on wide screens. */
+.mp-seat {
+  min-width: 0;
+}
+
+.mp-seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 4px;
+}

@@ -143,3 +143,20 @@ $line: var(--app-border-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.slot.human {
+  outline: 2px solid var(--ion-color-primary, #3880ff);
+  outline-offset: -2px;
+}
+
+.match.running {
+  box-shadow: 0 0 0 2px var(--ion-color-warning, #ffc409);
+}
+
+.running-tag {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--ion-color-warning, #ffc409);
+  text-align: center;
+}

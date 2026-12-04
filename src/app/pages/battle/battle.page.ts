@@ -135,11 +135,19 @@ export class BattlePage implements OnInit, OnDestroy {
   /** Multiplayer result screen: this device already confirmed the rematch. */
   readonly rematchRequested = this.session.rematchRequested;
   readonly gymTitle = this.setup.gymTitle;
+  readonly masterIntro = this.setup.masterIntro;
 
-  /** Intro overlay line: "Challenger X challenges you!" (gym title / doubles variants). */
+  /** Intro overlay line: "Challenger X challenges you!" (gym / Masters variants). */
   readonly introText = computed(() => {
     this.lang.current();
     const name = this.npcName();
+    const master = this.masterIntro;
+    if (master) {
+      const params = { rank: master.rank, title: master.title, name };
+      return this.isDoubles()
+        ? this.lang.t('battle.intro.mastersChallengeDoubles', params)
+        : this.lang.t('battle.intro.mastersChallenge', params);
+    }
     const title = this.gymTitle;
     if (title) {
       return this.isDoubles()

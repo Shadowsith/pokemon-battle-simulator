@@ -5,6 +5,8 @@
       [entrants]="t.entrants"
       [nextKey]="nextKey()"
       [highlightId]="myId()"
+      [humanIds]="humanIds()"
+      [runningKeys]="running()"
       (entrantSelected)="shownId.set($event)"
     />
     <p class="cb-hint">{{ 'tournament.bracketHint' | translate }}</p>
@@ -34,17 +36,20 @@
         @if (s.kind === 'fight') {
           <p class="panel-line">{{ 'tournament.vs' | translate: { round: roundLabel() } }}</p>
           <app-tournament-opponent [entrant]="s.opponent" />
-          @if (s.final && session.finalRequested()) {
-            <p class="panel-line">{{ 'multiplayer.tournament.waitFinal' | translate: { name: s.opponent.name } }}</p>
+          @if (s.pvp && session.pvpRequested()) {
+            <p class="panel-line">{{ 'multiplayer.tournament.waitPvp' | translate: { name: s.opponent.name } }}</p>
           } @else {
             <ion-button expand="block" (click)="fight()">{{ 'tournament.startFight' | translate }}</ion-button>
           }
         } @else if (s.kind === 'waiting') {
-          <p class="panel-line">{{ 'multiplayer.tournament.waitOpponent' | translate: { name: partner()?.name ?? '' } }}</p>
+          <p class="panel-line">{{ 'multiplayer.tournament.waitOpponent' | translate }}</p>
         } @else if (s.kind === 'out') {
           <p class="panel-headline">{{ 'tournament.lostTo' | translate: { name: s.by?.name ?? '' } }}</p>
           <p class="panel-line">{{ 'multiplayer.tournament.spectating' | translate }}</p>
         }
+      }
+      @if (session.isHost() && runningCount() > 0) {
+        <p class="panel-line">{{ 'multiplayer.tournament.running' | translate: { count: runningCount() } }}</p>
       }
       @if (!session.connected()) {
         <p class="panel-line">{{ 'multiplayer.reconnecting' | translate }}</p>

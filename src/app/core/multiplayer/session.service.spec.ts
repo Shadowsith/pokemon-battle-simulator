@@ -121,7 +121,7 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
       await sleep(100);
     }
     const final = a.tournamentSeat();
-    expect(final?.kind === 'fight' && final.final).toBeTrue();
+    expect(final?.kind === 'fight' && final.pvp).toBeTrue();
 
     // Both ask for the final: it starts, and both devices have a battle to open.
     expect(a.fightTournament()).toBeFalse();

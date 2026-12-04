@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import type { Signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -6,9 +7,12 @@ import '../../shared/icons';
 import { typeColor } from '../../core/models/pokemon.model';
 import { ELITE_FOUR_REGIONS } from '../../core/models/elite-four.model';
 import { GYM_REGIONS } from '../../core/models/gym-leader.model';
+import { MASTERS_EIGHT_REGION } from '../../core/models/masters-eight/masters-eight.model';
+import type { MasterMember } from '../../core/models/masters-eight/masters-eight.model';
 import type { GymLeader, RunMember, RunRegion } from '../../core/models/trainer-run.model';
 import { EliteFourRunService } from '../../core/services/elite-four-run.service';
 import { GymRunService } from '../../core/services/gym-run.service';
+import { MastersEightRunService } from '../../core/services/masters-eight-run.service';
 import { LanguageService } from '../../core/services/language.service';
 import { TrainerRunService } from '../../core/services/trainer-run.service';
 import { TeamService } from '../../core/services/team.service';
@@ -16,7 +20,13 @@ import type { BattleFormat } from '../../core/battle/battle-format';
 import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 type MemberState = 'beaten' | 'next' | 'lost' | 'upcoming';
-type ChallengeKind = 'elite-four' | 'gyms';
+type ChallengeKind = 'elite-four' | 'gyms' | 'masters';
+
+/** Per-kind differences of the shared run page: the service and its regions. */
+interface ChallengeKindConfig {
+  service: TrainerRunService;
+  regions: RunRegion[];
+}
 
 @Component({
   selector: 'app-elite-four',
@@ -29,22 +39,26 @@ export class EliteFourPage {
   private readonly router = inject(Router);
   readonly teamService = inject(TeamService);
 
-  /** Which run mode this page drives: route data `challenge` ('elite-four' | 'gyms'). */
-  readonly kind: ChallengeKind =
-    inject(ActivatedRoute).snapshot.data['challenge'] === 'gyms' ? 'gyms' : 'elite-four';
-  private readonly e4: TrainerRunService =
-    this.kind === 'gyms' ? inject(GymRunService) : inject(EliteFourRunService);
+  /** Which run mode this page drives: route data `challenge` ('elite-four' | 'gyms' | 'masters'). */
+  private readonly wired = kindConfig(inject(ActivatedRoute).snapshot.data['challenge']);
+  readonly kind: ChallengeKind = this.wired.kind;
+  private readonly cfg: ChallengeKindConfig = this.wired.cfg;
+  /** The run service of this mode (Top-Vier, Arenaleiter or Masters 8). */
+  readonly e4 = this.cfg.service;
   /** Translation key prefix for this mode's texts ("eliteFour.modes.<kind>"). */
   readonly modeKey = `eliteFour.modes.${this.kind}`;
 
   readonly typeColor = typeColor;
-  readonly regions: RunRegion[] = this.kind === 'gyms' ? GYM_REGIONS : ELITE_FOUR_REGIONS;
+  readonly regions: RunRegion[] = this.cfg.regions;
 
   readonly view = signal<'config' | 'run'>(this.e4.run() ? 'run' : 'config');
-  readonly selectedRegionId = signal<string>('kanto');
+  readonly selectedRegionId = signal<string>(this.regions[0]?.id ?? 'kanto');
   readonly selectedFormat = signal<BattleFormat>('singles');
   /** Doubles needs at least two Pokémon in the player's active team. */
   readonly canDouble = computed(() => (this.teamService.activeTeam()?.pokemon.length ?? 0) >= 2);
+  /** Masters 8: date of the first full win (completion mark on the start view). */
+  readonly wonAt: Signal<string | null> =
+    this.kind === 'masters' ? inject(MastersEightRunService).wonAt : signal(null);
 
   readonly run = this.e4.run;
   readonly runRegion = this.e4.region;
@@ -81,6 +95,11 @@ export class EliteFourPage {
 
   private findRegion(id: string): RunRegion | undefined {
     return this.regions.find((r) => r.id === id);
+  }
+
+  /** The World Coronation rank of a Masters member; null in the other modes. */
+  rankOf(member: RunMember): number | null {
+    return typeof (member as MasterMember).rank === 'number' ? (member as MasterMember).rank : null;
   }
 
   /** Params for the mode hint text (`{n}` = members of the selected region). */
@@ -132,6 +151,18 @@ export class EliteFourPage {
   toMenu(): void {
     void this.router.navigateByUrl('/team-select');
   }
+}
+
+const kinds: Record<ChallengeKind, () => ChallengeKindConfig> = {
+  'elite-four': () => ({ service: inject(EliteFourRunService), regions: ELITE_FOUR_REGIONS }),
+  gyms: () => ({ service: inject(GymRunService), regions: GYM_REGIONS }),
+  masters: () => ({ service: inject(MastersEightRunService), regions: [MASTERS_EIGHT_REGION] }),
+};
+
+/** The kind and its config for a route's `challenge` data; unknown data = Top-Vier. */
+function kindConfig(challenge: unknown): { kind: ChallengeKind; cfg: ChallengeKindConfig } {
+  const kind = (typeof challenge === 'string' && challenge in kinds ? challenge : 'elite-four') as ChallengeKind;
+  return { kind, cfg: kinds[kind]() };
 }
 
 /** The gym leader whose badge this row shows; null for Top-Vier members and shared-badge partners. */

@@ -115,7 +115,16 @@ export class MultiplayerPage implements OnInit {
 
   setMode(ev: Event): void {
     const value = (ev as CustomEvent<{ value: string }>).detail.value;
-    if (value === 'pvp-1v1' || value === 'coop' || value === 'coop-run' || value === 'tournament') this.mode.set(value);
+    if (value === 'pvp-1v1' || value === 'coop' || value === 'coop-run' || value === 'tournament') {
+      this.mode.set(value);
+      // Tournaments with more than two players get the turn timer by default.
+      if (value === 'tournament' && this.tournamentConfig().size > 2) this.turnTimer.set(true);
+    }
+  }
+
+  setTournamentSize(size: TournamentSize): void {
+    this.tournamentConfig.update((c) => ({ ...c, size }));
+    if (size > 2) this.turnTimer.set(true);
   }
 
   setChallenge(ev: Event): void {
@@ -134,10 +143,6 @@ export class MultiplayerPage implements OnInit {
   runLabel(run: CoopRunChoice): string {
     const region = coopRunRegions(run.challenge).find((r) => r.id === run.regionId);
     return `${this.lang.t(`multiplayer.challenge.${run.challenge}`)} · ${region?.label ?? run.regionId}`;
-  }
-
-  setTournamentSize(size: TournamentSize): void {
-    this.tournamentConfig.update((c) => ({ ...c, size }));
   }
 
   setTournamentRules(rules: RandomOpponentRules): void {
