@@ -28,9 +28,11 @@
           [newRecord]="newRecord()"
         />
         <div class="result-actions">
-          <button type="button" class="cb-btn" (click)="again()">{{ 'minigames.again' | translate }}</button>
-          <button type="button" class="cb-btn ghost" (click)="toIntro()">{{ 'minigames.changePick' | translate }}</button>
-          <button type="button" class="cb-btn ghost" routerLink="/minigames">{{ 'minigames.otherGame' | translate }}</button>
+          <ion-button expand="block" (click)="again()">{{ 'minigames.again' | translate }}</ion-button>
+          <ion-button expand="block" fill="outline" (click)="toIntro()">{{ 'minigames.changePick' | translate }}</ion-button>
+          <ion-button expand="block" fill="clear" color="medium" routerLink="/minigames">{{
+            'minigames.otherGame' | translate
+          }}</ion-button>
         </div>
       }
       @default {
