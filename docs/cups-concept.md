@@ -1,6 +1,6 @@
 # Technical concept: Cups mode ("Cups")
 
-**Status:** plan only, nothing implemented. Five rulesets are specified by the user (2.5–2.9: Junior, Rising, Experts, Natural Cup and the six Region Cups); more may follow. Rulesets in 2.4 are *examples* only.
+**Status:** plan only, nothing implemented. Six rulesets are specified by the user (2.5–2.10: Junior, Rising, Experts, Natural Cup, the six Region Cups and the Legendary Cup); more may follow. Rulesets in 2.4 are *examples* only.
 
 ## Context
 The app has three challenge modes, grouped in the start page's "Herausforderungen" submenu (PR #1): Turnier, Arenaleiter-Herausforderung and Top-Vier.
@@ -45,6 +45,7 @@ core/cups/
     index.ts             re-exports every ruleset into the registry
     junior-cup.ts / rising-cup.ts / experts-cup.ts / natural-cup.ts
     region-cup.ts        one class, one instance per region
+    legendary-cup.ts
     <ruleset>.ts         one file per ruleset the user specifies later
 ```
 
@@ -240,6 +241,19 @@ Consequences of the dex-number rule (stated so they can be changed): later evolu
 - Moves and items: no extra restrictions.
 - **At most one legendary Pokémon per team (user)**, for the player and the NPCs, exactly like the Experts Cup: `checkPlayerTeam` lists the legendaries when there are two or more, `opponentSpec` sets `maxLegendaries: 1`, and the global setting still applies to NPCs on top. The check is a shared helper (`core/cups/rules/legendary-cap.ts`) used by both rulesets.
 
+### 2.10 Ruleset 6: "Legendary Cup" (specified by the user)
+**Rule (user):** only legendary Pokémon are allowed, and the same Pokémon may not appear twice in a team.
+
+**Name (decided):** "Legendary Cup" in every language, id `legendary`, file `rulesets/legendary-cup.ts`.
+
+**Which Pokémon:** the existing `SpeciesInfo.legendary` flag (Legendary, Mythical, Sub-Legendary), which gives **54 species** in dex 1–721, from Arktos to Volcanion, including Mew, Phione, Manaphy and Victini. All of them are final stages and all find 3 attacks with ≥ 70 BP, so the NPC roll needs no moveset change. Alternate formes (Deoxys forms, Kyurem fusions, …) stay out, as everywhere in the app.
+
+**Ruleset contents:**
+- `checkPlayerTeam`: every slot must be legendary, and no species may appear twice (species clause: same dex number = same Pokémon); otherwise the start is disabled and the offending slots are listed ("Mewtu ist nicht legendär" / "Rayquaza ist doppelt").
+- `opponentSpec`: `species: s => s.legendary`, `legendaries: true` (this cup **overrides** the global "Legendäre erlauben" setting, otherwise the pool would be empty). The NPC roll already never repeats a species within a team.
+- Different NPC teams in the same run may share a species (54 species for up to 8 × 6 slots).
+- The species clause is a shared helper (`core/cups/rules/species-clause.ts`) so other cups can switch it on later.
+
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
 - `speciesFilter?`, `fullyEvolvedOnly?` (default true), `legendaries?` (default: setting), `maxLegendaries?` (skip further legendaries once the cap is reached, like the distinct-type rule)
@@ -288,7 +302,7 @@ Minimal, because a cup stage is a `RunMember` and `CupRunService` is a run servi
 ## 6. Page (`pages/cups/`)
 One routed page with three views, like `tournament` (config ↔ bracket) and `elite-four` (run view):
 
-1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows Junior, Rising, Experts, Natural and the six Region Cups (the Region Cups grouped under a "Region Cups" heading).
+1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows Junior, Rising, Experts, Natural, Legendary and the six Region Cups (the Region Cups grouped under a "Region Cups" heading).
 2. **Config** – common settings (2.3) and the generic renderer for `ruleset.options` (2.2), the eligibility result of `checkPlayerTeam` (reasons listed, start disabled), "Cup starten" with a loading state while the teams are rolled.
 3. **Run view** – reuses the look of the Arenaleiter run: a row of stage chips (done / next / open), the next opponent card (sprite, name, title, team sprites, stage label) with "Kampf starten", "Aufgeben", and win / defeat screens ("Cup gewonnen!", "Ausgeschieden gegen …").
 
@@ -311,7 +325,7 @@ A separate thread plans the Masters-8 challenge (anime tournament of authored to
 - E2E smoke (`e2e/`): Herausforderungen → Cups → Experts Cup → start → first fight opens the battle screen.
 
 ## 9. Phases
-1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, Junior Cup, Rising Cup, Experts Cup, Natural Cup, the six Region Cups), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
+1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, Junior Cup, Rising Cup, Experts Cup, Natural Cup, the six Region Cups, Legendary Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
 2. **Real rulesets:** one file per ruleset the user specifies, plus their i18n strings and specs. No page or service changes expected; if a ruleset needs a new kind of option or restriction, extend the schema / spec once.
 3. **Extras (optional):** trophies, per-ruleset music or scene, coop cup over `coop-run`, cup presets (save a config like Custom Battle).
 
