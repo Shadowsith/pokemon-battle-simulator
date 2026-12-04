@@ -60,7 +60,7 @@ audible or visible loss against today's assets**. Measured on 2026-12-04.
 |---|---|---|---:|
 | A1 | Move original move clips that have a free twin out of `public/` into a reference folder that is not shipped (e.g. `reference/sounds/moves/`), so the review/comparison workflow keeps them. `synth-move-sounds.mjs` moves the original away when it writes a new free clip. | script + one-off move | 112 MB |
 | A2 | Keep `music/original/` out of release builds: a `release` configuration in `angular.json` with `"ignore": ["**/music/original/**"]` on the `public` asset glob, and `DEFAULT_MUSIC_SOURCE` = a free source for that build. Local dev keeps the rips. | `angular.json`, `music-source.model.ts` | 107 MB |
-| A3 | Strip ID3 tags and cover art from every mp3 (`ffmpeg -i in -map 0:a -c copy -map_metadata -1`). Bit-identical audio. | normalize script | ~6 MB after A1 (58.6 MB before) |
+| A3 | ~~Strip cover art from every mp3~~ **Done 2026-12-04**: pictures removed from 678 files (673 original move clips, 5 original themes) with `ffmpeg -map 0:a -c copy`, tags kept, audio packets verified bit-identical. The normalize script should repeat this for newly fetched files. | normalize script | 58.7 MB (done) |
 | A4 | Lossless GIF optimisation (`gifsicle -O3`, frame-diff + palette cleanup) over all sprites. Skip WebP for sprites (finding 5). | normalize script | a few % (to measure) |
 
 ### Stage B — re-encode at transparent quality
