@@ -1,0 +1,215 @@
+# Technical concept: Cups mode ("Cups")
+
+**Status:** plan only, nothing implemented. The concrete rulesets are still open and will be specified by the user later. Everything below that names a ruleset is an *example* or a *placeholder*.
+
+## Context
+The app has three challenge modes, grouped in the start page's "Herausforderungen" submenu (PR #1): Turnier, Arenaleiter-Herausforderung and Top-Vier.
+
+A **Cup** adds a fourth one:
+- **Like the Turnier**, a Cup has a configuration screen with sub-settings before it starts.
+- **Like the Arenaleiter-Herausforderung**, it plays as a linear run: a fixed sequence of fights, one after the other, one loss ends the run, progress is shown as a row of opponents ("Orden"-like chips).
+- **Unlike the Arenaleiter run**, the opponents are not authored. They are rolled at random, and *how* they are rolled is decided by the selected **ruleset** ("Regelwerk").
+
+The core of this concept is therefore a pluggable ruleset interface: the Cups page, run service and battle hookup are written once, and each ruleset is one small file that plugs into a registry.
+
+## Assumptions (please confirm)
+1. **Menu placement:** "Cups" is a new button in the **Herausforderungen** submenu, below Top-Vier (the user said "Reiter"; the submenu is where the other challenges live since PR #1). Route `/cups`. Like the other challenges it is disabled unless `teamService.activeReady()`.
+2. **Run rules default to the Arenaleiter rules:** HP is restored between fights, PP and lingering major status carry over (`RunCarry`), one loss ends the run. A ruleset may override this (e.g. full heal), see `CupRuleset.carry`.
+3. **Single player first.** A coop Cup (like the coop run) is a later phase.
+4. **Opponents are rolled when the Cup starts**, all at once, and stored with the run. The player can see the next opponent's team before the fight, a reload resumes with the same opponents, and the roll is not repeated by retrying.
+
+---
+
+## 1. Terms
+
+| Term | Meaning |
+|---|---|
+| **Ruleset** (`CupRuleset`) | The pluggable rule definition: who may enter, how opponents are rolled, battle format, carry policy, its own options. One file per ruleset. |
+| **Cup config** (`CupConfig`) | The player's choices on the config screen: ruleset id + common settings + the ruleset's own option values. |
+| **Cup run** (`CupRun`) | One started Cup: config, the rolled opponents, the index of the next fight, status, carry. Persisted. |
+| **Stage** (`CupStage`) | One fight of the run: a rolled trainer (`RunMember`) plus the stage's label ("Runde 1", "Finale"). |
+
+## 2. Pluggable rulesets (`core/cups/`)
+
+Angular-free, like `core/battle/`. Folder layout:
+
+```
+core/cups/
+  cup-ruleset.ts         interface CupRuleset + option schema types
+  cup-registry.ts        CUP_RULESETS, rulesetById(id)
+  cup-config.ts          CupConfig, defaults, clamp / sanitize
+  cup-plan.ts            builds the stage list (sizes, escalation, final)
+  rulesets/
+    index.ts             re-exports every ruleset into the registry
+    open-cup.ts          PLACEHOLDER ruleset so the mode is playable
+    <ruleset>.ts         one file per ruleset the user specifies later
+```
+
+### 2.1 The interface (sketch)
+
+```ts
+export interface CupRuleset {
+  /** Stable id, stored in saved runs ("open", …). Never renamed. */
+  readonly id: string;
+  /** i18n keys: name and one-line description on the cup card. */
+  readonly labelKey: string;
+  readonly descriptionKey: string;
+  /** Bumped when stored option values change meaning; older runs are dropped. */
+  readonly version: number;
+
+  /** Ruleset-specific settings, rendered by the config screen (see 2.2). */
+  readonly options: CupOptionDef[];
+
+  /** Fixed common settings; null = the player chooses on the config screen. */
+  readonly fixed?: Partial<CupCommonSettings>;
+
+  /** Run rules. Default: { heal: 'hp', carryPp: true, carryStatus: true } (= Arenaleiter). */
+  readonly carry?: CupCarryPolicy;
+
+  /** Whether the active player team may enter; returns i18n reason keys when not. */
+  checkPlayerTeam(team: TeamPokemon[], cfg: CupConfig): CupEligibility;
+
+  /** The NPC roll for one stage: species / move / item filters, size, type rules. */
+  opponentSpec(stage: CupStageInfo, cfg: CupConfig): CupOpponentSpec;
+
+  /** Optional: stage label key, e.g. the last stage is "Finale". Default in cup-plan. */
+  stageLabelKey?(stage: CupStageInfo): string;
+}
+```
+
+`CupOpponentSpec` is what the NPC roll needs, independent of any ruleset:
+
+```ts
+export interface CupOpponentSpec {
+  teamSize: number;                       // 1..6
+  /** Species pool filter on top of the global ones (fully evolved, legendaries setting). */
+  species?: (s: SpeciesInfo) => boolean;
+  /** Whether the default "fully evolved only" filter applies (a little-cup-like rule turns it off). */
+  fullyEvolvedOnly?: boolean;
+  /** Overrides the "Legendäre erlauben" setting for this cup; undefined = follow the setting. */
+  legendaries?: boolean;
+  /** Same type rules the tournament uses (NpcTeamOptions). */
+  types?: NpcTeamOptions;
+  bannedMoves?: string[];
+  bannedItems?: string[];
+  /** false = NPCs hold no items. */
+  items?: boolean;
+}
+```
+
+Rulesets only *describe* restrictions; they never roll anything themselves. This keeps them tiny, pure and unit-testable, and keeps the random roll in one place (`NpcTeamService`).
+
+### 2.2 Option schema (sub-configurations)
+A ruleset declares its own settings as data, and the config page renders them generically, so a new ruleset never needs page code:
+
+```ts
+type CupOptionDef =
+  | { kind: 'toggle'; key: string; labelKey: string; default: boolean }
+  | { kind: 'stepper'; key: string; labelKey: string; min: number; max: number; default: number }
+  | { kind: 'select'; key: string; labelKey: string; choices: { value: string; labelKey: string }[]; default: string }
+  | { kind: 'types'; key: string; labelKey: string; max: number; default: string[] }; // type chips
+```
+
+Values live in `CupConfig.options: Record<string, boolean | number | string | string[]>` and are sanitized against the schema (unknown keys dropped, out-of-range values clamped, missing keys get the default).
+
+### 2.3 Common settings (every cup)
+Shown above the ruleset's own options, each can be pinned by `ruleset.fixed`:
+
+| Setting | Values | Default |
+|---|---|---|
+| Format | Einzel / Doppel (doubles needs 2+ Pokémon) | Einzel |
+| Number of stages | 3–8 | 5 |
+| Opponent team size | 1–6, or "steigend" (grows from small to 6 over the run) | 6 |
+| Background | like `opponent-rules` (random or a fixed scene) | random |
+| Final opponent | on/off: the last stage is a stronger "Cup-Champion" (6 Pokémon, best roll of N, own title) | on |
+
+Format and background reuse the controls of `shared/opponent-rules`. If that component grows too many inputs, its format/background part is split into a small `shared/battle-basics` component that both use.
+
+### 2.4 Example rulesets (EXAMPLES ONLY, not decided)
+To show that the interface is wide enough. The real list comes from the user.
+- *Placeholder "Offener Cup"* (`open-cup.ts`, the only ruleset in phase 1): no restrictions, the current random NPC roll.
+- *Example: Typ-Cup*: option `types` (one type); player and NPC teams must all have that type.
+- *Example: Generationen-Cup*: option `select` gen 1–6; only species of that generation (dex number range).
+- *Example: Little-Cup-like*: `fullyEvolvedOnly: false` and only unevolved species; player team checked the same way.
+- *Example: Ohne Items*: `items: false` for NPCs and the player's held items ignored or forbidden.
+
+## 3. NPC roll changes (`core/services/npc-team.service.ts`)
+`NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
+- `speciesFilter?`, `fullyEvolvedOnly?` (default true), `legendaries?` (default: setting)
+- `bannedMoves?` (merged into the move filter next to `NPC_AVOID`)
+- `bannedItems?` / `items?: false` (passed to `pickNpcItem`)
+
+Custom Battle and the tournament keep calling it unchanged. A small adapter `cupSpecToNpcOptions(spec)` lives in `core/cups/`. If the restricted pool yields too few Pokémon (a narrow rule), the roll returns what it found and the cup service reports a clear error on the config screen ("Mit diesem Regelwerk lassen sich keine Gegnerteams bilden") instead of silently relaxing the rules, unlike the tournament's retry.
+
+**Final opponent / escalation:** "best roll of N" rolls N candidate teams for the last stage and keeps the strongest by the tournament's strength measure (sum of `DamageCalcService.statLine()`). That measure moves from `tournament.service` into a shared helper (`core/battle/team-strength.ts`) so cup and tournament use the same number.
+
+## 4. Run state (`core/services/cup-run.service.ts`)
+
+### 4.1 Reuse of `TrainerRunService`
+`TrainerRunService` already does everything a cup run needs (index, won/lost, `RunCarry`, pending hand-off to the battle screen, persistence), but it reads its members from an authored `RunRegion`. Plan:
+
+1. Extract the generic part into `RunProgressService<M extends RunMember>` (abstract): run lifecycle, carry, pending, persistence, sanitize. Its abstract hook is `protected members(run): M[]` instead of `lookupRegion`.
+2. `TrainerRunService` becomes a thin subclass that resolves members from the authored region (Gym / Elite Four unchanged from the outside).
+3. `CupRunService extends RunProgressService<CupStage>` stores the rolled stages inside the run itself.
+
+Stored as `pbs.cupRun`:
+
+```ts
+interface CupRun extends TrainerRunBase {   // index, status, lostTo, carry, format
+  config: CupConfig;                         // incl. rulesetId + ruleset version
+  stages: CupStage[];                        // CupStage extends RunMember { labelKey: string; strength: number }
+}
+```
+
+Each `CupStage` *is* a `RunMember` (trainerId, name, title, team of `RunMon`), so the battle screen does not need to know where it came from. Names and sprites are rolled like in the tournament (`TrainerRosterService`, without the player's avatar, no repeats).
+
+Sanitize drops the run when the ruleset id is unknown or its `version` changed, and validates stages like `sanitizeTournament` does (unknown items → `null` via `knownItemId`).
+
+Optional, later: `pbs.cupTrophies` records won cups per ruleset (shown as a trophy row on the cup list).
+
+### 4.2 Carry policy
+`CupRuleset.carry` maps to the existing behaviour: `'hp'` = today's run rules (`applyRunCarry`), `'full'` = like the tournament, no carry. No new carry mechanics are needed for phase 1.
+
+## 5. Battle screen hookup (`pages/battle/`)
+Minimal, because a cup stage is a `RunMember` and `CupRunService` is a run service:
+- `battle-setup.service.ts`: add `cupSvc` to the list in `takeChallenge()`. `pickFormat()` already reads the run's format. `pickScene()`: cup runs use `config.background` (random outdoor scene per fight when "random"). `runMusic()`: cups get a random theme (or a `musicTheme` from the ruleset later).
+- `applyRunCarry()`: skipped when the ruleset's carry is `'full'`.
+- `battle.page.ts`: `continueRun()` already calls `svc.recordOutcome(won, carry)` and returns to `svc.route` = `/cups`. Nothing new.
+- VS intro: the stage's title (e.g. "Cup-Herausforderer", final "Cup-Champion") via `npcNameOverride` like gym leaders.
+
+## 6. Page (`pages/cups/`)
+One routed page with three views, like `tournament` (config ↔ bracket) and `elite-four` (run view):
+
+1. **Cup list** – one card per registered ruleset (name, description, a lock hint when the active team is not eligible, trophy if won). Phase 1 shows only the placeholder.
+2. **Config** – common settings (2.3) and the generic renderer for `ruleset.options` (2.2), the eligibility result of `checkPlayerTeam` (reasons listed, start disabled), "Cup starten" with a loading state while the teams are rolled.
+3. **Run view** – reuses the look of the Arenaleiter run: a row of stage chips (done / next / open), the next opponent card (sprite, name, title, team sprites, stage label) with "Kampf starten", "Aufgeben", and win / defeat screens ("Cup gewonnen!", "Ausgeschieden gegen …").
+
+If an active cup run exists, opening `/cups` goes straight to the run view (like the gym page). Components split per view (`cup-list`, `cup-config`, `cup-run`, `cup-option-field`) so no file grows large; styles reuse `shared/styles/_config-form.scss` and the elite-four run styles (extract the shared run-row SCSS into a partial instead of copying it).
+
+i18n: new `cups.*` block in `de.json` / `en.json` (`teamSelect.cups`, `cups.title`, `cups.stage`, `cups.final`, `cups.start`, `cups.won`, `cups.lostTo`, `cups.ineligible.*`, one `cups.rulesets.<id>.{name,description}` per ruleset, option labels under `cups.options.*`).
+
+## 7. Compatibility with the Masters-8 plan
+A separate thread plans the Masters-8 challenge (anime tournament of authored top trainers, Ash = Red). The two plans stay compatible this way:
+- **Same menu:** both are buttons in the Herausforderungen submenu; the menu becomes a list of challenge entries (one `ion-button` each). No layout change needed for 5 entries.
+- **Shared shapes:** both fight `RunMember`s. Masters-8 uses authored members, cups use rolled ones; the battle hookup is identical.
+- **Shared bricks, no ownership clash:** the `RunProgressService` extraction (4.1) and the shared `team-strength` helper (3) are useful for both. Whichever plan is implemented first does the extraction; the other builds on it. If Masters-8 is bracket-based it reuses `TournamentBracket`, which this plan does not touch.
+- **No cup-specific code in shared files** beyond adding `cupSvc` to `takeChallenge()` and one menu button.
+
+## 8. Tests
+- `core/cups/*.spec.ts`: registry ids unique; option sanitize (clamp, defaults, unknown keys); `cup-plan` stage count / growing team size / final stage; each ruleset's `checkPlayerTeam` and `opponentSpec`.
+- `npc-team.service.spec.ts`: new filters (species filter honoured, banned moves never picked, `items: false` → no items), old callers unchanged.
+- `cup-run.service.spec.ts`: start rolls N stages, win advances, final win = `won`, loss = `lost` with `lostTo`, carry vs full heal, resume from storage, unknown ruleset / version → run dropped.
+- Regression: existing `trainer-run` / gym / elite-four specs stay green after the extraction.
+- E2E smoke (`e2e/`): Herausforderungen → Cups → placeholder cup → start → first fight opens the battle screen.
+
+## 9. Phases
+1. **Framework + placeholder:** `core/cups/` (interface, registry, config, plan, "Offener Cup"), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
+2. **Real rulesets:** one file per ruleset the user specifies, plus their i18n strings and specs. No page or service changes expected; if a ruleset needs a new kind of option or restriction, extend the schema / spec once.
+3. **Extras (optional):** trophies, per-ruleset music or scene, coop cup over `coop-run`, cup presets (save a config like Custom Battle).
+
+## 10. Open questions for the user
+1. Which rulesets? For each: who may enter (player team rule), what NPCs roll, fixed format or free choice.
+2. Run rules: HP restored + PP/status carried (like Arenaleiter), or full heal (like Turnier)? Per ruleset or global?
+3. How many fights per cup, fixed per ruleset or configurable? Is there a special final opponent?
+4. Should the player's team be checked against the ruleset (blocking the start), or only the NPCs restricted?
+5. Should won cups be recorded (trophies)?
