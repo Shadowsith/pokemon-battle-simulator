@@ -1,0 +1,52 @@
+@use '../../../shared/styles/run-track';
+
+:host {
+  display: block;
+}
+
+.run-title {
+  max-width: 640px;
+  margin: 18px auto 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--app-label);
+}
+
+.format-tag {
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--app-accent);
+  color: var(--app-accent-contrast);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.entry {
+  max-width: 640px;
+  margin: 10px auto 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.entry-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-muted);
+}
+
+.mon-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+
+  img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+}

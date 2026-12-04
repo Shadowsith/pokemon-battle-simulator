@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { TournamentBracket } from '../battle/tournament-bracket';
+import { teamStrength } from '../battle/team-strength';
 import { rulesToNpcOptions, sanitizeRules } from '../models/custom-battle.model';
 import { knownItemId } from '../models/item.model';
 import { trainerLabel } from '../models/trainer.model';
@@ -217,10 +218,7 @@ export class TournamentService {
 
   /** Sum of the party's level-100 stat lines. */
   private teamStrength(team: TournamentMon[]): number {
-    return team.reduce((sum, mon) => {
-      const s = this.damageCalc.statLine(mon.speciesNum);
-      return sum + (s ? s.hp + s.atk + s.def + s.spa + s.spd + s.spe : 0);
-    }, 0);
+    return teamStrength(team, (num) => this.damageCalc.statLine(num));
   }
 
   // --- persistence ----------------------------------------------------

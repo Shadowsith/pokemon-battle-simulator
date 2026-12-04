@@ -1,6 +1,6 @@
 # Technical concept: Cups mode ("Cups")
 
-**Status:** plan only, nothing implemented. Six rulesets are specified by the user (2.5–2.10: Junior, Rising, Experts, Natural Cup, the six Region Cups and the Legendary Cup); more may follow. Rulesets in 2.4 are *examples* only.
+**Status:** implemented (2026-12-04), see section 11 for where the code differs from the plan. Six rulesets are specified by the user (2.5–2.10: Junior, Rising, Experts, Natural Cup, the six Region Cups and the Legendary Cup); more may follow. Rulesets in 2.4 are *examples* only.
 
 ## Context
 The app has three challenge modes, grouped in the start page's "Herausforderungen" submenu (PR #1): Turnier, Arenaleiter-Herausforderung and Top-Vier.
@@ -348,3 +348,13 @@ Still open (the plan uses the stated default until answered):
 1. Run rules: HP restored + PP/status carried (like Arenaleiter), or full heal (like Turnier)? Per ruleset or global? *Default: like Arenaleiter, for every cup.*
 2. How many fights per cup, fixed or configurable? Is there a special final opponent? *Default: configurable 3–8 (5), final "Cup-Champion" on.*
 3. Should won cups be recorded (trophies)? *Default: phase 3.*
+
+## 11. As built (2026-12-04)
+- Everything above is implemented, with these small differences:
+- `CupOpponentSpec` is not a separate type: `CupRuleset.opponentSpec()` returns `NpcTeamOptions` directly (new optional fields `speciesFilter`, `fullyEvolvedOnly`, `legendaries`, `maxLegendaries`, `learnset`, `minDamagingBp`, `minDamaging`, `preferEviolite`), so no adapter is needed.
+- The Junior Cup keeps the default moveset bar; the Natural Cup lowers it to 2 attacks with >= 60 BP.
+- The player's party in a cup comes from `RunProgressService.entryTeam()`; the battle screen uses it the same way as the tournament's locked multiplayer team.
+- When a cup is opened for the first time, "Pokémon pro Team" starts at the size of the active team (at most 6), so a small team is not blocked by the default of 6.
+- Shared run-track / panel styles moved to `shared/styles/_run-track.scss` (used by the Arenaleiter / Top-Vier page and the cups page).
+- No ruleset declares options yet; the schema, its sanitizer and the generic renderer (`cup-option-field`) are in place for future cups.
+

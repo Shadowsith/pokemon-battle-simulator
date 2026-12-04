@@ -1,0 +1,71 @@
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { TranslatePipe } from '@ngx-translate/core';
+import type { CupDex, CupRuleset } from '../../../core/cups/cup-ruleset';
+import { frontSpritePath } from '../../../core/models/pokemon.model';
+import type { TeamPokemon } from '../../../core/models/team.model';
+import { GameNameService } from '../../../core/services/game-name.service';
+import { CupIssueTextService } from '../cup-issue-text.service';
+
+/**
+ * Bottom sheet for picking exactly `size` Pokémon of the active team for a cup
+ * (docs/cups-concept.md, 2.11). The tap order is the party order; Pokémon the
+ * ruleset forbids are greyed out with the reason, and team-wide rules (one
+ * legendary at most, no species twice) are checked on the selection.
+ */
+@Component({
+  selector: 'app-cup-team-pick',
+  standalone: true,
+  imports: [TranslatePipe],
+  templateUrl: './cup-team-pick.component.html',
+  styleUrl: './cup-team-pick.component.scss',
+})
+export class CupTeamPickComponent {
+  private readonly gn = inject(GameNameService);
+  private readonly issueText = inject(CupIssueTextService);
+
+  readonly team = input.required<TeamPokemon[]>();
+  readonly size = input.required<number>();
+  readonly ruleset = input.required<CupRuleset>();
+  readonly dex = input.required<CupDex>();
+  readonly confirmed = output<TeamPokemon[]>();
+  readonly closed = output<void>();
+
+  readonly spritePath = frontSpritePath;
+
+  /** Picked team slots, in tap order. */
+  readonly picked = signal<number[]>([]);
+
+  /** Each slot with its per-Pokémon issues (empty = selectable). */
+  readonly rows = computed(() =>
+    this.team().map((mon, slot) => {
+      const issues = this.ruleset().monIssues(mon, this.dex());
+      const reason: string | null = this.issueText.lines(issues)[0] ?? null;
+      return { mon, slot, name: this.gn.species(mon.speciesNum, mon.name), reason };
+    })
+  );
+
+  readonly selection = computed(() => this.picked().map((slot) => this.team()[slot]));
+
+  /** Team-wide problems of the current selection. */
+  readonly selectionIssues = computed(() =>
+    this.issueText.lines(this.ruleset().teamIssues(this.selection(), this.dex()))
+  );
+
+  readonly canConfirm = computed(
+    () => this.picked().length === this.size() && !this.selectionIssues().length
+  );
+
+  order(slot: number): number {
+    return this.picked().indexOf(slot) + 1;
+  }
+
+  toggle(slot: number, blocked: boolean): void {
+    const list = this.picked();
+    if (list.includes(slot)) this.picked.set(list.filter((s) => s !== slot));
+    else if (!blocked && list.length < this.size()) this.picked.set([...list, slot]);
+  }
+
+  confirm(): void {
+    if (this.canConfirm()) this.confirmed.emit(this.selection());
+  }
+}

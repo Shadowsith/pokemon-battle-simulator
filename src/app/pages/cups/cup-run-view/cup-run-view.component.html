@@ -1,0 +1,85 @@
+@let r = run();
+<h2 class="run-title">
+  {{ nameKey() | translate }}
+  @if (r.format === 'doubles') {
+  <span class="format-tag">{{ 'cups.doublesTag' | translate }}</span>
+  }
+</h2>
+
+<div class="entry">
+  <span class="entry-label">{{ 'cups.yourTeam' | translate }}</span>
+  <div class="mon-row">
+    @for (mon of r.entry; track $index) {
+    <img [src]="spritePath(mon.speciesNum)" [alt]="monName(mon)" [title]="monName(mon)" />
+    }
+  </div>
+</div>
+
+<ol class="member-track">
+  @for (row of rows(); track $index; let i = $index) {
+  <li class="track-row" [class]="'state-' + row.state">
+    <span class="track-mark">
+      @switch (row.state) { @case ('beaten') { ✓ } @case ('next') { ▶ } @case ('lost') { ✕ }
+      @default {
+      {{ i + 1 }}
+      } }
+    </span>
+    <img class="track-avatar" [appTrainerImage]="row.stage.trainerId" [alt]="row.stage.name" />
+    <span class="track-id">
+      <span class="track-name">{{ row.stage.name }}</span>
+      <span class="track-title">
+        {{ row.stage.label.key | translate : row.stage.label.params }}
+        @if (row.stage.champion) { · {{ 'cups.championTitle' | translate }}
+        }
+      </span>
+    </span>
+  </li>
+  }
+</ol>
+
+@switch (r.status) { @case ('active') {
+<div class="run-panel">
+  @if (next(); as s) {
+  <p class="panel-line">
+    {{ s.label.key | translate : s.label.params }}: {{ 'cups.vs' | translate : { name: s.name } }}
+  </p>
+  <div class="mon-row">
+    @for (mon of s.team; track $index) {
+    <img [src]="spritePath(mon.speciesNum)" [alt]="monName(mon)" [title]="monName(mon)" />
+    }
+  </div>
+  <ion-button expand="block" (click)="startFight.emit()">
+    {{ 'cups.startFight' | translate }}
+  </ion-button>
+  }
+  <ion-button expand="block" fill="clear" color="medium" (click)="forfeit.emit()">
+    {{ 'cups.forfeit' | translate }}
+  </ion-button>
+</div>
+} @case ('won') {
+<div class="run-panel win">
+  <p class="panel-headline">{{ 'cups.won' | translate : { cup: (nameKey() | translate) } }}</p>
+  <ion-button expand="block" (click)="again.emit()">
+    {{ 'cups.again' | translate }}
+  </ion-button>
+  <ion-button expand="block" fill="outline" (click)="otherCup.emit()">
+    {{ 'cups.otherCup' | translate }}
+  </ion-button>
+  <ion-button expand="block" fill="clear" color="medium" (click)="toMenu.emit()">
+    {{ 'cups.toMenu' | translate }}
+  </ion-button>
+</div>
+} @case ('lost') {
+<div class="run-panel loss">
+  <p class="panel-headline">{{ 'cups.lostTo' | translate : { name: r.lostTo } }}</p>
+  <ion-button expand="block" (click)="again.emit()">
+    {{ 'cups.again' | translate }}
+  </ion-button>
+  <ion-button expand="block" fill="outline" (click)="otherCup.emit()">
+    {{ 'cups.otherCup' | translate }}
+  </ion-button>
+  <ion-button expand="block" fill="clear" color="medium" (click)="toMenu.emit()">
+    {{ 'cups.toMenu' | translate }}
+  </ion-button>
+</div>
+} }

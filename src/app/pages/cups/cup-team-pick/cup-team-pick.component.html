@@ -1,0 +1,49 @@
+<div class="sheet-overlay" (click)="closed.emit()">
+  <div class="sheet" role="dialog" (click)="$event.stopPropagation()">
+    <div class="sheet-head">
+      <strong>{{ 'cups.pick.title' | translate : { count: size() } }}</strong>
+      <span class="counter">{{
+        'cups.pick.counter' | translate : { n: picked().length, count: size() }
+      }}</span>
+    </div>
+    <p class="cb-hint">{{ 'cups.pick.hint' | translate }}</p>
+
+    <ul class="pick-list">
+      @for (row of rows(); track row.slot) { @let n = order(row.slot);
+      <li>
+        <button
+          type="button"
+          class="pick-cell"
+          [class.on]="n > 0"
+          [class.blocked]="!!row.reason"
+          [disabled]="!!row.reason || (n === 0 && picked().length >= size())"
+          [title]="row.reason || row.name"
+          (click)="toggle(row.slot, !!row.reason)"
+        >
+          @if (n > 0) {
+          <span class="pick-order">{{ n }}</span>
+          }
+          <img [src]="spritePath(row.mon.speciesNum)" [alt]="row.name" width="64" height="64" />
+          <span class="pick-name">{{ row.name }}</span>
+          @if (row.reason) {
+          <span class="pick-reason">{{ row.reason }}</span>
+          }
+        </button>
+      </li>
+      }
+    </ul>
+
+    @for (line of selectionIssues(); track line) {
+    <p class="pick-issue">{{ line }}</p>
+    }
+
+    <div class="sheet-actions">
+      <button type="button" class="cb-btn" (click)="closed.emit()">
+        {{ 'common.cancel' | translate }}
+      </button>
+      <button type="button" class="cb-btn primary" [disabled]="!canConfirm()" (click)="confirm()">
+        {{ 'cups.pick.confirm' | translate }}
+      </button>
+    </div>
+  </div>
+</div>

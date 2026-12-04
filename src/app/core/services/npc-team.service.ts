@@ -26,6 +26,25 @@ export interface NpcTeamOptions {
   distinctPrimaryTypes?: boolean;
   /** Primary types that must each appear exactly once (implies distinct). */
   guaranteedTypes?: string[];
+
+  // --- cup rules (all optional; the defaults are the plain random roll) ---
+
+  /** Extra species pool filter (cup rulesets). */
+  speciesFilter?: (s: SpeciesInfo) => boolean;
+  /** Only final stages (default true). Cups for unevolved Pokémon turn it off. */
+  fullyEvolvedOnly?: boolean;
+  /** Overrides the "Legendäre erlauben" setting; undefined = follow the setting. */
+  legendaries?: boolean;
+  /** At most this many legendaries per team; undefined = no cap. */
+  maxLegendaries?: number;
+  /** Which learnset the moves come from: everything (default) or level-up / evolution only. */
+  learnset?: 'all' | 'natural';
+  /** A damaging move only counts if it hits at least this hard (default 70). */
+  minDamagingBp?: number;
+  /** A species is skipped unless it can field this many strong attacks (default 3). */
+  minDamaging?: number;
+  /** Give Evolith (Eviolite) to a Pokémon that can still evolve, once per team. */
+  preferEviolite?: boolean;
 }
 
 const MOVES_PER_NPC = 5;
@@ -83,10 +102,18 @@ export class NpcTeamService {
   async generate(size: number, opts: NpcTeamOptions = {}): Promise<NpcPokemon[]> {
     const [species, moveInfo] = await Promise.all([this.dex.species(), this.dex.moves()]);
 
-    const allowLegendaries = this.settings.allowLegendaries();
+    const allowLegendaries = opts.legendaries ?? this.settings.allowLegendaries();
+    const evolvedOnly = opts.fullyEvolvedOnly ?? true;
     const single = opts.singleType ? opts.singleType.toLowerCase() : null;
 
-    let pool = shuffle(species.filter((s) => s.fullyEvolved && (allowLegendaries || !s.legendary)));
+    let pool = shuffle(
+      species.filter(
+        (s) =>
+          (!evolvedOnly || s.fullyEvolved) &&
+          (allowLegendaries || !s.legendary) &&
+          (!opts.speciesFilter || opts.speciesFilter(s))
+      )
+    );
     if (single) pool = pool.filter((s) => primaryType(s) === single);
     if (!pool.length) return [];
 
@@ -94,15 +121,27 @@ export class NpcTeamService {
     const usedTypes = new Set<string>();
     const team: NpcPokemon[] = [];
 
+    const thresholds = {
+      bp: opts.minDamagingBp ?? MIN_DAMAGING_BP,
+      count: opts.minDamaging ?? MIN_DAMAGING
+    };
+    let legendaryCount = 0;
+
     const tryAdd = async (s: SpeciesInfo): Promise<boolean> => {
       if (team.some((m) => m.dexId === s.num)) return false;
-      const legal = await this.dex.legalMoves(s.id);
-      const moves = this.buildMoveset(s, legal, moveInfo);
+      if (s.legendary && opts.maxLegendaries !== undefined && legendaryCount >= opts.maxLegendaries) {
+        return false;
+      }
+      const legal =
+        opts.learnset === 'natural' ? await this.dex.naturalMoves(s.id) : await this.dex.legalMoves(s.id);
+      const moves = this.buildMoveset(s, legal, moveInfo, thresholds);
       if (!moves) return false;
-      const item = pickNpcItem(
-        { types: s.types, stats: this.damageCalc.statLine(s.num), moves },
-        new Set(team.map((m) => m.item).filter((i): i is string => !!i))
-      );
+      const taken = new Set(team.map((m) => m.item).filter((i): i is string => !!i));
+      const item =
+        opts.preferEviolite && !s.fullyEvolved && !taken.has('eviolite')
+          ? 'eviolite'
+          : pickNpcItem({ types: s.types, stats: this.damageCalc.statLine(s.num), moves }, taken);
+      if (s.legendary) legendaryCount++;
       team.push({ dexId: s.num, name: this.gn.species(s.num, s.name), types: s.types, moves, item });
       usedTypes.add(primaryType(s));
       return true;
@@ -133,7 +172,8 @@ export class NpcTeamService {
   private buildMoveset(
     species: SpeciesInfo,
     legal: string[],
-    info: Record<string, MoveInfo>
+    info: Record<string, MoveInfo>,
+    thresholds: { bp: number; count: number } = { bp: MIN_DAMAGING_BP, count: MIN_DAMAGING }
   ): Move[] | null {
     const ownTypes = species.types.map((t) => t.toLowerCase());
     const known = legal.filter((id) => this.moveById.has(id) && info[id]);
@@ -147,7 +187,7 @@ export class NpcTeamService {
     const damaging = known
       .filter(
         (id) =>
-          info[id].category !== 'status' && info[id].bp >= MIN_DAMAGING_BP && !NPC_AVOID.has(id)
+          info[id].category !== 'status' && info[id].bp >= thresholds.bp && !NPC_AVOID.has(id)
       )
       .map((id) => {
         const stab = ownTypes.includes(info[id].type.toLowerCase()) ? 1.5 : 1;
@@ -157,7 +197,7 @@ export class NpcTeamService {
       })
       .sort((a, b) => b.score - a.score);
 
-    if (damaging.length < MIN_DAMAGING) return null;
+    if (damaging.length < thresholds.count) return null;
 
     const status = STATUS_PICKS.filter(
       (id) => known.includes(id) && info[id].category === 'status'
