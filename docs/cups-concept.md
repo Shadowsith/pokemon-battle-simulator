@@ -43,7 +43,7 @@ core/cups/
   cup-plan.ts            builds the stage list (sizes, escalation, final)
   rulesets/
     index.ts             re-exports every ruleset into the registry
-    open-cup.ts          PLACEHOLDER ruleset so the mode is playable
+    junior-cup.ts / rising-cup.ts / experts-cup.ts
     <ruleset>.ts         one file per ruleset the user specifies later
 ```
 
@@ -129,7 +129,7 @@ Format and background reuse the controls of `shared/opponent-rules`. If that com
 
 ### 2.4 Example rulesets (EXAMPLES ONLY, not decided)
 To show that the interface is wide enough. The real list comes from the user.
-- *Placeholder "Offener Cup"* (`open-cup.ts`, the only ruleset in phase 1): no restrictions, the current random NPC roll.
+- *Placeholder "Offener Cup"*: no longer needed, the Experts Cup (2.7) takes its role.
 - *Example: Typ-Cup*: option `types` (one type); player and NPC teams must all have that type.
 - *Example: Generationen-Cup*: option `select` gen 1–6; only species of that generation (dex number range).
 - First real ruleset: see 2.5 (Junior Cup).
@@ -174,6 +174,17 @@ To show that the interface is wide enough. The real list comes from the user.
 - Evolith preference for NPCs only on middle stages (`canEvolve`).
 
 **Data change:** instead of only `firstStage`, `species-gen6.json` gets `evoStage: 1 | 2 | 3` (number of pre-evolutions + 1, from `prevo` in `build-team-data.mjs`). The Junior Cup then checks `evoStage === 1 && !fullyEvolved`, this cup `evoStage === 2`, and later rulesets can reuse it.
+
+### 2.7 Ruleset 3: "Experts Cup" (specified by the user)
+**Rule (user):** every Pokémon is allowed. NPCs only pick **final evolutions** when rolling their teams.
+
+**Name (decided):** "Experts Cup" in every language, id `experts`, file `rulesets/experts-cup.ts`.
+
+**Ruleset contents:**
+- `checkPlayerTeam`: always eligible (any ready team may enter).
+- `opponentSpec`: today's NPC roll unchanged: `fullyEvolvedOnly: true` (= `!nfe`), which also includes Pokémon that never evolve (Tauros, Lapras, …), since they are final stages too.
+- Legendaries: assumed to follow the global "Legendäre erlauben" setting, like every other random roll.
+- This is the cup closest to the existing random battles, so it **replaces the "Offener Cup" placeholder** from 2.4: phase 1 ships Junior, Rising and Experts Cup and no placeholder.
 
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
@@ -245,7 +256,7 @@ A separate thread plans the Masters-8 challenge (anime tournament of authored to
 - E2E smoke (`e2e/`): Herausforderungen → Cups → placeholder cup → start → first fight opens the battle screen.
 
 ## 9. Phases
-1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, "Offener Cup" placeholder, Junior Cup, Rising Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
+1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, Junior Cup, Rising Cup, Experts Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
 2. **Real rulesets:** one file per ruleset the user specifies, plus their i18n strings and specs. No page or service changes expected; if a ruleset needs a new kind of option or restriction, extend the schema / spec once.
 3. **Extras (optional):** trophies, per-ruleset music or scene, coop cup over `coop-run`, cup presets (save a config like Custom Battle).
 
