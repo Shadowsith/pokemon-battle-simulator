@@ -149,12 +149,31 @@ To show that the interface is wide enough. The real list comes from the user.
 
 **Ruleset contents:**
 - `checkPlayerTeam`: every slot must be a first-stage species; otherwise the start is disabled and the offending Pokémon are listed ("Bisaflor ist keine erste Entwicklungsstufe").
-- `opponentSpec`: `fullyEvolvedOnly: false`, `species: s => s.firstStage && !s.fullyEvolved`. Team size, format and the other common settings stay free.
+- `opponentSpec`: `fullyEvolvedOnly: false`, `species: s => s.evoStage === 1 && !s.fullyEvolved`. Team size, format and the other common settings stay free.
 - Level stays 100 like everywhere else in the app (no level 5 like the games' Little Cup).
 - **Evolith (Eviolite)** is already modelled (`item-effects.ts`, Def/SpDef ×1.5 while `canEvolve`). It fits this cup perfectly: `pickNpcItem` gets a hint to prefer it here, and the player may hold it too.
 - NPC movesets: the roll requires 3 attacks with ≥ 70 BP. 241 of the 251 species manage that; the other 10 (Raupy, Hornliu, Karpador, Waumpel, Isso, Zirpurze, Wadribie, Burmy, Zapplardin, Purmel) are simply never rolled for NPCs. The player may still use them. No moveset change needed.
 
-**Data change:** `species-gen6.json` gets a `firstStage: !s.prevo` flag (`scripts/build-team-data.mjs`, `SpeciesInfo.firstStage?`), so the check needs no `@pkmn/sim` lookup at runtime.
+**Data change:** see 2.6 (`evoStage` field in `species-gen6.json`), so the check needs no `@pkmn/sim` lookup at runtime.
+
+### 2.6 Ruleset 2: second stage (specified by the user)
+**Rule (user):** all Pokémon that have **exactly one pre-evolution**.
+
+**Name:** proposal "Rising Cup" in every language (id `rising`, file `rulesets/rising-cup.ts`). Alternatives: "Teen Cup", "Stage 2 Cup". Not decided yet.
+
+**Definition in data terms:** the species has a pre-evolution (`prevo`) and that pre-evolution has none itself. This gives **266 species**, no legendaries:
+- **86 middle stages** that can still evolve (Bisaknosp, Kirlia, Vibrava, Pikachu, …) and
+- **180 final stages of two-stage lines** (Arbok, Dodri, Schwalboss, Pelipper, …).
+- Baby lines count by the dex: Pikachu (from Pichu), Chaneira (from Wonneira), Relaxo (from Mampfaxo) and Marill (from Azurill) are in; Raichu, Heiteira and Azumarill are out (two pre-evolutions).
+- Reading used: both middle and final stages are allowed, because both have exactly one pre-evolution. Middle stages may hold Evolith (×1.5 defences), final stages may not, which roughly balances the two groups.
+
+**Ruleset contents:**
+- `checkPlayerTeam`: every slot must have exactly one pre-evolution.
+- `opponentSpec`: `fullyEvolvedOnly: false`, `species: s => s.evoStage === 2`.
+- NPC movesets: 260 of the 266 manage 3 attacks with ≥ 70 BP; Puponcho, Safcon, Kokuna, Woingenau, Schaloko and Panekon are never rolled for NPCs.
+- Evolith preference for NPCs only on middle stages (`canEvolve`).
+
+**Data change:** instead of only `firstStage`, `species-gen6.json` gets `evoStage: 1 | 2 | 3` (number of pre-evolutions + 1, from `prevo` in `build-team-data.mjs`). The Junior Cup then checks `evoStage === 1 && !fullyEvolved`, this cup `evoStage === 2`, and later rulesets can reuse it.
 
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
@@ -226,7 +245,7 @@ A separate thread plans the Masters-8 challenge (anime tournament of authored to
 - E2E smoke (`e2e/`): Herausforderungen → Cups → placeholder cup → start → first fight opens the battle screen.
 
 ## 9. Phases
-1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, "Offener Cup" placeholder, Junior Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
+1. **Framework + first cup:** `core/cups/` (interface, registry, config, plan, "Offener Cup" placeholder, Junior Cup, Rising Cup), NPC roll extensions, `RunProgressService` extraction, `CupRunService`, page with the three views, menu button, battle hookup, tests.
 2. **Real rulesets:** one file per ruleset the user specifies, plus their i18n strings and specs. No page or service changes expected; if a ruleset needs a new kind of option or restriction, extend the schema / spec once.
 3. **Extras (optional):** trophies, per-ruleset music or scene, coop cup over `coop-run`, cup presets (save a config like Custom Battle).
 
