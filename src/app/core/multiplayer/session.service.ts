@@ -24,7 +24,7 @@ import { SettingsService } from '../services/settings.service';
 import { TeamService } from '../services/team.service';
 import { BattleLink } from './battle-link';
 import { BroadcastChannelTransport } from './broadcast-channel-transport';
-import { LanTransport } from './lan-transport';
+import { LanPermission, LanTransport } from './lan-transport';
 import { CoopRun, StartExtras } from './coop-run';
 import { LobbyMessage } from './protocol';
 import { ClientSession, HostSession, MultiplayerSession, SeatTournamentMessage } from './session';
@@ -55,11 +55,6 @@ const APP_VERSION = '0.0.0';
 
 /** Known protocol/validation messages (German source strings) → translation keys with params. */
 const ERROR_KEYS: [RegExp, string, (m: RegExpExecArray) => Record<string, unknown>][] = [
-  [
-    /^LAN-Transport auf nativen Geräten folgt in Phase 3/,
-    'multiplayer.error.lanPhase3',
-    () => ({}),
-  ],
   [/^Bitte beide Apps aktualisieren\.$/, 'multiplayer.error.versionMismatch', () => ({})],
   [/^Session ist voll\.$/, 'multiplayer.error.sessionFull', () => ({})],
   [/^Die Session hat bereits begonnen\.$/, 'multiplayer.error.sessionStarted', () => ({})],
@@ -111,6 +106,8 @@ export class SessionService implements OnDestroy {
   readonly startConfig = signal<EngineConfig | null>(null);
   /** Header dot: false once a peer crossed the grace period. */
   readonly connected = signal(true);
+  /** Local network access (iOS reports it; `denied` shows the settings banner in the lobby). */
+  readonly lanPermission = signal<LanPermission>('unknown');
   /** This device confirmed a rematch on the result screen. */
   readonly rematchRequested = signal(false);
   private readonly rematchSub = new Subject<EngineConfig>();
@@ -171,17 +168,33 @@ export class SessionService implements OnDestroy {
     return isDevMode() || Capacitor.isNativePlatform();
   }
 
-  private playerName(): string {
+  /** Native apps (Android, iOS, Electron) play over the LAN plugin. */
+  static usesLan(): boolean {
+    return Capacitor.isNativePlatform() || Capacitor.getPlatform() === 'electron';
+  }
+
+  /** iOS: open the app's settings page to allow local network access again. */
+  async openNetworkSettings(): Promise<void> {
+    const transport = this.transport;
+    if (transport instanceof LanTransport) await transport.openSettings();
+  }
+
+    private playerName(): string {
     return trainerLabel(this.settings.trainerAvatar());
   }
 
   private ensureTransport(): MultiplayerTransport {
     if (!this.transport) {
-      const platform = Capacitor.getPlatform();
-      // Android: java plugin; Electron: plugins/local-multiplayer (same API, interoperable).
-      if (platform === 'android' || platform === 'electron') this.transport = new LanTransport();
-      else if (Capacitor.isNativePlatform()) throw new Error(`LAN-Transport für ${platform} folgt in Phase 3.`);
-      else this.transport = new BroadcastChannelTransport();
+      // Android: Java plugin; iOS: Swift plugin (ios/App/App/Multiplayer/); Electron:
+      // plugins/local-multiplayer. Same API, all interoperable. Dev web builds: two tabs.
+      if (SessionService.usesLan()) {
+        const lan = new LanTransport();
+        // Completes when the transport closes; the last known state stays (it is device-wide).
+        lan.permission().subscribe((p) => this.lanPermission.set(p));
+        this.transport = lan;
+      } else {
+        this.transport = new BroadcastChannelTransport();
+      }
     }
     return this.transport;
   }

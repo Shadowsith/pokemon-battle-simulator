@@ -12,6 +12,15 @@
     <p class="mp-error">{{ err }}</p>
   }
 
+  @if (session.lanPermission() === 'denied') {
+    <div class="mp-permission">
+      <p>{{ 'multiplayer.permission.denied' | translate }}</p>
+      <ion-button size="small" fill="outline" (click)="openNetworkSettings()">{{
+        'multiplayer.permission.openSettings' | translate
+      }}</ion-button>
+    </div>
+  }
+
   @if (session.tournament()) {
     <app-tournament-hub (left)="leave()" />
   } @else if (session.phase() === 'idle') {

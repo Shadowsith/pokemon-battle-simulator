@@ -25,6 +25,17 @@
   color: var(--ion-color-danger);
 }
 
+.mp-permission {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ion-color-warning);
+
+  p {
+    margin: 0 0 6px;
+  }
+}
+
 .mp-note {
   color: var(--ion-color-medium);
 }

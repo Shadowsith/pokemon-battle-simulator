@@ -174,7 +174,12 @@ export class MultiplayerPage implements OnInit {
     void this.session.leave();
   }
 
-  formatLabel(f: BattleFormat): string {
+  /** iOS: local network access was turned off; open the app's settings page. */
+  openNetworkSettings(): void {
+    this.session.openNetworkSettings().catch((e) => console.warn('[multiplayer] settings', e));
+  }
+
+    formatLabel(f: BattleFormat): string {
     return this.lang.t(f === 'singles' ? 'format.singlesShort' : 'format.doublesShort');
   }
 }

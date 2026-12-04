@@ -23,8 +23,14 @@ class FakePlugin {
   private discovering = false;
   private nextPeer = 0;
   readonly address: string;
+  /** Every connect call, as the transport passed it. */
+  readonly connects: { host: string; port: number }[] = [];
 
-  constructor(private readonly net: FakeLan) {
+  /** `ios`: found hosts carry a Bonjour token (`bonjour:<name>`, port 0) instead of an address. */
+  constructor(
+    private readonly net: FakeLan,
+    private readonly style: 'address' | 'ios' = 'address'
+  ) {
     net.all.push(this);
     this.address = `10.0.0.${net.all.length}`;
   }
@@ -44,13 +50,13 @@ class FakePlugin {
   async advertise(opts: { serviceName: string; txt: Record<string, string> }): Promise<{ port: number }> {
     this.service = opts;
     this.net.hosts.set(this.address, this);
-    for (const p of this.net.all) if (p.discovering) p.emit('serviceFound', this.serviceEvent());
+    for (const p of this.net.all) if (p.discovering) p.emit('serviceFound', this.serviceEvent(p.style));
     return { port: 4000 };
   }
 
   async startDiscovery(): Promise<void> {
     this.discovering = true;
-    for (const h of this.net.hosts.values()) this.emit('serviceFound', h.serviceEvent());
+    for (const h of this.net.hosts.values()) this.emit('serviceFound', h.serviceEvent(this.style));
   }
 
   async stopDiscovery(): Promise<void> {
@@ -58,7 +64,10 @@ class FakePlugin {
   }
 
   async connect(opts: { host: string; port: number }): Promise<{ peer: string }> {
-    const host = this.net.hosts.get(opts.host);
+    this.connects.push(opts);
+    const host = opts.host.startsWith('bonjour:')
+      ? [...this.net.hosts.values()].find((h) => `bonjour:${h.service?.serviceName}` === opts.host)
+      : this.net.hosts.get(opts.host);
     if (!host) throw new Error('Verbindung zum Host fehlgeschlagen');
     const idThere = `c${++host.nextPeer}`;
     this.links.set('host', { other: host, idThere });
@@ -89,8 +98,14 @@ class FakePlugin {
     for (const p of this.net.all) if (p.discovering && this.service) p.emit('serviceLost', { serviceName: this.service.serviceName });
   }
 
-  private serviceEvent() {
-    return { serviceName: this.service!.serviceName, host: this.address, port: 4000, txt: this.service!.txt };
+  async openSettings(): Promise<void> {}
+
+  /** The service as a browser of the given style reports it. */
+  private serviceEvent(style: 'address' | 'ios') {
+    const name = this.service!.serviceName;
+    return style === 'ios'
+      ? { serviceName: name, host: `bonjour:${name}`, port: 0, txt: this.service!.txt }
+      : { serviceName: name, host: this.address, port: 4000, txt: this.service!.txt };
   }
 }
 
@@ -167,6 +182,43 @@ describe('LanTransport', () => {
   it('connect to an unknown session fails with the lobby error text', async () => {
     const transport = new LanTransport(new FakePlugin(new FakeLan()) as unknown as LocalMultiplayerPlugin);
     await expectAsync(transport.connect('nope')).toBeRejectedWithError(/Session nicht gefunden/);
+    await transport.close();
+  });
+
+  it('an iOS guest connects with the Bonjour token it found, unchanged', async () => {
+    const net = new FakeLan();
+    const hostTransport = new LanTransport(new FakePlugin(net) as unknown as LocalMultiplayerPlugin);
+    const guestPlugin = new FakePlugin(net, 'ios');
+    const guestTransport = new LanTransport(guestPlugin as unknown as LocalMultiplayerPlugin);
+    const guestList = guestTransport.discover();
+    const info: SessionInfo = {
+      sessionId: 'sess-ios',
+      transport: 'lan',
+      hostName: 'Rot',
+      mode: 'pvp-1v1',
+      format: 'singles',
+      maxSeats: 2,
+      advertisedAt: 1
+    };
+    await hostTransport.advertise(info);
+    const found = await firstValueFrom(guestList.pipe(filter((l) => l.length > 0)));
+    expect(found.map((s) => s.sessionId)).toEqual(['sess-ios']);
+
+    expect(await guestTransport.connect('sess-ios')).toBe('host');
+    expect(guestPlugin.connects).toEqual([{ host: 'bonjour:sess-ios', port: 0 }]);
+    await guestTransport.close();
+    await hostTransport.close();
+  });
+
+  it('reports local network access from discoveryState and ignores plain failures', async () => {
+    const plugin = new FakePlugin(new FakeLan());
+    const transport = new LanTransport(plugin as unknown as LocalMultiplayerPlugin);
+    const seen: string[] = [];
+    transport.permission().subscribe((p) => seen.push(p));
+    plugin.emit('discoveryState', { state: 'denied', reason: 'Kein Zugriff auf das lokale Netzwerk' });
+    plugin.emit('discoveryState', { state: 'failed', reason: 'x' });
+    plugin.emit('discoveryState', { state: 'ready' });
+    expect(seen).toEqual(['unknown', 'denied', 'granted']);
     await transport.close();
   });
 });

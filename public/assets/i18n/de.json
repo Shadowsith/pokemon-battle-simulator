@@ -437,11 +437,14 @@
       "versionMismatch": "Bitte beide Apps aktualisieren.",
       "sessionFull": "Session ist voll.",
       "sessionStarted": "Die Session hat bereits begonnen.",
-      "lanPhase3": "LAN-Transport auf nativen Geräten folgt in Phase 3 (Capacitor-Plugin).",
       "noValidTeam": "{{name}} hat noch kein gültiges Team.",
       "notReady": "{{name}} ist noch nicht bereit.",
       "noTarget": "Kein Ziel-Session angegeben.",
       "sessionNotFound": "Session nicht gefunden (kein Host aktiv)."
+    },
+    "permission": {
+      "denied": "Der Zugriff auf das lokale Netzwerk ist ausgeschaltet. Ohne ihn findet die App keine Spiele und kann keine erstellen.",
+      "openSettings": "Einstellungen öffnen"
     },
     "validation": {
       "noTeam": "Kein Team empfangen.",
