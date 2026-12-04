@@ -38,6 +38,8 @@ export const routes: Routes = [
       import('./pages/tournament/tournament.page').then((m) => m.TournamentPage)
   },
   {
+    path: 'cups',
+    loadComponent: () => import('./pages/cups/cups.page').then((m) => m.CupsPage)
     path: 'minigames',
     loadComponent: () =>
       import('./pages/minigames/minigames.page').then((m) => m.MinigamesPage)

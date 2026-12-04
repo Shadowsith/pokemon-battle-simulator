@@ -23,7 +23,9 @@ import { NpcPokemon, NpcTeamService } from '../../../core/services/npc-team.serv
 import { SettingsService } from '../../../core/services/settings.service';
 import { TournamentFight, TournamentService } from '../../../core/services/tournament.service';
 import { TrainerRosterService } from '../../../core/services/trainer-roster.service';
-import { RunCarry, TrainerRunService } from '../../../core/services/trainer-run.service';
+import { CupRunService } from '../../../core/services/cup-run.service';
+import { RunCarry, RunProgressService } from '../../../core/services/run-progress.service';
+import type { TeamPokemon } from '../../../core/models/team.model';
 import { fallbackOpponentMoves, makeGlurak, movesByIds } from '../battle-defaults';
 import { Move } from '../../../core/models/move.model';
 import { BattleLink } from '../../../core/multiplayer/battle-link';
@@ -48,6 +50,7 @@ export class BattleSetupService {
   private readonly audio = inject(AudioService);
   private readonly e4Svc = inject(EliteFourRunService);
   private readonly gymSvc = inject(GymRunService);
+  private readonly cupSvc = inject(CupRunService);
   private readonly gn = inject(GameNameService);
 
   /** Localized species / move names for the UI language active when the battle starts. */
@@ -57,8 +60,8 @@ export class BattleSetupService {
   /** Set when this battle was launched from the Custom Battle config page. */
   readonly customBattle: CustomBattleConfig | null = inject(CustomBattleService).take();
 
-  /** Set when this battle is one leg of a run (Top-Vier or Arenaleiter). */
-  readonly challenge: { svc: TrainerRunService; member: RunMember } | null = this.takeChallenge();
+  /** Set when this battle is one leg of a run (Top-Vier, Arenaleiter or a cup). */
+  readonly challenge: { svc: RunProgressService; member: RunMember } | null = this.takeChallenge();
   private readonly sessionSvc = inject(SessionService);
   /** Set when this battle is a multiplayer battle started from the lobby. */
   readonly multiplayer: BattleLink | null = this.sessionSvc.takeBattle();
@@ -76,8 +79,8 @@ export class BattleSetupService {
   /** The in-flight NPC-team roll; the send-out waits on it. */
   opponentRoll: Promise<void> | null = null;
 
-  private takeChallenge(): { svc: TrainerRunService; member: RunMember } | null {
-    for (const svc of [this.e4Svc, this.gymSvc] as TrainerRunService[]) {
+  private takeChallenge(): { svc: RunProgressService; member: RunMember } | null {
+    for (const svc of [this.e4Svc, this.gymSvc, this.cupSvc] as RunProgressService[]) {
       const member = svc.takePending();
       if (member) return { svc, member };
     }
@@ -164,13 +167,12 @@ export class BattleSetupService {
       const gen = coopRunRegions(run.challenge).find((r) => r.id === run.regionId)?.gen;
       return gen ? { theme: run.challenge === 'gyms' ? 'arena' : 'elite4', gen } : undefined;
     }
-    const gen = this.challenge?.svc.region()?.gen;
-    return this.challenge && gen ? { theme: this.challenge.svc.musicTheme, gen } : undefined;
+    return this.challenge?.svc.music();
   }
 
   /** Singles or doubles for this battle. Doubles needs 2+ Pokémon in the player's team. */
   private pickFormat(): BattleFormat {
-    const size = this.tournament?.team?.length ?? this.state.playerTeam().length;
+    const size = this.ownTeam()?.length ?? this.state.playerTeam().length;
     if (this.state.debug || size < 2) return 'singles';
     if (this.customBattle) return this.customBattle.format;
     if (this.tournament) return this.tournament.config.format;
@@ -190,6 +192,8 @@ export class BattleSetupService {
   private pickScene(): SceneId {
     const custom = this.customBattle?.background ?? this.tournament?.config.background;
     if (custom) return custom === 'random' ? randomOutdoorScene() : custom;
+    const runScene = this.challenge?.svc.sceneFor(this.challenge.member);
+    if (runScene) return runScene === 'random' ? randomOutdoorScene() : runScene;
     if (this.challenge) {
       // Gym leaders fight on their type's scene, the Elite Four in their hall.
       return this.challenge.svc === this.gymSvc
@@ -328,8 +332,7 @@ export class BattleSetupService {
       team.map((p) => ({ ...p, currentHp: p.maxHp, status: freshStatus(), boosts: freshBoosts() }))
     );
     s.activeOpponent.set(s.initialActive(s.opponentTeam().length));
-    // A multiplayer tournament's NPC match uses the team locked in the lobby.
-    const own = this.tournament?.team;
+    const own = this.ownTeam();
     s.playerTeam.set(s.derivePlayerTeam(own));
     s.playerMovesets.set(s.derivePlayerMovesets(own));
     s.owners = { player: null, opponent: null };
@@ -340,6 +343,15 @@ export class BattleSetupService {
     s.resetVolatiles();
     s.resetMenu();
     this.stage.resetSprites();
+  }
+
+  /**
+   * The party the player fights with when it isn't the active team: a
+   * multiplayer tournament's NPC match uses the team locked in the lobby, a cup
+   * the Pokémon chosen at its start.
+   */
+  private ownTeam(): TeamPokemon[] | undefined {
+    return this.tournament?.team ?? this.challenge?.svc.entryTeam() ?? undefined;
   }
 
   /**

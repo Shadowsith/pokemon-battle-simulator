@@ -46,6 +46,9 @@
       <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToEliteFour()">
         {{ 'teamSelect.eliteFour' | translate }}
       </ion-button>
+      <ion-button expand="block" [disabled]="!teamService.activeReady()" (click)="goToCups()">
+        {{ 'teamSelect.cups' | translate }}
+      </ion-button>
       <ion-button expand="block" fill="clear" color="medium" (click)="closeChallenges()">{{
         'teamSelect.back' | translate
       }}</ion-button>

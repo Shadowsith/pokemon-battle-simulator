@@ -1,0 +1,136 @@
+<ion-content class="ion-padding">
+  <header class="cb-head">
+    @if (view() === 'config') {
+    <ion-button fill="clear" class="back-link" (click)="backToList()">
+      <ion-icon slot="start" name="arrow-back" />
+      {{ 'common.back' | translate }}
+    </ion-button>
+    } @else {
+    <ion-button fill="clear" class="back-link" routerLink="/team-select">
+      <ion-icon slot="start" name="arrow-back" />
+      {{ 'common.back' | translate }}
+    </ion-button>
+    }
+    <h1>
+      {{ (view() === 'config' && ruleset() ? ruleset()!.nameKey : 'cups.title') | translate }}
+    </h1>
+  </header>
+
+  @switch (view()) { @case ('list') {
+  <p class="cb-hint intro">{{ 'cups.intro' | translate }}</p>
+  @for (g of groups; track g.id) {
+  <h2 class="group-title">{{ g.labelKey | translate }}</h2>
+  <div class="cup-list">
+    @for (r of g.cups; track r.id) {
+    <button
+      type="button"
+      class="cup-card"
+      [class.locked]="!hasEligible(r)"
+      [attr.data-cup]="r.id"
+      (click)="openCup(r)"
+    >
+      <span class="cup-name">{{ r.nameKey | translate }}</span>
+      <span class="cup-desc">{{ r.descriptionKey | translate }}</span>
+      @if (!hasEligible(r)) {
+      <span class="cup-lock">{{ 'cups.locked' | translate }}</span>
+      }
+    </button>
+    }
+  </div>
+  } } @case ('config') { @if (config(); as c) { @if (ruleset(); as r) {
+  <p class="cb-hint intro">{{ r.descriptionKey | translate }}</p>
+
+  <app-opponent-rules
+    [rules]="basics()"
+    [canDouble]="canDouble()"
+    [showTypeRules]="false"
+    [countLabel]="'cups.teamSize' | translate"
+    (rulesChange)="setBasics($event)"
+  />
+
+  <section class="cb-section">
+    <span class="cb-label">{{ 'cups.stages' | translate }}</span>
+    <div class="cb-stepper">
+      <button
+        type="button"
+        class="cb-btn"
+        [disabled]="c.stageCount <= minStages"
+        (click)="stepStages(-1)"
+      >
+        −
+      </button>
+      <span class="cb-count">{{ c.stageCount }}</span>
+      <button
+        type="button"
+        class="cb-btn"
+        [disabled]="c.stageCount >= maxStages"
+        (click)="stepStages(1)"
+      >
+        +
+      </button>
+    </div>
+    <label class="check-row champion-row">
+      <input
+        type="checkbox"
+        [checked]="c.champion"
+        (change)="setChampion($any($event.target).checked)"
+      />
+      <span>{{ 'cups.champion' | translate }}</span>
+    </label>
+    <p class="cb-hint">{{ 'cups.championHint' | translate }}</p>
+  </section>
+
+  @for (opt of r.options; track opt.key) {
+  <app-cup-option-field
+    [def]="opt"
+    [value]="c.options[opt.key]"
+    (valueChange)="setOption(opt.key, $event)"
+  />
+  }
+
+  <div class="cb-actions">
+    @if (blockers().length) {
+    <div class="blockers">
+      <p>{{ 'cups.blocked' | translate }}</p>
+      <ul>
+        @for (line of blockers(); track line) {
+        <li>{{ line }}</li>
+        }
+      </ul>
+    </div>
+    } @if (rollFailed()) {
+    <p class="blockers">{{ 'cups.rollFailed' | translate }}</p>
+    }
+    <ion-button expand="block" [disabled]="!canStart()" (click)="start()">
+      {{ (starting() ? 'cups.starting' : 'cups.start') | translate }}
+    </ion-button>
+    @if (!teamService.activeReady()) {
+    <p class="cb-hint">{{ 'cups.needReady' | translate }}</p>
+    } @else if (team().length > c.teamSize) {
+    <p class="cb-hint">{{ 'cups.pickHint' | translate : { count: c.teamSize } }}</p>
+    }
+  </div>
+
+  @if (picking() && dex(); as d) {
+  <app-cup-team-pick
+    [team]="team()"
+    [size]="c.teamSize"
+    [ruleset]="r"
+    [dex]="d"
+    (confirmed)="onPicked($event)"
+    (closed)="picking.set(false)"
+  />
+  } } } } @case ('run') { @if (cupRun.run(); as run) {
+  <app-cup-run-view
+    [run]="run"
+    [nameKey]="runNameKey()"
+    (startFight)="startFight()"
+    (forfeit)="forfeit()"
+    (again)="again()"
+    (otherCup)="otherCup()"
+    (toMenu)="toMenu()"
+  />
+  } @else {
+  <p class="cb-hint intro">{{ 'cups.noRun' | translate }}</p>
+  } } }
+</ion-content>

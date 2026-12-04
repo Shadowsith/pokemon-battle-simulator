@@ -1,0 +1,114 @@
+/* Run track (one row per opponent with its progress state) and the end-state panel,
+   shared by the Arenaleiter / Top-Vier page and the cups page. */
+
+.member-track {
+  max-width: 640px;
+  margin: 12px auto 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.track-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-surface);
+
+  &.state-next {
+    border-color: var(--app-accent);
+    background: var(--app-accent-soft);
+  }
+
+  &.state-beaten .track-avatar,
+  &.state-beaten .track-id {
+    opacity: 0.6;
+  }
+
+  &.state-lost {
+    border-color: var(--app-danger-border);
+    background: var(--app-danger-soft);
+  }
+
+  &.state-upcoming {
+    opacity: 0.8;
+  }
+}
+
+.track-mark {
+  width: 22px;
+  text-align: center;
+  font-weight: 800;
+  color: var(--app-accent);
+}
+
+.state-beaten .track-mark {
+  color: #2f8f3f;
+}
+
+.state-lost .track-mark {
+  color: #c23b3b;
+}
+
+.track-avatar {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.track-id {
+  display: flex;
+  flex-direction: column;
+}
+
+.track-name {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.track-title {
+  font-size: 11px;
+  color: var(--app-muted);
+}
+
+.run-panel {
+  max-width: 640px;
+  margin: 18px auto 0;
+  padding: 16px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+
+  &.win {
+    border-color: var(--app-success-border);
+    background: var(--app-success-soft);
+  }
+
+  &.loss {
+    border-color: var(--app-danger-border);
+    background: var(--app-danger-soft);
+  }
+}
+
+.panel-headline {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.panel-line {
+  margin: 0;
+  font-size: 13px;
+  color: var(--app-label);
+}
+
