@@ -144,7 +144,7 @@ To show that the interface is wide enough. The real list comes from the user.
 - *first stage* = the species has **no pre-evolution** (`!prevo`) **and can still evolve** in Gen 6 (`nfe`).
 - This gives **251 species**. Baby Pokémon count as first stage: Pichu, Pantimimi, Mampfaxo and Wonneira are in, while Pikachu, Pantimos and Chaneira are out (they have a pre-evolution).
 - Evolutions added after Gen 6 do not count (`nfe` is per generation): Porenta and Corasonn stay single-stage; Sichlor counts because Scherox exists in Gen 6.
-- **Open:** Pokémon that never evolve (Tauros, Lapras, Kangama, Porenta, …, 115 species) are **excluded** in this definition, as in the usual "Little Cup" convention. If they should be allowed, the rule becomes just `!prevo` (366 species).
+- **Decided:** Pokémon that never evolve (Tauros, Lapras, Kangama, Porenta, …, 115 species) are **excluded**: a participant must have at least one further evolution, as in the usual "Little Cup" convention.
 - No Gen 1–6 legendary evolves, so the "Legendäre erlauben" setting has no effect here.
 
 **Ruleset contents:**
