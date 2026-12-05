@@ -10,6 +10,7 @@ import {
   slotKey,
 } from '../../battle-format';
 import { TEAM_CURE_MOVES, cureTeamStatus } from '../../heal-bell';
+import { moveSetsWeather } from '../../weather';
 import { statChangeMessage } from '../battle-messages';
 import { L, LogLine, joinLines, monRef, moveRef } from '../../log-line';
 import { SpecialMoveResolver } from './special-moves';
@@ -75,6 +76,29 @@ export class SupportMoveResolver extends SpecialMoveResolver {
     await this.presenter.wait(700);
   }
 
+  /**
+   * Rain Dance / Sunny Day / Sandstorm / Hail: set the field's weather for
+   * 5 turns (counting this one), replacing any other weather. Fails when the
+   * same weather is already active (Gen 8).
+   */
+  protected async performWeatherMove(move: Move, user: Slot): Promise<void> {
+    const s = this.state;
+    const kind = moveSetsWeather(move)!;
+    const name = monRef(s.monAt(user)!);
+    s.log.set(L('battle.log.usesMove', { name, move: moveRef(move) }));
+    this.presenter.moveSound(move);
+    const foe = livingFoes(user, s.field())[0] ?? user;
+    await this.presenter.playMove(move, user, foe);
+    if (s.weather()?.kind === kind) {
+      s.log.set(L('battle.log.failed'));
+      await this.presenter.wait(700);
+      return;
+    }
+    s.setWeather(kind);
+    s.log.set(L(`battle.log.weather.start.${kind}`));
+    await this.presenter.wait(800);
+  }
+
   /** Moves that only affect the user or the field (Swords Dance, Recover, Rest, Spikes …). */
 
   protected async performSelfMove(
@@ -89,7 +113,7 @@ export class SupportMoveResolver extends SpecialMoveResolver {
     const foe = livingFoes(user, s.field())[0] ?? user;
     await this.presenter.playMove(move, user, foe, phase);
 
-    const recovery = this.damageCalc.calculateRecovery(move, me(), 0);
+    const recovery = this.damageCalc.calculateRecovery(move, me(), 0, s.weather()?.kind ?? null);
     if (recovery.amount > 0) s.applyHp(user, recovery.amount);
 
     // Rest also puts the user to sleep for two turns.

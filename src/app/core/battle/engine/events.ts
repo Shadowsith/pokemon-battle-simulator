@@ -1,6 +1,7 @@
 import { BattleFormat, Side, Slot, SlotPos, slotKey } from '../battle-format';
 import { BattleBackground } from '../battle-background';
 import { LogLine } from '../log-line';
+import { WeatherKind } from '../weather';
 import { BattlePokemon } from '../../models/pokemon.model';
 import { NatureId } from '../../models/nature.model';
 import { TeamPokemon } from '../../models/team.model';
@@ -71,6 +72,8 @@ export interface BattleView {
   activeOpponent: number[];
   /** Substitute HP per slot key. */
   substitutes: Record<string, number>;
+  /** The weather on the field and its remaining turns; null under clear sky. */
+  weather: { kind: WeatherKind; turns: number } | null;
   /** Bag contents per owner position ("p0", "o1" …): item id → count. */
   bags: Record<string, Record<string, number>>;
 }

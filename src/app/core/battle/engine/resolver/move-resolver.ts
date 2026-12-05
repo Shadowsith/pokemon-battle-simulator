@@ -27,6 +27,7 @@ import { ENCORE_TURNS, canEncore } from '../../encore';
 import { painSplitHp } from '../../pain-split';
 import { isFutureMove } from '../../future-sight';
 import { hitSubstitute } from '../../substitute';
+import { moveSetsWeather } from '../../weather';
 import { damageRoll } from '../../../services/damage-calc.service';
 import { chargeMessage } from '../battle-messages';
 import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../log-line';
@@ -131,6 +132,10 @@ export class MoveResolver extends SupportMoveResolver {
       await this.performFutureSight(move, user, chosen);
       return;
     }
+    if (moveSetsWeather(move)) {
+      await this.performWeatherMove(move, user);
+      return;
+    }
     // Fake Out only works on the user's first turn on the field (Gen 8):
     // if it already moved in a previous turn, the move fails.
     if (id === 'fakeout' && movedBeforeThisTurn) {
@@ -233,7 +238,7 @@ export class MoveResolver extends SupportMoveResolver {
         await this.presenter.wait(750);
         continue;
       }
-      if (!this.damageCalc.rollHit(move, me(), tm, s.rng)) {
+      if (!this.damageCalc.rollHit(move, me(), tm, s.rng, s.weather()?.kind ?? null)) {
         await this.presenter.wait(480);
         await this.presenter.dodge(t);
         s.log.set(
@@ -326,7 +331,7 @@ export class MoveResolver extends SupportMoveResolver {
       if (targetFainted) continue;
     }
 
-    const recovery = this.damageCalc.calculateRecovery(move, me(), totalDealt);
+    const recovery = this.damageCalc.calculateRecovery(move, me(), totalDealt, s.weather()?.kind ?? null);
     if (recovery.amount > 0) s.applyHp(user, recovery.amount);
     const recoil = this.damageCalc.calculateSelfDamage(move, me(), totalDealt);
     if (recoil.amount > 0) s.applyHp(user, -recoil.amount);
@@ -452,6 +457,7 @@ export class MoveResolver extends SupportMoveResolver {
       defStatMult: dm.defStatMult,
       finalMult: om.finalMult * dm.finalMult,
       crit,
+      weather: s.weather()?.kind ?? null,
     }, damageRoll(s.rng));
     // A Substitute takes the hit instead: no HP loss, items, status or stat drops on the target.
     if (this.behindSubstitute(move, user, t)) {

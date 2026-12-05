@@ -6,6 +6,13 @@ import { Move } from '../models/move.model';
 import { accuracyStageMultiplier, stageMultiplier } from './stat-change.service';
 import { accuracyMult, speedMult } from '../battle/item-effects';
 import { Rng } from '../battle/engine/rng';
+import {
+  WeatherKind,
+  rockSpdMult,
+  weatherAccuracy,
+  weatherDamageMult,
+  weatherHealFraction,
+} from '../battle/weather';
 
 /** Every Pokémon in this simulator is level 100. */
 const LEVEL = 100;
@@ -14,8 +21,7 @@ const NEUTRAL_EV = 0;
 
 /**
  * Self-heal moves whose amount depends on the weather (½ HP under clear sky,
- * ⅔ in sun, ¼ in other weather). No weather system yet, so they use the
- * clear-sky value.
+ * ⅔ in sun, ¼ in other weather — see weather.ts).
  */
 const WEATHER_HEAL_MOVES = new Set(['moonlight', 'synthesis', 'morningsun']);
 
@@ -41,6 +47,8 @@ export interface DamageMods {
    * stage and the defender's positive defensive stage are ignored.
    */
   crit?: boolean;
+  /** The weather on the field (sun / rain boost or weaken Fire / Water; sandstorm gives Rock-types ×1.5 SpD). */
+  weather?: WeatherKind | null;
 }
 
 /**
@@ -141,19 +149,34 @@ export class DamageCalcService {
   /**
    * Chance (0-1) that `move` connects: its base accuracy scaled by the gap
    * between the attacker's accuracy stage and the defender's evasion stage
-   * (Sand-Attack, Double Team, …). Never-miss moves always return 1.
+   * (Sand-Attack, Double Team, …), with the weather override applied
+   * (Thunder / Hurricane never miss in rain, Blizzard never misses in hail).
+   * Never-miss moves always return 1.
    */
-  hitChance(move: Move, attacker: BattlePokemon, defender: BattlePokemon): number {
+  hitChance(
+    move: Move,
+    attacker: BattlePokemon,
+    defender: BattlePokemon,
+    weather: WeatherKind | null = null,
+  ): number {
+    const override = weatherAccuracy(move, weather);
     const acc = Dex.moves.get(move.showdownId)?.accuracy;
-    if (typeof acc !== 'number') return 1;
+    const base = override ?? (typeof acc === 'number' ? acc / 100 : 1);
+    if (base >= 1) return 1;
     const stage = attacker.boosts.accuracy - defender.boosts.evasion;
     const item = accuracyMult(attacker, defender); // Wide Lens / Bright Powder
-    return Math.max(0, Math.min(1, (acc / 100) * accuracyStageMultiplier(stage) * item));
+    return Math.max(0, Math.min(1, base * accuracyStageMultiplier(stage) * item));
   }
 
   /** Roll {@link hitChance}: `true` when the move lands this time. */
-  rollHit(move: Move, attacker: BattlePokemon, defender: BattlePokemon, rng: Rng = Math.random): boolean {
-    return rng() < this.hitChance(move, attacker, defender);
+  rollHit(
+    move: Move,
+    attacker: BattlePokemon,
+    defender: BattlePokemon,
+    rng: Rng = Math.random,
+    weather: WeatherKind | null = null,
+  ): boolean {
+    return rng() < this.hitChance(move, attacker, defender, weather);
   }
 
   /**
@@ -307,10 +330,12 @@ export class DamageCalcService {
       calcStat(attackerSpecies.baseStats[atkKey], false, attacker.nature, atkKey) *
       stageMultiplier(atkStage) *
       (mods.atkStatMult ?? 1);
-    const defenseStat =
+    let defenseStat =
       calcStat(defenderSpecies.baseStats[defKey], false, defender.nature, defKey) *
       stageMultiplier(defStage) *
       (mods.defStatMult ?? 1);
+    // Sandstorm raises a Rock-type's Special Defense ×1.5 (Gen 8).
+    if (defKey === 'spd') defenseStat *= rockSpdMult(mods.weather ?? null, defenderSpecies.types);
 
     const stab = attackerSpecies.types.includes(moveData.type) ? 1.5 : 1;
     const typeMod = Dex.getEffectiveness(moveData.type, defenderSpecies.types);
@@ -322,11 +347,13 @@ export class DamageCalcService {
     // Critical hits deal 1.5× (Gen 6+), applied right after the spread modifier like the reference.
     const crit = mods.crit ? 1.5 : 1;
     const itemFinal = mods.finalMult ?? 1;
+    // Weather: sun ×1.5 Fire / ×0.5 Water, rain the reverse (Gen 8).
+    const weather = weatherDamageMult(mods.weather ?? null, moveData.type);
 
     const rawDamage = (((2 * LEVEL) / 5 + 2) * power * (attackStat / defenseStat)) / 50 + 2;
     return Math.max(
       1,
-      Math.floor(rawDamage * spread * crit * stab * effectiveness * randomFactor * burn * itemFinal)
+      Math.floor(rawDamage * spread * crit * stab * effectiveness * randomFactor * burn * itemFinal * weather)
     );
   }
 
@@ -337,11 +364,12 @@ export class DamageCalcService {
    *    Mega Drain, Dream Eater) heal half the damage dealt;
    *  - `heal` moves (Recover, Roost, Soft-Boiled, Milk Drink, Slack Off, Heal
    *    Order) heal a fixed fraction of max HP;
-   *  - Moonlight / Synthesis / Morning Sun heal a weather-scaled fraction;
+   *  - Moonlight / Synthesis / Morning Sun heal a weather-scaled fraction
+   *    (½ clear, ⅔ sun, ¼ otherwise — `weather`);
    *  - Rest fully restores; Wish is applied immediately here.
    * `amount` is already clamped to the missing HP.
    */
-  calculateRecovery(move: Move, user: BattlePokemon, damageDealt: number): Recovery {
+  calculateRecovery(move: Move, user: BattlePokemon, damageDealt: number, weather: WeatherKind | null = null): Recovery {
     const md = Dex.moves.get(move.showdownId);
     if (!md?.exists) return { amount: 0, kind: 'none' };
 
@@ -357,7 +385,12 @@ export class DamageCalcService {
       return { amount: clamp(Math.round((user.maxHp * md.heal[0]) / md.heal[1])), kind: 'selfHeal' };
     }
 
-    if (WEATHER_HEAL_MOVES.has(md.id) || md.id === 'wish') {
+    if (WEATHER_HEAL_MOVES.has(md.id)) {
+      // ½ under clear sky, ⅔ in sun, ¼ in rain / sandstorm / hail (Gen 8).
+      return { amount: clamp(Math.round(user.maxHp * weatherHealFraction(weather))), kind: 'selfHeal' };
+    }
+
+    if (md.id === 'wish') {
       return { amount: clamp(Math.round(user.maxHp * 0.5)), kind: 'selfHeal' };
     }
 

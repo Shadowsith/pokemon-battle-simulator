@@ -14,6 +14,7 @@ import {
   slotKey,
 } from '../battle-format';
 import { FutureAttack } from '../future-sight';
+import { WEATHER_DURATION, WeatherKind } from '../weather';
 import { blocksStatusMoves, isChoiceItem } from '../item-effects';
 import { Bag } from '../bag';
 import { LogLine } from '../log-line';
@@ -121,6 +122,12 @@ export class BattleState {
   readonly substitutes = signal<Record<string, number>>({});
 
   /**
+   * The weather on the field and its remaining turns (the turn it was set
+   * counts, Gen 8: 5). Null under clear sky. A new weather replaces the old.
+   */
+  readonly weather = signal<{ kind: WeatherKind; turns: number } | null>(null);
+
+  /**
    * The battle's only random source for rule decisions (damage rolls,
    * accuracy, status chances, NPC choices …). Seeded per battle by
    * {@link reseed}, so a seed plus the same commands replays the battle.
@@ -210,6 +217,7 @@ export class BattleState {
   resetVolatiles(): void {
     this.charge.set({});
     this.substitutes.set({});
+    this.weather.set(null);
     this.cursed = new Set();
     this.futureAttacks = {};
     this.destinyBonds = new Set();
@@ -361,6 +369,27 @@ export class BattleState {
   setSubstitute(slot: Slot, hp: number): void {
     const key = slotKey(slot);
     this.substitutes.update(({ [key]: _old, ...rest }) => (hp > 0 ? { ...rest, [key]: hp } : rest));
+  }
+
+  /** Start `kind` of weather (replacing any other) with its full duration. */
+  setWeather(kind: WeatherKind): void {
+    this.weather.set({ kind, turns: WEATHER_DURATION });
+  }
+
+  /**
+   * Count one round down at the end of the turn. Returns the weather kind
+   * that just ended (null when none did); the remaining weather keeps its
+   * last turn active until then.
+   */
+  tickWeather(): WeatherKind | null {
+    const w = this.weather();
+    if (!w) return null;
+    if (w.turns > 1) {
+      this.weather.set({ ...w, turns: w.turns - 1 });
+      return null;
+    }
+    this.weather.set(null);
+    return w.kind;
   }
 
   /** Key for per-Pokémon counters ("<side>:<party index>"). */

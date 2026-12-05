@@ -5,6 +5,7 @@ import {
   OnInit,
   ViewChild,
   computed,
+  effect,
   inject,
 } from '@angular/core';
 import { Router } from '@angular/router';
@@ -272,6 +273,20 @@ export class BattlePage implements OnInit, OnDestroy {
   /** The prompt the target question replaced, restored when the menu closes. */
   private promptBeforeTarget: LogLine | null = null;
   private promptBeforeBag: LogLine | null = null;
+
+  constructor() {
+    // Persistent weather overlay (rain / sandstorm / sun / hail) follows the
+    // battle state's weather signal - on the host and on multiplayer guests alike.
+    effect(() => {
+      const weather = this.state.weather()?.kind ?? null;
+      this.animation.setWeatherOverlay(
+        weather,
+        this.fxRef.nativeElement,
+        this.screenFxRef.nativeElement,
+        this.fieldRef.nativeElement,
+      );
+    });
+  }
 
   /**
    * The acting position's trainer bag, minus items already reserved by the
@@ -639,6 +654,7 @@ export class BattlePage implements OnInit, OnDestroy {
     }
     this.state.charge.set({});
     this.state.substitutes.set({});
+    this.state.weather.set(null);
     this.state.cursed = new Set();
     this.state.futureAttacks = {};
     this.state.destinyBonds = new Set();

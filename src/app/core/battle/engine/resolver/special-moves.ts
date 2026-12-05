@@ -75,6 +75,7 @@ export class SpecialMoveResolver extends ResolverBase {
     const critBonus =
       (userPos !== undefined && s.focusEnergy.has(slotKey({ side: attack.side, pos: userPos })) ? 2 : 0) +
       (attacker ? critItemBonus(attacker) : 0);
+    const weather = s.weather()?.kind ?? null;
     const crit = attacker && eff > 0 ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
     s.log.set(
       joinLines(
@@ -95,6 +96,7 @@ export class SpecialMoveResolver extends ResolverBase {
       defStatMult: dm.defStatMult,
       finalMult: dm.finalMult,
       crit,
+      weather,
     }, damageRoll(s.rng));
 
     // A Substitute takes the hit instead.

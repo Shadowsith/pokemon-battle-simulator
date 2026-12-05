@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { Move } from '../models/move.model';
 import { AudioService } from './audio.service';
-import { SEMI_INVULN_ANIM } from './move-animation/animation.constants';
-import { BattleStageRefs, MoveVisual, Point } from './move-animation/animation.types';
+import { SEMI_INVULN_ANIM, WEATHER_COLOR } from './move-animation/animation.constants';
+import { BattleStageRefs, MoveVisual, Point, Weather } from './move-animation/animation.types';
 import { DeliveryAnimations } from './move-animation/delivery-animations';
 import { Fx } from './move-animation/fx';
 import { FxEffects } from './move-animation/fx-effects';
@@ -27,6 +27,83 @@ export type { BattleStageRefs } from './move-animation/animation.types';
 @Injectable({ providedIn: 'root' })
 export class MoveAnimationService {
   private readonly audio = inject(AudioService);
+
+  /** The persistent weather overlay currently on the field (null = clear sky). */
+  private weatherOverlay: { weather: Weather; container: HTMLElement; anims: Animation[] } | null = null;
+
+  /**
+   * Show or clear the persistent weather overlay on the field while `weather`
+   * is active (null = clear sky): a screen tint plus looping particles
+   * (rain streaks, hail pellets, drifting sand, a pulsing sun glow). Driven by
+   * the battle state's weather signal, so it appears and disappears with the
+   * engine on every device. Purely visual.
+   */
+  setWeatherOverlay(weather: Weather, fxEl: HTMLElement, screenFxEl: HTMLElement, fieldEl: HTMLElement): void {
+    try {
+      if (this.weatherOverlay?.weather === weather) return;
+      this.clearWeatherOverlay(screenFxEl);
+      if (!weather) return;
+      const color = WEATHER_COLOR[weather];
+      screenFxEl.style.transition = 'opacity 400ms ease-out';
+      screenFxEl.style.background = `linear-gradient(${weather === 'sun' ? '180deg' : '200deg'},${color}44,transparent 70%)`;
+      screenFxEl.style.opacity = '1';
+
+      const rect = Fx.rect(fieldEl);
+      const container = document.createElement('div');
+      container.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none';
+      fxEl.appendChild(container);
+      const anims: Animation[] = [];
+
+      if (weather === 'sun') {
+        const glow = document.createElement('div');
+        glow.style.cssText = `position:absolute;right:${rect.width * 0.12}px;top:${rect.height * 0.08}px;width:80px;height:80px;border-radius:50%;background:radial-gradient(circle,${color},transparent 70%)`;
+        container.appendChild(glow);
+        anims.push(
+          glow.animate(
+            [
+              { transform: 'scale(1)', opacity: 0.8 },
+              { transform: 'scale(1.25)', opacity: 1 },
+              { transform: 'scale(1)', opacity: 0.8 }
+            ],
+            { duration: 2600, iterations: Infinity, easing: 'ease-in-out' }
+          )
+        );
+      } else {
+        const rain = weather === 'rain';
+        const count = rain ? 40 : 30;
+        for (let i = 0; i < count; i++) {
+          const p = document.createElement('div');
+          const s = rain ? 2 : weather === 'hail' ? 6 : 4;
+          p.style.cssText = `position:absolute;width:${s}px;height:${rain ? 14 : s}px;border-radius:${rain ? '1px' : '50%'};background:${color};left:${Math.random() * rect.width}px;top:-20px;opacity:.8`;
+          container.appendChild(p);
+          anims.push(
+            p.animate(
+              [
+                { transform: 'translateY(0)', opacity: 0.8 },
+                { transform: `translate(${weather === 'sand' ? 40 : 12}px,${rect.height + 30}px)`, opacity: 0.1 }
+              ],
+              { duration: 700 + Math.random() * 500, iterations: Infinity, easing: 'linear', delay: -Math.random() * 1200 }
+            )
+          );
+        }
+      }
+      this.weatherOverlay = { weather, container, anims };
+    } catch (e) {
+      console.error('Weather overlay failed', e);
+    }
+  }
+
+  /** Take the persistent weather overlay off the field (clear sky). */
+  clearWeatherOverlay(screenFxEl: HTMLElement): void {
+    if (!this.weatherOverlay) {
+      return;
+    }
+    for (const a of this.weatherOverlay.anims) a.cancel();
+    this.weatherOverlay.container.remove();
+    this.weatherOverlay = null;
+    screenFxEl.style.transition = 'opacity 500ms ease-in';
+    screenFxEl.style.opacity = '0';
+  }
 
   /** Resolves once the impact should register (damage applied, HP bar updated). */
   /**

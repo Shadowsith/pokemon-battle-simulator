@@ -12,6 +12,7 @@ const VIEW_KEYS: (keyof BattleView)[] = [
   'activePlayer',
   'activeOpponent',
   'substitutes',
+  'weather',
   'bags',
 ];
 
@@ -36,6 +37,7 @@ export function viewOf(state: BattleState): BattleView {
     activePlayer: state.activePlayer(),
     activeOpponent: state.activeOpponent(),
     substitutes: state.substitutes(),
+    weather: state.weather(),
     bags: state.bagView(),
   };
 }
@@ -51,6 +53,7 @@ export function applyView(state: BattleState, patch: ViewPatch): void {
   if (patch.activePlayer !== undefined) state.activePlayer.set(patch.activePlayer);
   if (patch.activeOpponent !== undefined) state.activeOpponent.set(patch.activeOpponent);
   if (patch.substitutes !== undefined) state.substitutes.set(patch.substitutes);
+  if (patch.weather !== undefined) state.weather.set(patch.weather);
   if (patch.bags !== undefined) state.setBags(patch.bags);
 }
 

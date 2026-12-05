@@ -13,6 +13,7 @@ import {
   slotKey,
 } from '../battle-format';
 import { curseDamage } from '../curse';
+import { weatherChipDamage, weatherChipImmune } from '../weather';
 import { BagItemContext, canUseOn } from '../bag-effects';
 import { bagItem } from '../../models/bag-item.model';
 import { residualItem } from '../item-effects';
@@ -334,8 +335,9 @@ export class BattleEngine {
     }
   }
 
-  /** End-of-turn foreseen attacks, status damage and Encore; true when the battle is decided. */
+  /** End-of-turn foreseen attacks, status damage, weather countdown and Encore; true when the battle is decided. */
   private async finishRound(): Promise<boolean> {
+    const s = this.state;
     await this.settleFaints();
     if (await this.checkEnd()) return true;
 
@@ -346,6 +348,12 @@ export class BattleEngine {
     await this.applyResiduals();
     await this.settleFaints();
     if (await this.checkEnd()) return true;
+    // Weather counts down at the end of the round; when its last turn is over it ends.
+    const endedWeather = s.tickWeather();
+    if (endedWeather) {
+      s.log.set(L(`battle.log.weather.end.${endedWeather}`));
+      await this.presenter.wait(800);
+    }
     await this.tickEncores();
     return false;
   }
@@ -374,6 +382,17 @@ export class BattleEngine {
     for (const slot of slots) {
       const mon = s.monAt(slot);
       if (!mon || mon.currentHp <= 0) continue;
+      // Sandstorm / hail chip every Pokémon that isn't immune to it (1/16 max HP).
+      const weather = s.weather()?.kind ?? null;
+      if ((weather === 'sand' || weather === 'hail') && !weatherChipImmune(weather, mon.types)) {
+        s.applyHp(slot, -weatherChipDamage(weather, mon.maxHp));
+        s.log.set(
+          L(weather === 'sand' ? 'battle.log.weather.sandChip' : 'battle.log.weather.hailChip', {
+            name: monRef(mon),
+          }),
+        );
+        await this.presenter.wait(800);
+      }
       if (mon.status.major) {
         const r = this.status.residual(mon);
         s.patchSlot(slot, { status: r.status });
