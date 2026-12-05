@@ -80,11 +80,22 @@ the catalogue only lists items whose effects the engine can apply.
    position chooses Move, Switch **or Item**. The Pokémon in that position
    does not attack that turn, even if the item targets a different party
    member.
-2. **Turn order: items go before switches and moves** (as in the games).
-   `orderActions` (`battle-format.ts`) gets a third bucket: `item` > `switch`
-   > `move`; within the bucket by speed, ties broken by the battle rng.
-   Because items act first, the target is always in the state it was in when
-   the item was chosen (no "potion on a Pokémon that was just KO'd").
+2. **Turn order: an item is always the first action of the round**, before
+   switches and moves (as in the games). `orderActions` (`battle-format.ts`)
+   gets a third bucket: `item` > `switch` > `move`.
+   - **Speed plays no role for items** – neither for the item bucket as a
+     whole nor within it. A slow Pokémon's trainer uses the item before the
+     fastest foe moves. Priority moves (Quick Attack, Protect …) and Trick Room
+     don't change this either; they only order the move bucket.
+   - **Several items in one round** (player and NPC, or both positions in
+     doubles) are executed one after the other like normal actions, each with
+     its own log line and animation, in a fixed order (side by side, then
+     position – player before opponent). The order is irrelevant for the
+     outcome: a bag item only ever affects the using trainer's own party
+     (rule 3), so one side's item never affects the opposing Pokémon at that
+     moment, and the other side's item can't change what this one does.
+   - Because items act first, the target is always in the state it was in when
+     the item was chosen (no "potion on a Pokémon that was just KO'd").
 3. **Targets:** any party member **the trainer owns**, active or on the bench
    (coop: only the trainer's own members, via `BattleState.owners`).
    - HP items: living, not at full HP.
