@@ -102,6 +102,10 @@
           #field
           [class.doubles]="isDoubles()"
           [class.night]="background().time === 'night'"
+          [class.weather-sun]="weatherKind() === 'sun'"
+          [class.weather-rain]="weatherKind() === 'rain'"
+          [class.weather-sand]="weatherKind() === 'sand'"
+          [class.weather-hail]="weatherKind() === 'hail'"
           [attr.data-scene]="background().scene"
           [style.background-image]="backgroundImage()"
         >

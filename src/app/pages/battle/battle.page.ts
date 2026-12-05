@@ -183,6 +183,8 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly format = this.state.format;
   readonly isDoubles = this.state.isDoubles;
   readonly background = this.state.background;
+  /** The active weather kind (sun / rain / sand / hail), null under clear sky — tints the field. */
+  readonly weatherKind = computed(() => this.state.weather()?.kind ?? null);
   /** CSS `background-image` for the field; white shows through if the file is missing. */
   readonly backgroundImage = computed(() => `url(${backgroundUrl(this.background())})`);
   readonly playerTeam = this.state.playerTeam;
@@ -715,7 +717,7 @@ export class BattlePage implements OnInit, OnDestroy {
     this.menuState.set('bag');
   }
 
-  /** A bag item was picked: commit it at once when the target is clear, else ask for one. */
+  /** A bag item was picked: X items apply to the active Pokémon at once, every other item first asks which party member it is used on (as in the games). */
   pickBagItem(itemId: string): void {
     if (!this.canCommand()) return;
     const offer = this.itemOffers().find((o) => o.itemId === itemId);
@@ -726,16 +728,7 @@ export class BattlePage implements OnInit, OnDestroy {
     const item = bagItem(itemId);
     if (!item) return;
     this.state.pendingItem.set(itemId);
-    if (this.needsMovePick(item)) {
-      if (offer.targets.length === 1) {
-        this.state.pendingItemTarget.set(offer.targets[0]);
-        this.menuState.set('bagMove');
-      } else {
-        this.menuState.set('bagTarget');
-      }
-      return;
-    }
-    if (offer.targets.length === 1) {
+    if (item.effect.kind === 'boost') {
       this.commitItem(itemId, offer.targets[0]);
       return;
     }

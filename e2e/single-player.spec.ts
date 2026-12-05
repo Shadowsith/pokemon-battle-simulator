@@ -101,8 +101,12 @@ test.describe('single player flows', () => {
     }
     await expect(hyper).toBeEnabled();
 
-    // Singles with one damaged Pokémon: the target is unambiguous, the item commits at once.
+    // Picking the item opens the target selection (as in the games): choose the Pokémon to heal.
     await hyper.click();
+    const targetEntry = page.locator('.action-panel .party-entry:not([disabled])').first();
+    await targetEntry.waitFor();
+    await targetEntry.click();
+
     // The foe may have KO'd the healed Pokémon — then a forced replacement comes before the next menu.
     const replacement = page.locator('.action-panel .party-entry:not([disabled])').first();
     const outcome = await Promise.race([

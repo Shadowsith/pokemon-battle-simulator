@@ -83,6 +83,38 @@ app-trainer-panel {
   background-size: cover;
   background-position: center bottom;
   overflow: hidden;
+
+  /* Weather tint over the scene image only: ::before paints behind the
+     platforms, sprites and fx layers, so Pokémon stay fully readable.
+     Rain / hail / sandstorm darken the field, harsh sun brightens it. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+
+  &.weather-rain::before {
+    opacity: 1;
+    background: rgba(10, 16, 42, 0.42);
+  }
+
+  &.weather-hail::before {
+    opacity: 1;
+    background: rgba(28, 38, 68, 0.34);
+  }
+
+  &.weather-sand::before {
+    opacity: 1;
+    background: rgba(64, 46, 14, 0.35);
+  }
+
+  &.weather-sun::before {
+    opacity: 1;
+    background: linear-gradient(180deg, rgba(255, 196, 64, 0.3), rgba(255, 224, 130, 0.12));
+  }
 }
 
 .platform {

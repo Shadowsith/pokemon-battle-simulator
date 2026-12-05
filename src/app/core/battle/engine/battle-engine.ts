@@ -234,10 +234,16 @@ export class BattleEngine {
     if (!bag || bag.isEmpty) return [];
     if (s.maxItemUses > 0 && s.itemUses[side].length >= s.maxItemUses) return [];
     const offers: ItemOffer[] = [];
+    const activeIdx = s.partyIdxAt({ side, pos });
     for (const { item } of bag.entries()) {
       const targets = s
         .teamOf(side)
-        .map((mon, idx) => (s.ownedBy(side, pos, idx) && canUseOn(item, mon, null, this.bagCtx(side, idx)) ? idx : -1))
+        .map((mon, idx) => {
+          if (!s.ownedBy(side, pos, idx)) return -1;
+          // X items only ever target the active Pokémon of the commanding position.
+          if (item.effect.kind === 'boost' && idx !== activeIdx) return -1;
+          return canUseOn(item, mon, null, this.bagCtx(side, idx)) ? idx : -1;
+        })
         .filter((idx) => idx >= 0);
       if (targets.length) offers.push({ itemId: item.id, targets });
     }
