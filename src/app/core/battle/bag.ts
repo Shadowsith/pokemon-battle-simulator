@@ -23,8 +23,33 @@ export class Bag {
     return this.counts.get(id) ?? 0;
   }
 
+  /** Spend one `id` (no-op when none left); true when one was taken. */
+  take(id: string): boolean {
+    const n = this.count(id);
+    if (n <= 0) return false;
+    if (n === 1) this.counts.delete(id);
+    else this.counts.set(id, n - 1);
+    return true;
+  }
+
+  /** Add `n` of `id` (clamped to 0..99, unknown ids ignored). */
+  add(id: string, n: number): void {
+    if (!knownBagItemId(id)) return;
+    const next = Math.max(0, Math.min(BAG_MAX_COUNT, this.count(id) + Math.floor(n)));
+    if (next > 0) this.counts.set(id, next);
+    else this.counts.delete(id);
+  }
+
   get isEmpty(): boolean {
     return this.counts.size === 0;
+  }
+
+  /** Every held item in catalogue order, with its count. */
+  entries(): { item: BagItem; count: number }[] {
+    return BAG_ITEMS.filter((it) => this.count(it.id) > 0).map((item) => ({
+      item,
+      count: this.count(item.id),
+    }));
   }
 
   /** The items held in `pocket`, in catalogue order, with their counts. */

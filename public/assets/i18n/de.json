@@ -540,7 +540,8 @@
       "waitPvp": "Warte, bis {{name}} den Kampf startet …",
       "running": "{{count}} Kämpfe laufen gerade",
       "runningTag": "läuft"
-    }
+    },
+    "items": "Items (Beutel)"
   },
   "transfer": {
     "invalidJson": "Die Datei ist kein gültiges JSON.",
@@ -583,7 +584,7 @@
     "pp": "AP {{cur}} / {{max}}",
     "partner": "Partner",
     "level": "Lv. {{level}}",
-    "bagEmpty": "Der Beutel ist in diesem Prototyp noch leer.",
+    "bagEmpty": "Dein Beutel ist leer.",
     "hint": {
       "status": "Status",
       "immune": "Wirkungslos",
@@ -737,12 +738,29 @@
         "upStrong": "steigt stark"
       },
       "forfeitOther": "{{npc}} hat aufgegeben.",
-      "waitingFor": "Warte auf {{npc}} …"
+      "waitingFor": "Warte auf {{npc}} …",
+      "bag": {
+        "useSelf": "Du setzt {{item}} ein.",
+        "useNpc": "{{npc}} setzt {{item}} ein.",
+        "heal": "Die KP von {{name}} wurden um {{hp}} aufgefüllt.",
+        "healFull": "Die KP von {{name}} wurden vollständig aufgefüllt.",
+        "cured": "{{name}} wurde von {{status}} geheilt!",
+        "wokeUp": "{{name}} ist wieder wach.",
+        "notConfused": "{{name}} ist nicht mehr verwirrt.",
+        "revived": "{{name}} wurde wiederbelebt.",
+        "ppOne": "Die AP von {{move}} ({{name}}) wurden aufgefüllt.",
+        "ppAll": "Die AP aller Attacken von {{name}} wurden aufgefüllt.",
+        "boosted": "{{name}}s {{stat}} steigt!",
+        "noEffect": "Es hätte keine Wirkung."
+      }
     },
     "hpLine": "{{cur}} / {{max}} KP",
     "commandPrompt": "{{name}} ist am Zug",
     "commandPromptStep": "{{name}} ist am Zug ({{step}}/{{open}})",
-    "turnTime": "Noch {{s}} s"
+    "turnTime": "Noch {{s}} s",
+    "bagNone": "In diesem Kampf sind keine Items erlaubt.",
+    "bagTargetAsk": "Welches Pokémon soll das Item erhalten?",
+    "bagMoveAsk": "Welche Attacke soll AP erhalten?"
   },
   "debug": {
     "side": {
@@ -815,7 +833,6 @@
       "battle": "Kampf"
     },
     "pocketEmpty": "In dieser Tasche ist nichts.",
-    "notYet": "Items können in diesem Prototyp noch nicht eingesetzt werden.",
     "item": {
       "potion": {
         "name": "Trank",
@@ -926,5 +943,25 @@
         "desc": "Erhöht im Kampf die Genauigkeit."
       }
     }
+  },
+  "itemRules": {
+    "title": "Items (Beutel)",
+    "player": "Dein Beutel",
+    "opponent": "Gegner-Beutel",
+    "maxUses": "Max. Item-Nutzungen pro Kampf (0 = unbegrenzt)",
+    "preset": {
+      "none": "Keine",
+      "standard": "Standard",
+      "lots": "Viel",
+      "custom": "Eigene"
+    },
+    "oppMode": {
+      "none": "Keine",
+      "random": "Zufällig",
+      "custom": "Eigene"
+    },
+    "randomCount": "Anzahl zufälliger Items",
+    "randomPockets": "Töpfe",
+    "hint": "Items ersetzen den Zug des Pokémon. Im Mehrspieler-Kampf legen die Regeln der Lobby fest, ob Items erlaubt sind."
   }
 }

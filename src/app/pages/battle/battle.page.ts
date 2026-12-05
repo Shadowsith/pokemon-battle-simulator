@@ -44,7 +44,8 @@ import { BattleBackground, backgroundUrl } from '../../core/battle/battle-backgr
 import { DebugPanelComponent } from './debug-panel/debug-panel.component';
 import { BagMenuComponent } from './bag-menu/bag-menu.component';
 import { Bag } from '../../core/battle/bag';
-import { PREVIEW_BAG } from './battle-defaults';
+import { bagItem } from '../../core/models/bag-item.model';
+import { ItemOffer } from '../../core/battle/engine/controller';
 import { PartyBallsComponent } from './party-balls/party-balls.component';
 import { TrainerPanelComponent } from './trainer-panel/trainer-panel.component';
 import { AudioService } from '../../core/services/audio.service';
@@ -272,8 +273,52 @@ export class BattlePage implements OnInit, OnDestroy {
   private promptBeforeTarget: LogLine | null = null;
   private promptBeforeBag: LogLine | null = null;
 
-  /** Preview bag: items can be looked at but not used yet (see docs/consumable-items-concept.md). */
-  readonly bag = Bag.from(PREVIEW_BAG);
+  /**
+   * The acting position's trainer bag, minus items already reserved by the
+   * partner's command this turn (doubles). Empty when no bag is set up.
+   */
+  readonly bag = computed(() => {
+    const real = this.state.bagOf('player', this.actingPos()) ?? new Bag();
+    const shown = new Bag();
+    for (const { item, count } of real.entries()) {
+      const reserved = this.state
+        .commands()
+        .filter((c) => c?.kind === 'item' && c.itemId === item.id).length;
+      shown.add(item.id, count - reserved);
+    }
+    return shown;
+  });
+
+  /** The bag items the acting position may use right now (empty = none allowed). */
+  readonly itemOffers = computed<ItemOffer[]>(
+    () => this.local.requestFor(this.actingPos())?.items ?? [],
+  );
+
+  /** Target picking for the pending bag item: own party members, valid ones enabled. */
+  readonly bagTargetOptions = computed(() => {
+    const itemId = this.state.pendingItem();
+    const offer = this.itemOffers().find((o) => o.itemId === itemId);
+    const pos = this.actingPos();
+    return this.playerTeam()
+      .map((mon, idx) => ({
+        idx,
+        mon,
+        valid: !!offer && offer.targets.includes(idx) && this.state.ownedBy('player', pos, idx),
+      }))
+      .filter((t) => this.state.ownedBy('player', pos, t.idx));
+  });
+
+  /** Move picking for a pending single-move PP item: the target's moves with their PP. */
+  readonly bagMoveOptions = computed(() => {
+    const target = this.state.pendingItemTarget();
+    if (target === null || target < 0) return [];
+    const moves = this.state.movesFor('player', target);
+    return moves.map((move) => {
+      const max = this.damageCalc.maxPp(move);
+      const cur = this.state.movePp()[this.state.ppKey('player', target, move.showdownId)] ?? max;
+      return { move, max, cur, valid: cur < max };
+    });
+  });
 
   ngOnInit(): void {
     this.stage.attach(
@@ -641,22 +686,85 @@ export class BattlePage implements OnInit, OnDestroy {
   }
 
   openBag(): void {
-    if (this.phase() !== 'fight' || this.isAnimating()) return;
-    if (this.bag.isEmpty) {
+    if (!this.canCommand()) return;
+    if (this.bag().isEmpty) {
       this.state.setPrompt(L('battle.bagEmpty'));
+      return;
+    }
+    if (!this.itemOffers().length) {
+      this.state.setPrompt(L('battle.bagNone'));
       return;
     }
     this.promptBeforeBag = this.state.prompt();
     this.menuState.set('bag');
   }
 
-  /** Items can't be used yet: picking one only says so. */
-  pickBagItem(): void {
-    this.state.setPrompt(L('bag.notYet'));
+  /** A bag item was picked: commit it at once when the target is clear, else ask for one. */
+  pickBagItem(itemId: string): void {
+    if (!this.canCommand()) return;
+    const offer = this.itemOffers().find((o) => o.itemId === itemId);
+    if (!offer || !offer.targets.length) {
+      this.state.setPrompt(L('battle.log.bag.noEffect'));
+      return;
+    }
+    const item = bagItem(itemId);
+    if (!item) return;
+    this.state.pendingItem.set(itemId);
+    if (this.needsMovePick(item)) {
+      if (offer.targets.length === 1) {
+        this.state.pendingItemTarget.set(offer.targets[0]);
+        this.menuState.set('bagMove');
+      } else {
+        this.menuState.set('bagTarget');
+      }
+      return;
+    }
+    if (offer.targets.length === 1) {
+      this.commitItem(itemId, offer.targets[0]);
+      return;
+    }
+    this.menuState.set('bagTarget');
+  }
+
+  /** Single-move PP restorers (Äther / Top-Äther) need a move after the target. */
+  private needsMovePick(item: NonNullable<ReturnType<typeof bagItem>>): boolean {
+    return item.effect.kind === 'restorePp' && !item.effect.allMoves;
+  }
+
+  /** A target was picked for the pending item: PP items ask for a move next, the rest commit. */
+  chooseBagTarget(idx: number): void {
+    const itemId = this.state.pendingItem();
+    if (!itemId || !this.canCommand()) return;
+    const item = bagItem(itemId);
+    if (!item) return;
+    if (this.needsMovePick(item)) {
+      this.state.pendingItemTarget.set(idx);
+      this.menuState.set('bagMove');
+      return;
+    }
+    this.commitItem(itemId, idx);
+  }
+
+  /** A move was picked for a pending PP item: commit the item command. */
+  chooseBagMove(moveId: string): void {
+    const itemId = this.state.pendingItem();
+    const target = this.state.pendingItemTarget();
+    if (!itemId || target === null || !this.canCommand()) return;
+    this.local.commit({ kind: 'item', itemId, target, moveId });
+    this.state.pendingItem.set(null);
+    this.state.pendingItemTarget.set(null);
+  }
+
+  private commitItem(itemId: string, target: number): void {
+    this.local.commit({ kind: 'item', itemId, target });
+    this.state.pendingItem.set(null);
+    this.state.pendingItemTarget.set(null);
   }
 
   closeBag(): void {
     this.state.setPrompt(this.promptBeforeBag);
+    this.state.pendingItem.set(null);
+    this.state.pendingItemTarget.set(null);
     this.backToMain();
   }
 
@@ -679,6 +787,16 @@ export class BattlePage implements OnInit, OnDestroy {
       this.pendingMove.set(null);
       this.menuState.set('fight');
       this.state.setPrompt(this.promptBeforeTarget);
+      return;
+    }
+    if (this.menuState() === 'bagMove') {
+      this.state.pendingItemTarget.set(null);
+      this.menuState.set('bagTarget');
+      return;
+    }
+    if (this.menuState() === 'bagTarget') {
+      this.state.pendingItem.set(null);
+      this.menuState.set('bag');
       return;
     }
     if (this.replacingPos() !== null) return; // a forced replacement can't be skipped

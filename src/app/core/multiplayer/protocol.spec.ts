@@ -89,7 +89,7 @@ describe('protocol codec', () => {
           afterSeq: 6,
           kind: 'commands',
           announce: true,
-          requests: [{ slot: 'o0', moves: [{ moveId: 'tackle', pp: 35, locked: null }], switches: [1, 2] }]
+          requests: [{ slot: 'o0', moves: [{ moveId: 'tackle', pp: 35, locked: null }], switches: [1, 2], items: [] }]
         }
       },
       {

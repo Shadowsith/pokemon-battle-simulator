@@ -52,6 +52,7 @@ export type PresenterCall =
   | { m: 'blocked'; slot: SlotRef }
   | { m: 'substitute'; slot: SlotRef }
   | { m: 'substituteFade'; slot: SlotRef }
+  | { m: 'useItem'; item: string; slot: SlotRef | null }
   | { m: 'hide'; slots: SlotRef[] }
   | { m: 'prepareSendOut'; slot: SlotRef }
   | { m: 'sendOut'; slot: SlotRef }
@@ -70,6 +71,8 @@ export interface BattleView {
   activeOpponent: number[];
   /** Substitute HP per slot key. */
   substitutes: Record<string, number>;
+  /** Bag contents per owner position ("p0", "o1" …): item id → count. */
+  bags: Record<string, Record<string, number>>;
 }
 
 /** The view fields that changed (each sent whole). */
@@ -97,12 +100,20 @@ export interface WireMoveOption {
   locked: string | null;
 }
 
+/** One bag item a position may use, with its valid target party indices. */
+export interface WireItemOffer {
+  itemId: string;
+  targets: number[];
+}
+
 /** What one position may do this turn. */
 export interface WireCommandRequest {
   slot: SlotRef;
   moves: WireMoveOption[];
   /** Party indices the position may switch to. */
   switches: number[];
+  /** Bag items the position's trainer may use (empty = none allowed / left). */
+  items: WireItemOffer[];
 }
 
 /**
@@ -117,7 +128,8 @@ export type WireRequest = { requestId: string; afterSeq: number } & (
 /** A command for one position. */
 export type EngineCommand =
   | { kind: 'move'; moveId: string; target: SlotRef | null }
-  | { kind: 'switch'; to: number };
+  | { kind: 'switch'; to: number }
+  | { kind: 'item'; itemId: string; target: number; moveId?: string };
 
 /** A guest's answer to a {@link WireRequest}: commands per position, a party pick, or giving up. */
 export type WireAnswer =
@@ -207,6 +219,16 @@ export interface EngineConfig {
   run?: CoopRunLeg;
   /** Tournament: the bracket match this PvP battle decides. */
   tournament?: TournamentMatchRef;
+  /** Consumable bag items: the starting bag per seat and the per-battle use limit. */
+  items?: EngineItems;
+}
+
+/** Bag items in a multiplayer battle, chosen by the lobby host (both PvP players get the same). */
+export interface EngineItems {
+  /** Starting bag per seat (multi battles: one per player). */
+  bags?: Record<number, Record<string, number>>;
+  /** Max items one trainer may use in one battle (0/absent = unlimited). */
+  maxUsesPerBattle?: number;
 }
 
 /** A match in a multiplayer tournament's bracket. */

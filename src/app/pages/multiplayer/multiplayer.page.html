@@ -202,6 +202,16 @@
         >
           {{ 'multiplayer.turnTimer' | translate }}
         </ion-button>
+        <ion-select
+          class="lobby-select"
+          [label]="'multiplayer.items' | translate"
+          [value]="session.itemPreset()"
+          (ionChange)="session.itemPreset.set($any($event.detail.value))"
+        >
+          <ion-select-option value="none">{{ 'itemRules.preset.none' | translate }}</ion-select-option>
+          <ion-select-option value="standard">{{ 'itemRules.preset.standard' | translate }}</ion-select-option>
+          <ion-select-option value="lots">{{ 'itemRules.preset.lots' | translate }}</ion-select-option>
+        </ion-select>
         <ion-button expand="block" [disabled]="busy() || !session.canStart()" (click)="start()">{{
           (lobby.mode === 'tournament' ? 'tournament.start' : 'multiplayer.startBattle') | translate
         }}</ion-button>

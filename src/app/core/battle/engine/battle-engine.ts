@@ -13,10 +13,13 @@ import {
   slotKey,
 } from '../battle-format';
 import { curseDamage } from '../curse';
+import { BagItemContext, canUseOn } from '../bag-effects';
+import { bagItem } from '../../models/bag-item.model';
 import { residualItem } from '../item-effects';
 import { L, monRef } from '../log-line';
 import { BattleState } from './battle-state';
-import { Command, CommandRequest, SideController, isValidCommand } from './controller';
+import { executeBagAction } from './bag-action';
+import { Command, CommandRequest, ItemOffer, SideController, isValidCommand } from './controller';
 import { NpcController } from './npc-controller';
 import { BattlePresenter } from './presenter';
 import { MoveResolver } from './resolver/move-resolver';
@@ -141,15 +144,63 @@ export class BattleEngine {
     const answers = { player, opponent };
     for (const side of ['player', 'opponent'] as const) {
       const chosen = new Set<number>();
+      // Items reserved by earlier commands of the same turn: two positions can't
+      // both spend the last Hypertrank, or both revive the same Pokémon.
+      const reservedItems = new Map<string, number>();
+      const reservedReviveTargets = new Set<number>();
       for (const req of requests[side]) {
         const cmd = answers[side][req.slot.pos] ?? null;
-        const valid =
+        let valid =
           isValidCommand(req, cmd, s.field()) && !(cmd!.kind === 'switch' && chosen.has(cmd!.to));
-        if (cmd?.kind === 'switch' && valid) chosen.add(cmd.to);
+        if (valid && cmd?.kind === 'switch') chosen.add(cmd.to);
+        if (valid && cmd?.kind === 'item') {
+          valid = this.reserveItem(side, req, cmd, reservedItems, reservedReviveTargets);
+        }
         if (!valid) answers[side][req.slot.pos] = this.fallbackAi(side).chooseMove(req);
       }
     }
     return answers;
+  }
+
+  /**
+   * Rule check for an item command beyond {@link isValidCommand}: the bag must
+   * still hold the item after earlier reservations, the target must be one of
+   * the commanding trainer's own party members and still valid, and a revive
+   * target must not be reserved already. Reserves the item when valid.
+   */
+  private reserveItem(
+    side: Side,
+    req: CommandRequest,
+    cmd: { kind: 'item'; itemId: string; target: number; moveId?: string },
+    reservedItems: Map<string, number>,
+    reservedReviveTargets: Set<number>,
+  ): boolean {
+    const s = this.state;
+    const bag = s.bagOf(side, req.slot.pos);
+    const item = bagItem(cmd.itemId);
+    const mon = s.teamOf(side)[cmd.target];
+    if (!bag || !item || !mon || !s.ownedBy(side, req.slot.pos, cmd.target)) return false;
+    if ((reservedItems.get(cmd.itemId) ?? 0) >= bag.count(cmd.itemId)) return false;
+    if (item.effect.kind === 'revive' && reservedReviveTargets.has(cmd.target)) return false;
+    if (!canUseOn(item, mon, cmd.moveId ?? null, this.bagCtx(side, cmd.target))) return false;
+    reservedItems.set(cmd.itemId, (reservedItems.get(cmd.itemId) ?? 0) + 1);
+    if (item.effect.kind === 'revive') reservedReviveTargets.add(cmd.target);
+    return true;
+  }
+
+  /** The item-rule context of one party member of `side`. */
+  private bagCtx(side: Side, partyIdx: number): BagItemContext {
+    const s = this.state;
+    const ctx: BagItemContext = {
+      moves: s.movesFor(side, partyIdx),
+      ppOf: (moveId) => {
+        if (!s.ppSides[side]) return null;
+        const move = ctx.moves.find((m) => m.showdownId === moveId);
+        return s.movePp()[s.ppKey(side, partyIdx, moveId)] ?? (move ? this.damageCalc.maxPp(move) : null);
+      },
+      maxPp: (move) => this.damageCalc.maxPp(move),
+    };
+    return ctx;
   }
 
   /** What each living, unlocked position of `side` may do this turn. */
@@ -166,14 +217,35 @@ export class BattleEngine {
         pp: s.ppSides[side] ? (s.movePp()[s.ppKey(side, idx, move.showdownId)] ?? this.damageCalc.maxPp(move)) : null,
         locked: s.moveLockReason(side, idx, mon, move),
       }));
-      requests.push({ slot, moves, switches: s.bench(side, pos) });
+      requests.push({ slot, moves, switches: s.bench(side, pos), items: this.itemOffers(side, pos) });
     }
     return requests;
   }
 
-  /** The AI that stands in for an invalid command (a buggy or tampered controller). */
+  /**
+   * The bag items the trainer of position `pos` may use right now, each with
+   * its valid targets (own party members, active or benched). Empty when the
+   * bag is empty / items are disallowed / the per-battle use limit is reached.
+   */
+  private itemOffers(side: Side, pos: SlotPos): ItemOffer[] {
+    const s = this.state;
+    const bag = s.bagOf(side, pos);
+    if (!bag || bag.isEmpty) return [];
+    if (s.maxItemUses > 0 && s.itemUses[side].length >= s.maxItemUses) return [];
+    const offers: ItemOffer[] = [];
+    for (const { item } of bag.entries()) {
+      const targets = s
+        .teamOf(side)
+        .map((mon, idx) => (s.ownedBy(side, pos, idx) && canUseOn(item, mon, null, this.bagCtx(side, idx)) ? idx : -1))
+        .filter((idx) => idx >= 0);
+      if (targets.length) offers.push({ itemId: item.id, targets });
+    }
+    return offers;
+  }
+
+  /** The AI that stands in for an invalid command (a buggy or tampered controller); it never spends items. */
   private fallbackAi(side: Side): NpcController {
-    return new NpcController(this.state, this.damageCalc, side, (ms) => this.presenter.wait(ms));
+    return new NpcController(this.state, this.damageCalc, side, (ms) => this.presenter.wait(ms), false);
   }
 
   private moveAction(slot: Slot, move: Move, target: Slot | null): TurnAction {
@@ -196,6 +268,7 @@ export class BattleEngine {
   private async executeTurn(cmds: Record<Side, (Command | null)[]>): Promise<void> {
     const s = this.state;
     s.isAnimating.set(true);
+    s.turnCount++;
     s.clearTurnVolatiles();
 
     const actions: TurnAction[] = [];
@@ -219,6 +292,17 @@ export class BattleEngine {
             priority: 0,
             speed: this.damageCalc.effectiveSpeed(s.monAt(slot)!),
           });
+        } else if (cmd.kind === 'item') {
+          actions.push({
+            slot,
+            partyIdx: s.partyIdxAt(slot),
+            kind: 'item',
+            itemId: cmd.itemId,
+            itemTarget: cmd.target,
+            moveId: cmd.moveId,
+            priority: 0,
+            speed: 0,
+          });
         } else {
           // PP is spent when the move is committed (the charge turn), not on release.
           if (s.ppSides[side]) {
@@ -239,6 +323,8 @@ export class BattleEngine {
       first = false;
       if (a.kind === 'switch') {
         await this.switchSlot(a.slot, a.switchTo!);
+      } else if (a.kind === 'item') {
+        await executeBagAction(s, this.presenter, this.damageCalc, a as TurnAction & { kind: 'item' });
       } else {
         await this.resolver.performMove(a.move!, a.slot, a.target ?? null);
         await this.switchOutsAfterMove();

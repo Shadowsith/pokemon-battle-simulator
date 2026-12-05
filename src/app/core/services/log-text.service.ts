@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { LogLine, LogTextDeps, renderLog } from '../battle/log-line';
+import { bagItem } from '../models/bag-item.model';
 import { GameNameService } from './game-name.service';
 import { LanguageService } from './language.service';
 
@@ -17,7 +18,8 @@ export class LogTextService {
     t: (key, params) => this.lang.t(key, params),
     species: (num, fallback) => this.gn.species(num, fallback),
     move: (id, fallback) => this.gn.move(id, fallback),
-    item: (id) => this.gn.item(id),
+    // Bag items aren't in the held-item tables; their names are i18n keys.
+    item: (id) => (bagItem(id) ? this.lang.t(`bag.item.${id}.name`) : this.gn.item(id)),
   };
 
   render(line: LogLine | null): string {

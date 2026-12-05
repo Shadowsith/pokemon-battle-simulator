@@ -11,6 +11,8 @@ import {
   timeOfDay
 } from '../../../core/battle/battle-background';
 import { CustomBattleConfig, rulesToNpcOptions } from '../../../core/models/custom-battle.model';
+import { BAG_ITEMS, BagPocket } from '../../../core/models/bag-item.model';
+import { Bag } from '../../../core/battle/bag';
 import type { GymLeader, RunMember } from '../../../core/models/trainer-run.model';
 import { AudioService, BattleMusicTheme } from '../../../core/services/audio.service';
 import { isCoopMode } from '../../../core/battle/engine/events';
@@ -107,6 +109,7 @@ export class BattleSetupService {
     s.format.set(this.pickFormat());
     s.background.set(this.pickBackground());
     this.resetTeams();
+    this.applyBags();
     s.outcome.set(null);
     s.log.set(null);
     s.phase.set('intro');
@@ -362,10 +365,56 @@ export class BattleSetupService {
     s.ppSides = { player: true, opponent: false };
     s.activePlayer.set(s.initialActive(s.playerTeam().length));
     s.movePp.set({});
+    s.bags = { player: [], opponent: [] };
+    s.maxItemUses = 0;
     this.applyRunCarry();
     s.resetVolatiles();
     s.resetMenu();
     this.stage.resetSprites();
+  }
+
+  /**
+   * Phase A items: the starting bags and the per-battle use limit for this
+   * battle — from the Custom Battle config, the multiplayer start config, or a
+   * fixed test bag in the debug battle. Random / run battles have no items.
+   */
+  private applyBags(): void {
+    const s = this.state;
+    const mp = this.multiplayer ?? this.rematchLink;
+    if (mp?.config.items) {
+      s.maxItemUses = mp.config.items.maxUsesPerBattle ?? 0;
+      for (const seat of mp.config.seats) {
+        if (seat.npc) continue;
+        const counts = mp.config.items.bags?.[seat.seat];
+        if (!counts) continue;
+        const pos = seat.pos ?? 0;
+        s.setBag(seat.side, pos, Bag.from(counts));
+      }
+      return;
+    }
+    if (this.customBattle) {
+      const items = this.customBattle.items;
+      s.maxItemUses = items.maxUsesPerBattle;
+      if (items.player.enabled) s.setBag('player', 0, Bag.from(items.player.bag));
+      const opp = items.opponent;
+      if (opp.mode === 'custom') s.setBag('opponent', 0, Bag.from(opp.bag));
+      else if (opp.mode === 'random' && opp.count > 0) s.setBag('opponent', 0, this.rollRandomBag(opp.count, opp.pockets));
+      return;
+    }
+    if (s.debug) {
+      // Debug battle: a fixed test bag so items can be tried out by hand.
+      s.setBag('player', 0, Bag.from({ hyperpotion: 3, fullrestore: 1, fullheal: 2, revive: 2, ether: 2, xattack: 2, xspeed: 1 }));
+    }
+  }
+
+  /** `count` random items from the chosen pockets, rolled with the battle rng (deterministic per seed). */
+  private rollRandomBag(count: number, pockets: BagPocket[]): Bag {
+    const pool = BAG_ITEMS.filter((it) => pockets.includes(it.pocket));
+    const bag = new Bag();
+    for (let i = 0; i < count && pool.length; i++) {
+      bag.add(pool[Math.floor(this.state.rng() * pool.length)].id, 1);
+    }
+    return bag;
   }
 
   /**

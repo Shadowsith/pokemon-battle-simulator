@@ -320,7 +320,7 @@ describe('multiplayer session over loopback', () => {
       afterSeq: 0,
       kind: 'commands',
       announce: true,
-      requests: [{ slot: 'o0', moves: [{ moveId: 'tackle', pp: 35, locked: null }], switches: [] }]
+      requests: [{ slot: 'o0', moves: [{ moveId: 'tackle', pp: 35, locked: null }], switches: [], items: [] }]
     });
     expect((await req$).request.requestId).toBe('r1');
 

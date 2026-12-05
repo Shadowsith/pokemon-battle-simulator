@@ -430,11 +430,83 @@
             }
             @case ('bag') {
               <app-bag-menu
-                [bag]="bag"
+                [bag]="bag()"
+                [offers]="itemOffers()"
                 [disabled]="isAnimating()"
-                (pick)="pickBagItem()"
+                (pick)="pickBagItem($event)"
                 (back)="closeBag()"
               />
+            }
+            @case ('bagTarget') {
+              <div class="submenu">
+                <p class="bag-ask">{{ 'battle.bagTargetAsk' | translate }}</p>
+                <div class="party-list">
+                  @for (t of bagTargetOptions(); track t.idx) {
+                    <button
+                      type="button"
+                      class="party-entry"
+                      [class.active]="isPartyActive(t.idx)"
+                      [class.fainted]="t.mon.currentHp <= 0"
+                      [disabled]="isAnimating() || !t.valid"
+                      (click)="chooseBagTarget(t.idx)"
+                    >
+                      <img
+                        [src]="partySpriteSrc(t.mon)"
+                        [alt]="t.mon.name"
+                        class="party-sprite"
+                      />
+                      <span class="party-name">
+                        {{ t.mon.name }}
+                        @if (t.mon.status.major; as st) {
+                          <span
+                            class="status-badge"
+                            [style.background]="statusMeta[st].bg"
+                            [style.color]="statusMeta[st].fg"
+                            >{{ statusMeta[st].short }}</span
+                          >
+                        }
+                      </span>
+                      <div class="party-hp-track">
+                        <div
+                          class="party-hp-fill"
+                          [style.width.%]="hpPercent(t.mon)"
+                          [style.background]="hpColor(t.mon)"
+                        ></div>
+                      </div>
+                    </button>
+                  }
+                </div>
+                <ion-button fill="clear" expand="block" class="back-btn" [disabled]="isAnimating()" (click)="backToMain()">
+                  <ion-icon slot="start" name="arrow-back" />
+                  {{ 'common.back' | translate }}
+                </ion-button>
+              </div>
+            }
+            @case ('bagMove') {
+              <div class="submenu">
+                <p class="bag-ask">{{ 'battle.bagMoveAsk' | translate }}</p>
+                <div class="move-grid">
+                  @for (mv of bagMoveOptions(); track mv.move.id) {
+                    <button
+                      type="button"
+                      class="move-btn"
+                      [class.depleted]="!mv.valid"
+                      [style.background]="moveGradient(mv.move.type)"
+                      [disabled]="isAnimating() || !mv.valid"
+                      (click)="chooseBagMove(mv.move.showdownId)"
+                    >
+                      <span class="move-btn-name">{{ mv.move.name }}</span>
+                      <span class="move-btn-pp">{{
+                        'battle.pp' | translate: { cur: mv.cur, max: mv.max }
+                      }}</span>
+                    </button>
+                  }
+                </div>
+                <ion-button fill="clear" expand="block" class="back-btn" [disabled]="isAnimating()" (click)="backToMain()">
+                  <ion-icon slot="start" name="arrow-back" />
+                  {{ 'common.back' | translate }}
+                </ion-button>
+              </div>
             }
             @case ('pokemon') {
               <div class="submenu">

@@ -24,7 +24,8 @@ import { PeerId } from './transport';
  * end additionally frames the bytes (framing.ts).
  */
 
-export const PROTOCOL_VERSION = 3;
+// Bumped to 4 with the consumable bag items: item commands / offers on the wire, the useItem presenter call, bags in the battle view.
+export const PROTOCOL_VERSION = 4;
 
 // --- lobby -----------------------------------------------------------------
 

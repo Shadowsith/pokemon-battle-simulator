@@ -4,6 +4,7 @@ import { DamageCalcService } from '../../services/damage-calc.service';
 import { StatChangeService } from '../../services/stat-change.service';
 import { StatusService } from '../../services/status.service';
 import { BattleFormat, Slot } from '../battle-format';
+import { Bag } from '../bag';
 import { L } from '../log-line';
 import { BattleEngine } from './battle-engine';
 import { BattleState } from './battle-state';
@@ -167,6 +168,58 @@ describe('multiplayer battle (host engine → guest replay)', () => {
     expect(guest.log()).toEqual(L('battle.log.forfeit'));
   });
 
+  it('the guest uses a bag item: the host applies it, the guest replays useItem and sees the bag count drop', async () => {
+    let usedItem = false;
+    const withPotion: SideController = {
+      chooseCommands: async (reqs: CommandRequest[]) => {
+        const cmds: (Command | null)[] = [];
+        for (const r of reqs) {
+          cmds[r.slot.pos] =
+            !usedItem && r.items.some((o) => o.itemId === 'potion')
+              ? { kind: 'item', itemId: 'potion', target: r.items.find((o) => o.itemId === 'potion')!.targets[0] }
+              : { kind: 'move', move: r.moves[0].move, target: null };
+        }
+        usedItem = true;
+        return cmds;
+      },
+      chooseReplacement: async (_s: Slot, o: number[]) => o[0],
+      chooseBatonTaker: async (_s: Slot, o: number[]) => o[0],
+    };
+    setup('singles', () => withPotion);
+    host.setBag('opponent', 0, Bag.from({ potion: 2 }));
+    host.opponentTeam.update((t) => t.map((p, i) => (i === 0 ? { ...p, currentHp: 100 } : p)));
+    const itemCalls: [string, Slot | null][] = [];
+    (guestPresenter as BattlePresenter).useItem = async (item: string, slot: Slot | null) => {
+      itemCalls.push([item, slot]);
+    };
+    await fight();
+
+    // The host spent one potion on its opponent's first Pokémon (the guest's active).
+    expect(host.bagOf('opponent', 0)!.count('potion')).toBe(1);
+    expect(host.itemUses.opponent).toEqual([{ turn: 1, itemId: 'potion' }]);
+    // The guest replayed the useItem call, slot mirrored to its own side.
+    expect(itemCalls).toEqual([['potion', { side: 'player', pos: 0 }]]);
+    // The bag counts travel in the view: the guest's menu shows the same remaining count.
+    expect(guest.bagOf('player', 0)!.count('potion')).toBe(1);
+    expectMirrored();
+  });
+
+  it('the guest cannot use an item the host did not offer', async () => {
+    const cheater: SideController = {
+      chooseCommands: async (reqs: CommandRequest[]) =>
+        reqs.map((r) => ({ kind: 'item' as const, itemId: 'maxrevive', target: 0 })),
+      chooseReplacement: async (_s: Slot, o: number[]) => o[0],
+      chooseBatonTaker: async (_s: Slot, o: number[]) => o[0],
+    };
+    setup('singles', () => cheater);
+    host.setBag('opponent', 0, Bag.from({ potion: 2 }));
+    await fight();
+    // maxrevive was never offered: the command is invalid, the fallback AI moved instead.
+    expect(host.itemUses.opponent).toEqual([]);
+    expect(host.bagOf('opponent', 0)!.count('potion')).toBe(2);
+    expectMirrored();
+  });
+
   it('the guest replays each presenter call, on its own side of the screen', async () => {
     setup('singles', (s) => new NpcController(s, calc, 'player', async () => {}));
     const sentOut: Slot[] = [];
@@ -201,9 +254,29 @@ describe('Perspective', () => {
     expect(new Perspective('player', () => 'Gast').line(L('battle.log.goAlone'))).toEqual(L('battle.log.goAlone'));
   });
 
-  it('mirrors a view patch: parties, substitutes and the outcome', () => {
-    const patch = guest.view({ activePlayer: [0], substitutes: { p0: 75 }, outcome: 'win' });
-    expect(patch).toEqual({ activeOpponent: [0], substitutes: { o0: 75 }, outcome: 'loss' });
+  it('mirrors a view patch: parties, substitutes, bags and the outcome', () => {
+    const patch = guest.view({
+      activePlayer: [0],
+      substitutes: { p0: 75 },
+      bags: { p0: { potion: 2 }, o1: { revive: 1 } },
+      outcome: 'win',
+    });
+    expect(patch).toEqual({
+      activeOpponent: [0],
+      substitutes: { o0: 75 },
+      bags: { o0: { potion: 2 }, p1: { revive: 1 } },
+      outcome: 'loss',
+    });
+  });
+
+  it('mirrors the item-use log lines (self ↔ trainer)', () => {
+    const item = { item: 'hyperpotion' };
+    expect(guest.line(L('battle.log.bag.useSelf', { item }))).toEqual(
+      L('battle.log.bag.useNpc', { npc: 'Host', item }),
+    );
+    expect(guest.line(L('battle.log.bag.useNpc', { npc: 'Gast', item }))).toEqual(
+      L('battle.log.bag.useSelf', { item }),
+    );
   });
 });
 

@@ -1,11 +1,17 @@
 # Consumable items ("Beutel") – concept
 
-Status: A0 and a view-only A1 implemented – catalogue (`bag-item.model.ts`),
-`Bag` (`core/battle/bag.ts`), icons (`scripts/build-bag-icons.mjs` →
-`public/assets/sprites/bag/`, rendered by `item-icon`) and the battle menu's bag
-view (`pages/battle/bag-menu`), filled with a fixed `PREVIEW_BAG`
-(`battle-defaults.ts`). Picking an item only says items can't be used yet; no
-engine logic, targets or config so far.
+Status: **Phase A implemented** (A0–A6, E2E in `e2e/single-player.spec.ts`) –
+catalogue (`bag-item.model.ts`), `Bag` (`core/battle/bag.ts`), icons
+(`scripts/build-bag-icons.mjs` → `public/assets/sprites/bag/`, rendered by
+`item-icon`), the pure rules (`core/battle/bag-effects.ts`), the engine's item
+command / order bucket / reservation / consumption (`engine/bag-action.ts`,
+`battle-engine.ts`, `controller.ts`, `battle-format.ts`), the presenter call
+`useItem` (DOM animation + synthesized chime, wire call in multiplayer), the
+battle menu's bag / target / move views (`pages/battle/bag-menu`,
+`battle.page.*`), NPC item use (`npc-bag.ts`), Custom Battle `ItemRules`
+(`item-rules.model.ts`, `shared/item-rules`) and the multiplayer lobby preset
+(per-seat bags in `EngineConfig.items`, protocol v4). Phase B (runs, money,
+shop) is still open.
 
 ## 1. Goal and scope
 

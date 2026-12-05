@@ -135,6 +135,7 @@ describe('SplitController', () => {
     slot: { side: 'player', pos },
     moves: [{ move: moveFor('tackle')!, pp: 10, locked: null }],
     switches: [],
+    items: [],
   });
 
   it('asks each position\'s owner for its own request and merges the answers by position', async () => {

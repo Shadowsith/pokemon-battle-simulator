@@ -79,4 +79,30 @@ describe('custom-battle.model', () => {
     // The shared opponent rules don't carry it (the tournament stays neutral).
     expect('randomNatures' in defaultOpponentRules()).toBe(false);
   });
+
+  it('new configs have items disabled; a saved config without items loads as disabled (migration)', () => {
+    expect(defaultCustomBattleConfig().items).toEqual({
+      player: { enabled: false, bag: {} },
+      opponent: { mode: 'none' },
+      maxUsesPerBattle: 0,
+    });
+    // Old save without the field: clampConfig fills in the default.
+    const old = { ...defaultCustomBattleConfig() } as Record<string, unknown>;
+    delete old['items'];
+    expect(clampConfig(old as never).items.player.enabled).toBe(false);
+    // A saved custom bag survives clamping with junk dropped.
+    const kept = clampConfig({
+      ...defaultCustomBattleConfig(),
+      items: {
+        player: { enabled: true, bag: { hyperpotion: 3, junk: 9 } },
+        opponent: { mode: 'custom', bag: { revive: 1 } },
+        maxUsesPerBattle: 2,
+      },
+    });
+    expect(kept.items).toEqual({
+      player: { enabled: true, bag: { hyperpotion: 3 } },
+      opponent: { mode: 'custom', bag: { revive: 1 } },
+      maxUsesPerBattle: 2,
+    });
+  });
 });

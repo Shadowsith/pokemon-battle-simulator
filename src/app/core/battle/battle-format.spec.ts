@@ -119,6 +119,21 @@ describe('turn order and protection', () => {
     expect(order.map((a) => a.id)).toEqual(['swap', 'prio', 'fast', 'slow']);
   });
 
+  it('items always go first — before switches and moves, speed irrelevant — in queued order', () => {
+    const order = orderActions(
+      [
+        { id: 'slow-move', kind: 'move' as const, priority: 0, speed: 50 },
+        { id: 'fast-move', kind: 'move' as const, priority: 0, speed: 999 },
+        { id: 'swap', kind: 'switch' as const, priority: 0, speed: 999 },
+        { id: 'prio', kind: 'move' as const, priority: 7, speed: 1 },
+        { id: 'item-o0', kind: 'item' as const, priority: 0, speed: 1 },
+        { id: 'item-p0', kind: 'item' as const, priority: 0, speed: 999 },
+      ],
+      () => 0.5 // no rng influence on the item bucket
+    );
+    expect(order.map((a) => a.id)).toEqual(['item-o0', 'item-p0', 'swap', 'prio', 'fast-move', 'slow-move']);
+  });
+
   it('protect odds drop to 1/3ⁿ on consecutive use', () => {
     expect(protectSuccessChance(0)).toBe(1);
     expect(protectSuccessChance(1)).toBeCloseTo(1 / 3, 5);

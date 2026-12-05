@@ -104,6 +104,9 @@ export class BroadcastPresenter implements BattlePresenter {
     swap();
     sent();
   }
+  async useItem(itemId: string, slot: Slot | null): Promise<void> {
+    this.send({ m: 'useItem', item: itemId, slot: slot ? refOf(slot) : null });
+  }
   hide(slots: Slot[]): void {
     this.send({ m: 'hide', slots: slots.map(refOf) });
   }
@@ -194,6 +197,10 @@ export class FanOutPresenter implements BattlePresenter {
       swap();
       sent();
     });
+  }
+  useItem(itemId: string, slot: Slot | null): Promise<void> {
+    void this.broadcast.useItem(itemId, slot);
+    return this.local.useItem(itemId, slot);
   }
   hide(slots: Slot[]): void {
     this.broadcast.hide(slots);

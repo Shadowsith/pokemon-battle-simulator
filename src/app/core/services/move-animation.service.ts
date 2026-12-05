@@ -115,6 +115,46 @@ export class MoveAnimationService {
   }
 
   /** Protect / Detect / King's Shield: a translucent bubble pops up around the Pokémon. */
+  /**
+   * A bag item is used on `spriteEl`: its icon pops over the sprite with a
+   * sparkle burst, then fades. Purely visual — never stalls the battle.
+   */
+  async playItemUse(spriteEl: HTMLElement, fxEl: HTMLElement, fieldEl: HTMLElement, iconPath: string): Promise<void> {
+    try {
+      const at = Fx.centerOf(spriteEl, fieldEl);
+      const size = Math.max(Fx.rect(spriteEl).height, 60) * 0.9;
+      const icon = document.createElement('img');
+      icon.src = iconPath;
+      icon.alt = '';
+      icon.style.cssText = `position:absolute;left:${at.x - size / 2}px;top:${at.y - size * 0.75}px;width:${size}px;height:${size}px;pointer-events:none;filter:drop-shadow(0 0 6px #fff)`;
+      fxEl.appendChild(icon);
+      const stars = [0, 1, 2, 3].map((i) => {
+        const star = FxGlyphs.sparkStar(8 + Math.random() * 9, '#FFF6A0');
+        Fx.place(star, {
+          x: at.x + (Math.random() - 0.5) * size,
+          y: at.y - size * 0.4 + (Math.random() - 0.5) * size * 0.6,
+        });
+        fxEl.appendChild(star);
+        void Fx.anim(star, [
+          { transform: 'scale(.2)', opacity: 0 },
+          { transform: 'scale(1)', opacity: 1, offset: 0.5 },
+          { transform: 'scale(.4)', opacity: 0 }
+        ], { duration: 700, delay: i * 90, easing: 'ease-out' }).then(() => star.remove());
+        return star;
+      });
+      await Fx.anim(icon, [
+        { transform: 'scale(.3) rotate(-18deg)', opacity: 0 },
+        { transform: 'scale(1.15) rotate(6deg)', opacity: 1, offset: 0.4 },
+        { transform: 'scale(1) rotate(0deg)', opacity: 1, offset: 0.65 },
+        { transform: 'scale(1.05)', opacity: 0 }
+      ], { duration: 750, easing: 'ease-out' });
+      icon.remove();
+      stars.forEach((s) => s.remove());
+    } catch (e) {
+      console.error('Item-use animation failed', e);
+    }
+  }
+
   async playShield(spriteEl: HTMLElement, fxEl: HTMLElement, fieldEl: HTMLElement, color = '#7fd3ff'): Promise<void> {
     const at = Fx.centerOf(spriteEl, fieldEl);
     const size = Math.max(Fx.rect(spriteEl).height, 60) * 1.15;

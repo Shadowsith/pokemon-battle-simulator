@@ -178,23 +178,29 @@ export function spreadModifier(targetCount: number): number {
 
 /** What {@link orderActions} needs about one queued action. */
 export interface OrderableAction {
-  kind: 'move' | 'switch';
+  kind: 'move' | 'switch' | 'item';
   priority: number;
   speed: number;
 }
 
+/** Turn-order buckets: a used bag item is always the first action of the round. */
+const ORDER_RANK: Record<OrderableAction['kind'], number> = { item: 2, switch: 1, move: 0 };
+
 /**
- * Turn order: switches first, then higher move priority, then higher Speed;
- * exact ties are broken at random.
+ * Turn order: items first (in the fixed order they were queued — side by side,
+ * then position; speed plays no role for them), then switches, then higher
+ * move priority, then higher Speed; exact ties are broken at random.
  */
 export function orderActions<T extends OrderableAction>(actions: T[], rng: () => number = Math.random): T[] {
   return actions
-    .map((a) => ({ a, tie: rng() }))
+    .map((a, idx) => ({ a, idx, tie: rng() }))
     .sort((x, y) => {
-      const sx = x.a.kind === 'switch' ? 1 : 0;
-      const sy = y.a.kind === 'switch' ? 1 : 0;
-      if (sx !== sy) return sy - sx;
-      if (x.a.kind === 'move' && x.a.priority !== y.a.priority) return y.a.priority - x.a.priority;
+      const rx = ORDER_RANK[x.a.kind];
+      const ry = ORDER_RANK[y.a.kind];
+      if (rx !== ry) return ry - rx;
+      if (x.a.kind === 'item') return x.idx - y.idx;
+      if (x.a.kind === 'move' && y.a.kind === 'move' && x.a.priority !== y.a.priority)
+        return y.a.priority - x.a.priority;
       if (x.a.speed !== y.a.speed) return y.a.speed - x.a.speed;
       return x.tie - y.tie;
     })

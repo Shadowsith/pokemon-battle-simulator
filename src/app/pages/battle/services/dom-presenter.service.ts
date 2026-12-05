@@ -1,5 +1,6 @@
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import { Slot } from '../../../core/battle/battle-format';
+import { bagItem, bagItemIconPath } from '../../../core/models/bag-item.model';
 import { BattlePresenter } from '../../../core/battle/engine/presenter';
 import { Move } from '../../../core/models/move.model';
 import { typeColor } from '../../../core/models/pokemon.model';
@@ -75,6 +76,14 @@ export class DomPresenter implements BattlePresenter {
 
   blocked(slot: Slot): Promise<void> {
     return this.shield(slot, SHIELD_COLOR);
+  }
+
+  async useItem(itemId: string, slot: Slot | null): Promise<void> {
+    if (bagItem(itemId)?.effect.kind === 'revive') this.audio.playItemRevive();
+    else this.audio.playItemUse();
+    if (slot) {
+      await this.animation.playItemUse(this.sprite(slot), this.stage.fxEl, this.stage.fieldEl, bagItemIconPath(itemId));
+    }
   }
 
   substitute(slot: Slot, swap: () => void): Promise<void> {

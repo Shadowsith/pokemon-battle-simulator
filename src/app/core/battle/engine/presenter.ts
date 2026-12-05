@@ -49,6 +49,13 @@ export interface BattlePresenter {
   /** A protection move blocks a hit on `slot`. */
   blocked(slot: Slot): Promise<void>;
 
+  /**
+   * A trainer uses bag item `itemId` on the Pokémon in `slot` (null = the
+   * target is on the bench, log line only): the item icon pops over the
+   * sprite with sparkles, and the `item_use` sound plays.
+   */
+  useItem(itemId: string, slot: Slot | null): Promise<void>;
+
   /** A Substitute doll appears; `swap` puts it on the field mid-animation. */
   substitute(slot: Slot, swap: () => void): Promise<void>;
   /** A broken Substitute fades; `swap` takes it off the field mid-animation. */
@@ -80,6 +87,7 @@ export class HeadlessPresenter implements BattlePresenter {
   async protect(): Promise<void> {}
   async guard(): Promise<void> {}
   async blocked(): Promise<void> {}
+  async useItem(): Promise<void> {}
   async substitute(_slot: Slot, swap: () => void): Promise<void> {
     swap();
   }

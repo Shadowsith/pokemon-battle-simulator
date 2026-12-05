@@ -342,6 +342,14 @@ app-trainer-panel {
   gap: 8px;
 }
 
+.bag-ask {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-text);
+  text-align: center;
+}
+
 .move-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

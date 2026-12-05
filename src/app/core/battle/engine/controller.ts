@@ -2,7 +2,10 @@ import { Move } from '../../models/move.model';
 import { Slot, FieldView, targetChoices } from '../battle-format';
 
 /** A command for one battle position, chosen in the command phase. */
-export type Command = { kind: 'move'; move: Move; target: Slot | null } | { kind: 'switch'; to: number };
+export type Command =
+  | { kind: 'move'; move: Move; target: Slot | null }
+  | { kind: 'switch'; to: number }
+  | { kind: 'item'; itemId: string; target: number /* party idx */; moveId?: string };
 
 /** One move the owner of a slot may pick right now. */
 export interface MoveOption {
@@ -13,12 +16,21 @@ export interface MoveOption {
   locked: string | null;
 }
 
+/** One bag item a position's trainer may use right now, with its valid targets. */
+export interface ItemOffer {
+  itemId: string;
+  /** Party indices the item can be used on (empty = it would have no effect). */
+  targets: number[];
+}
+
 /** What the battle asks a side for one of its positions in the command phase. */
 export interface CommandRequest {
   slot: Slot;
   moves: MoveOption[];
   /** Party indices the slot may switch to. */
   switches: number[];
+  /** Consumable bag items this position's trainer may use (empty = bag closed / none left). */
+  items: ItemOffer[];
 }
 
 /**
@@ -52,6 +64,10 @@ export function usableMoves(req: CommandRequest): MoveOption[] {
 export function isValidCommand(req: CommandRequest, cmd: Command | null, field: FieldView): boolean {
   if (!cmd) return false;
   if (cmd.kind === 'switch') return req.switches.includes(cmd.to);
+  if (cmd.kind === 'item') {
+    const offer = req.items.find((o) => o.itemId === cmd.itemId);
+    return !!offer && offer.targets.includes(cmd.target);
+  }
   if (!usableMoves(req).some((o) => o.move.showdownId === cmd.move.showdownId)) return false;
   if (!cmd.target) return true;
   return targetChoices(cmd.move, req.slot, field).some(

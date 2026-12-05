@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { SEED_TEAM_INIT, startRandomBattle, beginFight, pickFirstMove, logLine } from './helpers';
+import { SEED_TEAM_INIT, startRandomBattle, beginFight, pickFirstMove, waitSettled, logLine } from './helpers';
 
 /**
  * Single-player flows (docs/multiplayer-concept.md, verification): every mode
@@ -75,5 +75,50 @@ test.describe('single player flows', () => {
 
     await beginFight(page);
     await expect(page.locator('.opponent-sprite').first()).toBeVisible();
+  });
+
+  test('custom battle with items: use a Hyper Potion from the bag', async ({ page }) => {
+    await page.goto('/custom-battle');
+    // Player bag preset "Standard" (contains 3 Hyper Potions).
+    await page.locator('app-item-rules .cb-segment').first().getByRole('button', { name: 'Standard' }).click();
+    await page.getByRole('button', { name: 'Start battle' }).click();
+    await page.waitForURL('**/battle');
+    await beginFight(page);
+
+    // Play turns until the active Pokémon has taken damage (then the potion is usable).
+    const bagBtn = page.getByRole('button', { name: 'BAG' });
+    const hyper = page.locator('app-bag-menu .bag-entry', { hasText: 'Hyper Potion' });
+    for (let turn = 0; turn < 4; turn++) {
+      await expect(bagBtn).toBeEnabled();
+      await page.locator('.action-panel .menu-btn').first().click(); // fight menu
+      await page.locator('.move-btn:not([disabled])').first().click();
+      await waitSettled(page);
+      await expect(bagBtn).toBeEnabled();
+      await bagBtn.click();
+      await page.locator('app-bag-menu .bag-entry').first().waitFor();
+      if (!(await hyper.isDisabled())) break;
+      await page.locator('app-bag-menu .back-btn').click(); // back to the main menu
+    }
+    await expect(hyper).toBeEnabled();
+
+    // Singles with one damaged Pokémon: the target is unambiguous, the item commits at once.
+    await hyper.click();
+    // The foe may have KO'd the healed Pokémon — then a forced replacement comes before the next menu.
+    const replacement = page.locator('.action-panel .party-entry:not([disabled])').first();
+    const outcome = await Promise.race([
+      expect
+        .poll(async () => replacement.count(), { timeout: 20_000 })
+        .toBeGreaterThan(0)
+        .then(() => 'replace' as const),
+      expect(bagBtn).toBeEnabled().then(() => 'menu' as const),
+    ]);
+    if (outcome === 'replace') {
+      await replacement.click();
+      await expect(bagBtn).toBeEnabled();
+    }
+
+    // The bag shows one Hyper Potion less (3 → 2 in the Standard preset).
+    await bagBtn.click();
+    await expect(page.locator('app-bag-menu .bag-entry', { hasText: 'Hyper Potion' })).toContainText('×2');
   });
 });

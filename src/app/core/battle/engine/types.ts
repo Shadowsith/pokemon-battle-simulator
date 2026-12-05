@@ -17,10 +17,14 @@ export interface TurnAction {
   slot: Slot;
   /** Party index of the actor when chosen; the action is dropped if it left the field. */
   partyIdx: number;
-  kind: 'move' | 'switch';
+  kind: 'move' | 'switch' | 'item';
   move?: Move;
   target?: Slot | null;
   switchTo?: number;
+  /** Item actions: the bag item id, the party index it is used on, and the move for PP items. */
+  itemId?: string;
+  itemTarget?: number;
+  moveId?: string;
   priority: number;
   speed: number;
 }

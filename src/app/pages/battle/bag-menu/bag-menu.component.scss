@@ -72,6 +72,11 @@
     cursor: default;
     opacity: 0.6;
   }
+
+  /* No valid target right now ("Es hätte keine Wirkung."). */
+  &.unusable {
+    opacity: 0.45;
+  }
 }
 
 .bag-text {

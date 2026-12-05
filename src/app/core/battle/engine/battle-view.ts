@@ -12,6 +12,7 @@ const VIEW_KEYS: (keyof BattleView)[] = [
   'activePlayer',
   'activeOpponent',
   'substitutes',
+  'bags',
 ];
 
 /**
@@ -35,6 +36,7 @@ export function viewOf(state: BattleState): BattleView {
     activePlayer: state.activePlayer(),
     activeOpponent: state.activeOpponent(),
     substitutes: state.substitutes(),
+    bags: state.bagView(),
   };
 }
 
@@ -49,6 +51,7 @@ export function applyView(state: BattleState, patch: ViewPatch): void {
   if (patch.activePlayer !== undefined) state.activePlayer.set(patch.activePlayer);
   if (patch.activeOpponent !== undefined) state.activeOpponent.set(patch.activeOpponent);
   if (patch.substitutes !== undefined) state.substitutes.set(patch.substitutes);
+  if (patch.bags !== undefined) state.setBags(patch.bags);
 }
 
 /** Remembers the last view sent and yields only the fields that changed since. */

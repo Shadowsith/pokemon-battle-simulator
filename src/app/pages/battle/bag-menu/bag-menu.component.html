@@ -17,7 +17,13 @@
 
   <div class="bag-list">
     @for (e of entries(); track e.item.id) {
-      <button type="button" class="bag-entry" [disabled]="disabled()" (click)="pick.emit(e.item.id)">
+      <button
+        type="button"
+        class="bag-entry"
+        [class.unusable]="!hasTargets(e.item.id)"
+        [disabled]="disabled() || !hasTargets(e.item.id)"
+        (click)="pick.emit(e.item.id)"
+      >
         <app-item-icon [itemId]="e.item.id" [size]="28" />
         <span class="bag-text">
           <span class="bag-name">{{ 'bag.item.' + e.item.id + '.name' | translate }}</span>

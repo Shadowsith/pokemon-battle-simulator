@@ -15,6 +15,7 @@ import {
 } from '../battle-format';
 import { FutureAttack } from '../future-sight';
 import { blocksStatusMoves, isChoiceItem } from '../item-effects';
+import { Bag } from '../bag';
 import { LogLine } from '../log-line';
 import { Rng, randomSeed, seededRng } from './rng';
 import { BattlePhase, ChargeState } from './types';
@@ -93,6 +94,20 @@ export class BattleState {
    * Replacements only come from the owner's own party. Set with the teams.
    */
   owners: Record<Side, SlotPos[] | null> = { player: null, opponent: null };
+
+  /**
+   * Consumable bag items per owner position: index 0 when one trainer runs
+   * the side, 0/1 in coop. Set by the battle setup like the teams; the item
+   * action spends from the acting position's bag.
+   */
+  bags: Record<Side, Bag[]> = { player: [], opponent: [] };
+
+  /** Max items one trainer may use in one battle (0 = unlimited); set by the battle setup. */
+  maxItemUses = 0;
+  /** Items each side has used so far this battle ({ turn, itemId }), for the NPC's anti-stall rules. */
+  itemUses: Record<Side, { turn: number; itemId: string }[]> = { player: [], opponent: [] };
+  /** The current round number (1-based once the first round runs). */
+  turnCount = 0;
 
   /** The {@link movePp} key of a party member's move ("<party slot>:<showdownId>" for the player, as run carry stores it). */
   ppKey(side: Side, partyIdx: number, moveId: string): string {
@@ -193,6 +208,8 @@ export class BattleState {
     this.choiceLocks.set({});
     this.dragOuts = [];
     this.batonPasses = [];
+    this.itemUses = { player: [], opponent: [] };
+    this.turnCount = 0;
     this.clearTurnVolatiles();
     this.isAnimating.set(false);
     this.faintDone = {};
@@ -251,9 +268,47 @@ export class BattleState {
   patchSlot(slot: Slot, patch: Partial<BattlePokemon>): void {
     const idx = this.partyIdxAt(slot);
     if (idx < 0) return;
-    const upd = (team: BattlePokemon[]) => team.map((p, i) => (i === idx ? { ...p, ...patch } : p));
-    if (slot.side === 'player') this.playerTeam.update(upd);
+    this.patchParty(slot.side, idx, patch);
+  }
+
+  /** Shallow-merge a patch onto a party member (active or on the bench). */
+  patchParty(side: Side, partyIdx: number, patch: Partial<BattlePokemon>): void {
+    if (partyIdx < 0) return;
+    const upd = (team: BattlePokemon[]) => team.map((p, i) => (i === partyIdx ? { ...p, ...patch } : p));
+    if (side === 'player') this.playerTeam.update(upd);
     else this.opponentTeam.update(upd);
+  }
+
+  /** The bag of the trainer owning position `pos` of `side` (the side's only bag when not multi). */
+  bagOf(side: Side, pos: SlotPos): Bag | null {
+    return this.bags[side][pos] ?? this.bags[side][0] ?? null;
+  }
+
+  setBag(side: Side, pos: SlotPos, bag: Bag): void {
+    this.bags[side][pos] = bag;
+  }
+
+  /** Replace all bags from a wire view ({ "p0": { itemId: count } }); missing keys clear the bag. */
+  setBags(view: Record<string, Record<string, number>>): void {
+    const next: Record<Side, Bag[]> = { player: [], opponent: [] };
+    for (const [key, counts] of Object.entries(view)) {
+      const slot = /^([po])([01])$/.exec(key);
+      if (!slot) continue;
+      const side: Side = slot[1] === 'p' ? 'player' : 'opponent';
+      next[side][Number(slot[2]) as SlotPos] = Bag.from(counts);
+    }
+    this.bags = next;
+  }
+
+  /** The bags as a wire view ({ "p0": { itemId: count } }). */
+  bagView(): Record<string, Record<string, number>> {
+    const out: Record<string, Record<string, number>> = {};
+    for (const side of ['player', 'opponent'] as const) {
+      this.bags[side].forEach((bag, pos) => {
+        out[`${side === 'player' ? 'p' : 'o'}${pos}`] = bag.toJSON();
+      });
+    }
+    return out;
   }
 
   /** Replace a whole party (Heal Bell curing everyone, benched included). */

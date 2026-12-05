@@ -1,6 +1,7 @@
 import type { BattleFormat } from '../battle/battle-format';
 import { isSceneId, type SceneId } from '../battle/battle-background';
 import type { NpcTeamOptions } from '../services/npc-team.service';
+import { ItemRules, defaultItemRules, sanitizeItemRules } from './item-rules.model';
 import { POKEMON_TYPES } from './pokemon.model';
 import { MAX_TEAM_SIZE, type TeamPokemon } from './team.model';
 
@@ -40,6 +41,8 @@ export interface CustomBattleConfig extends RandomOpponentRules {
    * its NPCs stay neutral.
    */
   randomNatures: boolean;
+  /** Which consumable bag items the player and the opponent may use (phase A). */
+  items: ItemRules;
 }
 
 export interface SavedCustomBattle {
@@ -61,7 +64,14 @@ export function defaultOpponentRules(): RandomOpponentRules {
 }
 
 export function defaultCustomBattleConfig(): CustomBattleConfig {
-  return { ...defaultOpponentRules(), mode: 'random', team: [], avatarId: null, randomNatures: false };
+  return {
+    ...defaultOpponentRules(),
+    mode: 'random',
+    team: [],
+    avatarId: null,
+    randomNatures: false,
+    items: defaultItemRules()
+  };
 }
 
 /**
@@ -89,7 +99,7 @@ export function clampRules<R extends RandomOpponentRules>(c: R): R {
 /** {@link clampRules} plus trimming the hand-built `team` to `opponentCount`. */
 export function clampConfig(c: CustomBattleConfig): CustomBattleConfig {
   const rules = clampRules(c);
-  return { ...rules, team: c.team.slice(0, rules.opponentCount) };
+  return { ...rules, team: c.team.slice(0, rules.opponentCount), items: sanitizeItemRules(c.items) };
 }
 
 /**

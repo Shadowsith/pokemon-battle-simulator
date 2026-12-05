@@ -1,12 +1,14 @@
-import { Side, Slot, livingAlly, livingSlots, otherSide } from '../battle-format';
+import { Side, Slot, livingAlly, livingFoes, livingSlots, otherSide } from '../battle-format';
 import { Command, CommandRequest, SideController, usableMoves } from './controller';
 import { chooseNpcMove, pickSwitchIn } from '../npc-ai';
+import { chooseNpcBagItem } from '../npc-bag';
 import { DamageCalcService } from '../../services/damage-calc.service';
 import { BattleState } from './battle-state';
 
 /**
- * The NPC trainer driving one side: moves from the battle AI, replacements
- * and Baton Pass takers by best matchup against the other side.
+ * The NPC trainer driving one side: bag items from the bag scorer when they
+ * make sense, else moves from the battle AI; replacements and Baton Pass
+ * takers by best matchup against the other side.
  */
 export class NpcController implements SideController {
   constructor(
@@ -15,6 +17,8 @@ export class NpcController implements SideController {
     private readonly side: Side,
     /** Pacing pause before a send-in, so the trainer seems to pick. */
     private readonly pause: (ms: number) => Promise<void>,
+    /** Whether this controller may spend bag items (the fallback AI never does). */
+    private readonly allowItems: boolean = true,
   ) {}
 
   async chooseCommands(requests: CommandRequest[]): Promise<(Command | null)[]> {
@@ -32,10 +36,14 @@ export class NpcController implements SideController {
     return this.bestMatchup(options);
   }
 
-  /** The AI's move for the request's slot (any move when everything is locked). */
+  /** The AI's action for the request's slot: a bag item when sensible, else a move (any move when everything is locked). */
   chooseMove(req: CommandRequest): Command {
     const s = this.state;
     const slot = req.slot;
+    if (this.allowItems) {
+      const item = this.chooseItem(req);
+      if (item) return item;
+    }
     const ally = livingAlly(slot, s.field());
     const usable = usableMoves(req).map((o) => o.move);
     const choice = chooseNpcMove({
@@ -54,6 +62,44 @@ export class NpcController implements SideController {
       rng: s.rng,
     });
     return { kind: 'move', move: choice.move, target: choice.target };
+  }
+
+  /**
+   * The bag scorer's pick for the request's slot, or null to attack. PP items
+   * are never offered here: the NPC side doesn't track PP.
+   */
+  private chooseItem(req: CommandRequest): Command | null {
+    const s = this.state;
+    const slot = req.slot;
+    const idx = s.partyIdxAt(slot);
+    const bag = s.bagOf(this.side, slot.pos);
+    if (!bag || bag.isEmpty) return null;
+    if (s.maxItemUses > 0 && s.itemUses[this.side].length >= s.maxItemUses) return null;
+    const foes = livingFoes(slot, s.field()).map((f) => ({
+      mon: s.monAt(f)!,
+      moves: s.movesFor(otherSide(this.side), s.partyIdxAt(f)),
+    }));
+    const choice = chooseNpcBagItem({
+      bag,
+      userIdx: idx,
+      user: s.monAt(slot)!,
+      team: s.teamOf(this.side),
+      movesOf: (i) => s.movesFor(this.side, i),
+      ppOf: (i, moveId) => {
+        if (!s.ppSides[this.side]) return null;
+        const move = s.movesFor(this.side, i).find((m) => m.showdownId === moveId);
+        return s.movePp()[s.ppKey(this.side, i, moveId)] ?? (move ? this.calc.maxPp(move) : null);
+      },
+      maxPp: (m) => this.calc.maxPp(m),
+      foes,
+      calc: this.calc,
+      rng: s.rng,
+      turn: s.turnCount,
+      uses: s.itemUses[this.side],
+      maxUses: s.maxItemUses,
+    });
+    if (!choice) return null;
+    return { kind: 'item', itemId: choice.itemId, target: choice.target, moveId: choice.moveId };
   }
 
   /** The offered reserve with the best matchup against the foes on the field. */

@@ -198,6 +198,9 @@
     }
   </section>
 
+  <!-- ---------- bag items ---------- -->
+  <app-item-rules [rules]="config().items" (rulesChange)="setItems($event)" />
+
   <!-- ---------- save ---------- -->
   <section class="cb-section">
     <label class="cb-label" for="cb-name">{{ 'customBattle.saveConfig' | translate }}</label>

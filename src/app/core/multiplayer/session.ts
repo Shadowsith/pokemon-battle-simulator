@@ -702,7 +702,21 @@ export class HostSession extends MultiplayerSession {
       ),
       ...(this.extras.npc ? { npc: this.extras.npc } : {}),
       ...(this.extras.run ? { run: this.extras.run } : {}),
-      ...(this.extras.tournament ? { tournament: this.extras.tournament } : {})
+      ...(this.extras.tournament ? { tournament: this.extras.tournament } : {}),
+      // Items: every human seat gets the lobby's bag (both PvP players the same).
+      ...(this.extras.items?.bag
+        ? {
+            items: {
+              bags: Object.fromEntries(
+                inBattle
+                  .map((s) => assignmentFor(this.mode, s.seat, s.name, s.avatarId))
+                  .filter((a) => !a.npc)
+                  .map((a) => [a.seat, this.extras.items!.bag!])
+              ),
+              ...(this.extras.items.maxUsesPerBattle ? { maxUsesPerBattle: this.extras.items.maxUsesPerBattle } : {})
+            }
+          }
+        : {})
     };
   }
 

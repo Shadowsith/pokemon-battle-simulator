@@ -16,6 +16,8 @@ const MIRRORED_LINES: Record<string, (params: Record<string, LogParam>, npc: str
   'battle.log.forfeitOther': () => L('battle.log.forfeit'),
   'battle.log.teamPlayer': () => L('battle.log.teamOpponent'),
   'battle.log.teamOpponent': () => L('battle.log.teamPlayer'),
+  'battle.log.bag.useSelf': (p, npc) => L('battle.log.bag.useNpc', { npc, item: p['item'] }),
+  'battle.log.bag.useNpc': (p) => L('battle.log.bag.useSelf', { item: p['item'] }),
 };
 
 /**
@@ -89,6 +91,14 @@ export class Perspective {
         Object.entries(patch.substitutes).map(([key, hp]) => {
           const slot = slotFromRef(key);
           return [slot ? slotKey(this.slot(slot)) : key, hp];
+        }),
+      );
+    }
+    if (patch.bags) {
+      out.bags = Object.fromEntries(
+        Object.entries(patch.bags).map(([key, counts]) => {
+          const slot = slotFromRef(key);
+          return [slot ? refOf(this.slot(slot)) : key, counts];
         }),
       );
     }

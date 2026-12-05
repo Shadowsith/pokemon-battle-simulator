@@ -142,6 +142,8 @@ export class EventPlayer {
         return p.substitute(slot(c.slot), swap);
       case 'substituteFade':
         return p.substituteFade(slot(c.slot), swap);
+      case 'useItem':
+        return p.useItem(c.item, c.slot ? slot(c.slot) : null);
       case 'hide':
         return p.hide(c.slots.map(slot));
       case 'prepareSendOut':

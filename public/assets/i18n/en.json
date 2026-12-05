@@ -540,7 +540,8 @@
       "waitPvp": "Waiting for {{name}} to start the fight …",
       "running": "{{count}} fights running",
       "runningTag": "live"
-    }
+    },
+    "items": "Items (bag)"
   },
   "transfer": {
     "invalidJson": "The file is not valid JSON.",
@@ -583,7 +584,7 @@
     "pp": "PP {{cur}} / {{max}}",
     "partner": "Partner",
     "level": "Lv. {{level}}",
-    "bagEmpty": "The bag is still empty in this prototype.",
+    "bagEmpty": "Your bag is empty.",
     "hint": {
       "status": "Status",
       "immune": "No effect",
@@ -737,12 +738,29 @@
         "upStrong": "rose sharply!"
       },
       "forfeitOther": "{{npc}} forfeited the battle.",
-      "waitingFor": "Waiting for {{npc}} …"
+      "waitingFor": "Waiting for {{npc}} …",
+      "bag": {
+        "useSelf": "You use {{item}}.",
+        "useNpc": "{{npc}} uses {{item}}.",
+        "heal": "{{name}}'s HP was restored by {{hp}}.",
+        "healFull": "{{name}}'s HP was fully restored.",
+        "cured": "{{name}} was cured of {{status}}.",
+        "wokeUp": "{{name}} woke up.",
+        "notConfused": "{{name}} is no longer confused.",
+        "revived": "{{name}} was revived.",
+        "ppOne": "PP of {{move}} ({{name}}) was restored.",
+        "ppAll": "All of {{name}}'s moves had their PP restored.",
+        "boosted": "{{name}}'s {{stat}} rose!",
+        "noEffect": "It would have no effect."
+      }
     },
     "hpLine": "{{cur}} / {{max}} HP",
     "commandPrompt": "{{name}}'s turn",
     "commandPromptStep": "{{name}}'s turn ({{step}}/{{open}})",
-    "turnTime": "{{s}} s left"
+    "turnTime": "{{s}} s left",
+    "bagNone": "No items are allowed in this battle.",
+    "bagTargetAsk": "Which Pokémon should get the item?",
+    "bagMoveAsk": "Which move should get PP?"
   },
   "debug": {
     "side": {
@@ -815,7 +833,6 @@
       "battle": "Battle"
     },
     "pocketEmpty": "This pocket is empty.",
-    "notYet": "Items can't be used in this prototype yet.",
     "item": {
       "potion": {
         "name": "Potion",
@@ -926,5 +943,25 @@
         "desc": "Raises accuracy during a battle."
       }
     }
+  },
+  "itemRules": {
+    "title": "Items (Bag)",
+    "player": "Your bag",
+    "opponent": "Opponent bag",
+    "maxUses": "Max item uses per battle (0 = unlimited)",
+    "preset": {
+      "none": "None",
+      "standard": "Standard",
+      "lots": "Lots",
+      "custom": "Custom"
+    },
+    "oppMode": {
+      "none": "None",
+      "random": "Random",
+      "custom": "Custom"
+    },
+    "randomCount": "Number of random items",
+    "randomPockets": "Pockets",
+    "hint": "Using an item takes the Pokémon's whole turn. In multiplayer, the lobby host decides whether items are allowed."
   }
 }

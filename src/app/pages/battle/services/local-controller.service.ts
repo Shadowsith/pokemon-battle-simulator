@@ -34,6 +34,8 @@ export class LocalController implements SideController {
     s.commands.set([]);
     s.commandHistory.set([]);
     s.pendingMove.set(null);
+    s.pendingItem.set(null);
+    s.pendingItemTarget.set(null);
     s.actingPos.set(requests[0].slot.pos);
     s.menuState.set('main');
     s.setPrompt(announce ? L('battle.log.whatWillDo', { name: monRef(s.player()) }) : null);
@@ -85,6 +87,8 @@ export class LocalController implements SideController {
     s.commands.set([]);
     s.commandHistory.set([]);
     s.pendingMove.set(null);
+    s.pendingItem.set(null);
+    s.pendingItemTarget.set(null);
     s.menuState.set('main');
     s.isAnimating.set(true);
     if (this.waitingPrompt) s.setPrompt(this.waitingPrompt);
@@ -100,6 +104,8 @@ export class LocalController implements SideController {
     s.commandHistory.set(hist.slice(0, -1));
     s.commands.update((c) => c.map((cmd, i) => (i === pos ? null : cmd)));
     s.pendingMove.set(null);
+    s.pendingItem.set(null);
+    s.pendingItemTarget.set(null);
     s.actingPos.set(pos);
     s.menuState.set('main');
   }

@@ -110,6 +110,7 @@ function toWireRequest(req: CommandRequest): WireCommandRequest {
     slot: refOf(req.slot),
     moves: req.moves.map((o) => ({ moveId: o.move.showdownId, pp: o.pp, locked: o.locked })),
     switches: req.switches,
+    items: req.items.map((o) => ({ itemId: o.itemId, targets: o.targets })),
   };
 }
 
@@ -117,6 +118,11 @@ function toWireRequest(req: CommandRequest): WireCommandRequest {
 function fromEngineCommand(cmd: EngineCommand | null, req: CommandRequest): Command | null {
   if (!cmd) return null;
   if (cmd.kind === 'switch') return { kind: 'switch', to: cmd.to };
+  if (cmd.kind === 'item') {
+    const offer = req.items.find((o) => o.itemId === cmd.itemId);
+    if (!offer || !offer.targets.includes(cmd.target)) return null;
+    return { kind: 'item', itemId: cmd.itemId, target: cmd.target, moveId: cmd.moveId };
+  }
   const option = req.moves.find((o) => o.move.showdownId === cmd.moveId);
   if (!option) return null;
   return { kind: 'move', move: option.move, target: cmd.target ? slotFromRef(cmd.target) : null };
@@ -141,6 +147,7 @@ export async function answerRequest(
         return move ? [{ move, pp: o.pp, locked: o.locked }] : [];
       }),
       switches: r.switches,
+      items: r.items,
     }));
     const chosen = await controller.chooseCommands(requests, request.announce);
     const cmds: (EngineCommand | null)[] = [];
@@ -150,7 +157,9 @@ export async function answerRequest(
         ? null
         : cmd.kind === 'switch'
           ? { kind: 'switch', to: cmd.to }
-          : { kind: 'move', moveId: cmd.move.showdownId, target: cmd.target ? view.toRef(cmd.target) : null };
+          : cmd.kind === 'item'
+            ? { kind: 'item', itemId: cmd.itemId, target: cmd.target, moveId: cmd.moveId }
+            : { kind: 'move', moveId: cmd.move.showdownId, target: cmd.target ? view.toRef(cmd.target) : null };
     }
     return { kind: 'commands', cmds };
   }

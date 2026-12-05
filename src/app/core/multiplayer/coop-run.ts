@@ -19,6 +19,14 @@ export interface StartExtras {
   background?: BattleBackground;
   run?: CoopRunLeg;
   tournament?: TournamentMatchRef;
+  /** Lobby host's item choice: one bag every human seat gets, plus the use limit. */
+  items?: LobbyItems;
+}
+
+/** The lobby's item rules before they are expanded to per-seat bags in the engine config. */
+export interface LobbyItems {
+  bag?: Record<string, number>;
+  maxUsesPerBattle?: number;
 }
 
 /**

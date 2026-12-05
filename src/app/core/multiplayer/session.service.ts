@@ -27,6 +27,7 @@ import { BackgroundBattle } from './background-battle';
 import { BroadcastChannelTransport } from './broadcast-channel-transport';
 import { LanPermission, LanTransport } from './lan-transport';
 import { CoopRun, StartExtras } from './coop-run';
+import { ItemPreset, presetBag } from '../models/item-rules.model';
 import { LobbyMessage } from './protocol';
 import { ClientSession, HostSession, MultiplayerSession, SeatTournamentMessage } from './session';
 import { TournamentRun, matchKey } from './tournament-run';
@@ -163,6 +164,8 @@ export class SessionService implements OnDestroy {
   private session: MultiplayerSession | null = null;
   /** Host, coop run: the run's progress (kept for this session only). */
   private coopRun: CoopRun | null = null;
+  /** Lobby host's bag preset handed to every human seat when the battle starts. */
+  readonly itemPreset = signal<ItemPreset>('none');
   /** Host, tournament: the settings chosen before hosting, and the run once started. */
   private tournamentConfig: TournamentConfig | null = null;
   private tournamentRun: TournamentRun | null = null;
@@ -321,6 +324,9 @@ export class SessionService implements OnDestroy {
       let extras: StartExtras = {};
       if (this.coopRun) extras = this.coopRun.next() ?? {};
       else if (session.mode === 'coop') extras = { npc: await this.rollNpc(session.seatList.length * MULTI_TEAM_SIZE) };
+      // The lobby host's item choice: every human seat gets the same bag.
+      const bag = presetBag(this.itemPreset());
+      if (bag) extras = { ...extras, items: { bag } };
       if (this.session !== session) return; // left while rolling
       session.start(extras);
     } catch (e) {

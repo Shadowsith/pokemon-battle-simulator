@@ -47,6 +47,9 @@ export class BattleStateService extends BattleState {
   readonly commandHistory = signal<SlotPos[]>([]);
   /** A single-target move waiting for its target in the target menu. */
   readonly pendingMove = signal<Move | null>(null);
+  /** A bag item waiting for its target (bagTarget menu), and the chosen target (bagMove menu). */
+  readonly pendingItem = signal<string | null>(null);
+  readonly pendingItemTarget = signal<number | null>(null);
   /** Player position that must be refilled after a faint (forced switch). */
   readonly replacingPos = signal<SlotPos | null>(null);
 
@@ -110,6 +113,8 @@ export class BattleStateService extends BattleState {
     this.commands.set([]);
     this.commandHistory.set([]);
     this.pendingMove.set(null);
+    this.pendingItem.set(null);
+    this.pendingItemTarget.set(null);
     this.replacingPos.set(null);
     this.actingPos.set(0);
     this.menuState.set('main');

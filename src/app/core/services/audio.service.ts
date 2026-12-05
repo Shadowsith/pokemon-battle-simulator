@@ -50,6 +50,9 @@ export class AudioService {
   /** Clip files that failed to load; skipped on later plays. */
   private readonly missing = new Set<string>();
 
+  /** Shared context for the synthesized chimes (item use, revive). */
+  private audioCtx: AudioContext | null = null;
+
   constructor() {
     // Keep a playing track in sync with the music-volume slider.
     effect(() => {
@@ -169,6 +172,42 @@ export class AudioService {
   /** A minigame sound effect (`mg_<id>`, synthesized into assets/sounds/misc/free/). */
   playMinigameSfx(id: string): void {
     this.play(this.miscSources(`mg_${id}`));
+  }
+
+  /** A short synthesized chime when a bag item is used (no asset file). */
+  playItemUse(): void {
+    this.chime([523.25, 783.99], 0.09);
+  }
+
+  /** A rising arpeggio when a fainted Pokémon is revived. */
+  playItemRevive(): void {
+    this.chime([392, 523.25, 659.25, 783.99], 0.11);
+  }
+
+  /** Play `freqs` as a small sine arpeggio, scaled by the base volume. */
+  private chime(freqs: number[], step: number): void {
+    try {
+      this.audioCtx ??= new AudioContext();
+      const ctx = this.audioCtx;
+      if (ctx.state === 'suspended') void ctx.resume();
+      const vol = Math.max(0.01, this.settings.volume() * 0.5);
+      const t0 = ctx.currentTime + 0.01;
+      freqs.forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        const at = t0 + i * step;
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(vol, at + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + step * 2.4);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(at);
+        osc.stop(at + step * 2.6);
+      });
+    } catch {
+      /* no audio context available - stay silent */
+    }
   }
 
   /** A misc clip: the self-made free version first, the regular clip as fallback. */

@@ -1,0 +1,125 @@
+<section class="cb-section">
+  <span class="cb-label">{{ 'itemRules.title' | translate }}</span>
+  <p class="cb-hint">{{ 'itemRules.hint' | translate }}</p>
+</section>
+
+<!-- ---------- player bag ---------- -->
+<section class="cb-section">
+  <span class="cb-label">{{ 'itemRules.player' | translate }}</span>
+  <div class="cb-segment">
+    @for (p of presets; track p) {
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="playerPreset() === p"
+        (click)="setPlayerPreset(p)"
+      >
+        {{ 'itemRules.preset.' + p | translate }}
+      </button>
+    }
+  </div>
+  @if (playerPreset() === 'custom') {
+    <div class="item-steppers">
+      @for (it of allItems; track it.id) {
+        <div class="item-stepper">
+          <app-item-icon [itemId]="it.id" [size]="22" />
+          <span class="item-stepper-name">{{ 'bag.item.' + it.id + '.name' | translate }}</span>
+          <button
+            type="button"
+            class="cb-btn"
+            [disabled]="playerCount(it.id) <= 0"
+            (click)="stepPlayerItem(it.id, -1)"
+          >
+            −
+          </button>
+          <span class="cb-count">{{ playerCount(it.id) }}</span>
+          <button
+            type="button"
+            class="cb-btn"
+            [disabled]="playerCount(it.id) >= 99"
+            (click)="stepPlayerItem(it.id, 1)"
+          >
+            +
+          </button>
+        </div>
+      }
+    </div>
+  }
+</section>
+
+<!-- ---------- opponent bag ---------- -->
+<section class="cb-section">
+  <span class="cb-label">{{ 'itemRules.opponent' | translate }}</span>
+  <div class="cb-segment">
+    @for (m of ['none', 'random', 'custom']; track m) {
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="rules().opponent.mode === m"
+        (click)="setOpponentMode($any(m))"
+      >
+        {{ 'itemRules.oppMode.' + m | translate }}
+      </button>
+    }
+  </div>
+  @if (rules().opponent.mode === 'random') {
+    <div class="cb-row">
+      <span class="cb-label">{{ 'itemRules.randomCount' | translate }}</span>
+      <div class="cb-stepper">
+        <button type="button" class="cb-btn" [disabled]="(oppRandom()?.count ?? 0) <= 0" (click)="stepOpponentCount(-1)">−</button>
+        <span class="cb-count">{{ oppRandom()?.count }}</span>
+        <button type="button" class="cb-btn" [disabled]="(oppRandom()?.count ?? 0) >= 99" (click)="stepOpponentCount(1)">+</button>
+      </div>
+    </div>
+    <div class="cb-row wrap">
+      <span class="cb-label">{{ 'itemRules.randomPockets' | translate }}</span>
+      @for (p of pockets; track p) {
+        <label class="check-row">
+          <input
+            type="checkbox"
+            [checked]="hasPocket(p)"
+            (change)="togglePocket(p)"
+          />
+          <span>{{ 'bag.pocket.' + p | translate }}</span>
+        </label>
+      }
+    </div>
+  }
+  @if (rules().opponent.mode === 'custom') {
+    <div class="item-steppers">
+      @for (it of allItems; track it.id) {
+        <div class="item-stepper">
+          <app-item-icon [itemId]="it.id" [size]="22" />
+          <span class="item-stepper-name">{{ 'bag.item.' + it.id + '.name' | translate }}</span>
+          <button
+            type="button"
+            class="cb-btn"
+            [disabled]="oppCustomCount(it.id) <= 0"
+            (click)="stepOpponentItem(it.id, -1)"
+          >
+            −
+          </button>
+          <span class="cb-count">{{ oppCustomCount(it.id) }}</span>
+          <button
+            type="button"
+            class="cb-btn"
+            [disabled]="oppCustomCount(it.id) >= 99"
+            (click)="stepOpponentItem(it.id, 1)"
+          >
+            +
+          </button>
+        </div>
+      }
+    </div>
+  }
+</section>
+
+<!-- ---------- use limit ---------- -->
+<section class="cb-section">
+  <span class="cb-label">{{ 'itemRules.maxUses' | translate }}</span>
+  <div class="cb-stepper">
+    <button type="button" class="cb-btn" [disabled]="rules().maxUsesPerBattle <= 0" (click)="stepMaxUses(-1)">−</button>
+    <span class="cb-count">{{ rules().maxUsesPerBattle }}</span>
+    <button type="button" class="cb-btn" [disabled]="rules().maxUsesPerBattle >= 99" (click)="stepMaxUses(1)">+</button>
+  </div>
+</section>

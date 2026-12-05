@@ -7,6 +7,7 @@ import {
 } from '../models/custom-battle.model';
 import { MAX_TEAM_SIZE, MOVES_PER_POKEMON, TeamPokemon } from '../models/team.model';
 import { knownItemId } from '../models/item.model';
+import { sanitizeItemRules } from '../models/item-rules.model';
 import { knownNatureId } from '../models/nature.model';
 
 const STORE_KEY = 'pbs.customBattles';
@@ -100,7 +101,9 @@ function sanitize(v: unknown): SavedCustomBattle | null {
       ? (c['team'] as unknown[]).map(sanitizeMon).filter((m): m is TeamPokemon => m !== null)
       : [],
     avatarId: typeof c['avatarId'] === 'string' ? (c['avatarId'] as string) : null,
-    randomNatures: c['randomNatures'] === true
+    randomNatures: c['randomNatures'] === true,
+    // Absent on saves from before the item feature: loads as "no items".
+    items: sanitizeItemRules(c['items'])
   });
   return { id: s['id'], name: s['name'], config };
 }

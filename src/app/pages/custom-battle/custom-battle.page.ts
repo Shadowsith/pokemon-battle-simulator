@@ -30,6 +30,8 @@ import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { ItemPickerComponent } from '../../shared/item-picker/item-picker.component';
 import { NatureSelectComponent } from '../../shared/nature-select/nature-select.component';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
+import { ItemRulesComponent } from '../../shared/item-rules/item-rules.component';
+import { ItemRules } from '../../core/models/item-rules.model';
 import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 type Picker = { kind: 'species' } | { kind: 'move'; pokeIndex: number; slot: number };
@@ -47,6 +49,7 @@ type Picker = { kind: 'species' } | { kind: 'move'; pokeIndex: number; slot: num
     ItemPickerComponent,
     NatureSelectComponent,
     OpponentRulesComponent,
+    ItemRulesComponent,
   ],
   templateUrl: './custom-battle.page.html',
   styleUrl: './custom-battle.page.scss',
@@ -163,6 +166,11 @@ export class CustomBattlePage {
 
   setMode(mode: OpponentMode): void {
     this.patch((c) => ({ ...c, mode }));
+  }
+
+  /** Bag item rules from <app-item-rules>. */
+  setItems(items: ItemRules): void {
+    this.patch((c) => ({ ...c, items }));
   }
 
   /** Random mode only: roll a random nature per NPC Pokémon. */
