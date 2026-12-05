@@ -165,8 +165,8 @@ export interface NpcTrainer {
   team: NpcMon[];
 }
 
-/** Which run a coop run goes through: the Top-Vier or the gym leaders. */
-export type CoopChallenge = 'elite-four' | 'gyms';
+/** Which run a coop run goes through: the Top-Vier, the gym leaders, or the Masters 8. */
+export type CoopChallenge = 'elite-four' | 'gyms' | 'masters-eight';
 
 /** Coop run: the run's choice, as the lobby shows it. */
 export interface CoopRunChoice {

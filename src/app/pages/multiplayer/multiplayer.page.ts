@@ -62,7 +62,7 @@ export class MultiplayerPage implements OnInit {
   readonly tournamentSizes = TOURNAMENT_SIZES;
   /** Doubles needs at least two Pokémon in the host's active team (the guest's is checked at the start). */
   readonly canDouble = computed(() => (this.teams.activeTeam()?.pokemon.length ?? 0) >= 2);
-  /** Coop run: Top-Vier or the gym leaders, and the region. */
+  /** Coop run: Top-Vier, the gym leaders, or the Masters 8, and the region. */
   readonly challenge = signal<CoopChallenge>('elite-four');
   readonly regionId = signal('kanto');
   readonly regions = computed(() => coopRunRegions(this.challenge()));
@@ -129,7 +129,7 @@ export class MultiplayerPage implements OnInit {
 
   setChallenge(ev: Event): void {
     const value = (ev as CustomEvent<{ value: string }>).detail.value;
-    if (value !== 'elite-four' && value !== 'gyms') return;
+    if (value !== 'elite-four' && value !== 'gyms' && value !== 'masters-eight') return;
     this.challenge.set(value);
     if (!this.regions().some((r) => r.id === this.regionId())) this.regionId.set(this.regions()[0]?.id ?? 'kanto');
   }

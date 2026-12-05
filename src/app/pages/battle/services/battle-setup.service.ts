@@ -168,12 +168,17 @@ export class BattleSetupService {
     return INTRO_MS;
   }
 
-  /** Gym leader / Elite Four fights (alone or a coop run) get their generation's theme; others a random one. */
+  /** Gym leader / Elite Four / Masters 8 fights (alone or a coop run) get their generation's theme; others a random one. */
   private runMusic(mp: BattleLink | null): { theme: BattleMusicTheme; gen: number } | undefined {
     const run = mp?.config.run;
     if (run) {
-      const gen = coopRunRegions(run.challenge).find((r) => r.id === run.regionId)?.gen;
-      return gen ? { theme: run.challenge === 'gyms' ? 'arena' : 'elite4', gen } : undefined;
+      const region = coopRunRegions(run.challenge).find((r) => r.id === run.regionId);
+      if (run.challenge === 'masters-eight') {
+        // The Master's home generation picks the theme, not the region's.
+        const gen = (region?.members[run.index] as MasterMember | undefined)?.gen ?? region?.gen;
+        return gen ? { theme: 'elite4', gen } : undefined;
+      }
+      return region?.gen ? { theme: run.challenge === 'gyms' ? 'arena' : 'elite4', gen: region.gen } : undefined;
     }
     return this.challenge?.svc.music();
   }

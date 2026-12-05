@@ -483,7 +483,8 @@
     "regionLabel": "Region",
     "challenge": {
       "elite-four": "Elite Four",
-      "gyms": "Gym leaders"
+      "gyms": "Gym leaders",
+      "masters-eight": "Masters 8"
     },
     "coopRunNote": "You team up in double battles against the region's trainers, one after another. HP is restored after every fight, status problems and PP carry over. One loss ends the challenge.",
     "run": {

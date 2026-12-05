@@ -2,12 +2,15 @@ import { BattleBackground, background, sceneForGymType, timeOfDay } from '../bat
 import { CoopChallenge, CoopRunChoice, CoopRunLeg, NpcTrainer, TournamentMatchRef } from '../battle/engine/events';
 import { ELITE_FOUR_REGIONS } from '../models/elite-four.model';
 import { GYM_REGIONS } from '../models/gym-leader.model';
+import { MASTERS_EIGHT_REGION } from '../models/masters-eight/masters-eight.model';
 import type { GymLeader, RunMember, RunRegion } from '../models/trainer-run.model';
 import type { RunCarry } from '../services/trainer-run.service';
 
 /** The regions a coop run can go through, playable ones only. */
 export function coopRunRegions(challenge: CoopChallenge): RunRegion[] {
-  return (challenge === 'gyms' ? GYM_REGIONS : ELITE_FOUR_REGIONS).filter((r) => r.available && r.members.length);
+  const regions =
+    challenge === 'gyms' ? GYM_REGIONS : challenge === 'masters-eight' ? [MASTERS_EIGHT_REGION] : ELITE_FOUR_REGIONS;
+  return regions.filter((r) => r.available && r.members.length);
 }
 
 /** What the host starts a battle with besides the seats: the NPC, the field, a run's leg or a tournament match. */
@@ -57,13 +60,24 @@ export class CoopRun {
           item: p.item ?? null,
         })),
       },
-      // Gym leaders fight on their type's scene, the Elite Four in their hall.
-      background: background(
-        this.choice.challenge === 'gyms' ? sceneForGymType((m as GymLeader).type) : 'elite-four',
-        timeOfDay(new Date()),
-      ),
+      background: this.backgroundFor(m),
       run: { ...this.choice, index: this.index, total: this.region.members.length, carry: this.carry },
     };
+  }
+
+  /**
+   * Gym leaders fight on their type's scene, the Elite Four in their hall, the
+   * Masters 8 in the Wyndon Stadium (night for the final against Rot).
+   */
+  private backgroundFor(m: RunMember): BattleBackground {
+    if (this.choice.challenge === 'masters-eight') {
+      const members = this.region.members;
+      return background('arena', m === members[members.length - 1] ? 'night' : 'day');
+    }
+    return background(
+      this.choice.challenge === 'gyms' ? sceneForGymType((m as GymLeader).type) : 'elite-four',
+      timeOfDay(new Date()),
+    );
   }
 
   /**

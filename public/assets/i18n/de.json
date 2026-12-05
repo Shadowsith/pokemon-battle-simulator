@@ -483,7 +483,8 @@
     "regionLabel": "Region",
     "challenge": {
       "elite-four": "Top-Vier",
-      "gyms": "Arenaleiter"
+      "gyms": "Arenaleiter",
+      "masters-eight": "Masters 8"
     },
     "coopRunNote": "Ihr tretet zu zweit im Doppelkampf gegen die Trainer der Region an, einen nach dem anderen. KP werden nach jedem Kampf geheilt, Statusprobleme und AP bleiben. Eine Niederlage beendet die Herausforderung.",
     "run": {

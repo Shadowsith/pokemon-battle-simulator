@@ -4,11 +4,25 @@ const carry = { status: [{ major: 'par' as const, toxicTurns: 0, sleepTurns: 0 }
 
 describe('CoopRun', () => {
   it('lists only playable regions per challenge', () => {
-    for (const challenge of ['elite-four', 'gyms'] as const) {
+    for (const challenge of ['elite-four', 'gyms', 'masters-eight'] as const) {
       const regions = coopRunRegions(challenge);
       expect(regions.length).toBeGreaterThan(0);
       expect(regions.every((r) => r.available && r.members.length > 0)).toBeTrue();
     }
+  });
+
+  it('masters-eight runs through the eight Masters in the Wyndon Stadium, the final at night', () => {
+    const run = new CoopRun({ challenge: 'masters-eight', regionId: 'masters' });
+    const first = run.next()!;
+    expect(first.run?.total).toBe(8);
+    expect(first.background).toEqual({ scene: 'arena', time: 'day' });
+    const total = first.run!.total;
+    for (let i = 0; i < total - 1; i++) run.record(i, true, carry);
+    const final = run.next()!;
+    expect(final.run?.index).toBe(total - 1);
+    expect(final.background).toEqual({ scene: 'arena', time: 'night' });
+    run.record(total - 1, true, carry);
+    expect(run.status).toBe('won');
   });
 
   it('starts with the first trainer as the NPC, on the challenge\'s scene, without carry', () => {
