@@ -1,6 +1,6 @@
 import { Move } from '../../../models/move.model';
-import { Slot, livingFoes, resolveTargets, slotKey } from '../../battle-format';
-import { defenseMods, focusSashCap } from '../../item-effects';
+import { Slot, livingFoes, positions, resolveTargets, slotKey } from '../../battle-format';
+import { critItemBonus, defenseMods, focusSashCap } from '../../item-effects';
 import { bellyDrumCost, canBellyDrum } from '../../belly-drum';
 import { NON_GHOST_CURSE, castsGhostCurse, curseCost } from '../../curse';
 import { FUTURE_ATTACK_TURNS, FutureAttack } from '../../future-sight';
@@ -12,7 +12,7 @@ import {
 } from '../../substitute';
 import { damageRoll } from '../../../services/damage-calc.service';
 import { statChangeMessage } from '../battle-messages';
-import { L, LogLine, itemRef, monRef, moveRef } from '../../log-line';
+import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../log-line';
 import { ResolverBase } from './resolver-base';
 
 
@@ -68,8 +68,20 @@ export class SpecialMoveResolver extends ResolverBase {
     if (!defender || defender.currentHp <= 0) return;
     const { move } = attack;
     const attacker = s.teamOf(attack.side)[attack.partyIdx];
-    s.log.set(L('battle.log.hit', { move: moveRef(move), name: monRef(defender) }));
     const eff = this.damageCalc.effectiveness(move, defender);
+    // Critical hit roll (Gen 7/8 rates), before the damage roll; the user's
+    // Focus Energy counts only while it still stands in its slot.
+    const userPos = positions(s.format()).find((p) => s.activeOf(attack.side)[p] === attack.partyIdx);
+    const critBonus =
+      (userPos !== undefined && s.focusEnergy.has(slotKey({ side: attack.side, pos: userPos })) ? 2 : 0) +
+      (attacker ? critItemBonus(attacker) : 0);
+    const crit = attacker && eff > 0 ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
+    s.log.set(
+      joinLines(
+        crit ? L('battle.log.crit') : null,
+        L('battle.log.hit', { move: moveRef(move), name: monRef(defender) }),
+      ),
+    );
     if (!attacker || eff === 0) {
       await this.presenter.wait(650);
       s.log.set(L('battle.log.noEffect', { move: moveRef(move) }));
@@ -82,6 +94,7 @@ export class SpecialMoveResolver extends ResolverBase {
     const raw = this.damageCalc.calculateDamage(attacker, defender, move, {
       defStatMult: dm.defStatMult,
       finalMult: dm.finalMult,
+      crit,
     }, damageRoll(s.rng));
 
     // A Substitute takes the hit instead.
@@ -89,7 +102,9 @@ export class SpecialMoveResolver extends ResolverBase {
       const { absorbed, left } = hitSubstitute(s.substituteOf(t), raw);
       if (absorbed <= 0) return;
       this.presenter.hitSound(eff);
-      s.log.set(L('battle.log.subTakes', { name: monRef(defender) }));
+      s.log.set(
+        joinLines(crit ? L('battle.log.crit') : null, L('battle.log.subTakes', { name: monRef(defender) })),
+      );
       if (left > 0) {
         s.setSubstitute(t, left);
         await this.presenter.wait(800);

@@ -449,6 +449,7 @@ export class BattleEngine {
         s.setCharge(slot, null); // a fainted Pokémon drops any charge
         s.cursed.delete(key);
         s.destinyBonds.delete(key);
+        s.flinches.delete(key);
         delete s.lastMoves[key];
         delete s.encores[key];
         await this.dropSubstitute(slot); // …and its Substitute, so the Pokémon itself faints
@@ -491,6 +492,8 @@ export class BattleEngine {
     s.setSubstitute(slot, 0);
     s.cursed.delete(slotKey(slot));
     s.destinyBonds.delete(slotKey(slot));
+    s.focusEnergy.delete(slotKey(slot));
+    s.flinches.delete(slotKey(slot));
     delete s.lastMoves[slotKey(slot)];
     delete s.encores[slotKey(slot)];
     s.faintDone[slotKey(slot)] = false;
@@ -548,6 +551,7 @@ export class BattleEngine {
         confusionTurns: out.status.confusionTurns,
         sub: s.substituteOf(slot),
         cursed: s.cursed.has(slotKey(slot)),
+        focusEnergy: s.focusEnergy.has(slotKey(slot)),
       };
       const bench = s.bench(slot.side, slot.pos);
       const picked = await this.controllers[slot.side].chooseBatonTaker(slot, bench);
@@ -562,6 +566,7 @@ export class BattleEngine {
         status: { ...taker.status, confusionTurns: passed.confusionTurns },
       });
       if (passed.cursed) s.cursed.add(slotKey(slot));
+      if (passed.focusEnergy) s.focusEnergy.add(slotKey(slot));
       if (passed.sub > 0) {
         await this.presenter.substitute(slot, () => s.setSubstitute(slot, passed.sub));
       }
@@ -588,6 +593,8 @@ export class BattleEngine {
     s.setCharge(slot, null);
     s.cursed.delete(slotKey(slot));
     s.destinyBonds.delete(slotKey(slot));
+    s.focusEnergy.delete(slotKey(slot));
+    s.flinches.delete(slotKey(slot));
     delete s.lastMoves[slotKey(slot)];
     delete s.encores[slotKey(slot)];
     await this.dropSubstitute(slot);

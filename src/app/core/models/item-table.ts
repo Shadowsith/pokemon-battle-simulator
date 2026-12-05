@@ -1006,5 +1006,27 @@ export const ITEM_TABLE: HeldItem[] = [
       kind: 'battle',
       id: 'shellbell'
     }
+  },
+  {
+    id: 'scopelens',
+    name: 'Scope-Linse',
+    category: 'battle',
+    spritenum: 429,
+    desc: 'Erhöht die Volltreffer-Chance um eine Stufe.',
+    effect: {
+      kind: 'battle',
+      id: 'scopelens'
+    }
+  },
+  {
+    id: 'razorclaw',
+    name: 'Scharfklaue',
+    category: 'battle',
+    spritenum: 382,
+    desc: 'Erhöht die Volltreffer-Chance um eine Stufe.',
+    effect: {
+      kind: 'battle',
+      id: 'razorclaw'
+    }
   }
 ];

@@ -82,7 +82,7 @@ Engine survey 2026-12-05. Most rules are the same from Gen 6 to Gen 8, so they a
 
 **D. Not modelled (no generation applies yet)**
 
-- **Important for a real battle feel (decided 2026-12-05):** critical hits, weather, terrains, entry hazards, screens, Trick Room, Tailwind, flinch / Fake Out, Taunt, pivoting (U-turn, Volt Switch). These come next, in the order of section 6.
+- **Important for a real battle feel (decided 2026-12-05):** weather, terrains, entry hazards, screens, Trick Room, Tailwind, flinch / Fake Out, Taunt, pivoting (U-turn, Volt Switch). These come next, in the order of section 6. **Critical hits are implemented (Gen 8: ×1.5, ratio 1/24 · 1/8 · ½ · always, Focus Energy +2 stages, Scope Lens / Razor Claw +1, high-crit moves ratio 2, always-crit moves, crits ignore the attacker's negative and the defender's positive stages; burn still applies).**
 - **Much later:** Mega Evolution.
 - **Out of scope:** abilities, Z-Moves and Dynamax (Gen 7 / 8 gimmicks).
 
@@ -332,7 +332,7 @@ These tactics define competitive play from Gen 6 on and are what makes a battle 
 | **Knock Off / Trick (item disruption)** | Item removal / swap | Knock Off ×1.5 against a removable item (Gen 6+); Trick a Choice Scarf onto a setup Pokémon: it's locked |
 | **Leech Seed + Protect stall** | Leech Seed | 1/8 per turn to the seeder's position; Grass types immune; Substitute blocks it; passed by Baton Pass |
 | **Perish Song trapping** | Perish Song, trapping (Mean Look, Block) | Counter 3 → 0, switching resets it; trapping prevents switching except through Baton Pass |
-| **Critical hits** (Focus Energy, Scope Lens, high-crit moves) | Critical hits (no crit roll found in the engine) | ×1.5 (Gen 6+); Gen 7+ rates: stage 0 = 1/24, +1 = 1/8, +2 = ½, ≥+3 always; ignore the attacker's negative and the defender's positive stages and screens; burn still applies |
+| ~~**Critical hits**~~ ✅ implemented | — | ×1.5 (Gen 6+); Gen 7+ rates: stage 0 = 1/24, +1 = 1/8, +2 = ½, ≥+3 always; ignore the attacker's negative and the defender's positive stages and screens; burn still applies — engine: `DamageCalcService.rollCrit` / `crit` in `calculateDamage`, Focus Energy volatile, Scope Lens / Razor Claw, tests in `damage-calc.service.spec.ts` and `battle-engine.spec.ts` (screens still missing, so that part is untested) |
 | **Multi-hit moves** (Bullet Seed, Rock Blast, Icicle Spear) | Multi-hit not found in the resolver (check) | 2–5 hits with Gen 5+ odds (35/35/15/15 %), each hit its own damage roll and crit; Focus Sash, Substitute, Rocky Helmet per hit |
 | **Terrain teams** (Electric / Grassy / Misty Terrain) | Terrains (5 turns, affect only grounded Pokémon) | Gen 8: ×1.3 for Electric / Grass moves of a grounded user; Electric Terrain prevents sleep; Grassy Terrain heals 1/16 at the end of the turn and halves Earthquake / Bulldoze / Magnitude; Misty Terrain blocks major status and halves Dragon moves against grounded targets; a new terrain replaces the old one; Flying types and Air Balloon holders are unaffected |
 | **Mega Evolution** (deferred until much later) | Mega Evolution (Gen 6–7 mechanic, not part of Gen 8 games; see `docs/masters-eight-concept.md`) | Happens before moves at the start of the turn; Gen 7+ rule: the Mega's new Speed already counts in that turn; one per trainer per battle |
@@ -343,7 +343,7 @@ These tactics define competitive play from Gen 6 on and are what makes a battle 
 
 1. **The rule set is a mix; CLAUDE.md is out of date.** `CLAUDE.md` says "Gen 6 rules/dex", but commit `a235983` moved the battle rules to Gen 8 (like PokeMMO); only the data is Gen 6. Section 2.1 lists which rule follows which generation. **Decision needed before L4 runs:** for each row in table B (and for critical hits once they exist), either change the engine to Gen 8 or record the row as a deliberate deviation (L4 then skips it). Then update the "Game data" line in `CLAUDE.md` to "Gen 8 battle rules, Gen 6 dex".
 2. **Mixed move data sources.** `status.service`, `battle-format` and `item-effects` read moves from `Dex.forGen(6)`. `damage-calc.service` reads base power, accuracy, priority and PP from the default `Dex` (the newest generation in `@pkmn/sim`), and so do `encore.ts`, `substitute.ts` and `future-sight.ts`. Moves whose values changed after Gen 6 (e.g. Sucker Punch 80 → 70 in Gen 7) therefore depend on which code path asks. Decide on one source (Gen 8 values for Gen 8 rules is consistent) and give every lookup the same dex. An L1 test can list every move whose values differ between the two dexes.
-3. **Critical hits are missing.** No crit roll was found in the damage path. Crits affect every damage expectation, so this is the most important gap: L4 has to exclude crits until they exist.
+3. ~~**Critical hits are missing.**~~ **Resolved:** crit rolls live in `DamageCalcService.rollCrit` (Gen 8 rates) and are spent per damaging hit in the resolver (before the damage roll) and for Future Sight / Doom Desire; `calculateDamage` applies ×1.5 and the stage-ignoring on `mods.crit`. L4 can now compare crit-inclusive outcomes.
 4. **Weather is only prepared.** `damage-calc` heals with the clear-sky fraction because weather doesn't exist yet.
 5. **Multi-hit moves and flinch**: not found in the resolver; check how such moves currently behave (probably as a single hit). They need either an implementation or an explicit "not supported" mark in the move library, so that no move silently works wrong.
 6. **Residual order.** End-of-turn effects (Future Sight, Leftovers / Black Sludge, poison / burn, Curse, Encore countdown, berries) have a fixed order (Gen 8 order from the reference). `BattleEngine.applyResiduals` / `finishRound` must follow it; L4 checks it once several residuals overlap.
@@ -359,7 +359,7 @@ These tactics define competitive play from Gen 6 on and are what makes a battle 
 5. **L3 test battle runner** with invariants and determinism; Karma sample in CI, large runs as a script.
 6. **L4 turn comparison** against `@pkmn/sim` for the L2 scenarios.
 7. **L5 multiplayer replay** for a sample of L3 battles.
-8. Implement the missing mechanics (❌ table) one by one, ordered by importance: dynamic turn order (if decided in 5.1) → critical hits → multi-hit / flinch / Fake Out → entry hazards → weather → screens → Trick Room / Tailwind → Taunt → terrains → pivoting / Pursuit / Sucker Punch → item disruption. Each feature only counts as done with its tests from section 4.
+8. Implement the missing mechanics (❌ table) one by one, ordered by importance: dynamic turn order (if decided in 5.1) → multi-hit / flinch / Fake Out → entry hazards → weather → screens → Trick Room / Tailwind → Taunt → terrains → pivoting / Pursuit / Sucker Punch → item disruption. (Critical hits are done.) Each feature only counts as done with its tests from section 4.
 9. Much later, as its own concept: Mega Evolution.
 
 ## Definition of done

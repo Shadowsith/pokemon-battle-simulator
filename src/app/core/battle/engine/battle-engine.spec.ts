@@ -113,6 +113,72 @@ describe('BattleEngine (headless)', () => {
     });
   });
 
+  describe('critical hits (Gen 8)', () => {
+    beforeEach(() => setup('singles', 1, 'crit'));
+
+    /** An rng that hands out the given values in order (last one repeats). */
+    const seq = (...vals: number[]) => {
+      let i = 0;
+      return () => vals[Math.min(i++, vals.length - 1)];
+    };
+    const logKeys = (l: unknown): string[] =>
+      l == null
+        ? []
+        : Array.isArray((l as { join?: unknown[] }).join)
+          ? (l as { join: unknown[] }).join.flatMap(logKeys)
+          : [(l as { key: string }).key];
+
+    it('a crit roll of the Gen 8 table (1/24 at stage 0) produces a crit line and 1.5× damage', async () => {
+      const tackle = moves('tackle')[0]; // weak enough that the 300 HP foe survives both hits
+      const foe = () => state.opponentTeam()[0];
+
+      // rng order per damaging hit: accuracy, crit roll, damage roll
+      state.rng = seq(0.99, 0.0, 0.999); // 0.0 × 24 < 1 → crit, max damage roll
+      await engine.resolver.performMove(tackle, P0, O0);
+      const critDealt = 300 - foe().currentHp;
+      expect(logKeys(state.log())).toContain('battle.log.crit');
+
+      state.patchSlot(O0, { currentHp: 300 });
+      state.rng = seq(0.99, 0.99, 0.999); // 0.99 × 24 ≥ 1 → no crit
+      await engine.resolver.performMove(tackle, P0, O0);
+      const normalDealt = 300 - foe().currentHp;
+      expect(logKeys(state.log())).not.toContain('battle.log.crit');
+
+      const expected = (crit: boolean) =>
+        calc.calculateDamage(state.playerTeam()[0], foe(), tackle, { crit }, 1);
+      expect(normalDealt).toBe(expected(false));
+      expect(critDealt).toBe(expected(true));
+      expect(critDealt).toBeGreaterThan(normalDealt);
+    });
+
+    it('Focus Energy adds two crit stages (1/2, Gen 6+) until the user leaves the field; using it twice fails', async () => {
+      await engine.resolver.performMove(moves('focusenergy')[0], P0, null);
+      expect(state.focusEnergy.has('p0')).toBeTrue();
+      expect(logKeys(state.log())).toContain('battle.log.focusEnergy');
+
+      // ratio 3 → 1/2: 0.3 × 2 < 1 crits; at only +1 stage (1/8) it would not (0.3 × 8 ≥ 1)
+      state.rng = seq(0.99, 0.3, 0.999);
+      await engine.resolver.performMove(moves('tackle')[0], P0, O0);
+      expect(logKeys(state.log())).toContain('battle.log.crit');
+
+      await engine.resolver.performMove(moves('focusenergy')[0], P0, null);
+      expect(logKeys(state.log())).toContain('battle.log.failed');
+    });
+
+    it('Scope Lens adds a crit stage for the holder', async () => {
+      state.patchSlot(P0, { item: 'scopelens' });
+      state.rng = seq(0.99, 0.1, 0.999); // ratio 2 → 0.1 × 8 < 1 → crit
+      await engine.resolver.performMove(moves('tackle')[0], P0, O0);
+      expect(logKeys(state.log())).toContain('battle.log.crit');
+    });
+
+    it('a high-crit move (Slash, ratio 2) crits at 1/8 without any bonus', async () => {
+      state.rng = seq(0.99, 0.12, 0.999); // 0.12 × 8 < 1 → crit
+      await engine.resolver.performMove(moves('slash')[0], P0, O0);
+      expect(logKeys(state.log())).toContain('battle.log.crit');
+    });
+  });
+
   describe('whole battles (AI on both sides)', () => {
     it('a singles battle runs to a result, the NPC sending in replacements', async () => {
       setup('singles', 3, 'singles-1');

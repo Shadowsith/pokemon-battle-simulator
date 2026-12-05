@@ -108,6 +108,17 @@ export class SupportMoveResolver extends SpecialMoveResolver {
       teamCure = cured ? joinLines(sound, L('battle.log.teamCured')) : sound;
     }
 
+    // Focus Energy: +1 critical-hit stage until the user leaves the field
+    // (passed on by Baton Pass); fails when already active.
+    let focusEnergyLine: LogLine | null = null;
+    if (move.showdownId === 'focusenergy') {
+      if (s.focusEnergy.has(slotKey(user))) focusEnergyLine = L('battle.log.failed');
+      else {
+        s.focusEnergy.add(slotKey(user));
+        focusEnergyLine = L('battle.log.focusEnergy', { name: monRef(me()) });
+      }
+    }
+
     const statLogs: LogLine[] = [];
     const sc = this.statChange.resolve(move, me().types, 0, s.rng);
     if (Object.keys(sc.toUser).length) {
@@ -118,6 +129,7 @@ export class SupportMoveResolver extends SpecialMoveResolver {
 
     let line: LogLine;
     if (teamCure) line = teamCure;
+    else if (focusEnergyLine) line = focusEnergyLine;
     else if (recovery.kind === 'selfHeal' && recovery.amount > 0)
       line = L('battle.log.selfHeal', { name: monRef(me()) });
     else if (recovery.kind === 'selfHeal') line = L('battle.log.failed');

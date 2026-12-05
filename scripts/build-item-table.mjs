@@ -94,7 +94,9 @@ const BATTLE = [
   ['widelens', 'Eigene Attacken treffen öfter (×1,1).'],
   ['powerherb', 'Zwei-Runden-Attacke sofort einsetzen. Einmalig.'],
   ['whiteherb', 'Setzt gesenkte Statuswerte zurück. Einmalig.'],
-  ['shellbell', 'Füllt ⅛ des zugefügten Schadens als KP auf.']
+  ['shellbell', 'Füllt ⅛ des zugefügten Schadens als KP auf.'],
+  ['scopelens', 'Erhöht die Volltreffer-Chance um eine Stufe.'],
+  ['razorclaw', 'Erhöht die Volltreffer-Chance um eine Stufe.']
 ];
 for (const [id, desc] of BATTLE) ITEMS.push([id, 'battle', { kind: 'battle', id }, desc]);
 

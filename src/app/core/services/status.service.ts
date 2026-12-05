@@ -200,5 +200,18 @@ export class StatusService {
   isFireMove(move: Move): boolean {
     return MOVEDEX.moves.get(move.showdownId)?.type === 'Fire';
   }
+
+  /**
+   * The flinch chance (0-100) of a move's secondary effect, Gen 8 data.
+   * Checks both `secondary` and `secondaries` for `volatileStatus: 'flinch'`.
+   * Returns 0 for moves without a flinch secondary.
+   */
+  flinchChance(move: Move): number {
+    const md = MOVEDEX.moves.get(move.showdownId);
+    if (!md?.exists) return 0;
+    const secs = secondaries(md);
+    const flinch = secs.find((s) => s.volatileStatus === 'flinch');
+    return flinch?.chance ?? 0;
+  }
 }
 

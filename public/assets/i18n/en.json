@@ -637,6 +637,8 @@
       "lifeOrb": "{{name}} is weakened by the Life Orb.",
       "drain": "{{move}} hit {{name}}! {{user}} absorbed energy.",
       "hit": "{{move}} hit {{name}}!",
+      "crit": "A critical hit!",
+      "focusEnergy": "{{name}} is getting pumped up!",
       "noEffect": "{{move}} had no effect …",
       "finalGambit": "{{name}} went all out!",
       "recoilCrash": "{{name}} collapsed from the recoil.",
@@ -715,7 +717,9 @@
           "slp": "{{name}} fell asleep!",
           "frz": "{{name}} froze solid!",
           "confusion": "{{name}} became confused!"
-        }
+        },
+        "flinch": "{{name}} flinched and couldn't attack!",
+        "flinchApplied": "{{name}} flinched!"
       },
       "item": {
         "rockyHelmet": "{{name}} was hurt by the Rocky Helmet!",

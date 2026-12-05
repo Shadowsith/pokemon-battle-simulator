@@ -637,6 +637,8 @@
       "lifeOrb": "{{name}} wird durch den Leben-Orb geschwächt.",
       "drain": "{{move}} trifft {{name}}! {{user}} saugt Energie ab.",
       "hit": "{{move}} trifft {{name}}!",
+      "crit": "Volltreffer!",
+      "focusEnergy": "{{name}} konzentriert sich!",
       "noEffect": "{{move}} zeigt keine Wirkung …",
       "finalGambit": "{{name}} setzt alles auf eine Karte!",
       "recoilCrash": "{{name}} bricht durch den Rückstoß zusammen.",
@@ -715,7 +717,9 @@
           "slp": "{{name}} ist eingeschlafen!",
           "frz": "{{name}} wurde eingefroren!",
           "confusion": "{{name}} ist verwirrt!"
-        }
+        },
+        "flinch": "{{name}} schrickt zurück und kann nicht angreifen!",
+        "flinchApplied": "{{name}} schrickt zurück!"
       },
       "item": {
         "rockyHelmet": "{{name}} wird durch den Beulenhelm verletzt!",

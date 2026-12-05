@@ -13,6 +13,7 @@ import {
 } from '../../battle-format';
 import {
   balloonPops,
+  critItemBonus,
   defenseMods,
   focusSashCap,
   hasPowerHerb,
@@ -74,6 +75,17 @@ export class MoveResolver extends SupportMoveResolver {
       return;
     }
     if (!pre.canAct) return;
+
+    // --- flinch gate (Gen 8): a flinched Pokémon that hasn't moved yet can't act ---
+    if (s.flinches.has(slotKey(user))) {
+      s.flinches.delete(slotKey(user));
+      s.log.set(L('battle.log.status.flinch', { name: monRef(attacker) }));
+      await this.presenter.wait(950);
+      return;
+    }
+
+    // Whether the user already moved in a previous turn (for Fake Out's first-turn-only rule).
+    const movedBeforeThisTurn = !!s.lastMoves[slotKey(user)];
     s.lastMoves[slotKey(user)] = id; // the move Encore would lock in
 
     // A Choice item locks its holder into the first move it uses.
@@ -117,6 +129,15 @@ export class MoveResolver extends SupportMoveResolver {
     }
     if (isFutureMove(move)) {
       await this.performFutureSight(move, user, chosen);
+      return;
+    }
+    // Fake Out only works on the user's first turn on the field (Gen 8):
+    // if it already moved in a previous turn, the move fails.
+    if (id === 'fakeout' && movedBeforeThisTurn) {
+      s.log.set(L('battle.log.usesMove', { name: monRef(attacker), move: moveRef(move) }));
+      await this.presenter.wait(650);
+      s.log.set(L('battle.log.failed'));
+      await this.presenter.wait(700);
       return;
     }
 
@@ -256,7 +277,10 @@ export class MoveResolver extends SupportMoveResolver {
       slot: Slot;
       dealt: number;
       statusMsg: LogLine | null;
+      crit: boolean;
       sub?: 'hit' | 'broke';
+      hitNumber?: number;
+      totalHits?: number;
     }[] = [];
     let totalDealt = 0;
 
@@ -270,11 +294,36 @@ export class MoveResolver extends SupportMoveResolver {
     }
     let lifeOrb = false;
 
+    // Multi-hit moves (Bullet Seed, Rock Blast …): roll the hit count once,
+    // then each target is hit that many times (Gen 5+ distribution). The loop
+    // breaks early when the target faints or its Substitute breaks and the
+    // Pokémon behind it faints.
+    const hitCount = this.damageCalc.rollHitCount(move, s.rng);
+
     for (const t of hits) {
-      const hit = this.resolveHit(move, user, t, ctx);
-      lifeOrb ||= hit.lifeOrb;
-      totalDealt += hit.dealt;
-      results.push({ slot: t, dealt: hit.dealt, statusMsg: hit.statusMsg, sub: hit.sub });
+      let targetFainted = false;
+      for (let hitIdx = 0; hitIdx < hitCount; hitIdx++) {
+        const hit = this.resolveHit(move, user, t, ctx);
+        lifeOrb ||= hit.lifeOrb;
+        totalDealt += hit.dealt;
+        results.push({
+          slot: t,
+          dealt: hit.dealt,
+          statusMsg: hit.statusMsg,
+          crit: hit.crit,
+          sub: hit.sub,
+          hitNumber: hitIdx + 1,
+          totalHits: hitCount,
+        });
+        // Stop hitting a target that just fainted (Gen 8: remaining hits are lost).
+        if (!s.alive(t)) {
+          targetFainted = true;
+          break;
+        }
+        // If the Substitute broke, the next hit goes to the Pokémon behind it.
+        // If the doll absorbed the hit, continue hitting the doll.
+      }
+      if (targetFainted) continue;
     }
 
     const recovery = this.damageCalc.calculateRecovery(move, me(), totalDealt);
@@ -301,9 +350,10 @@ export class MoveResolver extends SupportMoveResolver {
     // --- one log line per target ---
     const lines = results.map((r) => {
       const foe = s.monAt(r.slot)!;
+      const critLine = r.crit ? L('battle.log.crit') : null;
       let line: LogLine;
       if (r.sub) {
-        return L('battle.log.subTakes', { name: monRef(foe) });
+        return joinLines(critLine, L('battle.log.subTakes', { name: monRef(foe) }));
       } else if (foe.currentHp <= 0) {
         line = L('battle.log.monFainted', { name: monRef(foe) });
       } else if (recovery.kind === 'drain' && recovery.amount > 0) {
@@ -315,7 +365,7 @@ export class MoveResolver extends SupportMoveResolver {
       } else if (r.dealt > 0) {
         line = L('battle.log.hit', { move: moveRef(move), name: monRef(foe) });
       } else if (r.statusMsg) {
-        return r.statusMsg;
+        return joinLines(critLine, r.statusMsg);
       } else if (id === 'encore') {
         s.encores[slotKey(r.slot)] = { move: s.lastMoves[slotKey(r.slot)], turns: ENCORE_TURNS };
         return L('battle.log.encoreStart', { name: monRef(foe) });
@@ -326,7 +376,7 @@ export class MoveResolver extends SupportMoveResolver {
       } else {
         line = L('battle.log.noEffect', { move: moveRef(move) });
       }
-      return joinLines(line, r.statusMsg);
+      return joinLines(critLine, line, r.statusMsg);
     });
     let line = joinLines(...lines);
 
@@ -381,11 +431,17 @@ export class MoveResolver extends SupportMoveResolver {
       const hp = painSplitHp(me(), defender);
       s.applyHp(user, hp.user - me().currentHp);
       s.applyHp(t, hp.target - defender.currentHp);
-      return { dealt: 0, statusMsg: L('battle.log.painSplit'), lifeOrb: false };
+      return { dealt: 0, statusMsg: L('battle.log.painSplit'), lifeOrb: false, crit: false };
     }
     const eff = this.damageCalc.effectiveness(move, defender);
     const om = offenseMods(me(), move, eff);
     const dm = defenseMods(defender, move, eff);
+    // Critical hit roll (Gen 7/8 rates), per target, before the damage roll;
+    // only damaging moves that aren't resisted into immunity roll at all.
+    // Focus Energy adds 2 crit stages (Gen 6+), Scope Lens / Razor Claw 1 each.
+    const damaging = !this.damageCalc.isStatusMove(move) && this.damageCalc.basePower(move) > 0;
+    const critBonus = (s.focusEnergy.has(slotKey(user)) ? 2 : 0) + critItemBonus(me());
+    const crit = damaging && eff > 0 ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
     // Drain and recoil scale with HP actually lost, so cap the roll at the
     // defender's current HP (overkilling a weak target costs less recoil).
     const raw = this.damageCalc.calculateDamage(me(), defender, move, {
@@ -395,6 +451,7 @@ export class MoveResolver extends SupportMoveResolver {
       atkStatMult: om.atkStatMult,
       defStatMult: dm.defStatMult,
       finalMult: om.finalMult * dm.finalMult,
+      crit,
     }, damageRoll(s.rng));
     // A Substitute takes the hit instead: no HP loss, items, status or stat drops on the target.
     if (this.behindSubstitute(move, user, t)) {
@@ -408,6 +465,7 @@ export class MoveResolver extends SupportMoveResolver {
         dealt: absorbed,
         statusMsg: null,
         lifeOrb: om.lifeOrb,
+        crit,
         sub: absorbed > 0 ? (left > 0 ? 'hit' : 'broke') : undefined,
       };
     }
@@ -458,8 +516,17 @@ export class MoveResolver extends SupportMoveResolver {
       }
     }
 
+    // --- flinch secondary (Gen 8): volatile, only if the target hasn't moved yet ---
+    if (dealt > 0 && !s.moved.has(slotKey(t))) {
+      const flinchChance = this.status.flinchChance(move);
+      if (flinchChance > 0 && s.rng() * 100 < flinchChance) {
+        s.flinches.add(slotKey(t));
+        if (!statusMsg) statusMsg = L('battle.log.status.flinchApplied', { name: monRef(now) });
+      }
+    }
+
     this.applyStatChanges(move, user, t, dealt, ctx, true);
-    return { dealt, statusMsg, lifeOrb: om.lifeOrb };
+    return { dealt, statusMsg, lifeOrb: om.lifeOrb, crit };
   }
 
   /**

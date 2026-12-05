@@ -313,6 +313,12 @@ export function accuracyMult(attacker: BattlePokemon, defender: BattlePokemon): 
   return mult;
 }
 
+/** Scope Lens / Razor Claw: +1 critical-hit stage for the holder's moves. */
+export function critItemBonus(mon: BattlePokemon): number {
+  const id = battleItem(mon);
+  return id === 'scopelens' || id === 'razorclaw' ? 1 : 0;
+}
+
 /** Choice Band / Specs / Scarf lock the holder into its first move. */
 export function isChoiceItem(mon: BattlePokemon): boolean {
   const id = battleItem(mon);

@@ -30,7 +30,9 @@ export type BattleItemId =
   | 'widelens'
   | 'powerherb'
   | 'whiteherb'
-  | 'shellbell';
+  | 'shellbell'
+  | 'scopelens'
+  | 'razorclaw';
 
 export type ItemEffect =
   /** ×mult power for moves of `type` (Magnet, Mystic Water …). */

@@ -25,6 +25,8 @@ export interface HitResult {
   dealt: number;
   statusMsg: LogLine | null;
   lifeOrb: boolean;
+  /** The hit was a critical hit (×1.5, stages ignored per Gen 8). */
+  crit: boolean;
   sub?: 'hit' | 'broke';
 }
 

@@ -36,7 +36,20 @@ export interface DamageMods {
   atkStatMult?: number;
   defStatMult?: number;
   finalMult?: number;
+  /**
+   * Critical hit (Gen 6+): ×1.5 damage, the attacker's negative offensive
+   * stage and the defender's positive defensive stage are ignored.
+   */
+  crit?: boolean;
 }
+
+/**
+ * Gen 7/8 critical-hit chance denominators, indexed by crit ratio:
+ * ratio 1 (a normal move) → 1/24, 2 (high-crit move or +1 stage) → 1/8,
+ * 3 → 1/2, 4 → always. Index 0 never crits (only a move explicitly flagged
+ * `critRatio: 0`). Same table as @pkmn/sim's `critMult` for gen >= 7.
+ */
+const CRIT_CHANCE = [0, 24, 8, 2, 1];
 
 /**
  * Standard Pokémon stat formula (no EVs, max IVs) - identical to @pkmn/sim's
@@ -144,6 +157,70 @@ export class DamageCalcService {
   }
 
   /**
+   * The move's own critical-hit ratio: 1 for a normal move, 2 for a
+   * high-crit move (Slash, Stone Edge, Cross Chop …), 3 for
+   * 10 000 000 Volt Thunderbolt. @pkmn/sim's move data defaults this to 1.
+   */
+  baseCritRatio(move: Move): number {
+    return Dex.moves.get(move.showdownId)?.critRatio ?? 1;
+  }
+
+  /**
+   * Critical-hit ratio after stage bonuses, clamped to 0-4 like @pkmn/sim's
+   * `ModifyCritRatio` clamp: Focus Energy adds 2 stages (Gen 6+), Scope Lens
+   * and Razor Claw 1 each. Use {@link CRIT_CHANCE} to turn it into a chance.
+   */
+  critRatio(move: Move, bonusStages = 0): number {
+    return Math.max(0, Math.min(4, this.baseCritRatio(move) + bonusStages));
+  }
+
+  /** Moves that always crit (Storm Throw, Frost Breath, Wicked Blow …). */
+  willCrit(move: Move): boolean {
+    return !!Dex.moves.get(move.showdownId)?.willCrit;
+  }
+
+  /**
+   * Multi-hit data of a move from @pkmn/sim: a number (fixed hits, e.g. Double
+   * Kick = 2) or [min, max] (variable, e.g. Bullet Seed = [2, 5]). undefined
+   * for single-hit moves.
+   */
+  multihit(move: Move): number | [number, number] | undefined {
+    return Dex.moves.get(move.showdownId)?.multihit as number | [number, number] | undefined;
+  }
+
+  /**
+   * Roll how many times a multi-hit move hits, Gen 5+ distribution:
+   * [2, 5] moves → 35 % 2, 35 % 3, 15 % 4, 15 % 5 (out of 100).
+   * A fixed number (2, 3, 10) is returned as-is. Single-hit moves return 1.
+   */
+  rollHitCount(move: Move, rng: Rng = Math.random): number {
+    const mh = this.multihit(move);
+    if (!mh) return 1;
+    if (typeof mh === 'number') return mh;
+    if (mh[0] === 2 && mh[1] === 5) {
+      // Gen 5+: 35-35-15-15 out of 100 for 2-3-4-5 hits
+      const roll = Math.floor(rng() * 100);
+      if (roll < 35) return 2;
+      if (roll < 70) return 3;
+      if (roll < 85) return 4;
+      return 5;
+    }
+    // Other ranges: uniform between min and max inclusive
+    return mh[0] + Math.floor(rng() * (mh[1] - mh[0] + 1));
+  }
+
+  /**
+   * Roll a critical hit, Gen 7/8 rates (see {@link CRIT_CHANCE}):
+   * ratio 1 → 1/24, 2 → 1/8, 3 → 1/2, 4 → always. Always-crit moves
+   * return true without spending an RNG value.
+   */
+  rollCrit(move: Move, bonusStages = 0, rng: Rng = Math.random): boolean {
+    if (this.willCrit(move)) return true;
+    const denom = CRIT_CHANCE[this.critRatio(move, bonusStages)];
+    return denom > 0 && rng() * denom < 1;
+  }
+
+  /**
    * HP a "crash damage" move (Jump Kick, Hi Jump Kick) costs its user when it
    * misses: half the user's max HP (Gen 6+ / Gen 8). 0 for every other move.
    */
@@ -222,28 +299,34 @@ export class DamageCalcService {
     const isPhysical = moveData.category === 'Physical';
     const atkKey = isPhysical ? 'atk' : 'spa';
     const defKey = isPhysical ? 'def' : 'spd';
+    // A critical hit ignores the attacker's negative offensive stage and the
+    // defender's positive defensive stage (Gen 8; screens don't exist yet).
+    const atkStage = mods.crit ? Math.max(0, attacker.boosts[atkKey]) : attacker.boosts[atkKey];
+    const defStage = mods.crit ? Math.min(0, defender.boosts[defKey]) : defender.boosts[defKey];
     const attackStat =
       calcStat(attackerSpecies.baseStats[atkKey], false, attacker.nature, atkKey) *
-      stageMultiplier(attacker.boosts[atkKey]) *
+      stageMultiplier(atkStage) *
       (mods.atkStatMult ?? 1);
     const defenseStat =
       calcStat(defenderSpecies.baseStats[defKey], false, defender.nature, defKey) *
-      stageMultiplier(defender.boosts[defKey]) *
+      stageMultiplier(defStage) *
       (mods.defStatMult ?? 1);
 
     const stab = attackerSpecies.types.includes(moveData.type) ? 1.5 : 1;
     const typeMod = Dex.getEffectiveness(moveData.type, defenderSpecies.types);
     const effectiveness = Math.pow(2, typeMod);
-    // A burned attacker's physical moves deal half.
+    // A burned attacker's physical moves deal half - burn still applies to crits.
     const burn = attacker.status.major === 'brn' && isPhysical ? 0.5 : 1;
     const power = Math.floor(moveData.basePower * (mods.helpingHand ? 1.5 : 1) * (mods.powerMult ?? 1));
     const spread = mods.spread ? 0.75 : 1;
+    // Critical hits deal 1.5× (Gen 6+), applied right after the spread modifier like the reference.
+    const crit = mods.crit ? 1.5 : 1;
     const itemFinal = mods.finalMult ?? 1;
 
     const rawDamage = (((2 * LEVEL) / 5 + 2) * power * (attackStat / defenseStat)) / 50 + 2;
     return Math.max(
       1,
-      Math.floor(rawDamage * spread * stab * effectiveness * randomFactor * burn * itemFinal)
+      Math.floor(rawDamage * spread * crit * stab * effectiveness * randomFactor * burn * itemFinal)
     );
   }
 

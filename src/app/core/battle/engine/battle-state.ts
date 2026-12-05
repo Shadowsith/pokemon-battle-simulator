@@ -147,6 +147,12 @@ export class BattleState {
   /** Slots whose Pokémon is under Destiny Bond until its next move, keyed "p0", "o1" … */
   destinyBonds = new Set<string>();
 
+  /**
+   * Slots whose Pokémon used Focus Energy (+2 crit stages, Gen 6+), keyed
+   * "p0", "o1" … Cleared when the Pokémon leaves the field, passed on by Baton Pass.
+   */
+  readonly focusEnergy = new Set<string>();
+
   /** Slots whose Pokémon is cursed by a Ghost's Curse (loses ¼ max HP each turn), keyed "p0", "o1" … */
   cursed = new Set<string>();
 
@@ -167,6 +173,11 @@ export class BattleState {
   helpingHand = new Set<string>();
   redirector: Partial<Record<Side, Redirector>> = {};
   moved = new Set<string>();
+  /**
+   * Slots whose Pokémon flinched this turn (volatile, Gen 8: cleared at end
+   * of turn). A flinched Pokémon that hasn't moved yet can't act.
+   */
+  flinches = new Set<string>();
 
   /** Max HP of a species at the simulator's level. */
   hp(dexId: number): number {
@@ -202,6 +213,7 @@ export class BattleState {
     this.cursed = new Set();
     this.futureAttacks = {};
     this.destinyBonds = new Set();
+    this.focusEnergy.clear();
     this.lastMoves = {};
     this.encores = {};
     this.protectStreak = {};
@@ -210,6 +222,7 @@ export class BattleState {
     this.batonPasses = [];
     this.itemUses = { player: [], opponent: [] };
     this.turnCount = 0;
+    this.flinches = new Set();
     this.clearTurnVolatiles();
     this.isAnimating.set(false);
     this.faintDone = {};
@@ -386,5 +399,6 @@ export class BattleState {
     this.helpingHand = new Set();
     this.redirector = {};
     this.moved = new Set();
+    this.flinches = new Set();
   }
 }
