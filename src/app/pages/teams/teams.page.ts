@@ -13,7 +13,9 @@ import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { ItemPickerComponent } from '../../shared/item-picker/item-picker.component';
+import { NatureSelectComponent } from '../../shared/nature-select/nature-select.component';
 import { heldItem } from '../../core/models/item.model';
+import type { NatureId } from '../../core/models/nature.model';
 import { frontSpritePath, typeColor } from '../../core/models/pokemon.model';
 import {
   ImportedTeam,
@@ -56,6 +58,7 @@ interface ImportRow {
     TranslatePipe,
     ItemIconComponent,
     ItemPickerComponent,
+    NatureSelectComponent,
   ],
   templateUrl: './teams.page.html',
   styleUrl: './teams.page.scss',
@@ -371,6 +374,11 @@ export class TeamsPage implements OnDestroy {
     const index = this.itemPickerIndex();
     if (index !== null) this.teamService.setItem(this.tid(), index, itemId);
     this.itemPickerIndex.set(null);
+  }
+
+  /** Set the Pokémon's nature (the neutral default when cleared). */
+  setNature(index: number, nature: NatureId): void {
+    this.teamService.setNature(this.tid(), index, nature);
   }
 
   removePokemon(index: number): void {

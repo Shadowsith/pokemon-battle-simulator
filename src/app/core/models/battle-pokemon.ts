@@ -1,5 +1,6 @@
 import { BattlePokemon, freshBoosts, freshStatus } from './pokemon.model';
 import { germanSpeciesName } from './species-names.de';
+import type { NatureId } from './nature.model';
 
 /** The fields any team-source entry (TeamPokemon, EliteFourMon) shares. */
 export interface SpeciesSlot {
@@ -7,6 +8,8 @@ export interface SpeciesSlot {
   name: string;
   types: string[];
   item?: string | null;
+  /** Nature id (nature.model.ts); missing = the neutral default. */
+  nature?: NatureId;
 }
 
 /**
@@ -32,6 +35,7 @@ export function toBattlePokemon(
     status: freshStatus(),
     item: slot.item ?? null,
     itemRevealed: false,
+    ...(slot.nature ? { nature: slot.nature } : {}),
     boosts: freshBoosts()
   };
 }

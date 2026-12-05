@@ -67,3 +67,25 @@ export function makeGlurak(hp: HpStat, nameFor: NameFor = germanName): BattlePok
 export function fallbackOpponentMoves(moveNameFor: MoveNameFor = germanMoveName): Move[] {
   return movesByIds(['flamethrower', 'airslash', 'dragonclaw', 'heatwave', 'slash'], moveNameFor);
 }
+
+/** Preview bag shown in every battle until items are wired into the engine. */
+export const PREVIEW_BAG: Record<string, number> = {
+  potion: 5,
+  superpotion: 3,
+  hyperpotion: 2,
+  maxpotion: 1,
+  fullrestore: 1,
+  moomoomilk: 2,
+  antidote: 2,
+  burnheal: 1,
+  paralyzeheal: 2,
+  awakening: 1,
+  fullheal: 2,
+  revive: 2,
+  maxrevive: 1,
+  ether: 2,
+  maxelixir: 1,
+  xattack: 1,
+  xspeed: 1,
+  xspdef: 1,
+};

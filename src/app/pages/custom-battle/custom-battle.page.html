@@ -58,6 +58,20 @@
     </section>
   </app-opponent-rules>
 
+  @if (config().mode === 'random') {
+    <!-- ---------- random NPC natures ---------- -->
+    <section class="cb-section">
+      <label class="check-row">
+        <input
+          type="checkbox"
+          [checked]="config().randomNatures"
+          (change)="setRandomNatures($any($event.target).checked)"
+        />
+        <span>{{ 'customBattle.randomNatures' | translate }}</span>
+      </label>
+    </section>
+  }
+
   @if (config().mode === 'team') {
     <!-- ---------- predefined opponent team ---------- -->
     <section class="cb-section">
@@ -134,6 +148,7 @@
                   <span class="item-empty">{{ 'teams.addItem' | translate }}</span>
                 }
               </button>
+              <app-nature-select class="nature-slot" [value]="mon.nature" (selected)="setNature(i, $event)" />
             </article>
           } @else {
             <button type="button" class="mon-add" (click)="openSpeciesPicker()">

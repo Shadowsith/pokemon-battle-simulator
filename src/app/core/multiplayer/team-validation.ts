@@ -1,5 +1,6 @@
 import { Dex } from '@pkmn/sim';
 import { knownItemId } from '../models/item.model';
+import { knownNatureId } from '../models/nature.model';
 import { MAX_TEAM_SIZE, TeamPokemon, sanitizeMon } from '../models/team.model';
 
 /**
@@ -35,6 +36,10 @@ export async function validateTeam(
     const rawItem = (entry as Record<string, unknown>)['item'];
     if (rawItem != null && !knownItemId(rawItem)) {
       return { ok: false, reason: `Unbekanntes Item bei ${mon.name}.` };
+    }
+    const rawNature = (entry as Record<string, unknown>)['nature'];
+    if (rawNature != null && !knownNatureId(rawNature)) {
+      return { ok: false, reason: `Unbekanntes Wesen bei ${mon.name}.` };
     }
     if (!mon.moves.length) return { ok: false, reason: `${mon.name} hat keine Attacken.` };
     const legal = legalMoves ? await legalMoves(mon.speciesId) : null;

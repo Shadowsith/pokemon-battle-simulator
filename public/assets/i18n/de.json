@@ -59,6 +59,42 @@
     "accuracy": "Genauigkeit",
     "evasion": "Fluchtwert"
   },
+  "natures": {
+    "label": "Wesen",
+    "neutral": "neutral",
+    "hardy": "Robust",
+    "lonely": "Solo",
+    "brave": "Mutig",
+    "adamant": "Hart",
+    "naughty": "Frech",
+    "bold": "Kühn",
+    "docile": "Sanft",
+    "relaxed": "Locker",
+    "impish": "Pfiffig",
+    "lax": "Lasch",
+    "timid": "Scheu",
+    "hasty": "Hastig",
+    "serious": "Ernst",
+    "jolly": "Froh",
+    "naive": "Naiv",
+    "modest": "Mäßig",
+    "mild": "Mild",
+    "quiet": "Ruhig",
+    "bashful": "Zaghaft",
+    "rash": "Hitzig",
+    "calm": "Still",
+    "gentle": "Zart",
+    "sassy": "Forsch",
+    "careful": "Sacht",
+    "quirky": "Kauzig",
+    "stat": {
+      "atk": "Angr.",
+      "def": "Vert.",
+      "spa": "Sp.-Angr.",
+      "spd": "Sp.-Vert.",
+      "spe": "Init."
+    }
+  },
   "status": {
     "brn": "Verbrennung",
     "psn": "Vergiftung",
@@ -256,7 +292,8 @@
     "saveConfig": "Konfiguration speichern",
     "namePlaceholder": "Name…",
     "save": "Speichern",
-    "start": "Kampf starten"
+    "start": "Kampf starten",
+    "randomNatures": "NPC-Pokémon mit zufälligem Wesen"
   },
   "tournament": {
     "title": "Turnier",
@@ -767,6 +804,127 @@
       "rules": "Tippe so schnell du kannst, um deinen Generator aufzuladen und den Lampenturm zum Leuchten zu bringen. Die Ladung fließt ständig ab – je voller, desto schneller. Wer gleichmäßig durchhält, sammelt in 45 Sekunden die meiste Energie.",
       "button": "Laden!",
       "score": "Energie"
+    }
+  },
+  "bag": {
+    "pocket": {
+      "hp": "KP",
+      "status": "Status",
+      "revive": "Beleber",
+      "pp": "AP",
+      "battle": "Kampf"
+    },
+    "pocketEmpty": "In dieser Tasche ist nichts.",
+    "notYet": "Items können in diesem Prototyp noch nicht eingesetzt werden.",
+    "item": {
+      "potion": {
+        "name": "Trank",
+        "desc": "Stellt 20 KP eines Pokémon wieder her."
+      },
+      "superpotion": {
+        "name": "Supertrank",
+        "desc": "Stellt 50 KP eines Pokémon wieder her."
+      },
+      "hyperpotion": {
+        "name": "Hypertrank",
+        "desc": "Stellt 200 KP eines Pokémon wieder her."
+      },
+      "maxpotion": {
+        "name": "Top-Trank",
+        "desc": "Füllt die KP eines Pokémon vollständig auf."
+      },
+      "fullrestore": {
+        "name": "Top-Genesung",
+        "desc": "Füllt alle KP auf und heilt jedes Statusproblem."
+      },
+      "freshwater": {
+        "name": "Tafelwasser",
+        "desc": "Stellt 50 KP eines Pokémon wieder her."
+      },
+      "sodapop": {
+        "name": "Sprudel",
+        "desc": "Stellt 60 KP eines Pokémon wieder her."
+      },
+      "lemonade": {
+        "name": "Limonade",
+        "desc": "Stellt 80 KP eines Pokémon wieder her."
+      },
+      "moomoomilk": {
+        "name": "Kuhmuh-Milch",
+        "desc": "Stellt 100 KP eines Pokémon wieder her."
+      },
+      "antidote": {
+        "name": "Gegengift",
+        "desc": "Heilt eine Vergiftung."
+      },
+      "burnheal": {
+        "name": "Feuerheiler",
+        "desc": "Heilt eine Verbrennung."
+      },
+      "iceheal": {
+        "name": "Eisheiler",
+        "desc": "Taut ein eingefrorenes Pokémon auf."
+      },
+      "awakening": {
+        "name": "Aufwecker",
+        "desc": "Weckt ein schlafendes Pokémon auf."
+      },
+      "paralyzeheal": {
+        "name": "Paraheiler",
+        "desc": "Heilt eine Paralyse."
+      },
+      "fullheal": {
+        "name": "Hyperheiler",
+        "desc": "Heilt jedes Statusproblem und Verwirrung."
+      },
+      "revive": {
+        "name": "Beleber",
+        "desc": "Belebt ein besiegtes Pokémon mit der Hälfte seiner KP wieder."
+      },
+      "maxrevive": {
+        "name": "Top-Beleber",
+        "desc": "Belebt ein besiegtes Pokémon mit allen KP wieder."
+      },
+      "ether": {
+        "name": "Äther",
+        "desc": "Füllt 10 AP einer Attacke auf."
+      },
+      "maxether": {
+        "name": "Top-Äther",
+        "desc": "Füllt die AP einer Attacke vollständig auf."
+      },
+      "elixir": {
+        "name": "Elixier",
+        "desc": "Füllt 10 AP jeder Attacke auf."
+      },
+      "maxelixir": {
+        "name": "Top-Elixier",
+        "desc": "Füllt die AP aller Attacken vollständig auf."
+      },
+      "xattack": {
+        "name": "X-Angriff",
+        "desc": "Erhöht im Kampf den Angriff."
+      },
+      "xdefense": {
+        "name": "X-Abwehr",
+        "desc": "Erhöht im Kampf die Verteidigung."
+      },
+      "xspatk": {
+        "name": "X-Spezi-Angriff",
+        "desc": "Erhöht im Kampf den Spezial-Angriff."
+      },
+      "xspdef": {
+        "name": "X-Spezi-Verteidigung",
+        "desc": "Erhöht im Kampf die Spezial-Verteidigung."
+      },
+      "xspeed": {
+        "name": "X-Tempo",
+        "desc": "Erhöht im Kampf die Initiative."
+      },
+      "xaccuracy": {
+        "name": "X-Treffer",
+        "desc": "Erhöht im Kampf die Genauigkeit."
+      }
     }
   }
 }

@@ -1,3 +1,5 @@
+import type { NatureId } from './nature.model';
+
 /** Major (non-volatile) status conditions - a Pokémon can carry only one. */
 export type MajorStatus = 'brn' | 'psn' | 'tox' | 'par' | 'slp' | 'frz';
 
@@ -47,6 +49,8 @@ export interface BattlePokemon {
   item?: string | null;
   /** The opponent's item is shown once it has triggered. */
   itemRevealed?: boolean;
+  /** Nature id (nature.model.ts); missing = the neutral default. Never sent to guests. */
+  nature?: NatureId;
 }
 
 /** Badge presentation per status: short code, background, text colour, full name. */

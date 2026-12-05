@@ -59,6 +59,42 @@
     "accuracy": "Accuracy",
     "evasion": "Evasion"
   },
+  "natures": {
+    "label": "Nature",
+    "neutral": "neutral",
+    "hardy": "Hardy",
+    "lonely": "Lonely",
+    "brave": "Brave",
+    "adamant": "Adamant",
+    "naughty": "Naughty",
+    "bold": "Bold",
+    "docile": "Docile",
+    "relaxed": "Relaxed",
+    "impish": "Impish",
+    "lax": "Lax",
+    "timid": "Timid",
+    "hasty": "Hasty",
+    "serious": "Serious",
+    "jolly": "Jolly",
+    "naive": "Naive",
+    "modest": "Modest",
+    "mild": "Mild",
+    "quiet": "Quiet",
+    "bashful": "Bashful",
+    "rash": "Rash",
+    "calm": "Calm",
+    "gentle": "Gentle",
+    "sassy": "Sassy",
+    "careful": "Careful",
+    "quirky": "Quirky",
+    "stat": {
+      "atk": "Atk",
+      "def": "Def",
+      "spa": "SpA",
+      "spd": "SpD",
+      "spe": "Spe"
+    }
+  },
   "status": {
     "brn": "Burn",
     "psn": "Poison",
@@ -256,7 +292,8 @@
     "saveConfig": "Save configuration",
     "namePlaceholder": "Name…",
     "save": "Save",
-    "start": "Start battle"
+    "start": "Start battle",
+    "randomNatures": "NPC Pokémon with random natures"
   },
   "tournament": {
     "title": "Tournament",
@@ -767,6 +804,127 @@
       "rules": "Tap as fast as you can to charge your generator and light up the lamp tower. The charge leaks all the time – the fuller, the faster. Keep a steady pace to collect the most energy in 45 seconds.",
       "button": "Charge!",
       "score": "energy"
+    }
+  },
+  "bag": {
+    "pocket": {
+      "hp": "HP",
+      "status": "Status",
+      "revive": "Revive",
+      "pp": "PP",
+      "battle": "Battle"
+    },
+    "pocketEmpty": "This pocket is empty.",
+    "notYet": "Items can't be used in this prototype yet.",
+    "item": {
+      "potion": {
+        "name": "Potion",
+        "desc": "Restores 20 HP to one Pokémon."
+      },
+      "superpotion": {
+        "name": "Super Potion",
+        "desc": "Restores 50 HP to one Pokémon."
+      },
+      "hyperpotion": {
+        "name": "Hyper Potion",
+        "desc": "Restores 200 HP to one Pokémon."
+      },
+      "maxpotion": {
+        "name": "Max Potion",
+        "desc": "Fully restores the HP of one Pokémon."
+      },
+      "fullrestore": {
+        "name": "Full Restore",
+        "desc": "Fully restores HP and heals any status condition."
+      },
+      "freshwater": {
+        "name": "Fresh Water",
+        "desc": "Restores 50 HP to one Pokémon."
+      },
+      "sodapop": {
+        "name": "Soda Pop",
+        "desc": "Restores 60 HP to one Pokémon."
+      },
+      "lemonade": {
+        "name": "Lemonade",
+        "desc": "Restores 80 HP to one Pokémon."
+      },
+      "moomoomilk": {
+        "name": "Moomoo Milk",
+        "desc": "Restores 100 HP to one Pokémon."
+      },
+      "antidote": {
+        "name": "Antidote",
+        "desc": "Cures poisoning."
+      },
+      "burnheal": {
+        "name": "Burn Heal",
+        "desc": "Heals a burn."
+      },
+      "iceheal": {
+        "name": "Ice Heal",
+        "desc": "Thaws out a frozen Pokémon."
+      },
+      "awakening": {
+        "name": "Awakening",
+        "desc": "Wakes up a sleeping Pokémon."
+      },
+      "paralyzeheal": {
+        "name": "Paralyze Heal",
+        "desc": "Cures paralysis."
+      },
+      "fullheal": {
+        "name": "Full Heal",
+        "desc": "Heals any status condition and confusion."
+      },
+      "revive": {
+        "name": "Revive",
+        "desc": "Revives a fainted Pokémon with half its HP."
+      },
+      "maxrevive": {
+        "name": "Max Revive",
+        "desc": "Revives a fainted Pokémon with full HP."
+      },
+      "ether": {
+        "name": "Ether",
+        "desc": "Restores 10 PP to one move."
+      },
+      "maxether": {
+        "name": "Max Ether",
+        "desc": "Fully restores the PP of one move."
+      },
+      "elixir": {
+        "name": "Elixir",
+        "desc": "Restores 10 PP to every move."
+      },
+      "maxelixir": {
+        "name": "Max Elixir",
+        "desc": "Fully restores the PP of every move."
+      },
+      "xattack": {
+        "name": "X Attack",
+        "desc": "Raises Attack during a battle."
+      },
+      "xdefense": {
+        "name": "X Defense",
+        "desc": "Raises Defense during a battle."
+      },
+      "xspatk": {
+        "name": "X Sp. Atk",
+        "desc": "Raises Sp. Atk during a battle."
+      },
+      "xspdef": {
+        "name": "X Sp. Def",
+        "desc": "Raises Sp. Def during a battle."
+      },
+      "xspeed": {
+        "name": "X Speed",
+        "desc": "Raises Speed during a battle."
+      },
+      "xaccuracy": {
+        "name": "X Accuracy",
+        "desc": "Raises accuracy during a battle."
+      }
     }
   }
 }

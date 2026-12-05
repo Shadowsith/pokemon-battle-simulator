@@ -515,6 +515,7 @@ export class SessionService implements OnDestroy {
         types: m.types,
         moves: m.moves.map((mv) => mv.showdownId),
         item: m.item,
+        nature: m.nature,
       })),
     };
   }

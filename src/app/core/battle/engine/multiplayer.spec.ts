@@ -11,6 +11,7 @@ import { BroadcastPresenter } from './broadcast-presenter';
 import { Command, CommandRequest, SideController } from './controller';
 import { EventPlayer } from './event-player';
 import { BattleEvent, WireAnswer, WireRequest } from './events';
+import { viewOf } from './battle-view';
 import { NpcController } from './npc-controller';
 import { Perspective } from './perspective';
 import { BattlePresenter, HeadlessPresenter } from './presenter';
@@ -203,6 +204,22 @@ describe('Perspective', () => {
   it('mirrors a view patch: parties, substitutes and the outcome', () => {
     const patch = guest.view({ activePlayer: [0], substitutes: { p0: 75 }, outcome: 'win' });
     expect(patch).toEqual({ activeOpponent: [0], substitutes: { o0: 75 }, outcome: 'loss' });
+  });
+});
+
+describe('viewOf (the wire view)', () => {
+  it('strips natures from both parties: they are hidden information for guests', () => {
+    const calc = new DamageCalcService();
+    const state = new BattleState(calc);
+    state.playerTeam.set([{ ...mon(6, ['fire']), nature: 'adamant' }]);
+    state.opponentTeam.set([{ ...mon(9, ['water']), nature: 'timid' }]);
+    const view = viewOf(state);
+    expect(JSON.stringify(view)).not.toContain('nature');
+    expect('nature' in view.playerTeam[0]).toBe(false);
+    expect('nature' in view.opponentTeam[0]).toBe(false);
+    // The engine's own state keeps them.
+    expect(state.playerTeam()[0].nature).toBe('adamant');
+    expect(state.opponentTeam()[0].nature).toBe('timid');
   });
 });
 

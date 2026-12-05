@@ -104,6 +104,7 @@
               <span class="item-empty">{{ 'teams.addItem' | translate }}</span>
             }
           </button>
+          <app-nature-select class="nature-slot" [value]="mon.nature" (selected)="setNature(i, $event)" />
         </article>
       }
 

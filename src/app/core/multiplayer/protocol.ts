@@ -5,12 +5,14 @@ import {
   EngineCommand,
   EngineConfig,
   MultiplayerMode,
+  NpcMon,
   SlotRef,
   TeamPreview,
   WireAnswer,
   WireRequest
 } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
+import { knownNatureId } from '../models/nature.model';
 import type { TournamentConfig } from '../models/tournament.model';
 import { PeerId } from './transport';
 
@@ -276,6 +278,21 @@ function isLobbySeat(x: unknown): x is LobbySeat {
   );
 }
 
+/** One coop NPC party member on the wire (species, moves, item, optional nature). */
+function isNpcMon(x: unknown): x is NpcMon {
+  return (
+    isObj(x) &&
+    num(x['speciesNum']) &&
+    str(x['name']) &&
+    arr(x['types']) &&
+    x['types'].every(str) &&
+    arr(x['moves']) &&
+    x['moves'].every(str) &&
+    (x['item'] === null || str(x['item'])) &&
+    (x['nature'] === undefined || knownNatureId(x['nature']) !== undefined)
+  );
+}
+
 function isEngineConfig(x: unknown): x is EngineConfig {
   if (!isObj(x)) return false;
   return (
@@ -284,7 +301,13 @@ function isEngineConfig(x: unknown): x is EngineConfig {
     (x['format'] === 'singles' || x['format'] === 'doubles') &&
     str(x['seed']) &&
     arr(x['seats']) &&
-    isObj(x['teams'])
+    isObj(x['teams']) &&
+    (x['npc'] === undefined ||
+      (isObj(x['npc']) &&
+        str(x['npc']['avatarId']) &&
+        (x['npc']['name'] === undefined || str(x['npc']['name'])) &&
+        arr(x['npc']['team']) &&
+        x['npc']['team'].every(isNpcMon)))
   );
 }
 

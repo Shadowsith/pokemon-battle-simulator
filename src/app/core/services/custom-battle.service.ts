@@ -7,6 +7,7 @@ import {
 } from '../models/custom-battle.model';
 import { MAX_TEAM_SIZE, MOVES_PER_POKEMON, TeamPokemon } from '../models/team.model';
 import { knownItemId } from '../models/item.model';
+import { knownNatureId } from '../models/nature.model';
 
 const STORE_KEY = 'pbs.customBattles';
 
@@ -98,7 +99,8 @@ function sanitize(v: unknown): SavedCustomBattle | null {
     team: Array.isArray(c['team'])
       ? (c['team'] as unknown[]).map(sanitizeMon).filter((m): m is TeamPokemon => m !== null)
       : [],
-    avatarId: typeof c['avatarId'] === 'string' ? (c['avatarId'] as string) : null
+    avatarId: typeof c['avatarId'] === 'string' ? (c['avatarId'] as string) : null,
+    randomNatures: c['randomNatures'] === true
   });
   return { id: s['id'], name: s['name'], config };
 }
@@ -107,6 +109,7 @@ function sanitizeMon(v: unknown): TeamPokemon | null {
   if (!v || typeof v !== 'object') return null;
   const m = v as Record<string, unknown>;
   if (typeof m['speciesNum'] !== 'number' || typeof m['speciesId'] !== 'string') return null;
+  const nature = knownNatureId(m['nature']);
   return {
     speciesNum: m['speciesNum'],
     speciesId: m['speciesId'],
@@ -117,7 +120,8 @@ function sanitizeMon(v: unknown): TeamPokemon | null {
     moves: Array.isArray(m['moves'])
       ? (m['moves'] as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, MOVES_PER_POKEMON)
       : [],
-    item: knownItemId(m['item'])
+    item: knownItemId(m['item']),
+    ...(nature ? { nature } : {})
   };
 }
 

@@ -428,6 +428,14 @@
                 </ion-button>
               </div>
             }
+            @case ('bag') {
+              <app-bag-menu
+                [bag]="bag"
+                [disabled]="isAnimating()"
+                (pick)="pickBagItem()"
+                (back)="closeBag()"
+              />
+            }
             @case ('pokemon') {
               <div class="submenu">
                 <div class="party-list">

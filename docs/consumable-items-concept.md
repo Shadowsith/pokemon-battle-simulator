@@ -1,8 +1,11 @@
 # Consumable items ("Beutel") – concept
 
-Status: concept, not implemented. The battle menu already has a "BEUTEL" button
-(`battle.page.ts` → `openBag()`), which only shows "Der Beutel ist in diesem
-Prototyp noch leer."
+Status: A0 and a view-only A1 implemented – catalogue (`bag-item.model.ts`),
+`Bag` (`core/battle/bag.ts`), icons (`scripts/build-bag-icons.mjs` →
+`public/assets/sprites/bag/`, rendered by `item-icon`) and the battle menu's bag
+view (`pages/battle/bag-menu`), filled with a fixed `PREVIEW_BAG`
+(`battle-defaults.ts`). Picking an item only says items can't be used yet; no
+engine logic, targets or config so far.
 
 ## 1. Goal and scope
 

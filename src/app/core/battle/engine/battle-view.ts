@@ -1,3 +1,4 @@
+import { BattlePokemon } from '../../models/pokemon.model';
 import { BattleState } from './battle-state';
 import { BattleView, ViewPatch } from './events';
 
@@ -13,6 +14,15 @@ const VIEW_KEYS: (keyof BattleView)[] = [
   'substitutes',
 ];
 
+/**
+ * The wire copy of one party: natures are hidden information (like an unrevealed
+ * item), so they are stripped here — this view only ever travels to guests,
+ * and only the host's engine computes with natures.
+ */
+function wireTeam(team: BattlePokemon[]): BattlePokemon[] {
+  return team.map(({ nature: _nature, ...mon }) => mon);
+}
+
 /** The part of `state` a battle screen shows. */
 export function viewOf(state: BattleState): BattleView {
   return {
@@ -20,8 +30,8 @@ export function viewOf(state: BattleState): BattleView {
     phase: state.phase(),
     outcome: state.outcome(),
     log: state.log(),
-    playerTeam: state.playerTeam(),
-    opponentTeam: state.opponentTeam(),
+    playerTeam: wireTeam(state.playerTeam()),
+    opponentTeam: wireTeam(state.opponentTeam()),
     activePlayer: state.activePlayer(),
     activeOpponent: state.activeOpponent(),
     substitutes: state.substitutes(),

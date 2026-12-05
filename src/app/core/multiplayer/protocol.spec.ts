@@ -135,4 +135,38 @@ describe('protocol codec', () => {
     expect(bad('start', { battle: 'main' })).toBeNull(); // no config
     expect(bad('ack', { battle: 'x', seq: 'a' })).toBeNull();
   });
+
+  it('round-trips a coop start config with an NPC whose mons carry a nature', () => {
+    const npc = {
+      avatarId: 'red',
+      team: [
+        {
+          speciesNum: 6,
+          name: 'Glurak',
+          types: ['Fire', 'Flying'],
+          moves: ['flamethrower'],
+          item: 'charcoal',
+          nature: 'timid' as const
+        },
+        { speciesNum: 9, name: 'Turtok', types: ['Water'], moves: ['surf'], item: null } // no nature: old host
+      ]
+    };
+    const msg: Message = { v: PROTOCOL_VERSION, t: 'start', config: { ...config, mode: 'coop', npc } };
+    expect(roundTrip(msg)).toEqual(msg);
+  });
+
+  it('rejects a start config with an invalid NPC nature or a malformed NPC mon', () => {
+    const bad = (npc: unknown) =>
+      decodeMessage(
+        new TextEncoder().encode(
+          JSON.stringify({ v: PROTOCOL_VERSION, t: 'start', config: { ...config, mode: 'coop', npc } })
+        )
+      );
+    const mon = { speciesNum: 6, name: 'Glurak', types: ['Fire'], moves: ['flamethrower'], item: null };
+    expect(bad({ avatarId: 'red', team: [{ ...mon, nature: 'timid' }] })).not.toBeNull();
+    expect(bad({ avatarId: 'red', team: [{ ...mon, nature: 'notanature' }] })).toBeNull();
+    expect(bad({ avatarId: 'red', team: [{ ...mon, nature: 42 }] })).toBeNull();
+    expect(bad({ avatarId: 'red', team: [{ ...mon, moves: 'flamethrower' }] })).toBeNull();
+    expect(bad({ team: [mon] })).toBeNull(); // no avatarId
+  });
 });

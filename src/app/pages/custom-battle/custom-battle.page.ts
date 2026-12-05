@@ -25,8 +25,10 @@ import { LanguageService } from '../../core/services/language.service';
 import { TeamService } from '../../core/services/team.service';
 import { CustomBattleService } from '../../core/services/custom-battle.service';
 import { heldItem, knownItemId } from '../../core/models/item.model';
+import type { NatureId } from '../../core/models/nature.model';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { ItemPickerComponent } from '../../shared/item-picker/item-picker.component';
+import { NatureSelectComponent } from '../../shared/nature-select/nature-select.component';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
 import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
@@ -43,6 +45,7 @@ type Picker = { kind: 'species' } | { kind: 'move'; pokeIndex: number; slot: num
     TranslatePipe,
     ItemIconComponent,
     ItemPickerComponent,
+    NatureSelectComponent,
     OpponentRulesComponent,
   ],
   templateUrl: './custom-battle.page.html',
@@ -162,6 +165,11 @@ export class CustomBattlePage {
     this.patch((c) => ({ ...c, mode }));
   }
 
+  /** Random mode only: roll a random nature per NPC Pokémon. */
+  setRandomNatures(on: boolean): void {
+    this.patch((c) => ({ ...c, randomNatures: on }));
+  }
+
   // --- avatar --------------------------------------------------
 
   get avatarEnabled(): boolean {
@@ -193,6 +201,7 @@ export class CustomBattlePage {
         types: [...p.types],
         moves: [...p.moves],
         item: p.item ?? null,
+        ...(p.nature ? { nature: p.nature } : {}),
       })),
     }));
   }
@@ -265,6 +274,14 @@ export class CustomBattlePage {
       }));
     }
     this.itemPickerIndex.set(null);
+  }
+
+  /** Set the opponent slot's nature (the neutral default when cleared). */
+  setNature(index: number, nature: NatureId): void {
+    this.patch((c) => ({
+      ...c,
+      team: c.team.map((mon, i) => (i === index ? { ...mon, nature } : mon)),
+    }));
   }
 
   removeMon(index: number): void {

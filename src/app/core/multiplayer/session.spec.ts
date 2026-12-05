@@ -112,6 +112,32 @@ describe('multiplayer session over loopback', () => {
     await client.close();
   });
 
+  it('team validation: a guest team keeps its natures on the host; an unknown nature is rejected', async () => {
+    const { host, client } = await setup();
+    await client.join();
+
+    const rejections: string[] = [];
+    client.teamRejected$.subscribe((r) => rejections.push(r));
+    client.setTeam([{ ...team[0], nature: 'notanature' }]);
+    await sleep(0);
+    expect(rejections.length).toBe(1);
+    expect(rejections[0]).toContain('Unbekanntes Wesen');
+
+    client.setTeam([{ ...team[0], nature: 'timid' }]);
+    await sleep(0);
+    expect(await host.setLocalTeam(team)).toBeNull();
+    host.setLocalReady(true);
+    client.setReady(true);
+    await sleep(0);
+    const started = firstValueFrom(client.start$);
+    const config = host.start();
+    await started;
+    expect(config.teams[1][0].nature).toBe('timid');
+    expect(config.teams[0][0].nature).toBeUndefined();
+    await host.close();
+    await client.close();
+  });
+
   it('coop start: both players on the player side, three Pokémon each, plus the NPC', async () => {
     const { host, client } = await setup({ mode: 'coop', format: 'doubles' });
     await client.join();

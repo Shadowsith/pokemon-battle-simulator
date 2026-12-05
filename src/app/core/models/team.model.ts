@@ -1,5 +1,6 @@
 import { germanSpeciesName } from './species-names.de';
 import { knownItemId } from './item.model';
+import { NatureId, knownNatureId } from './nature.model';
 
 export const MAX_TEAM_SIZE = 6;
 export const MOVES_PER_POKEMON = 4;
@@ -13,6 +14,8 @@ export interface TeamPokemon {
   moves: string[];
   /** Held item id (item.model.ts), or null / missing for none. */
   item?: string | null;
+  /** Nature id (nature.model.ts); missing = the neutral default. */
+  nature?: NatureId;
 }
 
 /** A named, saved team. The player can keep several and pick one as active. */
@@ -56,6 +59,7 @@ export function sanitizeMon(p: unknown): TeamPokemon | null {
   const m = p as Record<string, unknown>;
   if (typeof m['speciesId'] !== 'string' || typeof m['speciesNum'] !== 'number') return null;
   const num = m['speciesNum'] as number;
+  const nature = knownNatureId(m['nature']);
   return {
     speciesNum: num,
     speciesId: m['speciesId'] as string,
@@ -69,7 +73,8 @@ export function sanitizeMon(p: unknown): TeamPokemon | null {
           .filter((x): x is string => typeof x === 'string')
           .slice(0, MOVES_PER_POKEMON)
       : [],
-    item: knownItemId(m['item'])
+    item: knownItemId(m['item']),
+    ...(nature ? { nature } : {})
   };
 }
 

@@ -61,4 +61,18 @@ describe('validateTeam', () => {
     const res = await validateTeam([mon({ moves: [] })], legal);
     expect(res.ok).toBeFalse();
   });
+
+  it('keeps a known nature and rejects an unknown one', async () => {
+    const ok = await validateTeam([mon({ nature: 'adamant' })], legal);
+    expect(ok.ok).toBeTrue();
+    if (ok.ok) expect(ok.team[0].nature).toBe('adamant');
+
+    const missing = await validateTeam([mon({ nature: undefined })], legal);
+    expect(missing.ok).toBeTrue();
+    if (missing.ok) expect(missing.team[0].nature).toBeUndefined();
+
+    const bad = await validateTeam([mon({ nature: 'adamantt' })], legal);
+    expect(bad.ok).toBeFalse();
+    if (!bad.ok) expect(bad.reason).toContain('Unbekanntes Wesen');
+  });
 });

@@ -1,7 +1,7 @@
 import { BattlePokemon } from '../../core/models/pokemon.model';
 import { Slot } from '../../core/battle/battle-format';
 
-export type MenuState = 'main' | 'fight' | 'target' | 'pokemon' | 'forfeit';
+export type MenuState = 'main' | 'fight' | 'target' | 'pokemon' | 'bag' | 'forfeit';
 export type { BattlePhase, ChargeState, TurnAction } from '../../core/battle/engine/types';
 export type { Command } from '../../core/battle/engine/controller';
 

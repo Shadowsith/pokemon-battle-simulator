@@ -68,6 +68,24 @@ describe('team transfer', () => {
     expect(t.pokemon[1].item).toBeNull();
   });
 
+  it('keeps known natures through export / import, drops unknown ones, and old files stay neutral', () => {
+    const withNatures: SavedTeam[] = [
+      {
+        id: 'a',
+        name: 'Wesen',
+        pokemon: [
+          { ...mon(9, 'blastoise', ['surf']), nature: 'timid' },
+          { ...mon(25, 'pikachu', ['thunderbolt']), nature: 'notanature' as never },
+          mon(6, 'charizard') // old file: no nature field at all
+        ]
+      }
+    ];
+    const [t] = parseImportFile(JSON.stringify(buildExportFile(withNatures))).teams;
+    expect(t.pokemon[0].nature).toBe('timid');
+    expect(t.pokemon[1].nature).toBeUndefined();
+    expect(t.pokemon[2].nature).toBeUndefined();
+  });
+
   it('sanitizes oversized teams and movesets and drops garbage entries', () => {
     const big = {
       name: 'Zu groß',

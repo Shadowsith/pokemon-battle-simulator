@@ -28,6 +28,7 @@ import { TrainerRosterService } from '../../../core/services/trainer-roster.serv
 import { CupRunService } from '../../../core/services/cup-run.service';
 import { RunCarry, RunProgressService } from '../../../core/services/run-progress.service';
 import type { TeamPokemon } from '../../../core/models/team.model';
+import type { NatureId } from '../../../core/models/nature.model';
 import { fallbackOpponentMoves, makeGlurak, movesByIds } from '../battle-defaults';
 import { Move } from '../../../core/models/move.model';
 import { BattleLink } from '../../../core/multiplayer/battle-link';
@@ -225,7 +226,14 @@ export class BattleSetupService {
    * "team" mode, tournament). `moves` are @pkmn/sim ids resolved against MOVE_LIBRARY.
    */
   private setOpponentMons(
-    mons: { speciesNum: number; name: string; types: string[]; moves: string[]; item?: string | null }[]
+    mons: {
+      speciesNum: number;
+      name: string;
+      types: string[];
+      moves: string[];
+      item?: string | null;
+      nature?: NatureId;
+    }[]
   ): void {
     const s = this.state;
     s.opponentTeam.set(mons.map((m) => toBattlePokemon(m, (d) => s.hp(d), this.nameFor)));
@@ -301,9 +309,14 @@ export class BattleSetupService {
     const s = this.state;
     const minSize = s.isDoubles() ? 2 : 1;
     const size = Math.max(minSize, cfg?.opponentCount ?? s.playerTeam().length);
+    // A plain random battle rolls random NPC natures; a Custom Battle only when
+    // its "Zufälliges Wesen" option is on (tournaments and runs stay neutral).
+    const opts = cfg
+      ? { ...rulesToNpcOptions(cfg), randomNatures: cfg.randomNatures }
+      : { randomNatures: true };
     let rolled: NpcPokemon[] = [];
     try {
-      rolled = await this.npcTeam.generate(size, cfg ? rulesToNpcOptions(cfg) : undefined);
+      rolled = await this.npcTeam.generate(size, opts);
     } catch {
       rolled = [];
     }
@@ -313,20 +326,13 @@ export class BattleSetupService {
       s.opponentMovesets.set([fallbackOpponentMoves(this.moveNameFor)]);
     } else {
       s.opponentTeam.set(
-        rolled.map((r) => {
-          const maxHp = s.hp(r.dexId);
-          return {
-            dexId: r.dexId,
-            name: this.nameFor(r.dexId, r.name),
-            maxHp,
-            currentHp: maxHp,
-            types: r.types.map((t) => t.toLowerCase()),
-            status: freshStatus(),
-            boosts: freshBoosts(),
-            item: r.item,
-            itemRevealed: false
-          };
-        })
+        rolled.map((r) =>
+          toBattlePokemon(
+            { speciesNum: r.dexId, name: r.name, types: r.types, item: r.item, nature: r.nature },
+            (d) => s.hp(d),
+            this.nameFor
+          )
+        )
       );
       s.opponentMovesets.set(
         rolled.map((r) =>

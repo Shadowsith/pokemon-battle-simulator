@@ -42,6 +42,9 @@ import { GameNameService } from '../../core/services/game-name.service';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { BattleBackground, backgroundUrl } from '../../core/battle/battle-background';
 import { DebugPanelComponent } from './debug-panel/debug-panel.component';
+import { BagMenuComponent } from './bag-menu/bag-menu.component';
+import { Bag } from '../../core/battle/bag';
+import { PREVIEW_BAG } from './battle-defaults';
 import { PartyBallsComponent } from './party-balls/party-balls.component';
 import { TrainerPanelComponent } from './trainer-panel/trainer-panel.component';
 import { AudioService } from '../../core/services/audio.service';
@@ -75,6 +78,7 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     IonButton,
     IonIcon,
     ItemIconComponent,
+    BagMenuComponent,
     DebugPanelComponent,
     PartyBallsComponent,
     TrainerPanelComponent,
@@ -266,6 +270,10 @@ export class BattlePage implements OnInit, OnDestroy {
 
   /** The prompt the target question replaced, restored when the menu closes. */
   private promptBeforeTarget: LogLine | null = null;
+  private promptBeforeBag: LogLine | null = null;
+
+  /** Preview bag: items can be looked at but not used yet (see docs/consumable-items-concept.md). */
+  readonly bag = Bag.from(PREVIEW_BAG);
 
   ngOnInit(): void {
     this.stage.attach(
@@ -633,8 +641,23 @@ export class BattlePage implements OnInit, OnDestroy {
   }
 
   openBag(): void {
-    if (this.isAnimating()) return;
-    this.state.setPrompt(L('battle.bagEmpty'));
+    if (this.phase() !== 'fight' || this.isAnimating()) return;
+    if (this.bag.isEmpty) {
+      this.state.setPrompt(L('battle.bagEmpty'));
+      return;
+    }
+    this.promptBeforeBag = this.state.prompt();
+    this.menuState.set('bag');
+  }
+
+  /** Items can't be used yet: picking one only says so. */
+  pickBagItem(): void {
+    this.state.setPrompt(L('bag.notYet'));
+  }
+
+  closeBag(): void {
+    this.state.setPrompt(this.promptBeforeBag);
+    this.backToMain();
   }
 
   /** "Aufgeben" is allowed between turns, never mid-animation — except while a multiplayer host waits for the guest. */

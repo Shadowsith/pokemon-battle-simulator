@@ -1,7 +1,8 @@
 import {
   clampConfig,
   rulesToNpcOptions,
-  defaultCustomBattleConfig
+  defaultCustomBattleConfig,
+  defaultOpponentRules
 } from './custom-battle.model';
 
 describe('custom-battle.model', () => {
@@ -69,5 +70,13 @@ describe('custom-battle.model', () => {
     expect(d.opponentCount).toBe(2);
     const bogus = clampConfig({ ...defaultCustomBattleConfig(), format: 'triples' as never });
     expect(bogus.format).toBe('singles');
+  });
+
+  it('defaults randomNatures to false and keeps it through clampConfig', () => {
+    expect(defaultCustomBattleConfig().randomNatures).toBe(false);
+    const on = clampConfig({ ...defaultCustomBattleConfig(), randomNatures: true });
+    expect(on.randomNatures).toBe(true);
+    // The shared opponent rules don't carry it (the tournament stays neutral).
+    expect('randomNatures' in defaultOpponentRules()).toBe(false);
   });
 });

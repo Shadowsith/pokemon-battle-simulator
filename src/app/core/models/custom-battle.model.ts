@@ -34,6 +34,12 @@ export interface CustomBattleConfig extends RandomOpponentRules {
   team: TeamPokemon[];
   /** Fixed NPC avatar sprite id, or null for a random one. */
   avatarId: string | null;
+  /**
+   * mode === 'random': roll a random nature per NPC Pokémon (default false).
+   * Not on {@link RandomOpponentRules}: the tournament shares those rules and
+   * its NPCs stay neutral.
+   */
+  randomNatures: boolean;
 }
 
 export interface SavedCustomBattle {
@@ -55,7 +61,7 @@ export function defaultOpponentRules(): RandomOpponentRules {
 }
 
 export function defaultCustomBattleConfig(): CustomBattleConfig {
-  return { ...defaultOpponentRules(), mode: 'random', team: [], avatarId: null };
+  return { ...defaultOpponentRules(), mode: 'random', team: [], avatarId: null, randomNatures: false };
 }
 
 /**

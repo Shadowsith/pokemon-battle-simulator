@@ -11,6 +11,7 @@ import {
   sanitizeTeam
 } from '../models/team.model';
 import { knownItemId } from '../models/item.model';
+import { NatureId, knownNatureId } from '../models/nature.model';
 import { germanSpeciesName } from '../models/species-names.de';
 
 const TEAMS_KEY = 'pbs.teams';
@@ -220,6 +221,20 @@ export class TeamService {
   setItem(teamId: string, pokeIndex: number, itemId: string | null): void {
     this.updatePokemon(teamId, (pk) =>
       pk.map((p, i) => (i === pokeIndex ? { ...p, item: knownItemId(itemId) } : p))
+    );
+  }
+
+  /** Set the Pokémon at `pokeIndex`'s nature (null / unknown → the neutral default). */
+  setNature(teamId: string, pokeIndex: number, nature: NatureId | null): void {
+    this.updatePokemon(teamId, (pk) =>
+      pk.map((p, i) => {
+        if (i !== pokeIndex) return p;
+        const next = { ...p };
+        const n = knownNatureId(nature);
+        if (n) next.nature = n;
+        else delete next.nature;
+        return next;
+      })
     );
   }
 

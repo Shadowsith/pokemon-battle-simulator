@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Dex, StatsTable } from '@pkmn/sim';
 import { BattlePokemon } from '../models/pokemon.model';
+import { BattleStatId, NatureId, applyNature } from '../models/nature.model';
 import { Move } from '../models/move.model';
 import { accuracyStageMultiplier, stageMultiplier } from './stat-change.service';
 import { accuracyMult, speedMult } from '../battle/item-effects';
@@ -38,12 +39,16 @@ export interface DamageMods {
 }
 
 /**
- * Standard Pokémon stat formula (neutral nature, no EVs, max IVs) - identical to
- * @pkmn/sim's own `spreadModify`, so a level-100 result matches the simulator.
+ * Standard Pokémon stat formula (no EVs, max IVs) - identical to @pkmn/sim's
+ * own `spreadModify` for a neutral nature, so a level-100 result matches the
+ * simulator. Non-HP stats then get the nature modifier applied
+ * (`floor(floor(stat × 110) / 100)` / `× 90`, same as @pkmn/sim's
+ * `Battle.statModify`); HP is never nature-affected.
  */
-function calcStat(base: number, isHp: boolean): number {
+function calcStat(base: number, isHp: boolean, nature?: NatureId, statId?: BattleStatId): number {
   const core = Math.floor(((2 * base + NEUTRAL_IV + Math.floor(NEUTRAL_EV / 4)) * LEVEL) / 100);
-  return isHp ? core + LEVEL + 10 : core + 5;
+  const stat = isHp ? core + LEVEL + 10 : core + 5;
+  return isHp || !statId ? stat : applyNature(stat, nature, statId);
 }
 
 /**
@@ -74,17 +79,21 @@ export class DamageCalcService {
     return species ? calcStat(species.baseStats['hp'], true) : 100;
   }
 
-  /** A species' full battle stat line at {@link level} (atk/def/spa/spd/spe + hp). */
-  statLine(dexId: number): StatsTable | null {
+  /**
+   * A species' full battle stat line at {@link level} (atk/def/spa/spd/spe + hp),
+   * nature-adjusted (31 IVs, 0 EVs). HP is never nature-affected. Callers that
+   * don't know a nature stay neutral.
+   */
+  statLine(dexId: number, nature?: NatureId): StatsTable | null {
     const species = this.lookupSpecies(dexId);
     if (!species) return null;
     return {
       hp: calcStat(species.baseStats['hp'], true),
-      atk: calcStat(species.baseStats['atk'], false),
-      def: calcStat(species.baseStats['def'], false),
-      spa: calcStat(species.baseStats['spa'], false),
-      spd: calcStat(species.baseStats['spd'], false),
-      spe: calcStat(species.baseStats['spe'], false)
+      atk: calcStat(species.baseStats['atk'], false, nature, 'atk'),
+      def: calcStat(species.baseStats['def'], false, nature, 'def'),
+      spa: calcStat(species.baseStats['spa'], false, nature, 'spa'),
+      spd: calcStat(species.baseStats['spd'], false, nature, 'spd'),
+      spe: calcStat(species.baseStats['spe'], false, nature, 'spe')
     };
   }
 
@@ -186,7 +195,10 @@ export class DamageCalcService {
   effectiveSpeed(mon: BattlePokemon): number {
     const species = this.lookupSpecies(mon.dexId);
     if (!species) return 0;
-    let spe = calcStat(species.baseStats['spe'], false) * stageMultiplier(mon.boosts.spe) * speedMult(mon);
+    let spe =
+      calcStat(species.baseStats['spe'], false, mon.nature, 'spe') *
+      stageMultiplier(mon.boosts.spe) *
+      speedMult(mon);
     if (mon.status.major === 'par') spe *= 0.5;
     return spe;
   }
@@ -211,11 +223,11 @@ export class DamageCalcService {
     const atkKey = isPhysical ? 'atk' : 'spa';
     const defKey = isPhysical ? 'def' : 'spd';
     const attackStat =
-      calcStat(attackerSpecies.baseStats[atkKey], false) *
+      calcStat(attackerSpecies.baseStats[atkKey], false, attacker.nature, atkKey) *
       stageMultiplier(attacker.boosts[atkKey]) *
       (mods.atkStatMult ?? 1);
     const defenseStat =
-      calcStat(defenderSpecies.baseStats[defKey], false) *
+      calcStat(defenderSpecies.baseStats[defKey], false, defender.nature, defKey) *
       stageMultiplier(defender.boosts[defKey]) *
       (mods.defStatMult ?? 1);
 
@@ -310,8 +322,8 @@ export class DamageCalcService {
   confusionSelfDamage(mon: BattlePokemon, rng: Rng = Math.random): number {
     const species = this.lookupSpecies(mon.dexId);
     if (!species) return Math.max(1, Math.round(mon.maxHp * 0.1));
-    const atk = calcStat(species.baseStats['atk'], false);
-    const def = calcStat(species.baseStats['def'], false);
+    const atk = calcStat(species.baseStats['atk'], false, mon.nature, 'atk');
+    const def = calcStat(species.baseStats['def'], false, mon.nature, 'def');
     const randomFactor = damageRoll(rng);
     const raw = (((2 * LEVEL) / 5 + 2) * 40 * (atk / def)) / 50 + 2;
     return Math.max(1, Math.floor(raw * randomFactor));

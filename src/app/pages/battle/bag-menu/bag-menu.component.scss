@@ -1,0 +1,113 @@
+.bag {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pocket-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.pocket-tab {
+  padding: 6px 2px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 8px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &.empty {
+    color: var(--app-muted);
+    font-weight: 400;
+  }
+
+  &.selected {
+    background: var(--app-accent);
+    border-color: var(--app-accent);
+    color: var(--app-accent-contrast);
+  }
+}
+
+.bag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Wide screens: two columns, like the party list. */
+@media (min-width: 640px) {
+  .bag-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
+}
+
+.bag-entry {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 8px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+
+  &:hover:not(:disabled) {
+    background: var(--app-surface-alt);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.bag-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bag-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bag-desc {
+  font-size: 11px;
+  color: var(--app-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bag-count {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bag-empty {
+  margin: 8px 0;
+  font-size: 13px;
+  color: var(--app-muted);
+  text-align: center;
+}
+
+.back-btn {
+  --min-height: 44px;
+  --border-radius: 8px;
+  font-weight: 600;
+}

@@ -1,0 +1,37 @@
+<div class="bag">
+  <div class="pocket-tabs" role="tablist">
+    @for (p of pockets; track p) {
+      <button
+        type="button"
+        role="tab"
+        class="pocket-tab"
+        [class.selected]="p === pocket()"
+        [class.empty]="!pocketCount(p)"
+        [attr.aria-selected]="p === pocket()"
+        (click)="choose(p)"
+      >
+        {{ 'bag.pocket.' + p | translate }}
+      </button>
+    }
+  </div>
+
+  <div class="bag-list">
+    @for (e of entries(); track e.item.id) {
+      <button type="button" class="bag-entry" [disabled]="disabled()" (click)="pick.emit(e.item.id)">
+        <app-item-icon [itemId]="e.item.id" [size]="28" />
+        <span class="bag-text">
+          <span class="bag-name">{{ 'bag.item.' + e.item.id + '.name' | translate }}</span>
+          <span class="bag-desc">{{ 'bag.item.' + e.item.id + '.desc' | translate }}</span>
+        </span>
+        <span class="bag-count">×{{ e.count }}</span>
+      </button>
+    } @empty {
+      <p class="bag-empty">{{ 'bag.pocketEmpty' | translate }}</p>
+    }
+  </div>
+
+  <ion-button fill="clear" expand="block" class="back-btn" (click)="back.emit()">
+    <ion-icon slot="start" name="arrow-back" />
+    {{ 'common.back' | translate }}
+  </ion-button>
+</div>

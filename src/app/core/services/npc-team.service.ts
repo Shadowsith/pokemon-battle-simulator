@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { MOVE_LIBRARY, Move } from '../models/move.model';
+import { DEFAULT_NATURE, NatureId, randomNature } from '../models/nature.model';
 import { MoveInfo, SpeciesInfo } from '../models/team.model';
 import { DamageCalcService } from './damage-calc.service';
 import { DexDataService } from './dex-data.service';
@@ -16,6 +17,8 @@ export interface NpcPokemon {
   moves: Move[];
   /** Held item id (item.model.ts), or null. */
   item: string | null;
+  /** Nature id; the neutral default unless rolled with {@link NpcTeamOptions.randomNatures}. */
+  nature: NatureId;
 }
 
 /** Primary-type constraints for a constrained roll (Custom Battle mode). */
@@ -45,6 +48,8 @@ export interface NpcTeamOptions {
   minDamaging?: number;
   /** Give Evolith (Eviolite) to a Pokémon that can still evolve, once per team. */
   preferEviolite?: boolean;
+  /** Roll a random nature per Pokémon (default false = the neutral default). */
+  randomNatures?: boolean;
 }
 
 const MOVES_PER_NPC = 5;
@@ -142,7 +147,8 @@ export class NpcTeamService {
           ? 'eviolite'
           : pickNpcItem({ types: s.types, stats: this.damageCalc.statLine(s.num), moves }, taken);
       if (s.legendary) legendaryCount++;
-      team.push({ dexId: s.num, name: this.gn.species(s.num, s.name), types: s.types, moves, item });
+      const nature = opts.randomNatures ? randomNature() : DEFAULT_NATURE;
+      team.push({ dexId: s.num, name: this.gn.species(s.num, s.name), types: s.types, moves, item, nature });
       usedTypes.add(primaryType(s));
       return true;
     };

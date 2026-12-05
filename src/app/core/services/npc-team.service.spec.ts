@@ -5,6 +5,7 @@ import {
   TranslateNoOpLoader,
 } from '@ngx-translate/core';
 import type { MoveInfo, SpeciesInfo } from '../models/team.model';
+import { NATURE_IDS } from '../models/nature.model';
 import { DexDataService } from './dex-data.service';
 import { NpcTeamService } from './npc-team.service';
 
@@ -104,5 +105,15 @@ describe('NpcTeamService cup options', () => {
   it('keeps the plain roll unchanged without cup options', async () => {
     const team = await svc.generate(6);
     expect(team.every((m) => SPECIES.find((s) => s.num === m.dexId)?.fullyEvolved)).toBe(true);
+  });
+
+  it('gives every NPC the neutral nature unless randomNatures is on', async () => {
+    const plain = await svc.generate(4);
+    expect(plain.length).toBeGreaterThan(0);
+    expect(plain.every((m) => m.nature === 'serious')).toBe(true);
+
+    const rolled = await svc.generate(6, { randomNatures: true });
+    expect(rolled.length).toBeGreaterThan(0);
+    for (const m of rolled) expect(NATURE_IDS).toContain(m.nature);
   });
 });

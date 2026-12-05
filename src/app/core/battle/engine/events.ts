@@ -2,6 +2,7 @@ import { BattleFormat, Side, Slot, SlotPos, slotKey } from '../battle-format';
 import { BattleBackground } from '../battle-background';
 import { LogLine } from '../log-line';
 import { BattlePokemon } from '../../models/pokemon.model';
+import { NatureId } from '../../models/nature.model';
 import { TeamPokemon } from '../../models/team.model';
 import type { RunCarry } from '../../services/trainer-run.service';
 import { BattlePhase } from './types';
@@ -148,13 +149,15 @@ export function isOneVsOneMode(mode: MultiplayerMode): boolean {
 /** Pokémon each player brings into a multi battle (coop, 2 vs 2), as in the games. */
 export const MULTI_TEAM_SIZE = 3;
 
-/** One NPC party member on the wire: species, moves (showdown ids) and item. */
+/** One NPC party member on the wire: species, moves (showdown ids), item and nature. */
 export interface NpcMon {
   speciesNum: number;
   name: string;
   types: string[];
   moves: string[];
   item: string | null;
+  /** Nature id; absent on old hosts = the neutral default. */
+  nature?: NatureId;
 }
 
 /** Coop: the NPC trainer both players fight (rolled by the host, or a coop run's authored trainer). */
