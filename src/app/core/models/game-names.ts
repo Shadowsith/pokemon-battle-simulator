@@ -5,6 +5,8 @@ import { MOVE_LIBRARY } from './move.model';
 import { MOVE_NAMES_EN } from './move-names.en';
 import { heldItem } from './item.model';
 import { ITEM_DESCS_EN, ITEM_NAMES_EN } from './item-names.en';
+import { abilityInfo } from './ability.model';
+import { germanAbilityDesc, germanAbilityName } from './ability-names.de';
 
 /** German move names keyed by canonical showdown id (MOVE_LIBRARY carries them). */
 const MOVE_NAMES_DE = new Map(MOVE_LIBRARY.map((m) => [m.showdownId, m.name] as const));
@@ -45,4 +47,21 @@ export function moveNameVariants(showdownId: string, fallback?: string): [string
     MOVE_NAMES_DE.get(showdownId) ?? fallback ?? showdownId,
     MOVE_NAMES_EN[showdownId] ?? fallback ?? showdownId,
   ];
+}
+
+/** Display name of an ability by @pkmn/sim id (German table; English from @pkmn/sim). */
+export function abilityNameFor(id: string, lang: Language, fallback?: string): string {
+  if (lang === 'en') return abilityInfo(id)?.name ?? fallback ?? id;
+  return germanAbilityName(id, fallback);
+}
+
+/** One-line display description of an ability by id. */
+export function abilityDescFor(id: string, lang: Language, fallback?: string): string {
+  if (lang === 'en') return abilityInfo(id)?.shortDesc ?? fallback ?? '';
+  return germanAbilityDesc(id, fallback);
+}
+
+/** Both language variants of an ability name, for searching regardless of UI language. */
+export function abilityNameVariants(id: string, fallback?: string): [string, string] {
+  return [germanAbilityName(id, fallback), abilityInfo(id)?.name ?? fallback ?? id];
 }

@@ -847,3 +847,10 @@ app-trainer-panel {
   margin-left: -2px;
   transform: scale(0.8);
 }
+
+.hud-ability {
+  margin-left: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--app-muted);
+}

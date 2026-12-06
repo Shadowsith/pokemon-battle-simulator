@@ -12,6 +12,7 @@ import {
 } from '../models/team.model';
 import { knownItemId } from '../models/item.model';
 import { NatureId, knownNatureId } from '../models/nature.model';
+import { AbilityId, knownAbilityId } from '../models/ability.model';
 import { germanSpeciesName } from '../models/species-names.de';
 
 const TEAMS_KEY = 'pbs.teams';
@@ -233,6 +234,20 @@ export class TeamService {
         const n = knownNatureId(nature);
         if (n) next.nature = n;
         else delete next.nature;
+        return next;
+      })
+    );
+  }
+
+  /** Set the Pokémon at `pokeIndex`'s ability (null / not one of the species' slots → slot-1 default). */
+  setAbility(teamId: string, pokeIndex: number, ability: AbilityId | null): void {
+    this.updatePokemon(teamId, (pk) =>
+      pk.map((p, i) => {
+        if (i !== pokeIndex) return p;
+        const next = { ...p };
+        const a = knownAbilityId(ability, p.speciesId);
+        if (a) next.ability = a;
+        else delete next.ability;
         return next;
       })
     );

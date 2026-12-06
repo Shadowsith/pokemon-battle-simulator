@@ -20,6 +20,7 @@ export class LogTextService {
     move: (id, fallback) => this.gn.move(id, fallback),
     // Bag items aren't in the held-item tables; their names are i18n keys.
     item: (id) => (bagItem(id) ? this.lang.t(`bag.item.${id}.name`) : this.gn.item(id)),
+    ability: (id) => this.gn.ability(id),
   };
 
   render(line: LogLine | null): string {

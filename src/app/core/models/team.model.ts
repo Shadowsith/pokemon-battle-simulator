@@ -1,6 +1,7 @@
 import { germanSpeciesName } from './species-names.de';
 import { knownItemId } from './item.model';
 import { NatureId, knownNatureId } from './nature.model';
+import { AbilityId, knownAbilityId } from './ability.model';
 
 export const MAX_TEAM_SIZE = 6;
 export const MOVES_PER_POKEMON = 4;
@@ -16,6 +17,8 @@ export interface TeamPokemon {
   item?: string | null;
   /** Nature id (nature.model.ts); missing = the neutral default. */
   nature?: NatureId;
+  /** Ability id (ability.model.ts); missing = the species' slot-1 default. */
+  ability?: AbilityId;
 }
 
 /** A named, saved team. The player can keep several and pick one as active. */
@@ -59,13 +62,15 @@ export function sanitizeMon(p: unknown): TeamPokemon | null {
   const m = p as Record<string, unknown>;
   if (typeof m['speciesId'] !== 'string' || typeof m['speciesNum'] !== 'number') return null;
   const num = m['speciesNum'] as number;
+  const speciesId = m['speciesId'] as string;
   const nature = knownNatureId(m['nature']);
+  const ability = knownAbilityId(m['ability'], speciesId);
   return {
     speciesNum: num,
-    speciesId: m['speciesId'] as string,
+    speciesId,
     name: germanSpeciesName(
       num,
-      typeof m['name'] === 'string' ? (m['name'] as string) : (m['speciesId'] as string)
+      typeof m['name'] === 'string' ? (m['name'] as string) : speciesId
     ),
     types: Array.isArray(m['types']) ? (m['types'] as string[]) : [],
     moves: Array.isArray(m['moves'])
@@ -74,7 +79,8 @@ export function sanitizeMon(p: unknown): TeamPokemon | null {
           .slice(0, MOVES_PER_POKEMON)
       : [],
     item: knownItemId(m['item']),
-    ...(nature ? { nature } : {})
+    ...(nature ? { nature } : {}),
+    ...(ability ? { ability } : {})
   };
 }
 

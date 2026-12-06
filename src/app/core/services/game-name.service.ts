@@ -1,5 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import {
+  abilityDescFor,
+  abilityNameFor,
+  abilityNameVariants,
   itemDescFor,
   itemNameFor,
   moveNameFor,
@@ -47,5 +50,20 @@ export class GameNameService {
   /** Both language variants of a move name (for search boxes). */
   moveVariants(showdownId: string, fallback?: string): [string, string] {
     return moveNameVariants(showdownId, fallback);
+  }
+
+  /** Display name of an ability by @pkmn/sim id. */
+  ability(id: string, fallback?: string): string {
+    return abilityNameFor(id, this.lang.current(), fallback);
+  }
+
+  /** One-line display description of an ability by id. */
+  abilityDesc(id: string): string {
+    return abilityDescFor(id, this.lang.current());
+  }
+
+  /** Both language variants of an ability name (for search boxes). */
+  abilityVariants(id: string, fallback?: string): [string, string] {
+    return abilityNameVariants(id, fallback);
   }
 }

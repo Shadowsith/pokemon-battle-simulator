@@ -28,6 +28,7 @@ const deps = (dict: Record<string, string>, names: Record<string, string>): LogT
   species: (num, fallback) => names[`#${num}`] ?? fallback ?? `#${num}`,
   move: (id, fallback) => names[id] ?? fallback ?? id,
   item: (id) => names[id] ?? id,
+  ability: (id) => names[id] ?? id,
 });
 const german = deps(DE, { '#6': 'Glurak', '#18': 'Tauboss', '#3': 'Bisaflor', flamethrower: 'Flammenwurf' });
 const english = deps(EN, { '#6': 'Charizard', flamethrower: 'Flamethrower' });

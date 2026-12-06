@@ -130,6 +130,11 @@
                 @if (v.mon.item && (v.slot.side === 'player' || v.mon.itemRevealed)) {
                   <app-item-icon class="hud-item" [itemId]="v.mon.item" />
                 }
+                @if (v.mon.ability && (v.slot.side === 'player' || v.mon.abilityRevealed)) {
+                  <span class="hud-ability" [title]="abilityDesc(v.mon.ability)">{{
+                    abilityName(v.mon.ability)
+                  }}</span>
+                }
                 @if (v.mon.status.major; as st) {
                   <span
                     class="status-badge"
@@ -184,6 +189,11 @@
                 <span class="mon-lv">{{ 'battle.level' | translate: { level: level } }}</span>
                 @if (v.mon.item && (v.slot.side === 'player' || v.mon.itemRevealed)) {
                   <app-item-icon class="hud-item" [itemId]="v.mon.item" />
+                }
+                @if (v.mon.ability && (v.slot.side === 'player' || v.mon.abilityRevealed)) {
+                  <span class="hud-ability" [title]="abilityDesc(v.mon.ability)">{{
+                    abilityName(v.mon.ability)
+                  }}</span>
                 }
                 @if (v.mon.status.major; as st) {
                   <span

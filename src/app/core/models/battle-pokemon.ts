@@ -1,6 +1,7 @@
 import { BattlePokemon, freshBoosts, freshStatus } from './pokemon.model';
 import { germanSpeciesName } from './species-names.de';
 import type { NatureId } from './nature.model';
+import { AbilityId, defaultAbilityByDex } from './ability.model';
 
 /** The fields any team-source entry (TeamPokemon, EliteFourMon) shares. */
 export interface SpeciesSlot {
@@ -10,6 +11,8 @@ export interface SpeciesSlot {
   item?: string | null;
   /** Nature id (nature.model.ts); missing = the neutral default. */
   nature?: NatureId;
+  /** Ability id (ability.model.ts); missing = the species' slot-1 default. */
+  ability?: AbilityId;
 }
 
 /**
@@ -35,6 +38,9 @@ export function toBattlePokemon(
     status: freshStatus(),
     item: slot.item ?? null,
     itemRevealed: false,
+    // Every battle Pokémon has an ability; an unset choice means slot 1.
+    ability: slot.ability ?? defaultAbilityByDex(slot.speciesNum),
+    abilityRevealed: false,
     ...(slot.nature ? { nature: slot.nature } : {}),
     boosts: freshBoosts()
   };

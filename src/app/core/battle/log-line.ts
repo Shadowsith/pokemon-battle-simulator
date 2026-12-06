@@ -11,7 +11,8 @@
 export type LogRef =
   | { species: number; name?: string }
   | { move: string; name?: string }
-  | { item: string };
+  | { item: string }
+  | { ability: string };
 
 /** Parameter values: plain text / numbers, game names, nested lines, or a list ("A und B"). */
 export type LogParam = string | number | LogRef | LogLine | { list: LogParam[] };
@@ -39,6 +40,11 @@ export function itemRef(id: string): LogRef {
   return { item: id };
 }
 
+/** The viewer-localized name of an ability. */
+export function abilityRef(id: string): LogRef {
+  return { ability: id };
+}
+
 /** Several lines shown together, separated by a space (nulls are skipped). */
 export function joinLines(...lines: (LogLine | null | undefined)[]): LogLine | null {
   const parts = lines.filter((l): l is LogLine => !!l);
@@ -52,6 +58,7 @@ export interface LogTextDeps {
   species: (num: number, fallback?: string) => string;
   move: (id: string, fallback?: string) => string;
   item: (id: string) => string;
+  ability: (id: string) => string;
 }
 
 /** Turn a line into text in the viewer's language. */
@@ -70,5 +77,6 @@ function renderParam(p: LogParam, deps: LogTextDeps): string | number {
   if ('species' in p) return deps.species(p.species, p.name);
   if ('move' in p) return deps.move(p.move, p.name);
   if ('item' in p) return deps.item(p.item);
+  if ('ability' in p) return deps.ability(p.ability);
   return renderLog(p, deps);
 }

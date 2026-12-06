@@ -95,6 +95,9 @@
       "spe": "Init."
     }
   },
+  "abilities": {
+    "label": "Fähigkeit"
+  },
   "status": {
     "brn": "Verbrennung",
     "psn": "Vergiftung",
@@ -756,7 +759,21 @@
         "ppAll": "Die AP aller Attacken von {{name}} wurden aufgefüllt.",
         "boosted": "{{name}}s {{stat}} steigt!",
         "noEffect": "Es hätte keine Wirkung."
+      },
+      "ability": {
+        "weather": "{{name}}s {{ability}} ruft {{weather}} hervor!",
+        "statDrop": "{{name}}s {{ability}} senkt {{stat}} von {{target}}!",
+        "immune": "{{move}} zeigt bei {{name}} keine Wirkung - {{ability}}!",
+        "absorb": "{{name}}s {{ability}} absorbiert {{move}} und regeneriert KP!",
+        "heal": "{{name}}s {{ability}} stellt KP wieder her!",
+        "hurt": "{{name}}s {{ability}} verliert KP!"
       }
+    },
+    "weatherName": {
+      "sun": "Sonnenschein",
+      "rain": "Regen",
+      "sand": "Sandsturm",
+      "hail": "Hagel"
     },
     "hpLine": "{{cur}} / {{max}} KP",
     "commandPrompt": "{{name}} ist am Zug",

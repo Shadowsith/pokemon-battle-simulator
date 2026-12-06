@@ -12,6 +12,10 @@ import {
   slotKey,
 } from '../../battle-format';
 import {
+  abilityDefenseMods,
+  abilityOffenseMods,
+} from '../../ability-effects';
+import {
   balloonPops,
   critItemBonus,
   defenseMods,
@@ -30,7 +34,7 @@ import { hitSubstitute } from '../../substitute';
 import { moveSetsWeather } from '../../weather';
 import { damageRoll } from '../../../services/damage-calc.service';
 import { chargeMessage } from '../battle-messages';
-import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../log-line';
+import { L, LogLine, abilityRef, itemRef, joinLines, monRef, moveRef } from '../../log-line';
 import { SupportMoveResolver } from './support-moves';
 import { HitContext, HitResult } from './resolver-base';
 
@@ -238,6 +242,32 @@ export class MoveResolver extends SupportMoveResolver {
         await this.presenter.wait(750);
         continue;
       }
+      // Ability-granted immunity (Levitate, Volt Absorb …): the hit lands nowhere.
+      const aim = abilityDefenseMods(tm, move, this.damageCalc.effectiveness(move, tm));
+      if (aim.immune && tm.ability) {
+        s.patchSlot(t, { abilityRevealed: true });
+        await this.presenter.wait(500);
+        if (aim.absorb) {
+          s.applyHp(t, Math.max(1, Math.floor(tm.maxHp / 4)));
+          s.log.set(
+            L('battle.log.ability.absorb', {
+              name: monRef(tm),
+              ability: abilityRef(tm.ability),
+              move: moveRef(move),
+            }),
+          );
+        } else {
+          s.log.set(
+            L('battle.log.ability.immune', {
+              name: monRef(tm),
+              ability: abilityRef(tm.ability),
+              move: moveRef(move),
+            }),
+          );
+        }
+        await this.presenter.wait(750);
+        continue;
+      }
       if (!this.damageCalc.rollHit(move, me(), tm, s.rng, s.weather()?.kind ?? null)) {
         await this.presenter.wait(480);
         await this.presenter.dodge(t);
@@ -440,7 +470,9 @@ export class MoveResolver extends SupportMoveResolver {
     }
     const eff = this.damageCalc.effectiveness(move, defender);
     const om = offenseMods(me(), move, eff);
+    const am = abilityOffenseMods(me(), move, eff);
     const dm = defenseMods(defender, move, eff);
+    const adm = abilityDefenseMods(defender, move, eff);
     // Critical hit roll (Gen 7/8 rates), per target, before the damage roll;
     // only damaging moves that aren't resisted into immunity roll at all.
     // Focus Energy adds 2 crit stages (Gen 6+), Scope Lens / Razor Claw 1 each.
@@ -452,10 +484,10 @@ export class MoveResolver extends SupportMoveResolver {
     const raw = this.damageCalc.calculateDamage(me(), defender, move, {
       spread: ctx.spread,
       helpingHand: ctx.helped,
-      powerMult: om.powerMult,
-      atkStatMult: om.atkStatMult,
-      defStatMult: dm.defStatMult,
-      finalMult: om.finalMult * dm.finalMult,
+      powerMult: om.powerMult * am.powerMult,
+      atkStatMult: om.atkStatMult * am.atkStatMult,
+      defStatMult: dm.defStatMult * adm.defStatMult,
+      finalMult: om.finalMult * dm.finalMult * adm.finalMult,
       crit,
       weather: s.weather()?.kind ?? null,
     }, damageRoll(s.rng));

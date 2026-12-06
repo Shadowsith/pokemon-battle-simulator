@@ -16,7 +16,8 @@
   max-height: 80vh;
   display: flex;
   flex-direction: column;
-  background: #fff;
+  background: var(--app-surface);
+  color: var(--app-text);
   border-radius: 16px 16px 0 0;
   overflow: hidden;
 }
@@ -25,16 +26,22 @@
   display: flex;
   gap: 8px;
   padding: 12px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--app-border);
 }
 
 .picker-search {
+  color: var(--app-text);
   flex: 1;
   padding: 9px 12px;
-  border: 1px solid #d6d6d6;
+  border: 1px solid var(--app-border-strong);
   border-radius: 8px;
   font: inherit;
   font-size: 14px;
+  background: var(--app-surface);
+
+  &::placeholder {
+    color: var(--app-muted);
+  }
 }
 
 .picker-close {
@@ -52,25 +59,25 @@
   display: flex;
   gap: 6px;
   padding: 8px 12px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--app-border);
   overflow-x: auto;
 
   .tab {
     flex: none;
     padding: 5px 11px;
-    border: 1px solid #d6d6d6;
+    border: 1px solid var(--app-border-strong);
     border-radius: 999px;
-    background: #fff;
+    background: var(--app-surface);
     font: inherit;
     font-size: 12px;
     font-weight: 600;
-    color: #555;
+    color: var(--app-muted);
     cursor: pointer;
 
     &.on {
-      background: #3c6cb4;
-      border-color: #3c6cb4;
-      color: #fff;
+      background: var(--app-accent);
+      border-color: var(--app-accent);
+      color: var(--app-accent-contrast);
     }
   }
 }
@@ -81,6 +88,7 @@
 }
 
 .pick-row {
+  color: var(--app-text);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -94,11 +102,11 @@
   text-align: left;
 
   &:hover {
-    background: #f2f5fa;
+    background: var(--app-surface-alt);
   }
 
   &.current {
-    background: #eef3fb;
+    background: var(--app-accent-soft);
   }
 
   &.clear {
@@ -120,18 +128,18 @@
 
 .pick-sub {
   font-size: 11px;
-  color: #777;
+  color: var(--app-muted);
 }
 
 .pick-tag {
   font-size: 10px;
-  color: #4a6da8;
+  color: var(--app-accent-text);
   font-weight: 700;
 }
 
 .picker-empty {
   padding: 20px;
   text-align: center;
-  color: #999;
+  color: var(--app-muted);
   font-size: 13px;
 }

@@ -48,6 +48,10 @@ export class SearchSelectComponent {
   readonly value = input<string | null>(null);
   /** Placeholder text; defaults to the translated "Search …". */
   readonly placeholder = input<string | null>(null);
+  /** Wider dropdown, not limited to the input's width (long hints need room). */
+  readonly wide = input(false);
+  /** Show each option's hint below its label instead of beside it. */
+  readonly hintBelow = input(false);
   readonly selected = output<string>();
 
   readonly query = signal('');

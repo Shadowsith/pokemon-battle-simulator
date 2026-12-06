@@ -26,6 +26,8 @@ import { TeamService } from '../../core/services/team.service';
 import { CustomBattleService } from '../../core/services/custom-battle.service';
 import { heldItem, knownItemId } from '../../core/models/item.model';
 import type { NatureId } from '../../core/models/nature.model';
+import { AbilityId, speciesAbilities } from '../../core/models/ability.model';
+import { AbilitySelectComponent } from '../../shared/ability-select/ability-select.component';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { ItemPickerComponent } from '../../shared/item-picker/item-picker.component';
 import { NatureSelectComponent } from '../../shared/nature-select/nature-select.component';
@@ -48,6 +50,7 @@ type Picker = { kind: 'species' } | { kind: 'move'; pokeIndex: number; slot: num
     ItemIconComponent,
     ItemPickerComponent,
     NatureSelectComponent,
+    AbilitySelectComponent,
     OpponentRulesComponent,
     ItemRulesComponent,
   ],
@@ -210,6 +213,7 @@ export class CustomBattlePage {
         moves: [...p.moves],
         item: p.item ?? null,
         ...(p.nature ? { nature: p.nature } : {}),
+        ...(p.ability ? { ability: p.ability } : {}),
       })),
     }));
   }
@@ -290,6 +294,19 @@ export class CustomBattlePage {
       ...c,
       team: c.team.map((mon, i) => (i === index ? { ...mon, nature } : mon)),
     }));
+  }
+
+  /** Set the opponent slot's ability (the slot-1 default when cleared). */
+  setAbility(index: number, ability: AbilityId): void {
+    this.patch((c) => ({
+      ...c,
+      team: c.team.map((mon, i) => (i === index ? { ...mon, ability } : mon)),
+    }));
+  }
+
+  /** True when the species has more than one selectable ability (then the picker is shown). */
+  hasAbilityChoice(mon: { speciesId: string }): boolean {
+    return speciesAbilities(mon.speciesId).length > 1;
   }
 
   removeMon(index: number): void {

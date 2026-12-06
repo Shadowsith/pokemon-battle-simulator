@@ -1,5 +1,6 @@
 import { Move } from '../../../models/move.model';
 import { Slot, livingFoes, positions, resolveTargets, slotKey } from '../../battle-format';
+import { abilityDefenseMods } from '../../ability-effects';
 import { critItemBonus, defenseMods, focusSashCap } from '../../item-effects';
 import { bellyDrumCost, canBellyDrum } from '../../belly-drum';
 import { NON_GHOST_CURSE, castsGhostCurse, curseCost } from '../../curse';
@@ -92,9 +93,10 @@ export class SpecialMoveResolver extends ResolverBase {
     await this.presenter.playMove(move, t, t, 'release');
 
     const dm = defenseMods(defender, move, eff);
+    const adm = abilityDefenseMods(defender, move, eff);
     const raw = this.damageCalc.calculateDamage(attacker, defender, move, {
-      defStatMult: dm.defStatMult,
-      finalMult: dm.finalMult,
+      defStatMult: dm.defStatMult * adm.defStatMult,
+      finalMult: dm.finalMult * adm.finalMult,
       crit,
       weather,
     }, damageRoll(s.rng));

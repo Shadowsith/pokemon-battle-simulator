@@ -856,6 +856,16 @@ export class BattlePage implements OnInit, OnDestroy {
     return Math.round((pokemon.currentHp / pokemon.maxHp) * 100);
   }
 
+  /** Ability name in the active UI language (HUD chip). */
+  abilityName(id: string): string {
+    return this.gn.ability(id);
+  }
+
+  /** Ability description in the active UI language (HUD chip tooltip). */
+  abilityDesc(id: string): string {
+    return this.gn.abilityDesc(id);
+  }
+
   hpColor(pokemon: BattlePokemon): string {
     const pct = this.hpPercent(pokemon);
     if (pct < 25) return '#E24B4A';

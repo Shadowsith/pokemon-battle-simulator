@@ -11,11 +11,13 @@ import { RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonIcon } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
+import { AbilitySelectComponent } from '../../shared/ability-select/ability-select.component';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { ItemPickerComponent } from '../../shared/item-picker/item-picker.component';
 import { NatureSelectComponent } from '../../shared/nature-select/nature-select.component';
 import { heldItem } from '../../core/models/item.model';
 import type { NatureId } from '../../core/models/nature.model';
+import { AbilityId, speciesAbilities } from '../../core/models/ability.model';
 import { frontSpritePath, typeColor } from '../../core/models/pokemon.model';
 import {
   ImportedTeam,
@@ -59,6 +61,7 @@ interface ImportRow {
     ItemIconComponent,
     ItemPickerComponent,
     NatureSelectComponent,
+    AbilitySelectComponent,
   ],
   templateUrl: './teams.page.html',
   styleUrl: './teams.page.scss',
@@ -379,6 +382,16 @@ export class TeamsPage implements OnDestroy {
   /** Set the Pokémon's nature (the neutral default when cleared). */
   setNature(index: number, nature: NatureId): void {
     this.teamService.setNature(this.tid(), index, nature);
+  }
+
+  /** Set the Pokémon's ability (the slot-1 default when cleared). */
+  setAbility(index: number, ability: AbilityId): void {
+    this.teamService.setAbility(this.tid(), index, ability);
+  }
+
+  /** True when the species has more than one selectable ability (then the picker is shown). */
+  hasAbilityChoice(mon: { speciesId: string }): boolean {
+    return speciesAbilities(mon.speciesId).length > 1;
   }
 
   removePokemon(index: number): void {

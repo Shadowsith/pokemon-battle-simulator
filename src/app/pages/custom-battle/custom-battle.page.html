@@ -149,6 +149,14 @@
                 }
               </button>
               <app-nature-select class="nature-slot" [value]="mon.nature" (selected)="setNature(i, $event)" />
+              @if (hasAbilityChoice(mon)) {
+                <app-ability-select
+                  class="ability-slot"
+                  [speciesId]="mon.speciesId"
+                  [value]="mon.ability"
+                  (selected)="setAbility(i, $event)"
+                />
+              }
             </article>
           } @else {
             <button type="button" class="mon-add" (click)="openSpeciesPicker()">

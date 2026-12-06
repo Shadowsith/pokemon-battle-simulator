@@ -5,6 +5,7 @@ import { BattleStatId, NatureId, applyNature } from '../models/nature.model';
 import { Move } from '../models/move.model';
 import { accuracyStageMultiplier, stageMultiplier } from './stat-change.service';
 import { accuracyMult, speedMult } from '../battle/item-effects';
+import { abilitySpeedMult } from '../battle/ability-effects';
 import { Rng } from '../battle/engine/rng';
 import {
   WeatherKind,
@@ -290,15 +291,17 @@ export class DamageCalcService {
 
   /**
    * Effective Speed used for turn order: base Speed stat, scaled by the Speed
-   * stage, halved while paralysed (Gen 7+ / Gen 8 mechanics — Gen 1-6 quartered).
+   * stage, halved while paralysed (Gen 7+ / Gen 8 mechanics — Gen 1-6 quartered),
+   * times the held item's and the ability's multiplier (Chlorophyll in sun …).
    */
-  effectiveSpeed(mon: BattlePokemon): number {
+  effectiveSpeed(mon: BattlePokemon, weather: WeatherKind | null = null): number {
     const species = this.lookupSpecies(mon.dexId);
     if (!species) return 0;
     let spe =
       calcStat(species.baseStats['spe'], false, mon.nature, 'spe') *
       stageMultiplier(mon.boosts.spe) *
-      speedMult(mon);
+      speedMult(mon) *
+      abilitySpeedMult(mon, weather);
     if (mon.status.major === 'par') spe *= 0.5;
     return spe;
   }

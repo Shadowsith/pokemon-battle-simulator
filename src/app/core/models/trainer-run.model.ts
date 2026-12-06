@@ -16,6 +16,8 @@ export interface RunMon {
   moves: string[];
   /** Held item id (item.model.ts). */
   item?: string | null;
+  /** Ability id (ability.model.ts); missing = the species' slot-1 default. */
+  ability?: import('./ability.model').AbilityId;
 }
 
 /** One trainer of a run, fought in list order. */

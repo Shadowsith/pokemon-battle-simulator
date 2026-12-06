@@ -37,6 +37,12 @@
   border: 1px solid var(--app-border-strong);
   border-radius: 8px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+
+  &.wide {
+    right: auto;
+    min-width: 100%;
+    width: min(420px, 92vw);
+  }
 }
 
 .search-option {
@@ -55,6 +61,12 @@
 
   &.selected .label {
     font-weight: 700;
+  }
+
+  &.hint-below {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
 
   .hint {

@@ -95,6 +95,9 @@
       "spe": "Spe"
     }
   },
+  "abilities": {
+    "label": "Ability"
+  },
   "status": {
     "brn": "Burn",
     "psn": "Poison",
@@ -756,7 +759,21 @@
         "ppAll": "All of {{name}}'s moves had their PP restored.",
         "boosted": "{{name}}'s {{stat}} rose!",
         "noEffect": "It would have no effect."
+      },
+      "ability": {
+        "weather": "{{name}}'s {{ability}} summoned {{weather}}!",
+        "statDrop": "{{name}}'s {{ability}} lowered {{target}}'s {{stat}}!",
+        "immune": "{{move}} had no effect on {{name}} - {{ability}}!",
+        "absorb": "{{name}}'s {{ability}} absorbed {{move}} and restored HP!",
+        "heal": "{{name}}'s {{ability}} restored HP!",
+        "hurt": "{{name}}'s {{ability}} lost HP!"
       }
+    },
+    "weatherName": {
+      "sun": "sunshine",
+      "rain": "rain",
+      "sand": "a sandstorm",
+      "hail": "hail"
     },
     "hpLine": "{{cur}} / {{max}} HP",
     "commandPrompt": "{{name}}'s turn",

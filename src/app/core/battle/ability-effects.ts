@@ -1,0 +1,233 @@
+import { Dex } from '@pkmn/sim';
+import type { Move } from '../models/move.model';
+import { BattlePokemon, StatKey } from '../models/pokemon.model';
+import type { AbilityId } from '../models/ability.model';
+import { WeatherKind } from './weather';
+
+/**
+ * What an ability does at each point of a move / turn (Gen 8 values). Pure
+ * functions over BattlePokemon + Move, mirroring item-effects.ts: they return
+ * multipliers, immunities, HP deltas and entry effects; the battle engine
+ * applies them and writes the log lines. A curated subset of the Gen 6
+ * ability set - an ability not listed here is inert (its name still shows).
+ */
+
+const DEX = Dex.forGen(6);
+
+/** The Pokémon's active ability id, or null. */
+export function abilityOf(mon: BattlePokemon): AbilityId | null {
+  return mon.ability ?? null;
+}
+
+function moveData(move: Move) {
+  const md = DEX.moves.get(move.showdownId);
+  return {
+    type: md?.type ?? move.type,
+    category: md?.category ?? 'Status',
+    basePower: md?.basePower ?? 0,
+    damaging: !!md?.exists && md.category !== 'Status' && md.basePower > 0,
+    contact: !!md?.flags?.['contact'],
+    flags: md?.flags ?? {},
+  };
+}
+
+// --- switch-in ------------------------------------------------------------
+
+export interface EntryAbility {
+  /** The weather the ability sets on entry (Drizzle, Drought, Sand Stream, Snow Warning). */
+  weather?: WeatherKind;
+  /** Stat-stage drop applied to every opposing active Pokémon (Intimidate). */
+  statDrop?: { stat: StatKey; delta: number };
+}
+
+/** What `mon`'s ability does when it enters the field, or null. */
+export function entryAbility(mon: BattlePokemon): EntryAbility | null {
+  switch (abilityOf(mon)) {
+    case 'drizzle':
+      return { weather: 'rain' };
+    case 'drought':
+      return { weather: 'sun' };
+    case 'sandstream':
+      return { weather: 'sand' };
+    case 'snowwarning':
+      return { weather: 'hail' };
+    case 'intimidate':
+      return { statDrop: { stat: 'atk', delta: -1 } };
+    default:
+      return null;
+  }
+}
+
+// --- damage ---------------------------------------------------------------
+
+/** The pinch abilities: ×1.5 power of their type below ⅓ max HP (Blaze, Overgrow, Torrent, Swarm). */
+const PINCH_TYPES: Record<string, string> = {
+  blaze: 'Fire',
+  overgrow: 'Grass',
+  torrent: 'Water',
+  swarm: 'Bug',
+};
+
+export interface AbilityOffenseMods {
+  /** Base power multiplier (Technician, Iron Fist, pinch abilities …). */
+  powerMult: number;
+  /** Attacking stat multiplier (Huge Power, Guts). */
+  atkStatMult: number;
+  /** Final damage multiplier (Tinted Lens). */
+  finalMult: number;
+}
+
+export function abilityOffenseMods(
+  attacker: BattlePokemon,
+  move: Move,
+  effectiveness: number,
+): AbilityOffenseMods {
+  const mods: AbilityOffenseMods = { powerMult: 1, atkStatMult: 1, finalMult: 1 };
+  const id = abilityOf(attacker);
+  if (!id) return mods;
+  const md = moveData(move);
+  if (!md.damaging) return mods;
+
+  const pinch = PINCH_TYPES[id];
+  if (pinch && md.type === pinch && attacker.currentHp <= attacker.maxHp / 3) mods.powerMult *= 1.5;
+
+  switch (id) {
+    case 'hugepower':
+    case 'purepower':
+      mods.atkStatMult *= 2;
+      break;
+    case 'guts':
+      if (attacker.status.major) mods.atkStatMult *= 1.5;
+      break;
+    case 'technician':
+      if (md.basePower > 0 && md.basePower <= 60) mods.powerMult *= 1.5;
+      break;
+    case 'ironfist':
+      if (md.flags['punch']) mods.powerMult *= 1.2;
+      break;
+    case 'strongjaw':
+      if (md.flags['bite']) mods.powerMult *= 1.5;
+      break;
+    case 'megalauncher':
+      if (md.flags['pulse']) mods.powerMult *= 1.5;
+      break;
+    case 'toughclaws':
+      if (md.contact) mods.powerMult *= 1.3;
+      break;
+    case 'tintedlens':
+      if (effectiveness < 1) mods.finalMult *= 2;
+      break;
+  }
+  return mods;
+}
+
+/** Type immunities granted by abilities (the holder's own typing doesn't matter); `absorb` heals ¼ max HP instead. */
+const ABILITY_IMMUNITIES: Record<string, { type: string; absorb: boolean }> = {
+  levitate: { type: 'Ground', absorb: false },
+  flashfire: { type: 'Fire', absorb: false },
+  voltabsorb: { type: 'Electric', absorb: true },
+  waterabsorb: { type: 'Water', absorb: true },
+  stormdrain: { type: 'Water', absorb: false },
+  lightningrod: { type: 'Electric', absorb: false },
+  motordrive: { type: 'Electric', absorb: false },
+  sapsipper: { type: 'Grass', absorb: false },
+};
+
+export interface AbilityDefenseMods {
+  /** Defending stat multiplier (Thick Fat, Marvel Scale, Fur Coat). */
+  defStatMult: number;
+  /** Final damage multiplier (Filter / Solid Rock, Multiscale). */
+  finalMult: number;
+  /** The move's type is immunized by the ability (Levitate …): the hit lands nowhere. */
+  immune: boolean;
+  /** An immunity that heals the defender for ¼ max HP instead (Volt Absorb, Water Absorb). */
+  absorb: boolean;
+}
+
+export function abilityDefenseMods(
+  defender: BattlePokemon,
+  move: Move,
+  effectiveness: number,
+): AbilityDefenseMods {
+  const mods: AbilityDefenseMods = { defStatMult: 1, finalMult: 1, immune: false, absorb: false };
+  const id = abilityOf(defender);
+  if (!id) return mods;
+  const md = moveData(move);
+  if (!md.damaging) return mods;
+
+  const imm = ABILITY_IMMUNITIES[id];
+  if (imm && md.type === imm.type) {
+    mods.immune = true;
+    mods.absorb = imm.absorb;
+  }
+
+  switch (id) {
+    case 'thickfat':
+      if (md.type === 'Fire' || md.type === 'Ice') mods.defStatMult *= 2;
+      break;
+    case 'filter':
+    case 'solidrock':
+      if (effectiveness > 1) mods.finalMult *= 0.75;
+      break;
+    case 'multiscale':
+      if (defender.currentHp === defender.maxHp) mods.finalMult *= 0.5;
+      break;
+    case 'marvelscale':
+      if (defender.status.major) mods.defStatMult *= 1.5;
+      break;
+    case 'furcoat':
+      if (md.category === 'Physical') mods.defStatMult *= 2;
+      break;
+  }
+  return mods;
+}
+
+// --- speed ----------------------------------------------------------------
+
+/** Weather-dependent Speed multiplier of an ability (Chlorophyll in sun, Swift Swim in rain, …; Gen 8: ×2). */
+export function abilitySpeedMult(mon: BattlePokemon, weather: WeatherKind | null): number {
+  const id = abilityOf(mon);
+  if (!id) return 1;
+  switch (id) {
+    case 'chlorophyll':
+      return weather === 'sun' ? 2 : 1;
+    case 'swiftswim':
+      return weather === 'rain' ? 2 : 1;
+    case 'sandrush':
+      return weather === 'sand' ? 2 : 1;
+    case 'slushrush':
+      return weather === 'hail' ? 2 : 1;
+    case 'quickfeet':
+      return mon.status.major ? 1.5 : 1;
+    default:
+      return 1;
+  }
+}
+
+// --- end of turn ----------------------------------------------------------
+
+export interface AbilityResidual {
+  /** HP delta (positive heals, negative hurts). */
+  delta: number;
+  /** Heal (Rain Dish, Dry Skin in rain, Ice Body) or hurt (Dry Skin in sun). */
+  kind: 'heal' | 'hurt';
+}
+
+/** End-of-turn HP change of an ability under `weather` (Rain Dish, Dry Skin, Ice Body), or null. */
+export function abilityResidual(mon: BattlePokemon, weather: WeatherKind | null): AbilityResidual | null {
+  if (mon.currentHp <= 0) return null;
+  const sixteenth = Math.max(1, Math.floor(mon.maxHp / 16));
+  switch (abilityOf(mon)) {
+    case 'raindish':
+      return weather === 'rain' && mon.currentHp < mon.maxHp ? { delta: sixteenth, kind: 'heal' } : null;
+    case 'icebody':
+      return weather === 'hail' && mon.currentHp < mon.maxHp ? { delta: sixteenth, kind: 'heal' } : null;
+    case 'dryskin':
+      if (weather === 'rain' && mon.currentHp < mon.maxHp)
+        return { delta: Math.max(1, Math.floor(mon.maxHp / 8)), kind: 'heal' };
+      if (weather === 'sun') return { delta: -sixteenth, kind: 'hurt' };
+      return null;
+    default:
+      return null;
+  }
+}

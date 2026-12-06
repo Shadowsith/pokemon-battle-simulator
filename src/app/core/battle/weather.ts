@@ -4,8 +4,9 @@ import type { Move } from '../models/move.model';
 /**
  * Weather on the field (Gen 8 rules): what Rain Dance / Sunny Day / Sandstorm /
  * Hail set, how it changes damage, accuracy, end-of-turn chip and healing, and
- * how long it lasts. Pure functions — no Angular, no DOM. Abilities are not
- * modelled, so only move-set weather exists (no Desolate Land & co.).
+ * how long it lasts. Pure functions — no Angular, no DOM. Move-set weather is
+ * read from @pkmn/sim here; the weather-setting abilities (Drizzle & co.) are
+ * applied by the engine via ability-effects.ts (no Desolate Land & co.).
  */
 
 /** The four weathers a move can set. */
@@ -28,7 +29,7 @@ export function moveSetsWeather(move: Pick<Move, 'showdownId'>): WeatherKind | n
     case 'hail':
       return 'hail';
     default:
-      return null; // Primordial Sea & co. come from abilities — out of scope
+      return null; // Primordial Sea & co. are ability-only weather — not modelled
   }
 }
 

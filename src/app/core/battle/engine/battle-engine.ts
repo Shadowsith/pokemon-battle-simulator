@@ -7,6 +7,7 @@ import {
   Side,
   Slot,
   SlotPos,
+  livingFoes,
   livingSlots,
   orderActions,
   positions,
@@ -16,8 +17,9 @@ import { curseDamage } from '../curse';
 import { weatherChipDamage, weatherChipImmune } from '../weather';
 import { BagItemContext, canUseOn } from '../bag-effects';
 import { bagItem } from '../../models/bag-item.model';
+import { abilityResidual, entryAbility } from '../ability-effects';
 import { residualItem } from '../item-effects';
-import { L, monRef } from '../log-line';
+import { L, abilityRef, monRef } from '../log-line';
 import { BattleState } from './battle-state';
 import { executeBagAction } from './bag-action';
 import { Command, CommandRequest, ItemOffer, SideController, isValidCommand } from './controller';
@@ -44,7 +46,7 @@ export class BattleEngine {
     private readonly controllers: Record<Side, SideController>,
     private readonly damageCalc: DamageCalcService,
     private readonly status: StatusService,
-    statChange: StatChangeService,
+    private readonly statChange: StatChangeService,
   ) {
     this.resolver = new MoveResolver(state, presenter, damageCalc, status, statChange);
   }
@@ -71,6 +73,7 @@ export class BattleEngine {
       await this.presenter.wait(150);
       this.presenter.cry(s.monAt(slot)!.dexId);
       await this.presenter.wait(oppSlots.length > 1 ? 350 : 550);
+      await this.runEntryAbilities(slot);
     }
 
     s.log.set(L('battle.log.goPlayer', { names: names(playerSlots) }));
@@ -79,6 +82,7 @@ export class BattleEngine {
       await this.presenter.wait(150);
       this.presenter.cry(s.monAt(slot)!.dexId);
       await this.presenter.wait(playerSlots.length > 1 ? 250 : 300);
+      await this.runEntryAbilities(slot);
     }
 
     await this.runTurns(true);
@@ -263,7 +267,7 @@ export class BattleEngine {
       move,
       target,
       priority: this.damageCalc.movePriority(move),
-      speed: this.damageCalc.effectiveSpeed(this.state.monAt(slot)!),
+      speed: this.damageCalc.effectiveSpeed(this.state.monAt(slot)!, this.state.weather()?.kind ?? null),
     };
   }
 
@@ -297,7 +301,7 @@ export class BattleEngine {
             kind: 'switch',
             switchTo: cmd.to,
             priority: 0,
-            speed: this.damageCalc.effectiveSpeed(s.monAt(slot)!),
+            speed: this.damageCalc.effectiveSpeed(s.monAt(slot)!, s.weather()?.kind ?? null),
           });
         } else if (cmd.kind === 'item') {
           actions.push({
@@ -383,7 +387,8 @@ export class BattleEngine {
     const s = this.state;
     const slots = [...livingSlots('player', s.field()), ...livingSlots('opponent', s.field())].sort(
       (a, b) =>
-        this.damageCalc.effectiveSpeed(s.monAt(b)!) - this.damageCalc.effectiveSpeed(s.monAt(a)!),
+        this.damageCalc.effectiveSpeed(s.monAt(b)!, s.weather()?.kind ?? null) -
+        this.damageCalc.effectiveSpeed(s.monAt(a)!, s.weather()?.kind ?? null),
     );
     for (const slot of slots) {
       const mon = s.monAt(slot);
@@ -421,6 +426,16 @@ export class BattleEngine {
         s.applyHp(slot, item.delta);
         s.patchSlot(slot, { itemRevealed: true });
         s.log.set(item.message);
+        await this.presenter.wait(800);
+      }
+      // Rain Dish / Dry Skin / Ice Body.
+      const ability = now ? abilityResidual(now, weather) : null;
+      if (ability && now?.ability) {
+        s.applyHp(slot, ability.delta);
+        s.patchSlot(slot, { abilityRevealed: true });
+        s.log.set(
+          L(`battle.log.ability.${ability.kind}`, { name: monRef(now), ability: abilityRef(now.ability) }),
+        );
         await this.presenter.wait(800);
       }
       await this.resolver.runBerryChecks([slot]);
@@ -535,6 +550,50 @@ export class BattleEngine {
     await this.presenter.wait(120);
     this.presenter.cry(mon.dexId);
     await this.presenter.wait(250);
+    await this.runEntryAbilities(slot);
+  }
+
+  /**
+   * The entering Pokémon's ability fires (Gen 8): weather setters (Drizzle …)
+   * and stat drops on the foes (Intimidate). Marks the ability as revealed.
+   */
+  private async runEntryAbilities(slot: Slot): Promise<void> {
+    const s = this.state;
+    const mon = s.monAt(slot);
+    if (!mon?.ability) return;
+    const entry = entryAbility(mon);
+    if (!entry) return;
+    s.patchSlot(slot, { abilityRevealed: true });
+    const name = monRef(mon);
+    const ability = abilityRef(mon.ability);
+    if (entry.weather && s.weather()?.kind !== entry.weather) {
+      s.setWeather(entry.weather);
+      s.log.set(
+        L('battle.log.ability.weather', {
+          name,
+          ability,
+          weather: L(`battle.weatherName.${entry.weather}`),
+        }),
+      );
+      await this.presenter.wait(800);
+    }
+    if (entry.statDrop) {
+      for (const foe of livingFoes(slot, s.field())) {
+        const fm = s.monAt(foe);
+        if (!fm) continue;
+        const res = this.statChange.apply(fm.boosts, { [entry.statDrop.stat]: entry.statDrop.delta });
+        s.patchSlot(foe, { boosts: res.boosts });
+        s.log.set(
+          L('battle.log.ability.statDrop', {
+            name,
+            ability,
+            stat: L(`stat.${entry.statDrop.stat}`),
+            target: monRef(fm),
+          }),
+        );
+        await this.presenter.wait(850);
+      }
+    }
   }
 
   /** A voluntary switch during a turn: recall the current Pokémon, send in `to`. */
