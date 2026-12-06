@@ -16,7 +16,10 @@ export interface RunMon {
   moves: string[];
   /** Held item id (item.model.ts). */
   item?: string | null;
-  /** Ability id (ability.model.ts); missing = the species' slot-1 default. */
+  /**
+   * Ability id (ability.model.ts); missing = one of the species' available
+   * ability slots is rolled with the battle rng when the fight starts.
+   */
   ability?: import('./ability.model').AbilityId;
 }
 

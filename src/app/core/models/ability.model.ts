@@ -60,6 +60,12 @@ export function defaultAbilityByDex(dexId: number): AbilityId | undefined {
   return id ? defaultAbility(id) : undefined;
 }
 
+/** The abilities a species can run by national dex number, in slot order (slot 1 first); [] for unknown species. */
+export function speciesAbilitiesByDex(dexId: number): AbilityId[] {
+  const id = speciesIdForDex(dexId);
+  return id ? speciesAbilities(id) : [];
+}
+
 /** English name + one-line description of an ability from @pkmn/sim (localized names live in ability-names.de.ts). */
 export function abilityInfo(id: AbilityId): { name: string; shortDesc: string } | null {
   const a = DEX.abilities.get(id);

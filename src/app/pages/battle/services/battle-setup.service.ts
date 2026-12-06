@@ -31,6 +31,7 @@ import { CupRunService } from '../../../core/services/cup-run.service';
 import { RunCarry, RunProgressService } from '../../../core/services/run-progress.service';
 import type { TeamPokemon } from '../../../core/models/team.model';
 import type { NatureId } from '../../../core/models/nature.model';
+import { AbilityId, speciesAbilitiesByDex } from '../../../core/models/ability.model';
 import { fallbackOpponentMoves, makeGlurak, movesByIds } from '../battle-defaults';
 import { Move } from '../../../core/models/move.model';
 import { BattleLink } from '../../../core/multiplayer/battle-link';
@@ -236,10 +237,15 @@ export class BattleSetupService {
       moves: string[];
       item?: string | null;
       nature?: NatureId;
+      ability?: AbilityId;
     }[]
   ): void {
     const s = this.state;
-    s.opponentTeam.set(mons.map((m) => toBattlePokemon(m, (d) => s.hp(d), this.nameFor)));
+    s.opponentTeam.set(
+      mons.map((m) =>
+        toBattlePokemon({ ...m, ability: m.ability ?? this.rollNpcAbility(m.speciesNum) }, (d) => s.hp(d), this.nameFor)
+      )
+    );
     s.opponentMovesets.set(mons.map((m) => this.npcMoveset(movesByIds(m.moves, this.moveNameFor))));
     s.activeOpponent.set(s.initialActive(mons.length));
   }
@@ -325,13 +331,20 @@ export class BattleSetupService {
     }
 
     if (!rolled.length) {
-      s.opponentTeam.set([makeGlurak((d) => s.hp(d), this.nameFor)]);
+      s.opponentTeam.set([{ ...makeGlurak((d) => s.hp(d), this.nameFor), ability: this.rollNpcAbility(6) }]);
       s.opponentMovesets.set([fallbackOpponentMoves(this.moveNameFor)]);
     } else {
       s.opponentTeam.set(
         rolled.map((r) =>
           toBattlePokemon(
-            { speciesNum: r.dexId, name: r.name, types: r.types, item: r.item, nature: r.nature },
+            {
+              speciesNum: r.dexId,
+              name: r.name,
+              types: r.types,
+              item: r.item,
+              nature: r.nature,
+              ability: this.rollNpcAbility(r.dexId)
+            },
             (d) => s.hp(d),
             this.nameFor
           )
@@ -349,6 +362,19 @@ export class BattleSetupService {
   /** An NPC moveset, or the fallback set when none of its moves are known. */
   private npcMoveset(moves: Move[]): Move[] {
     return moves.length ? moves : fallbackOpponentMoves(this.moveNameFor);
+  }
+
+  /**
+   * An NPC Pokémon's ability for this battle: one of the species' available
+   * ability slots (0, 1, H), rolled with the battle rng at the start of each
+   * fight. The battle rng is seeded per battle, so every device of a
+   * multiplayer battle rolls the same abilities. Unknown species → undefined
+   * (toBattlePokemon falls back to the slot-1 default).
+   */
+  private rollNpcAbility(speciesNum: number): AbilityId | undefined {
+    const abilities = speciesAbilitiesByDex(speciesNum);
+    if (!abilities.length) return undefined;
+    return abilities[Math.floor(this.state.rng() * abilities.length)];
   }
 
   private resetTeams(): void {
