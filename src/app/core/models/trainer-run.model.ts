@@ -30,6 +30,11 @@ export interface RunMember {
   name: string;
   title: string;
   team: RunMon[];
+  /**
+   * Phase B (B4): an authored bag of consumables (item id → count) the
+   * trainer starts the fight with, like a gym leader's Hypertränke.
+   */
+  bag?: Record<string, number>;
 }
 
 /** A gym leader: a run member who hands out a badge. */

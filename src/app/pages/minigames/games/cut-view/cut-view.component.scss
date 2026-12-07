@@ -1,0 +1,134 @@
+@use '../minigame-stage';
+
+.clearing {
+  @include minigame-stage.stage;
+  background:
+    /* sun through the trees */
+    radial-gradient(ellipse 50% 22% at 50% 0%, rgba(255, 240, 180, 0.35), transparent 70%),
+    /* tree line */
+    radial-gradient(ellipse 12% 30% at 8% 22%, #2c4a22 60%, transparent 62%),
+    radial-gradient(ellipse 10% 26% at 26% 20%, #35592a 60%, transparent 62%),
+    radial-gradient(ellipse 13% 32% at 55% 22%, #2c4a22 60%, transparent 62%),
+    radial-gradient(ellipse 10% 24% at 76% 20%, #35592a 60%, transparent 62%),
+    radial-gradient(ellipse 12% 30% at 93% 22%, #2c4a22 60%, transparent 62%),
+    linear-gradient(180deg, #9cc4e0 0%, #cfe3d8 30%, #7a9a58 31%, #5d7a3e 62%, #4a6330 100%);
+}
+
+.lane {
+  @include minigame-stage.lane;
+}
+
+.track {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 110px;
+  margin: 4px 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(90, 60, 30, 0.35), rgba(60, 40, 20, 0.45));
+  overflow: hidden;
+}
+
+/* The cut line: where the mark has to cross. */
+.line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 3px dashed rgba(255, 235, 170, 0.9);
+  filter: drop-shadow(0 0 4px rgba(255, 220, 120, 0.8));
+  z-index: 2;
+  pointer-events: none;
+}
+
+.log {
+  position: absolute;
+  top: 50%;
+  height: 34px;
+  margin-top: -17px;
+  border-radius: 17px;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 6px, transparent 6px 18px),
+    linear-gradient(180deg, #a9743f, #7c5228 60%, #5d3c1c);
+  border: 2px solid #4a2f14;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+  z-index: 1;
+
+  &.cut {
+    filter: brightness(1.25);
+  }
+}
+
+.mark {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #ffe9a8, #e0b64f);
+  box-shadow: 0 0 6px 2px rgba(255, 230, 140, 0.8);
+}
+
+/* Claw slash at the cut line (an effect, the sprite never moves). */
+.slash {
+  position: absolute;
+  top: 50%;
+  width: 0;
+  height: 46px;
+  margin-top: -23px;
+  z-index: 3;
+  pointer-events: none;
+
+  i {
+    position: absolute;
+    left: 0;
+    width: 44px;
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #fff, rgba(255, 255, 255, 0));
+    transform-origin: left center;
+    animation: claw 0.4s ease-out forwards;
+  }
+
+  i:nth-child(1) { top: 2px; transform: rotate(-32deg); }
+  i:nth-child(2) { top: 20px; transform: rotate(-8deg); animation-delay: 0.04s; }
+  i:nth-child(3) { top: 38px; transform: rotate(18deg); animation-delay: 0.08s; }
+
+  &.perfect i {
+    background: linear-gradient(90deg, #fff8c8, rgba(255, 240, 150, 0));
+    box-shadow: 0 0 8px 2px rgba(255, 235, 140, 0.9);
+  }
+}
+
+@keyframes claw {
+  from { opacity: 1; transform: scaleX(0.2) rotate(var(--r, 0deg)); }
+  40% { opacity: 1; }
+  to { opacity: 0; transform: scaleX(1.1) rotate(var(--r, 0deg)); }
+}
+
+.slash i:nth-child(1) { --r: -32deg; }
+.slash i:nth-child(2) { --r: -8deg; }
+.slash i:nth-child(3) { --r: 18deg; }
+
+.ground {
+  position: relative;
+  height: 88px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.mon {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.fx-text {
+  @include minigame-stage.float-text;
+
+  &.cut { color: #fff; }
+  &.perfect { color: #ffe066; font-size: 26px; }
+  &.perfect-label { top: -4px; font-size: 13px; color: #ffe066; }
+}

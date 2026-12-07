@@ -16,8 +16,15 @@ import { MastersEightRunService } from '../../core/services/masters-eight-run.se
 import { LanguageService } from '../../core/services/language.service';
 import { TrainerRunService } from '../../core/services/trainer-run.service';
 import { TeamService } from '../../core/services/team.service';
+import { DamageCalcService } from '../../core/services/damage-calc.service';
+import { GameNameService } from '../../core/services/game-name.service';
 import type { BattleFormat } from '../../core/battle/battle-format';
+import { toBattlePokemon } from '../../core/models/battle-pokemon';
+import { movesByIds } from '../battle/battle-defaults';
 import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
+import { RunInventoryComponent, type RunItemUse } from '../../shared/run-inventory/run-inventory.component';
+import { RunOptionsComponent } from '../../shared/run-options/run-options.component';
+import { DEFAULT_RUN_OPTIONS, type RunOptions } from '../../core/models/run-options.model';
 
 type MemberState = 'beaten' | 'next' | 'lost' | 'upcoming';
 type ChallengeKind = 'elite-four' | 'gyms' | 'masters';
@@ -31,13 +38,24 @@ interface ChallengeKindConfig {
 @Component({
   selector: 'app-elite-four',
   standalone: true,
-  imports: [TrainerImageDirective, IonContent, IonButton, IonIcon, RouterLink, TranslatePipe],
+  imports: [
+    TrainerImageDirective,
+    IonContent,
+    IonButton,
+    IonIcon,
+    RouterLink,
+    TranslatePipe,
+    RunInventoryComponent,
+    RunOptionsComponent,
+  ],
   templateUrl: './elite-four.page.html',
   styleUrl: './elite-four.page.scss',
 })
 export class EliteFourPage {
   private readonly router = inject(Router);
   readonly teamService = inject(TeamService);
+  private readonly damageCalc = inject(DamageCalcService);
+  private readonly gn = inject(GameNameService);
 
   /** Which run mode this page drives: route data `challenge` ('elite-four' | 'gyms' | 'masters'). */
   private readonly wired = kindConfig(inject(ActivatedRoute).snapshot.data['challenge']);
@@ -54,6 +72,8 @@ export class EliteFourPage {
   readonly view = signal<'config' | 'run'>(this.e4.run() ? 'run' : 'config');
   readonly selectedRegionId = signal<string>(this.regions[0]?.id ?? 'kanto');
   readonly selectedFormat = signal<BattleFormat>('singles');
+  /** The options card's toggles, applied when the run starts (phase B). */
+  readonly runOptions = signal<RunOptions>({ ...DEFAULT_RUN_OPTIONS });
   /** Doubles needs at least two Pokémon in the player's active team. */
   readonly canDouble = computed(() => (this.teamService.activeTeam()?.pokemon.length ?? 0) >= 2);
   /** Masters 8: date of the first full win (completion mark on the start view). */
@@ -108,6 +128,33 @@ export class EliteFourPage {
   /** Params for the mode "won" text (`{region}` = label of the run's region). */
   readonly wonParams = computed(() => ({ region: this.runRegion()?.label ?? '' }));
 
+  // --- phase B inventory (shop / out-of-battle bag) ------------------
+
+  /** The team that would enter the next fight, as fresh battle Pokémon. */
+  readonly partyBattle = computed(() => {
+    const team = this.e4.entryTeam() ?? this.teamService.activeTeam()?.pokemon ?? [];
+    return team.map((m) =>
+      toBattlePokemon(m, (d) => this.damageCalc.hpStat(d), (n, f) => this.gn.species(n, f))
+    );
+  });
+
+  readonly partyMovesets = computed(() => {
+    const team = this.e4.entryTeam() ?? this.teamService.activeTeam()?.pokemon ?? [];
+    return team.map((m) => movesByIds(m.moves, (id, f) => this.gn.move(id, f)));
+  });
+
+  /** Use a bag item on the carried team outside battle (concept 8.3). */
+  onUseItem(u: RunItemUse): void {
+    this.e4.useItemOutOfBattle(
+      u.itemId,
+      u.slot,
+      u.moveId,
+      this.partyBattle(),
+      this.partyMovesets(),
+      (m) => this.damageCalc.maxPp(m),
+    );
+  }
+
   // --- config ------------------------------------------------------
 
   pickRegion(id: string): void {
@@ -123,7 +170,7 @@ export class EliteFourPage {
   startRun(): void {
     if (!this.teamService.activeReady() || !this.selectedRegion()?.available) return;
     const format = this.selectedFormat() === 'doubles' && this.canDouble() ? 'doubles' : 'singles';
-    this.e4.start(this.selectedRegionId(), format);
+    this.e4.start(this.selectedRegionId(), format, this.runOptions());
     this.view.set('run');
   }
 
@@ -140,6 +187,7 @@ export class EliteFourPage {
     this.e4.start(
       this.run()?.regionId ?? this.selectedRegionId(),
       this.run()?.format ?? this.selectedFormat(),
+      this.run()?.options ?? this.runOptions(),
     );
   }
 

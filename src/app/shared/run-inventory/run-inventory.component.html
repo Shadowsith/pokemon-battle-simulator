@@ -1,0 +1,153 @@
+<div class="run-inventory">
+  <p class="wallet">
+    {{ 'run.wallet' | translate }}: <strong>{{ inventory().money }} ₽</strong>
+  </p>
+
+  <div class="inv-tabs" role="tablist">
+    @if (canShop()) {
+      <button
+        type="button"
+        role="tab"
+        class="inv-tab"
+        [class.selected]="tab() === 'shop'"
+        [attr.aria-selected]="tab() === 'shop'"
+        (click)="pickTab('shop')"
+      >
+        {{ 'run.shop' | translate }}
+      </button>
+    }
+    @if (itemsAllowed()) {
+      <button
+        type="button"
+        role="tab"
+        class="inv-tab"
+        [class.selected]="tab() === 'bag'"
+        [attr.aria-selected]="tab() === 'bag'"
+        (click)="pickTab('bag')"
+      >
+        {{ 'run.bag' | translate }}
+      </button>
+    }
+  </div>
+
+  @if (tab() === 'shop' && canShop()) {
+    <div class="shop-list">
+      @for (item of stock(); track item.id) {
+        <div class="shop-entry">
+          <app-item-icon [itemId]="item.id" [size]="28" />
+          <span class="shop-text">
+            <span class="shop-name">{{ 'bag.item.' + item.id + '.name' | translate }}</span>
+            <span class="shop-desc">{{ 'bag.item.' + item.id + '.desc' | translate }}</span>
+          </span>
+          <span class="shop-count">×{{ bag().count(item.id) }}</span>
+          <span class="shop-actions">
+            <ion-button
+              size="small"
+              [disabled]="!canBuy(item)"
+              (click)="buy.emit(item.id)"
+              >{{ item.price }} ₽</ion-button
+            >
+            <ion-button
+              size="small"
+              fill="outline"
+              [disabled]="!canSell(item)"
+              (click)="sell.emit(item.id)"
+              >+{{ bagItemSellPrice(item) }} ₽</ion-button
+            >
+          </span>
+        </div>
+      }
+    </div>
+  }
+
+  @if (tab() === 'bag' && itemsAllowed()) {
+    @if (pickedItem(); as picked) {
+      @if (pickedSlot() === null) {
+        <p class="inv-ask">{{ 'run.useAsk' | translate }}</p>
+        <div class="party-list">
+          @for (t of targets(); track t.idx) {
+            <button
+              type="button"
+              class="party-entry"
+              [class.fainted]="t.mon.currentHp <= 0"
+              [disabled]="!t.valid"
+              (click)="pickTarget(t.idx)"
+            >
+              <span class="party-name">
+                {{ t.mon.name }}
+                @if (t.mon.status.major; as st) {
+                  <span
+                    class="status-badge"
+                    [style.background]="statusMeta[st].bg"
+                    [style.color]="statusMeta[st].fg"
+                    >{{ statusMeta[st].short }}</span
+                  >
+                }
+              </span>
+              <span class="party-hp-track">
+                <span
+                  class="party-hp-fill"
+                  [style.width.%]="hpPercent(t.mon)"
+                  [style.background]="hpColor(t.mon)"
+                ></span>
+              </span>
+            </button>
+          }
+        </div>
+      } @else {
+        <p class="inv-ask">{{ 'run.moveAsk' | translate }}</p>
+        <div class="move-list">
+          @for (m of ppMoves(); track m.move.showdownId) {
+            <button
+              type="button"
+              class="move-entry"
+              [disabled]="!m.valid"
+              (click)="pickMove(m.move.showdownId)"
+            >
+              {{ m.move.name }} · {{ m.pp ?? '–' }}/{{ damageCalc.maxPp(m.move) }}
+            </button>
+          }
+        </div>
+      }
+      <ion-button fill="clear" expand="block" class="back-btn" (click)="backFromPick()">
+        <ion-icon slot="start" name="arrow-back" />
+        {{ 'common.back' | translate }}
+      </ion-button>
+    } @else {
+      <div class="pocket-tabs" role="tablist">
+        @for (p of pockets; track p) {
+          <button
+            type="button"
+            role="tab"
+            class="pocket-tab"
+            [class.selected]="p === pocket()"
+            [attr.aria-selected]="p === pocket()"
+            (click)="pickPocket(p)"
+          >
+            {{ 'bag.pocket.' + p | translate }}
+          </button>
+        }
+      </div>
+      <div class="bag-list">
+        @for (e of bagEntries(); track e.item.id) {
+          <button
+            type="button"
+            class="bag-entry"
+            [class.unusable]="!e.usable"
+            [disabled]="!e.usable"
+            (click)="pickItem(e.item.id)"
+          >
+            <app-item-icon [itemId]="e.item.id" [size]="28" />
+            <span class="bag-text">
+              <span class="bag-name">{{ 'bag.item.' + e.item.id + '.name' | translate }}</span>
+              <span class="bag-desc">{{ 'bag.item.' + e.item.id + '.desc' | translate }}</span>
+            </span>
+            <span class="bag-count">×{{ e.count }}</span>
+          </button>
+        } @empty {
+          <p class="bag-empty">{{ 'bag.pocketEmpty' | translate }}</p>
+        }
+      </div>
+    }
+  }
+</div>

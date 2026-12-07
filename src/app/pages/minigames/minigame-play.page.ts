@@ -4,8 +4,10 @@ import { IonButton, IonContent, IonIcon } from '@ionic/angular/standalone';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import '../../shared/icons';
 import { randomSeed } from '../../core/battle/engine/rng';
+import { CutView } from '../../core/minigames/cut/cut-game';
 import { DynamoView } from '../../core/minigames/dynamo/dynamo-game';
 import { HardenView } from '../../core/minigames/harden/harden-game';
+import { SnoreView } from '../../core/minigames/snore/snore-game';
 import { MinigameDef, minigameById, soloSetup } from '../../core/minigames/minigame-registry';
 import { MinigameGame, MinigameStateBase } from '../../core/minigames/minigame-game';
 import { MinigameSession } from '../../core/minigames/minigame-session';
@@ -16,8 +18,10 @@ import { MinigameScoreService } from '../../core/services/minigame-score.service
 import { MinigameButtonComponent } from './components/minigame-button/minigame-button.component';
 import { MinigameIntroComponent } from './components/minigame-intro/minigame-intro.component';
 import { MinigamePodiumComponent } from './components/minigame-podium/minigame-podium.component';
+import { CutViewComponent } from './games/cut-view/cut-view.component';
 import { DynamoViewComponent } from './games/dynamo-view/dynamo-view.component';
 import { HardenViewComponent } from './games/harden-view/harden-view.component';
+import { SnoreViewComponent } from './games/snore-view/snore-view.component';
 import { DomMinigameSink } from './services/dom-minigame-sink';
 import { MinigameRunner } from './services/minigame-runner';
 
@@ -48,6 +52,8 @@ const ACTION_KEYS = new Set([' ', 'Spacebar', 'Enter']);
     MinigameButtonComponent,
     HardenViewComponent,
     DynamoViewComponent,
+    SnoreViewComponent,
+    CutViewComponent,
   ],
   templateUrl: './minigame-play.page.html',
   styleUrl: './minigame-play.page.scss',
@@ -98,6 +104,14 @@ export class MinigamePlayPage implements OnDestroy {
 
   asDynamo(v: MinigameViewBase): DynamoView {
     return v as DynamoView;
+  }
+
+  asSnore(v: MinigameViewBase): SnoreView {
+    return v as SnoreView;
+  }
+
+  asCut(v: MinigameViewBase): CutView {
+    return v as CutView;
   }
 
   pickSpecies(num: number): void {

@@ -10,8 +10,23 @@ command / order bucket / reservation / consumption (`engine/bag-action.ts`,
 battle menu's bag / target / move views (`pages/battle/bag-menu`,
 `battle.page.*`), NPC item use (`npc-bag.ts`), Custom Battle `ItemRules`
 (`item-rules.model.ts`, `shared/item-rules`) and the multiplayer lobby preset
-(per-seat bags in `EngineConfig.items`, protocol v4). Phase B (runs, money,
-shop) is still open.
+(per-seat bags in `EngineConfig.items`, protocol v4). Phase B started: **B0–B4 are implemented** – HP / fainted carry
+(`RunCarry.hp`, null = revived to full, applied by `applyCarry`),
+`RunInventory` (money + bag) persisted with every run, prize money paid by
+`recordOutcome` and shown on the result screen, the run inventory's bag
+entering run battles and the remaining bag returned via
+`recordOutcome(won, carry, { bag })`, authored NPC bags (`RunMember.bag`),
+`RunRecoveryRules` with classic / challenge / hardcore presets
+(`run-recovery-rules.model.ts`; cups take the ruleset's preset, Junior Cup
+sells no Top-Genesung; Arenaleiter / Top-Vier / Masters 8 play challenge),
+the shop + wallet + out-of-battle bag on the run pages
+(`shared/run-inventory`, service `buyItem` / `sellItem` /
+`useItemOutOfBattle`, concept 8.3), Gen 6 prices on `BagItem`.
+Implemented on top: a per-run **options card** (`shared/run-options`,
+`RunOptions` stored with the run) shown when every challenge / cup starts —
+refresh HP (default on), refresh PP (default on), NPC item usage, market —
+overriding the mode's preset via `applyRunOptions`.
+Still open: multiplayer inventories / shop requests (B5), PP Up (B6).
 
 ## 1. Goal and scope
 

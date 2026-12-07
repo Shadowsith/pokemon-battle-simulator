@@ -1,0 +1,157 @@
+.run-inventory {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wallet {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.inv-tabs,
+.pocket-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inv-tab,
+.pocket-tab {
+  flex: 1;
+  min-width: 72px;
+  padding: 6px 10px;
+  border: 1px solid var(--ion-color-medium, #92949c);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+
+  &.selected {
+    background: var(--ion-color-primary, #3880ff);
+    border-color: var(--ion-color-primary, #3880ff);
+    color: var(--ion-color-primary-contrast, #fff);
+  }
+}
+
+.shop-list,
+.bag-list,
+.party-list,
+.move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shop-entry,
+.bag-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--ion-color-light-shade, #d7d8da);
+  border-radius: 8px;
+  background: var(--ion-color-light, #f4f5f8);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &.unusable,
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.shop-text,
+.bag-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shop-name,
+.bag-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.shop-desc,
+.bag-desc {
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+
+.shop-count,
+.bag-count {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.shop-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.party-entry,
+.move-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--ion-color-light-shade, #d7d8da);
+  border-radius: 8px;
+  background: var(--ion-color-light, #f4f5f8);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.party-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.status-badge {
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.party-hp-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ion-color-medium, #92949c);
+  overflow: hidden;
+}
+
+.party-hp-fill {
+  display: block;
+  height: 100%;
+}
+
+.inv-ask {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.bag-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.7;
+  text-align: center;
+}

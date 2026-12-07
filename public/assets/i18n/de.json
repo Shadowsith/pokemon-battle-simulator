@@ -443,19 +443,19 @@
     "modes": {
       "elite-four": {
         "title": "Top-Vier-Herausforderung",
-        "hint": "Wähle eine Region und fordere ihre Top Vier in kanonischer Reihenfolge heraus. Zwischen den Kämpfen werden die KP deines Teams aufgefüllt – verbrauchte AP und Statusprobleme bleiben aber bestehen. Eine Niederlage beendet den Lauf.",
+        "hint": "Wähle eine Region und fordere ihre Top Vier in kanonischer Reihenfolge heraus. Was zwischen den Kämpfen aufgefüllt wird, stellst du in den Optionen ein. Eine Niederlage beendet den Lauf.",
         "won": "🏆 Du hast die Top Vier von {{region}} besiegt!",
         "lost": "Die Top Vier lassen dich nicht durch. Sammle dich und versuch es erneut."
       },
       "gyms": {
         "title": "Arenaleiter-Herausforderung",
-        "hint": "Wähle eine Region und besiege ihre {{n}} Arenaleiter in kanonischer Reihenfolge. Zwischen den Kämpfen werden die KP deines Teams aufgefüllt – verbrauchte AP und Statusprobleme bleiben aber bestehen. Eine Niederlage beendet den Lauf.",
+        "hint": "Wähle eine Region und besiege ihre {{n}} Arenaleiter in kanonischer Reihenfolge. Was zwischen den Kämpfen aufgefüllt wird, stellst du in den Optionen ein. Eine Niederlage beendet den Lauf.",
         "won": "🏅 Du hast alle Orden von {{region}} gesammelt!",
         "lost": "Die Arenaleiter lassen dich nicht durch. Sammle dich und versuch es erneut."
       },
       "masters": {
         "title": "Masters-8-Herausforderung",
-        "hint": "Die acht besten Trainer der Welt, in der Reihenfolge, in der sie im Masters-Acht-Turnier ausgeschieden sind. Delion, der Monarch, wartet im Finale – ganz am Ende Rot, der Champion. Zwischen den Kämpfen werden die KP deines Teams aufgefüllt – verbrauchte AP und Statusprobleme bleiben aber bestehen. Eine Niederlage beendet den Lauf.",
+        "hint": "Die acht besten Trainer der Welt, in der Reihenfolge, in der sie im Masters-Acht-Turnier ausgeschieden sind. Delion, der Monarch, wartet im Finale – ganz am Ende Rot, der Champion. Was zwischen den Kämpfen aufgefüllt wird, stellst du in den Optionen ein. Eine Niederlage beendet den Lauf.",
         "won": "🏆 Du hast die Masters 8 bezwungen!",
         "lost": "Die Masters lassen dich nicht durch. Sammle dich und versuch es erneut.",
         "done": "Masters 8 bereits bezwungen!"
@@ -569,7 +569,8 @@
       "continue": "Weiter",
       "rematch": "Nochmal",
       "toSelect": "Zur Auswahl",
-      "disconnected": "Verbindung verloren"
+      "disconnected": "Verbindung verloren",
+      "prize": "Du erhältst {{amount}} ₽."
     },
     "menu": {
       "fight": "KAMPF",
@@ -843,6 +844,22 @@
       "rules": "Tippe so schnell du kannst, um deinen Generator aufzuladen und den Lampenturm zum Leuchten zu bringen. Die Ladung fließt ständig ab – je voller, desto schneller. Wer gleichmäßig durchhält, sammelt in 45 Sekunden die meiste Energie.",
       "button": "Laden!",
       "score": "Energie"
+    },
+    "snore": {
+      "name": "Hypnose-Pendel",
+      "tagline": "Triff die Mitte, um die anderen einzuschläfern.",
+      "rules": "Ein Pendel schwingt über alle vier Bahnen. Tippe genau dann, wenn die Kugel in der leuchtenden Mitte ist: Alle anderen wachen Pokémon schlafen ein (+1 Treffer). Tippst du daneben, schläfst du selbst ein! Eingeschlafene Pokémon müssen schnell tippen, um wieder aufzuwachen – und können weder einschläfern noch eingeschläfert werden. Wer die meisten Treffer landet, gewinnt.",
+      "button": "Schnarch!",
+      "score": "Treffer",
+      "wakeHint": "Schnell tippen zum Aufwachen!"
+    },
+    "cut": {
+      "name": "Kerbenschnitt",
+      "tagline": "Triff die Kerbe genau, wenn sie die Linie kreuzt.",
+      "rules": "Ein Baumstamm mit einer hellen Kerbe rutscht durch jede Bahn. Tippe genau in dem Moment, in dem die Kerbe die gestrichelte Linie kreuzt: Perfekt (±90 ms) gibt +2 und einen Funken, ein guter Schnitt (±220 ms) gibt +1. Danebengehauen ist 0 Punkte, und ohne Stamm in der Nähe passiert gar nichts. Wer die meisten Punkte sammelt, gewinnt.",
+      "button": "Hieb!",
+      "score": "Punkte",
+      "perfect": "Perfekt!"
     }
   },
   "bag": {
@@ -984,5 +1001,31 @@
     "randomCount": "Anzahl zufälliger Items",
     "randomPockets": "Töpfe",
     "hint": "Items ersetzen den Zug des Pokémon. Im Mehrspieler-Kampf legen die Regeln der Lobby fest, ob Items erlaubt sind."
+  },
+  "run": {
+    "wallet": "Pokédollar",
+    "shop": "Markt",
+    "bag": "Beutel",
+    "useAsk": "Welches Pokémon soll das Item erhalten?",
+    "moveAsk": "Welche Attacke soll AP erhalten?"
+  },
+  "runOptions": {
+    "title": "Optionen",
+    "refreshHp": {
+      "label": "KP nach jedem Kampf auffüllen",
+      "desc": "Aus: Schaden und kampfunfähige Pokémon bleiben bis zum Ende."
+    },
+    "refreshPp": {
+      "label": "AP nach jedem Kampf auffüllen",
+      "desc": "Aus: verbrauchte AP bleibt verbraucht."
+    },
+    "npcItems": {
+      "label": "NPC-Items erlauben",
+      "desc": "Gegnerische Trainer dürfen Items wie Hypertränke einsetzen."
+    },
+    "shop": {
+      "label": "Markt zwischen Kämpfen",
+      "desc": "Aus: kein Shop, der Beutel bleibt wie er ist."
+    }
   }
 }

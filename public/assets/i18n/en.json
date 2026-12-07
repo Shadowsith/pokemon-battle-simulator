@@ -443,19 +443,19 @@
     "modes": {
       "elite-four": {
         "title": "Elite Four challenge",
-        "hint": "Pick a region and challenge its Elite Four in canonical order. Between fights your team's HP is fully restored – but used PP and status problems carry over. A loss ends the run.",
+        "hint": "Pick a region and face its Elite Four in canonical order. What is restored between fights is set in the options. One loss ends the run.",
         "won": "🏆 You defeated the Elite Four of {{region}}!",
         "lost": "The Elite Four won't let you through. Steel yourself and try again."
       },
       "gyms": {
         "title": "Gym leader challenge",
-        "hint": "Pick a region and defeat its {{n}} gym leaders in canonical order. Between fights your team's HP is fully restored – but used PP and status problems carry over. A loss ends the run.",
+        "hint": "Pick a region and beat its {{n}} Gym Leaders in canonical order. What is restored between fights is set in the options. One loss ends the run.",
         "won": "🏅 You collected all badges of {{region}}!",
         "lost": "The gym leaders won't let you through. Steel yourself and try again."
       },
       "masters": {
         "title": "Masters 8 challenge",
-        "hint": "The eight best trainers in the world, in the order they were knocked out of the Masters Eight Tournament. Leon, the Monarch, waits in the final – with Red, the champion, at the very end. Between fights your team's HP is fully restored – but used PP and status problems carry over. A loss ends the run.",
+        "hint": "The world's eight best trainers, in the order they were eliminated from the Masters Eight tournament. Delion, the Monarch, waits in the final – and at the very end, Rot, the Champion. What is restored between fights is set in the options. One loss ends the run.",
         "won": "🏆 You conquered the Masters 8!",
         "lost": "The Masters won't let you through. Steel yourself and try again.",
         "done": "Masters 8 already conquered!"
@@ -569,7 +569,8 @@
       "continue": "Continue",
       "rematch": "Rematch",
       "toSelect": "To selection",
-      "disconnected": "Connection lost"
+      "disconnected": "Connection lost",
+      "prize": "You receive ₽{{amount}}."
     },
     "menu": {
       "fight": "FIGHT",
@@ -843,6 +844,22 @@
       "rules": "Tap as fast as you can to charge your generator and light up the lamp tower. The charge leaks all the time – the fuller, the faster. Keep a steady pace to collect the most energy in 45 seconds.",
       "button": "Charge!",
       "score": "energy"
+    },
+    "snore": {
+      "name": "Pendulum Snooze",
+      "tagline": "Hit the centre to put the others to sleep.",
+      "rules": "A pendulum swings above all four lanes. Tap exactly when the bob is inside the glowing centre: every other awake Pokémon falls asleep (+1 hit). Tap outside it and you fall asleep yourself! Sleeping Pokémon must tap fast to wake up – and can neither snore nor be put to sleep. Most hits wins.",
+      "button": "Snore!",
+      "score": "hits",
+      "wakeHint": "Tap fast to wake up!"
+    },
+    "cut": {
+      "name": "Notch Cut",
+      "tagline": "Hit the notch exactly as it crosses the line.",
+      "rules": "A log with a bright notch slides across each lane. Tap the moment the notch crosses the dashed line: perfect (±90 ms) scores +2 with a sparkle, a good cut (±220 ms) scores +1. A swing too far off scores 0, and with no log near nothing happens at all. Most points wins.",
+      "button": "Chop!",
+      "score": "points",
+      "perfect": "Perfect!"
     }
   },
   "bag": {
@@ -984,5 +1001,31 @@
     "randomCount": "Number of random items",
     "randomPockets": "Pockets",
     "hint": "Using an item takes the Pokémon's whole turn. In multiplayer, the lobby host decides whether items are allowed."
+  },
+  "run": {
+    "wallet": "Pokédollars",
+    "shop": "Shop",
+    "bag": "Bag",
+    "useAsk": "Which Pokémon should receive the item?",
+    "moveAsk": "Which move should get PP?"
+  },
+  "runOptions": {
+    "title": "Options",
+    "refreshHp": {
+      "label": "Refresh HP after each fight",
+      "desc": "Off: damage and fainted Pokémon carry over to the end."
+    },
+    "refreshPp": {
+      "label": "Refresh PP after each fight",
+      "desc": "Off: spent PP stays spent."
+    },
+    "npcItems": {
+      "label": "Allow NPC items",
+      "desc": "Opposing trainers may use items like Hyper Potions."
+    },
+    "shop": {
+      "label": "Market between fights",
+      "desc": "Off: no shop, the bag stays as it is."
+    }
   }
 }

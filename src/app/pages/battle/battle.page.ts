@@ -7,6 +7,7 @@ import {
   computed,
   effect,
   inject,
+  signal,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -180,6 +181,8 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly menuState = this.state.menuState;
   readonly phase = this.state.phase;
   readonly outcome = this.state.outcome;
+  /** Prize money (₽) paid for a won run fight, shown on the result screen (phase B). */
+  readonly runPrize = signal(0);
   readonly format = this.state.format;
   readonly isDoubles = this.state.isDoubles;
   readonly background = this.state.background;
@@ -489,7 +492,10 @@ export class BattlePage implements OnInit, OnDestroy {
     const challenge = this.setup.challenge;
     if (!challenge) return;
     const { svc } = challenge;
-    svc.recordOutcome(won, won ? this.setup.snapshotRunCarry() : null);
+    // Phase B: hand the remaining bag back into the run inventory (8.5) and
+    // show the prize money on the result screen.
+    const bag = won ? this.setup.snapshotRunBag() : undefined;
+    this.runPrize.set(svc.recordOutcome(won, won ? this.setup.snapshotRunCarry() : null, bag ? { bag } : undefined));
     this.router.navigate([svc.route], { queryParams: { resume: 1 } });
   }
 

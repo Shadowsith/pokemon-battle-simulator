@@ -47,6 +47,9 @@
       </h2>
       <div class="trainer-actions">
         @if (inRunBattle) {
+          @if (outcome() === 'win' && runPrize() > 0) {
+            <p class="trainer-text run-prize">{{ 'battle.result.prize' | translate: { amount: runPrize() } }}</p>
+          }
           <ion-button (click)="continueRun()">{{
             'battle.result.continue' | translate
           }}</ion-button>

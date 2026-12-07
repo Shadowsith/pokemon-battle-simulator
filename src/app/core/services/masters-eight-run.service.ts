@@ -1,9 +1,9 @@
 import { Injectable, signal } from '@angular/core';
 import { mastersEightRegion, MasterMember } from '../models/masters-eight/masters-eight.model';
 import type { BattleBackground } from '../battle/battle-background';
-import { TrainerRun, TrainerRunService } from './trainer-run.service';
+import { TrainerRun, TrainerRunService, type RunFightResult } from './trainer-run.service';
 
-export type { RunCarry } from './trainer-run.service';
+export type { RunCarry, RunFightResult } from './trainer-run.service';
 export type MastersEightRun = TrainerRun;
 
 /** localStorage key of the completion mark (date of the first full win). */
@@ -45,9 +45,9 @@ export class MastersEightRunService extends TrainerRunService<MasterMember> {
   }
 
   /** Stores the completion mark with the first win against Rot. */
-  override recordOutcome(won: boolean, carry: TrainerRun['carry']): void {
-    super.recordOutcome(won, carry);
-    if (!won || this.run()?.status !== 'won' || this.wonAt()) return;
+  override recordOutcome(won: boolean, carry: TrainerRun['carry'], result?: RunFightResult): number {
+    const prize = super.recordOutcome(won, carry, result);
+    if (!won || this.run()?.status !== 'won' || this.wonAt()) return prize;
     const date = new Date().toISOString();
     try {
       localStorage.setItem(WON_KEY, date);
@@ -55,6 +55,7 @@ export class MastersEightRunService extends TrainerRunService<MasterMember> {
       /* storage unavailable - keep the mark in memory for this session */
     }
     this.wonAt.set(date);
+    return prize;
   }
 
   private readWonMark(): string | null {

@@ -2,6 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { GymRunService } from './gym-run.service';
 import { EliteFourRunService } from './elite-four-run.service';
 import { RunCarry } from './trainer-run.service';
+import { DEFAULT_RUN_OPTIONS } from '../models/run-options.model';
+
+/** Options that keep spent PP (the specs assert the carried PP). */
+const CARRY_PP = { ...DEFAULT_RUN_OPTIONS, refreshPp: false };
 
 const carry = (): RunCarry => ({ status: [{ major: 'par', toxicTurns: 0, sleepTurns: 0 }], pp: { '0:surf': 5 } });
 
@@ -42,7 +46,7 @@ describe('GymRunService', () => {
   });
 
   it('keeps carry-over and format across a reload', () => {
-    svc.start('kanto', 'doubles');
+    svc.start('kanto', 'doubles', CARRY_PP);
     svc.recordOutcome(true, carry());
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({});

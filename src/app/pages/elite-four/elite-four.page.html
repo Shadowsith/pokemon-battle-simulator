@@ -75,6 +75,8 @@
       <p class="ef-hint">{{ 'eliteFour.doublesNeed' | translate }}</p>
     }
 
+    <app-run-options [value]="runOptions()" (valueChange)="runOptions.set($event)" />
+
     <div class="ef-actions">
       <ion-button
         expand="block"
@@ -154,6 +156,18 @@
           <div class="run-panel">
             @if (nextMember(); as m) {
               <p class="panel-line">{{ 'eliteFour.nextFight' | translate: { name: m.name } }}</p>
+              <app-run-inventory
+                [inventory]="r.inventory"
+                [stock]="e4.shopStock()"
+                [canShop]="e4.canShop()"
+                [itemsAllowed]="e4.itemsAllowed()"
+                [party]="partyBattle()"
+                [movesets]="partyMovesets()"
+                [carry]="r.carry"
+                (buy)="e4.buyItem($event)"
+                (sell)="e4.sellItem($event)"
+                (useItem)="onUseItem($event)"
+              />
               <ion-button expand="block" (click)="startNextFight()">{{
                 'eliteFour.startFight' | translate
               }}</ion-button>

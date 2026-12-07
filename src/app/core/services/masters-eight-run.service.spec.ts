@@ -2,7 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { MastersEightRunService, RunCarry } from './masters-eight-run.service';
 import { mastersEightRegion } from '../models/masters-eight/masters-eight.model';
 
+import { DEFAULT_RUN_OPTIONS } from '../models/run-options.model';
+
 const carry = (): RunCarry => ({ status: [{ major: 'brn', toxicTurns: 0, sleepTurns: 0 }], pp: { '0:surf': 3 } });
+
+/** Options that keep spent PP (the specs assert the carried PP). */
+const CARRY_PP = { ...DEFAULT_RUN_OPTIONS, refreshPp: false };
 
 describe('MastersEightRunService', () => {
   let svc: MastersEightRunService;
@@ -49,7 +54,7 @@ describe('MastersEightRunService', () => {
   });
 
   it('advances through the knockout order and wins after Rot', () => {
-    svc.start('masters');
+    svc.start('masters', 'singles', CARRY_PP);
     expect(svc.currentMember()?.name).toBe('Alain');
     svc.recordOutcome(true, carry());
     expect(svc.run()?.index).toBe(1);
@@ -95,7 +100,7 @@ describe('MastersEightRunService', () => {
   });
 
   it('persists the run across reloads and rejects broken data', () => {
-    svc.start('masters', 'doubles');
+    svc.start('masters', 'doubles', CARRY_PP);
     svc.recordOutcome(true, carry());
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({});

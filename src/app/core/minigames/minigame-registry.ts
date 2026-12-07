@@ -1,9 +1,15 @@
+import { CUT } from './cut/cut-config';
+import { CutGame } from './cut/cut-game';
+import { CutNpc } from './cut/cut-npc';
 import { DYNAMO } from './dynamo/dynamo-config';
 import { DynamoGame } from './dynamo/dynamo-game';
 import { DynamoNpc } from './dynamo/dynamo-npc';
 import { HARDEN } from './harden/harden-config';
 import { HardenGame } from './harden/harden-game';
 import { HardenNpc } from './harden/harden-npc';
+import { SNORE } from './snore/snore-config';
+import { SnoreGame } from './snore/snore-game';
+import { SnoreNpc } from './snore/snore-npc';
 import { MinigameGame, MinigameStateBase } from './minigame-game';
 import { MinigameRng } from './minigame-rng';
 import { MinigameDifficulty, MinigameSeat, MinigameSetup, MinigameViewBase, SEAT_COUNT } from './minigame-types';
@@ -46,6 +52,26 @@ export const MINIGAMES: readonly MinigameDef[] = [
     buttonMode: 'tap',
     create: (setup) => new DynamoGame(setup),
     createNpc: (slot, difficulty, seed) => new DynamoNpc(slot, difficulty, seed),
+  },
+  {
+    id: 'snore',
+    i18nKey: 'minigames.snore',
+    durationMs: SNORE.durationMs,
+    speciesPool: SNORE.speciesPool,
+    button: SNORE.button,
+    buttonMode: 'tap',
+    create: (setup) => new SnoreGame(setup),
+    createNpc: (slot, difficulty, seed) => new SnoreNpc(slot, difficulty, seed),
+  },
+  {
+    id: 'cut',
+    i18nKey: 'minigames.cut',
+    durationMs: CUT.durationMs,
+    speciesPool: CUT.speciesPool,
+    button: CUT.button,
+    buttonMode: 'tap',
+    create: (setup) => new CutGame(setup),
+    createNpc: (slot, difficulty, seed) => new CutNpc(slot, difficulty, seed),
   },
 ];
 

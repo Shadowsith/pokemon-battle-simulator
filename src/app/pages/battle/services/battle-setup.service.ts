@@ -12,6 +12,7 @@ import {
 } from '../../../core/battle/battle-background';
 import { CustomBattleConfig, rulesToNpcOptions } from '../../../core/models/custom-battle.model';
 import { BAG_ITEMS, BagPocket } from '../../../core/models/bag-item.model';
+import { STANDARD_START_BAG } from '../../../core/models/run-recovery-rules.model';
 import { Bag } from '../../../core/battle/bag';
 import type { GymLeader, RunMember } from '../../../core/models/trainer-run.model';
 import { AudioService, BattleMusicTheme } from '../../../core/services/audio.service';
@@ -400,9 +401,10 @@ export class BattleSetupService {
   }
 
   /**
-   * Phase A items: the starting bags and the per-battle use limit for this
-   * battle — from the Custom Battle config, the multiplayer start config, or a
-   * fixed test bag in the debug battle. Random / run battles have no items.
+   * Phase A/B items: the starting bags and the per-battle use limit for this
+   * battle — from the Custom Battle config, the multiplayer start config, a
+   * fixed test bag in the debug battle, or (run leg, phase B) the run
+   * inventory's bag for the player and the member's authored bag for the NPC.
    */
   private applyBags(): void {
     const s = this.state;
@@ -425,6 +427,22 @@ export class BattleSetupService {
       const opp = items.opponent;
       if (opp.mode === 'custom') s.setBag('opponent', 0, Bag.from(opp.bag));
       else if (opp.mode === 'random' && opp.count > 0) s.setBag('opponent', 0, this.rollRandomBag(opp.count, opp.pockets));
+      return;
+    }
+    if (this.challenge) {
+      // Run leg (phase B): the player's starting bag comes from the run's
+      // recovery rules — the inventory ('keep') or the standard set
+      // ('refill'); no bag when the rules disallow items. The NPC fights
+      // with its authored bag when the member has one.
+      const svc = this.challenge.svc;
+      const rules = svc.recoveryRules();
+      if (rules.itemsAllowed) {
+        const counts = rules.bag === 'refill' ? STANDARD_START_BAG : svc.run()?.inventory.bag;
+        const bag = Bag.from(counts);
+        if (!bag.isEmpty) s.setBag('player', 0, bag);
+      }
+      const npcBag = this.challenge.member.bag;
+      if (npcBag && svc.npcItemsAllowed()) s.setBag('opponent', 0, Bag.from(npcBag));
       return;
     }
     if (s.debug) {
@@ -463,12 +481,25 @@ export class BattleSetupService {
 
   private applyCarry(carry: RunCarry): void {
     this.state.playerTeam.update((team) =>
-      team.map((p, i) => (carry.status[i] ? { ...p, status: { ...freshStatus(), ...carry.status[i] } } : p))
+      team.map((p, i) => {
+        // Phase B (B0): a carry with per-slot HP keeps damage (0 = fainted,
+        // null = revived to full); without it the fresh full-HP team stands.
+        const hp = carry.hp?.[i];
+        const currentHp =
+          hp === undefined || hp === null
+            ? p.currentHp
+            : Math.max(0, Math.min(p.maxHp, Math.floor(hp)));
+        return {
+          ...p,
+          currentHp,
+          status: { ...freshStatus(), ...(carry.status[i] ?? {}) },
+        };
+      })
     );
     this.state.movePp.set({ ...carry.pp });
   }
 
-  /** Snapshot the player team's status + PP for the next leg of a run. */
+  /** Snapshot the player team's HP, status + PP for the next leg of a run. */
   snapshotRunCarry(): RunCarry {
     return {
       status: this.state.playerTeam().map((p) =>
@@ -476,7 +507,13 @@ export class BattleSetupService {
           ? { major: null, toxicTurns: 0, sleepTurns: 0 }
           : { major: p.status.major, toxicTurns: p.status.toxicTurns, sleepTurns: p.status.sleepTurns }
       ),
-      pp: { ...this.state.movePp() }
+      pp: { ...this.state.movePp() },
+      hp: this.state.playerTeam().map((p) => Math.max(0, p.currentHp)),
     };
+  }
+
+  /** The player's remaining bag after the fight, for the run inventory (phase B, 8.5). */
+  snapshotRunBag(): Record<string, number> | undefined {
+    return this.state.bags.player[0]?.toJSON();
   }
 }

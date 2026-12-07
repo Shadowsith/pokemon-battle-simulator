@@ -4,6 +4,10 @@ import { rulesetById } from '../cups/cup-registry';
 import type { CupStage } from '../cups/cup-run';
 import type { TeamPokemon } from '../models/team.model';
 import { CupRunService } from './cup-run.service';
+import { DEFAULT_RUN_OPTIONS } from '../models/run-options.model';
+
+/** Options that keep spent PP (the specs assert the carried PP). */
+const CARRY_PP = { ...DEFAULT_RUN_OPTIONS, refreshPp: false };
 import type { RunCarry } from './run-progress.service';
 
 const stage = (i: number): CupStage => ({
@@ -62,7 +66,7 @@ describe('CupRunService', () => {
 
   it('wins after the last stage and loses to the trainer who beat you', () => {
     const svc = fresh();
-    svc.startRun(config, [0, 1, 2].map(stage), entry);
+    svc.startRun(config, [0, 1, 2].map(stage), entry, CARRY_PP);
     svc.recordOutcome(true, carry());
     expect(svc.run()?.carry?.pp['0:tackle']).toBe(3);
     svc.recordOutcome(false, null);

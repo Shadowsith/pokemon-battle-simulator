@@ -88,6 +88,8 @@
   />
   }
 
+  <app-run-options [value]="runOptions()" (valueChange)="runOptions.set($event)" />
+
   <div class="cb-actions">
     @if (blockers().length) {
     <div class="blockers">
@@ -130,6 +132,20 @@
     (otherCup)="otherCup()"
     (toMenu)="toMenu()"
   />
+  @if (run.status === 'active') {
+  <app-run-inventory
+    [inventory]="run.inventory"
+    [stock]="cupRun.shopStock()"
+    [canShop]="cupRun.canShop()"
+    [itemsAllowed]="cupRun.itemsAllowed()"
+    [party]="partyBattle()"
+    [movesets]="partyMovesets()"
+    [carry]="run.carry"
+    (buy)="cupRun.buyItem($event)"
+    (sell)="cupRun.sellItem($event)"
+    (useItem)="onUseItem($event)"
+  />
+  }
   } @else {
   <p class="cb-hint intro">{{ 'cups.noRun' | translate }}</p>
   } } }

@@ -1,4 +1,9 @@
 import type { SpeciesInfo, TeamPokemon } from '../models/team.model';
+import {
+  CHALLENGE_RUN_RULES,
+  CLASSIC_RUN_RULES,
+  type RunRecoveryRules,
+} from '../models/run-recovery-rules.model';
 import type { NpcTeamOptions } from '../services/npc-team.service';
 import type { CupCommonSettings, CupConfig } from './cup-config';
 import type { CupOptionDef } from './cup-options';
@@ -48,6 +53,20 @@ export abstract class CupRuleset {
   readonly fixed: Partial<CupCommonSettings> = {};
   /** Between fights: 'hp' = HP restored, PP / status carried (like Arenaleiter); 'full' = full heal. */
   readonly carry: 'hp' | 'full' = 'hp';
+  /**
+   * Phase B (B4): what the run's shop sells besides the challenge preset's
+   * stock (null = the whole catalogue), e.g. no Top-Genesung in the Junior Cup.
+   */
+  readonly shopStock: string[] | null = null;
+  /**
+   * Phase B (B4): between-fight rules of this cup. Rulesets with full heal
+   * play classic; the rest play the challenge preset (carried HP / status /
+   * PP, items and shop on) with this ruleset's shop stock.
+   */
+  get recovery(): RunRecoveryRules {
+    if (this.carry === 'full') return CLASSIC_RUN_RULES;
+    return { ...CHALLENGE_RUN_RULES, shopStock: this.shopStock };
+  }
   /** At most this many legendaries per team (player and NPCs); null = no cap. */
   readonly maxLegendaries: number | null = null;
   /** The same species may not appear twice in a team. */

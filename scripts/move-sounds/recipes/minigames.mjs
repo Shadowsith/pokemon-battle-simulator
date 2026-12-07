@@ -89,6 +89,46 @@ export const MINIGAMES = {
     return s;
   },
 
+  /** A snore hit (tap in the centre window): a soft breathy rumble with a wobble. */
+  mg_snore: () => {
+    const s = new MoveSfx(0.7, 0x3c0c);
+    const wob = (u) => 1 + 0.25 * Math.sin(2 * Math.PI * 5 * u);
+    s.noise(0, 0.6, { clock: (u) => 700 * wob(u), gain: (u) => 0.12 * Math.sin(Math.PI * u) });
+    s.wave(0, 0.6, { freq: (u) => 130 * wob(u), gain: (u) => 0.2 * Math.sin(Math.PI * u) * (1 - 0.3 * u) });
+    return s;
+  },
+
+  /** A Pokémon falls asleep: two soft descending lullaby blips. */
+  mg_sleep: () => {
+    const s = new MoveSfx(0.6, 0x3c0d);
+    s.pulse(0, 0.18, { freq: () => 660, gain: env.decay(0.25, 1.2), duty: 0.5 });
+    s.pulse(0.2, 0.32, { freq: (u) => 520 * Math.pow(0.75, u), gain: env.decay(0.28, 1), duty: 0.5 });
+    return s;
+  },
+
+  /** A sleeping Pokémon wakes up (mashing worked): a rising chirp with sparkle. */
+  mg_wake: () => {
+    const s = new MoveSfx(0.45, 0x3c0e);
+    s.pulse(0, 0.28, { freq: (u) => 400 * Math.pow(2.4, u), gain: env.decay(0.22, 1.4), duty: 0.5 });
+    s.sparkle(0.06, 0.22, 4, { lo: 2500, hi: 5000, gain: 0.1 });
+    return s;
+  },
+
+  /** A log slides past the lane: a soft rising whoosh. */
+  mg_slide: () => {
+    const s = new MoveSfx(0.5, 0x3c0f);
+    s.noise(0, 0.45, { clock: (u) => 2500 + 3500 * u, gain: (u) => 0.09 * Math.sin(Math.PI * u) });
+    return s;
+  },
+
+  /** A chop at the mark: sharp whoosh plus a woody knock. */
+  mg_slash: () => {
+    const s = new MoveSfx(0.4, 0x3c10);
+    s.noise(0, 0.16, { clock: (u) => 12000 - 8000 * u, gain: env.attackDecay(0.28, 0.03) });
+    s.pulse(0.02, 0.14, { freq: (u) => 340 - 120 * u, gain: env.decay(0.24, 1.6), duty: 0.25 });
+    return s;
+  },
+
   /** Podium: a short original victory phrase. */
   mg_fanfare: () => {
     const s = new MoveSfx(1.6, 0x3c0b);

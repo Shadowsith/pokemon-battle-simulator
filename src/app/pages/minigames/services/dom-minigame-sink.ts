@@ -23,6 +23,12 @@ const SFX: Record<string, string> = {
   exhausted: 'exhausted',
   lampUp: 'lamp',
   topLamp: 'top_lamp',
+  snore: 'snore',
+  sleep: 'sleep',
+  selfSleep: 'sleep',
+  wake: 'wake',
+  logSpawn: 'slide',
+  cut: 'slash',
   end: 'whistle',
 };
 

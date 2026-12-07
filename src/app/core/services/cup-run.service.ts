@@ -4,7 +4,10 @@ import type { CupConfig } from '../cups/cup-config';
 import { CupRun, CupStage, sanitizeCupRun } from '../cups/cup-run';
 import type { SceneId } from '../battle/battle-background';
 import type { TeamPokemon } from '../models/team.model';
-import { RunCarry, RunProgress, RunProgressService } from './run-progress.service';
+import { RunProgress, RunProgressService } from './run-progress.service';
+import { CLASSIC_RUN_RULES, type RunRecoveryRules } from '../models/run-recovery-rules.model';
+import { DEFAULT_RUN_OPTIONS, type RunOptions } from '../models/run-options.model';
+import type { CupRuleset } from '../cups/cup-ruleset';
 
 /**
  * The state of a cup run (docs/cups-concept.md, 4): rolled stages, the
@@ -21,25 +24,40 @@ export class CupRunService extends RunProgressService<CupStage, CupRun> {
     return r ? rulesetById(r.config.rulesetId) : undefined;
   });
 
-  startRun(config: CupConfig, stages: CupStage[], entry: TeamPokemon[]): void {
+  /** The ruleset of the run being started (startInventory runs before `begin`). */
+  private pendingRuleset: CupRuleset | undefined;
+
+  startRun(
+    config: CupConfig,
+    stages: CupStage[],
+    entry: TeamPokemon[],
+    options: RunOptions = DEFAULT_RUN_OPTIONS,
+  ): void {
     const ruleset = rulesetById(config.rulesetId);
     if (!ruleset || !stages.length || !entry.length) return;
-    this.begin({
-      format: config.format,
-      index: 0,
-      status: 'active',
-      lostTo: null,
-      carry: null,
-      config,
-      rulesetVersion: ruleset.version,
-      stages,
-      entry: entry.map((m) => ({ ...m, moves: [...m.moves], types: [...m.types] })),
-    });
+    this.pendingRuleset = ruleset;
+    try {
+      this.begin({
+        format: config.format,
+        index: 0,
+        status: 'active',
+        lostTo: null,
+        carry: null,
+        inventory: this.startInventory(options),
+        options,
+        config,
+        rulesetVersion: ruleset.version,
+        stages,
+        entry: entry.map((m) => ({ ...m, moves: [...m.moves], types: [...m.types] })),
+      });
+    } finally {
+      this.pendingRuleset = undefined;
+    }
   }
 
-  /** A ruleset with full heal between fights carries nothing over. */
-  override recordOutcome(won: boolean, carry: RunCarry | null): void {
-    super.recordOutcome(won, this.ruleset()?.carry === 'full' ? null : carry);
+  /** Phase B (B4): the cup ruleset decides what is restored and whether there is a shop. */
+  protected override modeRules(): RunRecoveryRules {
+    return (this.pendingRuleset ?? this.ruleset())?.recovery ?? CLASSIC_RUN_RULES;
   }
 
   override sceneFor(): SceneId | 'random' | null {

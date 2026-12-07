@@ -1,4 +1,5 @@
 import type { SpeciesInfo } from '../../models/team.model';
+import { DEFAULT_SHOP_STOCK } from '../../models/run-recovery-rules.model';
 import type { NpcTeamOptions } from '../../services/npc-team.service';
 import { CupIssue, CupRuleset } from '../cup-ruleset';
 
@@ -14,6 +15,8 @@ export function isFirstStage(s: SpeciesInfo): boolean {
 export class JuniorCup extends CupRuleset {
   readonly id = 'junior';
   readonly group = 'main' as const;
+  /** Phase B: the Junior Cup's shop has no Top-Genesung (concept 8.2). */
+  override readonly shopStock = DEFAULT_SHOP_STOCK.filter((id) => id !== 'fullrestore');
 
   override opponentSpec(): NpcTeamOptions {
     return { fullyEvolvedOnly: false, speciesFilter: isFirstStage, preferEviolite: true };

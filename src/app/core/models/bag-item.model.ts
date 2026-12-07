@@ -28,67 +28,74 @@ export interface BagItem {
   id: string;
   pocket: BagPocket;
   effect: BagItemEffect;
+  /** Shop price in Pokédollars (Gen 6); selling back yields half of it. */
+  price: number;
 }
 
 const ALL_MAJOR: readonly MajorStatus[] = ['psn', 'tox', 'brn', 'frz', 'slp', 'par'];
 const ALL_CURES: readonly StatusCure[] = [...ALL_MAJOR, 'confusion'];
 
-const heal = (id: string, amount: number | 'full', cures?: readonly StatusCure[]): BagItem => ({
+const heal = (id: string, amount: number | 'full', price: number, cures?: readonly StatusCure[]): BagItem => ({
   id,
   pocket: 'hp',
+  price,
   effect: cures ? { kind: 'heal', amount, cures } : { kind: 'heal', amount },
 });
-const cure = (id: string, statuses: readonly StatusCure[]): BagItem => ({
+const cure = (id: string, statuses: readonly StatusCure[], price: number): BagItem => ({
   id,
   pocket: 'status',
+  price,
   effect: { kind: 'cure', statuses },
 });
-const revive = (id: string, fraction: number): BagItem => ({
+const revive = (id: string, fraction: number, price: number): BagItem => ({
   id,
   pocket: 'revive',
+  price,
   effect: { kind: 'revive', fraction },
 });
-const pp = (id: string, amount: number | 'full', allMoves: boolean): BagItem => ({
+const pp = (id: string, amount: number | 'full', allMoves: boolean, price: number): BagItem => ({
   id,
   pocket: 'pp',
+  price,
   effect: { kind: 'restorePp', amount, allMoves },
 });
 /** Gen 6: X items raise the stat by one stage (Gen 7 made it two). */
-const boost = (id: string, stat: StatKey): BagItem => ({
+const boost = (id: string, stat: StatKey, price: number): BagItem => ({
   id,
   pocket: 'battle',
+  price,
   effect: { kind: 'boost', stat, stages: 1 },
 });
 
 /** The catalogue in menu order (ids follow the Showdown naming style). */
 export const BAG_ITEMS: readonly BagItem[] = [
-  heal('potion', 20),
-  heal('superpotion', 50),
-  heal('hyperpotion', 200),
-  heal('maxpotion', 'full'),
-  heal('fullrestore', 'full', ALL_CURES),
-  heal('freshwater', 50),
-  heal('sodapop', 60),
-  heal('lemonade', 80),
-  heal('moomoomilk', 100),
-  cure('antidote', ['psn', 'tox']),
-  cure('burnheal', ['brn']),
-  cure('iceheal', ['frz']),
-  cure('awakening', ['slp']),
-  cure('paralyzeheal', ['par']),
-  cure('fullheal', ALL_CURES),
-  revive('revive', 0.5),
-  revive('maxrevive', 1),
-  pp('ether', 10, false),
-  pp('maxether', 'full', false),
-  pp('elixir', 10, true),
-  pp('maxelixir', 'full', true),
-  boost('xattack', 'atk'),
-  boost('xdefense', 'def'),
-  boost('xspatk', 'spa'),
-  boost('xspdef', 'spd'),
-  boost('xspeed', 'spe'),
-  boost('xaccuracy', 'accuracy'),
+  heal('potion', 20, 300),
+  heal('superpotion', 50, 700),
+  heal('hyperpotion', 200, 1200),
+  heal('maxpotion', 'full', 2500),
+  heal('fullrestore', 'full', 3000, ALL_CURES),
+  heal('freshwater', 50, 200),
+  heal('sodapop', 60, 300),
+  heal('lemonade', 80, 350),
+  heal('moomoomilk', 100, 500),
+  cure('antidote', ['psn', 'tox'], 100),
+  cure('burnheal', ['brn'], 250),
+  cure('iceheal', ['frz'], 250),
+  cure('awakening', ['slp'], 250),
+  cure('paralyzeheal', ['par'], 200),
+  cure('fullheal', ALL_CURES, 600),
+  revive('revive', 0.5, 1500),
+  revive('maxrevive', 1, 4000),
+  pp('ether', 10, false, 500),
+  pp('maxether', 'full', false, 3000),
+  pp('elixir', 10, true, 3000),
+  pp('maxelixir', 'full', true, 6000),
+  boost('xattack', 'atk', 500),
+  boost('xdefense', 'def', 500),
+  boost('xspatk', 'spa', 500),
+  boost('xspdef', 'spd', 500),
+  boost('xspeed', 'spe', 500),
+  boost('xaccuracy', 'accuracy', 500),
 ];
 
 const BY_ID = new Map(BAG_ITEMS.map((it) => [it.id, it]));
@@ -103,4 +110,9 @@ export function knownBagItemId(id: unknown): id is string {
 
 export function bagItemIconPath(id: string): string {
   return `assets/sprites/bag/${id}.svg`;
+}
+
+/** What a shop pays for a used item: half the buy price (Gen 6 behavior). */
+export function bagItemSellPrice(item: BagItem): number {
+  return Math.floor(item.price / 2);
 }

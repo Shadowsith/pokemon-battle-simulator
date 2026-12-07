@@ -1,0 +1,40 @@
+<div class="clearing">
+  @for (lane of lanes(); track lane.seat.slot) {
+    @let s = lane.seat;
+    <div class="lane" [class.me]="s.slot === view().viewer">
+      <div class="track">
+        <div class="line" [style.left]="lineLeft()"></div>
+        @for (entry of lane.logs; track entry.log.id) {
+          <div
+            class="log"
+            [class.cut]="entry.log.cut"
+            [style.left]="entry.leftPct + '%'"
+            [style.width]="logWidth()"
+          >
+            <span class="mark" [style.left.%]="50"></span>
+          </div>
+        }
+        @for (e of effectsFor(s.slot); track e.id) {
+          @if (isSlash(e)) {
+            <span class="slash" [class.perfect]="e.kind === 'perfect'" [style.left]="lineLeft()">
+              <i></i><i></i><i></i>
+            </span>
+            <span [class]="'fx-text ' + e.kind">{{ effectText(e) }}</span>
+            @if (e.kind === 'perfect') {
+              <span class="fx-text perfect-label">{{ 'minigames.cut.perfect' | translate }}</span>
+            }
+          }
+        }
+      </div>
+
+      <div class="ground">
+        <img class="mon" [src]="sprite(s.species)" [alt]="name(s.species)" />
+      </div>
+
+      <div class="hud">
+        <span class="who">{{ s.slot === view().viewer ? ('minigames.you' | translate) : name(s.species) }}</span>
+        <span class="score">{{ s.score }}</span>
+      </div>
+    </div>
+  }
+</div>

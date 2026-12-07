@@ -2,6 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { EliteFourRunService, RunCarry } from './elite-four-run.service';
 import { ELITE_FOUR_REGIONS, eliteFourRegion } from '../models/elite-four.model';
 import { MOVE_LIBRARY } from '../models/move.model';
+import { DEFAULT_RUN_OPTIONS } from '../models/run-options.model';
+
+/** Options that keep spent PP (the specs assert the carried PP). */
+const CARRY_PP = { ...DEFAULT_RUN_OPTIONS, refreshPp: false };
 
 const carry = (): RunCarry => ({ status: [{ major: 'brn', toxicTurns: 0, sleepTurns: 0 }], pp: { '0:surf': 3 } });
 
@@ -54,7 +58,7 @@ describe('EliteFourRunService', () => {
   it('remembers the run format (singles by default) across reloads', () => {
     svc.start('kanto');
     expect(svc.run()?.format).toBe('singles');
-    svc.start('kanto', 'doubles');
+    svc.start('kanto', 'doubles', CARRY_PP);
     expect(svc.run()?.format).toBe('doubles');
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({});
@@ -82,7 +86,7 @@ describe('EliteFourRunService', () => {
   });
 
   it('advances on a win and stores the carry', () => {
-    svc.start('kanto');
+    svc.start('kanto', 'singles', CARRY_PP);
     const c = carry();
     svc.recordOutcome(true, c);
     expect(svc.run()?.index).toBe(1);
@@ -107,7 +111,7 @@ describe('EliteFourRunService', () => {
   });
 
   it('persists across service instances and clears on reset', () => {
-    svc.start('kanto');
+    svc.start('kanto', 'singles', CARRY_PP);
     svc.recordOutcome(true, carry());
 
     const reloaded = new EliteFourRunService();

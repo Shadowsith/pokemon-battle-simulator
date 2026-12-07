@@ -1,4 +1,5 @@
 import { knownItemId } from '../models/item.model';
+import { knownBagItemId } from '../models/bag-item.model';
 import type { RunMember, RunMon } from '../models/trainer-run.model';
 import { sanitizeMon, type TeamPokemon } from '../models/team.model';
 import type { RunProgress } from '../services/run-progress.service';
@@ -62,6 +63,12 @@ function sanitizeStage(v: unknown): CupStage | null {
   for (const [k, n] of Object.entries((label['params'] ?? {}) as Record<string, unknown>)) {
     if (typeof n === 'number') params[k] = n;
   }
+  const bag: Record<string, number> = {};
+  if (s['bag'] && typeof s['bag'] === 'object') {
+    for (const [id, n] of Object.entries(s['bag'] as Record<string, unknown>)) {
+      if (knownBagItemId(id) && typeof n === 'number') bag[id] = n;
+    }
+  }
   return {
     trainerId: s['trainerId'],
     name: s['name'],
@@ -70,6 +77,7 @@ function sanitizeStage(v: unknown): CupStage | null {
     label: { key: label['key'], params },
     champion: s['champion'] === true,
     strength: typeof s['strength'] === 'number' ? s['strength'] : 0,
+    ...(Object.keys(bag).length ? { bag } : {}),
   };
 }
 

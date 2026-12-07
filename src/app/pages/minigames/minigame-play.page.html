@@ -51,6 +51,12 @@
                 @case ('dynamo') {
                   <app-dynamo-view [view]="asDynamo(v)" [effects]="effects()" />
                 }
+                @case ('snore') {
+                  <app-snore-view [view]="asSnore(v)" [effects]="effects()" />
+                }
+                @case ('cut') {
+                  <app-cut-view [view]="asCut(v)" [effects]="effects()" />
+                }
               }
             }
             @if (countdown()) {

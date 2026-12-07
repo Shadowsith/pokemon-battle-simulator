@@ -1,0 +1,154 @@
+@use '../minigame-stage';
+
+.night {
+  @include minigame-stage.stage;
+  container-type: size;
+  background:
+    /* stars */
+    radial-gradient(circle at 12% 14%, #fff 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 30% 8%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 55% 18%, #fff 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 74% 9%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 90% 20%, #fff 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 42% 26%, #ffe9a8 0 1px, transparent 2px),
+    radial-gradient(circle at 83% 30%, #fff 0 1px, transparent 2px),
+    /* moon */
+    radial-gradient(circle at 88% 12%, #fdf6d8 0 14px, #e8dfae 15px 17px, transparent 18px),
+    /* night sky over a sleeping meadow */
+    linear-gradient(180deg, #141a3d 0%, #232a5e 55%, #2e3a6e 72%, #274026 73%, #1d3018 100%);
+}
+
+/* The centre tap window: a glowing vertical zone under the pivot. */
+.centre-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--zone);
+  margin-left: calc(var(--zone) / -2);
+  background: linear-gradient(180deg, rgba(140, 170, 255, 0.28), rgba(140, 170, 255, 0.1));
+  border-left: 2px dashed rgba(190, 210, 255, 0.75);
+  border-right: 2px dashed rgba(190, 210, 255, 0.75);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* One pendulum above all lanes; the prop may rotate freely (only sprites may not). */
+.pendulum {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.arm {
+  width: 4px;
+  height: var(--arm);
+  margin-left: -2px;
+  background: linear-gradient(180deg, #d8c48a, #8a743e);
+  border-radius: 2px;
+  transform-origin: 50% 0;
+  transform: rotate(var(--ang));
+}
+
+.bob {
+  position: absolute;
+  bottom: -16px;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  margin-left: -15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe9a8, #c9a13c 60%, #7a5c1c);
+  box-shadow: 0 0 12px 3px rgba(255, 230, 140, 0.55);
+}
+
+.lane {
+  @include minigame-stage.lane;
+}
+
+.ground {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 120px;
+}
+
+.mon {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transition: filter 120ms;
+
+  /* Asleep: blue tint and a soft glow; the sprite never moves or turns. */
+  &.asleep {
+    filter: saturate(0.5) hue-rotate(185deg) brightness(0.85)
+      drop-shadow(0 0 8px rgba(130, 165, 255, 0.9));
+  }
+}
+
+.zzz {
+  position: absolute;
+  bottom: 70px;
+  font-weight: 800;
+  color: #a9c2ff;
+  text-shadow: 0 1px 3px rgba(0, 0, 20, 0.8);
+  pointer-events: none;
+  animation: zzz-float 1.6s ease-in-out infinite;
+
+  &.z1 { right: calc(50% + 18px); font-size: 16px; }
+  &.z2 { right: calc(50% + 30px); bottom: 84px; font-size: 20px; animation-delay: 0.5s; }
+  &.z3 { right: calc(50% + 12px); bottom: 98px; font-size: 24px; animation-delay: 1s; }
+}
+
+@keyframes zzz-float {
+  0% { transform: translateY(6px) scale(0.8); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(-22px) scale(1.15); opacity: 0; }
+}
+
+.wake {
+  @include minigame-stage.bar;
+
+  .fill {
+    background: linear-gradient(90deg, #7fa0e8, #c2d4ff);
+  }
+}
+
+.fx-text {
+  @include minigame-stage.float-text;
+
+  &.snore { color: #ffe066; }
+  &.sleep { color: #a9c2ff; font-size: 26px; }
+  &.selfSleep { color: #8fa8e8; font-size: 26px; }
+}
+
+.fx-burst {
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  width: 70px;
+  height: 70px;
+  margin-left: -35px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: burst 0.45s ease-out forwards;
+
+  &.snore {
+    background: radial-gradient(circle, rgba(255, 240, 150, 0.95), rgba(255, 220, 80, 0) 70%);
+  }
+
+  &.wake {
+    background: radial-gradient(circle, rgba(170, 200, 255, 0.9), rgba(120, 150, 255, 0) 70%);
+  }
+}
+
+@keyframes burst {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(1.4); opacity: 0; }
+}

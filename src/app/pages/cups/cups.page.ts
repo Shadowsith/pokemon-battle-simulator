@@ -18,7 +18,14 @@ import type { TeamPokemon } from '../../core/models/team.model';
 import { CupRollError, CupRollerService } from '../../core/services/cup-roller.service';
 import { CupRunService } from '../../core/services/cup-run.service';
 import { TeamService } from '../../core/services/team.service';
+import { DamageCalcService } from '../../core/services/damage-calc.service';
+import { GameNameService } from '../../core/services/game-name.service';
+import { toBattlePokemon } from '../../core/models/battle-pokemon';
+import { movesByIds } from '../battle/battle-defaults';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
+import { RunInventoryComponent, type RunItemUse } from '../../shared/run-inventory/run-inventory.component';
+import { RunOptionsComponent } from '../../shared/run-options/run-options.component';
+import { DEFAULT_RUN_OPTIONS, type RunOptions } from '../../core/models/run-options.model';
 import { CupIssueTextService } from './cup-issue-text.service';
 import { CupOptionFieldComponent } from './cup-option-field/cup-option-field.component';
 import { CupRunViewComponent } from './cup-run-view/cup-run-view.component';
@@ -44,6 +51,8 @@ type View = 'list' | 'config' | 'run';
     CupOptionFieldComponent,
     CupRunViewComponent,
     CupTeamPickComponent,
+    RunInventoryComponent,
+    RunOptionsComponent,
   ],
   templateUrl: './cups.page.html',
   styleUrl: './cups.page.scss',
@@ -54,6 +63,10 @@ export class CupsPage {
   private readonly issueText = inject(CupIssueTextService);
   readonly teamService = inject(TeamService);
   readonly cupRun = inject(CupRunService);
+  private readonly damageCalc = inject(DamageCalcService);
+  private readonly gn = inject(GameNameService);
+  /** The options card's toggles, applied when the run starts (phase B). */
+  readonly runOptions = signal<RunOptions>({ ...DEFAULT_RUN_OPTIONS });
 
   readonly minStages = MIN_STAGES;
   readonly maxStages = MAX_STAGES;
@@ -196,7 +209,7 @@ export class CupsPage {
     this.rollFailed.set(false);
     try {
       const stages = await this.roller.roll(c);
-      this.cupRun.startRun(c, stages, entry);
+      this.cupRun.startRun(c, stages, entry, this.runOptions());
       this.view.set('run');
     } catch (e) {
       if (!(e instanceof CupRollError)) throw e;
@@ -219,6 +232,33 @@ export class CupsPage {
     void this.router.navigateByUrl('/battle');
   }
 
+  // --- phase B inventory (shop / out-of-battle bag) -------------------
+
+  /** The cup's entry team as fresh battle Pokémon (the run's fixed party). */
+  readonly partyBattle = computed(() => {
+    const team = this.cupRun.entryTeam() ?? this.teamService.activeTeam()?.pokemon ?? [];
+    return team.map((m) =>
+      toBattlePokemon(m, (d) => this.damageCalc.hpStat(d), (n, f) => this.gn.species(n, f))
+    );
+  });
+
+  readonly partyMovesets = computed(() => {
+    const team = this.cupRun.entryTeam() ?? this.teamService.activeTeam()?.pokemon ?? [];
+    return team.map((m) => movesByIds(m.moves, (id, f) => this.gn.move(id, f)));
+  });
+
+  /** Use a bag item on the carried team outside battle (concept 8.3). */
+  onUseItem(u: RunItemUse): void {
+    this.cupRun.useItemOutOfBattle(
+      u.itemId,
+      u.slot,
+      u.moveId,
+      this.partyBattle(),
+      this.partyMovesets(),
+      (m) => this.damageCalc.maxPp(m),
+    );
+  }
+
   /** Same cup, same settings and the same team again, with freshly rolled trainers. */
   async again(): Promise<void> {
     const r = this.cupRun.run();
@@ -227,7 +267,7 @@ export class CupsPage {
     this.starting.set(true);
     try {
       const stages = await this.roller.roll(r.config);
-      this.cupRun.startRun(r.config, stages, r.entry);
+      this.cupRun.startRun(r.config, stages, r.entry, r.options);
     } catch (e) {
       if (!(e instanceof CupRollError)) throw e;
     } finally {

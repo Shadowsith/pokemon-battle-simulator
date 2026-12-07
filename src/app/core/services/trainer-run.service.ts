@@ -1,10 +1,12 @@
 import { computed } from '@angular/core';
 import type { RunMember, RunRegion } from '../models/trainer-run.model';
 import type { BattleFormat } from '../battle/battle-format';
+import { CHALLENGE_RUN_RULES, type RunRecoveryRules } from '../models/run-recovery-rules.model';
+import { DEFAULT_RUN_OPTIONS, type RunOptions } from '../models/run-options.model';
 import type { BattleMusicTheme } from './audio.service';
 import { RunProgress, RunProgressService } from './run-progress.service';
 
-export { sanitizeCarry, type RunCarry } from './run-progress.service';
+export { sanitizeCarry, type RunCarry, type RunFightResult } from './run-progress.service';
 
 export interface TrainerRun extends RunProgress {
   regionId: string;
@@ -30,10 +32,24 @@ export abstract class TrainerRunService<M extends RunMember = RunMember> extends
     return r ? this.lookupRegion(r.regionId) : undefined;
   });
 
-  start(regionId: string, format: BattleFormat = 'singles'): void {
+  /** Phase B (B4): region runs (Arenaleiter, Top-Vier, Masters 8) play the challenge preset. */
+  protected override modeRules(): RunRecoveryRules {
+    return CHALLENGE_RUN_RULES;
+  }
+
+  start(regionId: string, format: BattleFormat = 'singles', options: RunOptions = DEFAULT_RUN_OPTIONS): void {
     const region = this.lookupRegion(regionId);
     if (!region || !region.available || !region.members.length) return;
-    this.begin({ regionId, format, index: 0, status: 'active', lostTo: null, carry: null });
+    this.begin({
+      regionId,
+      format,
+      index: 0,
+      status: 'active',
+      lostTo: null,
+      carry: null,
+      inventory: this.startInventory(options),
+      options,
+    });
   }
 
   /** The region's generation picks the theme (e.g. arena_gen3). */
