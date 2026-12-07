@@ -860,6 +860,16 @@
       "button": "Chop!",
       "score": "points",
       "perfect": "Perfect!"
+    },
+    "repeat": {
+      "name": "Copycat",
+      "tagline": "Memorize the sequence and repeat it.",
+      "rules": "A sequence of four directions flashes once (the higher the tone, the further right/down the arrow). Then tap it back on the pad: +1 per correct arrow, +2 bonus for the whole sequence. A wrong tap or running out of time = benched for one round (grey). The sequence grows by one arrow each round. Most points wins. Controls: the pad (arrow keys, WASD or 1-4).",
+      "button": "Arrow",
+      "score": "points",
+      "show": "Memorize…",
+      "input": "Repeat!",
+      "wrong": "Wrong!"
     }
   },
   "bag": {

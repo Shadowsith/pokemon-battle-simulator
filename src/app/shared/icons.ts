@@ -1,4 +1,4 @@
 import { addIcons } from 'ionicons';
-import { arrowBack } from 'ionicons/icons';
+import { arrowBack, arrowDown, arrowForward, arrowUp } from 'ionicons/icons';
 
-addIcons({ arrowBack });
+addIcons({ arrowBack, arrowDown, arrowForward, arrowUp });

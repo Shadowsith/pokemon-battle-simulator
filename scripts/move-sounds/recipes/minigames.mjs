@@ -6,6 +6,13 @@ import { env } from '../track.mjs';
  * `mg_<id>` into assets/sounds/misc/free/ and played by
  * `AudioService.playMinigameSfx(id)`. Original GBA-style gestures, no samples.
  */
+/** One short cue blip at `freq` (used for the four direction tones). */
+function cueTone(freq, seed) {
+  const s = new MoveSfx(0.22, seed);
+  s.pulse(0, 0.16, { freq: () => freq, gain: env.decay(0.26, 1.4), duty: 0.5 });
+  return s;
+}
+
 export const MINIGAMES = {
   /** Countdown beep (3, 2, 1). */
   mg_count: () => {
@@ -128,6 +135,12 @@ export const MINIGAMES = {
     s.pulse(0.02, 0.14, { freq: (u) => 340 - 120 * u, gain: env.decay(0.24, 1.6), duty: 0.25 });
     return s;
   },
+
+  /** Sequence cue tones for "Nachmacher", one pitch per direction symbol. */
+  mg_cue0: () => cueTone(660, 0x3c11),
+  mg_cue1: () => cueTone(880, 0x3c12),
+  mg_cue2: () => cueTone(990, 0x3c13),
+  mg_cue3: () => cueTone(1320, 0x3c14),
 
   /** Podium: a short original victory phrase. */
   mg_fanfare: () => {

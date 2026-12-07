@@ -14,6 +14,9 @@ import { MinigameGame, MinigameStateBase } from './minigame-game';
 import { MinigameRng } from './minigame-rng';
 import { MinigameDifficulty, MinigameSeat, MinigameSetup, MinigameViewBase, SEAT_COUNT } from './minigame-types';
 import { NpcBrain } from './npc-brain';
+import { REPEAT } from './repeat/repeat-config';
+import { RepeatGame } from './repeat/repeat-game';
+import { RepeatNpc } from './repeat/repeat-npc';
 
 /** How a game's button is used: tapped repeatedly or held down. */
 export type MinigameButtonMode = 'tap' | 'hold';
@@ -27,6 +30,12 @@ export interface MinigameDef {
   readonly durationMs: number;
   readonly speciesPool: readonly number[];
   readonly button: string;
+  /**
+   * All playable button ids. Games with more than one button (e.g. a direction
+   * pad) set this; the play page then renders one button per entry instead of
+   * the single big button.
+   */
+  readonly buttons?: readonly string[];
   readonly buttonMode: MinigameButtonMode;
   create(setup: MinigameSetup): MinigameGame<MinigameStateBase, MinigameViewBase>;
   createNpc(slot: number, difficulty: MinigameDifficulty, seed: string): NpcBrain<MinigameViewBase>;
@@ -72,6 +81,17 @@ export const MINIGAMES: readonly MinigameDef[] = [
     buttonMode: 'tap',
     create: (setup) => new CutGame(setup),
     createNpc: (slot, difficulty, seed) => new CutNpc(slot, difficulty, seed),
+  },
+  {
+    id: 'repeat',
+    i18nKey: 'minigames.repeat',
+    durationMs: REPEAT.durationMs,
+    speciesPool: REPEAT.speciesPool,
+    button: REPEAT.button,
+    buttons: REPEAT.buttons,
+    buttonMode: 'tap',
+    create: (setup) => new RepeatGame(setup),
+    createNpc: (slot, difficulty, seed) => new RepeatNpc(slot, difficulty, seed),
   },
 ];
 

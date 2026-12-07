@@ -7,6 +7,7 @@ import { randomSeed } from '../../core/battle/engine/rng';
 import { CutView } from '../../core/minigames/cut/cut-game';
 import { DynamoView } from '../../core/minigames/dynamo/dynamo-game';
 import { HardenView } from '../../core/minigames/harden/harden-game';
+import { RepeatView } from '../../core/minigames/repeat/repeat-game';
 import { SnoreView } from '../../core/minigames/snore/snore-game';
 import { MinigameDef, minigameById, soloSetup } from '../../core/minigames/minigame-registry';
 import { MinigameGame, MinigameStateBase } from '../../core/minigames/minigame-game';
@@ -17,10 +18,12 @@ import { AudioService } from '../../core/services/audio.service';
 import { MinigameScoreService } from '../../core/services/minigame-score.service';
 import { MinigameButtonComponent } from './components/minigame-button/minigame-button.component';
 import { MinigameIntroComponent } from './components/minigame-intro/minigame-intro.component';
+import { MinigamePadComponent, PadButton } from './components/minigame-pad/minigame-pad.component';
 import { MinigamePodiumComponent } from './components/minigame-podium/minigame-podium.component';
 import { CutViewComponent } from './games/cut-view/cut-view.component';
 import { DynamoViewComponent } from './games/dynamo-view/dynamo-view.component';
 import { HardenViewComponent } from './games/harden-view/harden-view.component';
+import { RepeatViewComponent } from './games/repeat-view/repeat-view.component';
 import { SnoreViewComponent } from './games/snore-view/snore-view.component';
 import { DomMinigameSink } from './services/dom-minigame-sink';
 import { MinigameRunner } from './services/minigame-runner';
@@ -30,8 +33,32 @@ type Phase = 'intro' | 'countdown' | 'playing' | 'result';
 /** The local player always sits in slot 0 in single player. */
 const PLAYER_SLOT = 0;
 
-/** Keys that act as the game button. */
+/** Keys that act as the game button of a single-button game. */
 const ACTION_KEYS = new Set([' ', 'Spacebar', 'Enter']);
+
+/** Icon per direction button id of the pad. */
+const PAD_ICONS: Record<string, string> = {
+  up: 'arrow-up',
+  right: 'arrow-forward',
+  down: 'arrow-down',
+  left: 'arrow-back',
+};
+
+/** Keys that act as pad buttons: arrows, WASD and 1-4. */
+const PAD_KEYS: Record<string, string> = {
+  ArrowUp: 'up',
+  KeyW: 'up',
+  Digit1: 'up',
+  ArrowRight: 'right',
+  KeyD: 'right',
+  Digit2: 'right',
+  ArrowDown: 'down',
+  KeyS: 'down',
+  Digit3: 'down',
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  Digit4: 'left',
+};
 
 /**
  * Hosts one minigame round: intro (pick + difficulty) → countdown → play →
@@ -54,6 +81,8 @@ const ACTION_KEYS = new Set([' ', 'Spacebar', 'Enter']);
     DynamoViewComponent,
     SnoreViewComponent,
     CutViewComponent,
+    RepeatViewComponent,
+    MinigamePadComponent,
   ],
   templateUrl: './minigame-play.page.html',
   styleUrl: './minigame-play.page.scss',
@@ -77,7 +106,14 @@ export class MinigamePlayPage implements OnDestroy {
   readonly view = signal<MinigameViewBase | null>(null);
   readonly results = signal<MinigameResult[]>([]);
   readonly newRecord = signal(false);
-  readonly keyHeld = signal(false);
+  /** Button ids currently held via keyboard (shown pressed on the pad). */
+  readonly keysHeld = signal<readonly string[]>([]);
+
+  /** The pad buttons of a multi-button game (undefined for single-button games). */
+  readonly padButtons = computed<readonly PadButton[] | undefined>(() => {
+    const bs = this.def?.buttons;
+    return bs && bs.length > 1 ? bs.map((id) => ({ id, icon: PAD_ICONS[id] ?? 'ellipse' })) : undefined;
+  });
 
   readonly timePct = computed(() => {
     const v = this.view();
@@ -112,6 +148,10 @@ export class MinigamePlayPage implements OnDestroy {
 
   asCut(v: MinigameViewBase): CutView {
     return v as CutView;
+  }
+
+  asRepeat(v: MinigameViewBase): RepeatView {
+    return v as RepeatView;
   }
 
   pickSpecies(num: number): void {
@@ -167,29 +207,36 @@ export class MinigamePlayPage implements OnDestroy {
     this.later(steps.length * 800 + 700, () => this.countdown.set(''));
   }
 
-  press(): void {
-    if (this.phase() === 'playing' && this.def) this.localSeat?.press(this.def.button);
+  press(button?: string): void {
+    if (this.phase() !== 'playing' || !this.def) return;
+    this.localSeat?.press(button ?? this.def.button);
   }
 
-  release(): void {
-    if (this.def) this.localSeat?.release(this.def.button);
+  release(button?: string): void {
+    if (!this.def) return;
+    this.localSeat?.release(button ?? this.def.button);
   }
 
   @HostListener('document:keydown', ['$event'])
   onKeyDown(ev: KeyboardEvent): void {
-    if (!ACTION_KEYS.has(ev.key) || this.phase() !== 'playing') return;
+    if (this.phase() !== 'playing') return;
+    const pad = this.padButtons();
+    const btn = pad ? PAD_KEYS[ev.code] : ACTION_KEYS.has(ev.key) ? this.def?.button : undefined;
+    if (!btn) return;
     ev.preventDefault();
     if (ev.repeat) return;
-    this.keyHeld.set(true);
-    this.press();
+    this.keysHeld.update((ks) => (ks.includes(btn) ? ks : [...ks, btn]));
+    this.press(btn);
   }
 
   @HostListener('document:keyup', ['$event'])
   onKeyUp(ev: KeyboardEvent): void {
-    if (!ACTION_KEYS.has(ev.key)) return;
+    const pad = this.padButtons();
+    const btn = pad ? PAD_KEYS[ev.code] : ACTION_KEYS.has(ev.key) ? this.def?.button : undefined;
+    if (!btn) return;
     if (this.phase() === 'playing') ev.preventDefault();
-    this.keyHeld.set(false);
-    this.release();
+    this.keysHeld.update((ks) => ks.filter((k) => k !== btn));
+    this.release(btn);
   }
 
   again(): void {
@@ -209,7 +256,7 @@ export class MinigamePlayPage implements OnDestroy {
     const me = results.find((r) => r.slot === PLAYER_SLOT)!;
     this.newRecord.set(this.scores.submit(def.id, me.score, me.species, me.place === 1));
     this.results.set(results);
-    this.keyHeld.set(false);
+    this.keysHeld.set([]);
     this.later(900, () => {
       this.phase.set('result');
       this.audio.playMinigameSfx('fanfare');

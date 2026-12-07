@@ -1,0 +1,146 @@
+@use '../minigame-stage';
+
+.stage {
+  @include minigame-stage.stage;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: repeat(4, 1fr);
+  background:
+    radial-gradient(circle at 20% 12%, rgba(255, 255, 255, 0.25) 0 2px, transparent 3px),
+    radial-gradient(circle at 65% 8%, rgba(255, 255, 255, 0.2) 0 2px, transparent 3px),
+    radial-gradient(circle at 88% 16%, rgba(255, 255, 255, 0.25) 0 2px, transparent 3px),
+    linear-gradient(180deg, #3d2a63 0%, #5c3d8f 55%, #7a55b0 100%);
+}
+
+.seq-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+
+  .phase {
+    flex: 0 0 auto;
+    font-size: 13px;
+    font-weight: 800;
+    color: #ffe9a8;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  }
+
+  .chips {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #cfc4ee;
+    transition: background 80ms, color 80ms, box-shadow 80ms;
+
+    ion-icon { font-size: 20px; }
+
+    &.flash {
+      background: #ffe066;
+      border-color: #fff4b0;
+      color: #4a3200;
+      box-shadow: 0 0 14px 3px rgba(255, 224, 102, 0.8);
+    }
+  }
+}
+
+.lane {
+  @include minigame-stage.lane;
+}
+
+.ground {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 100px;
+}
+
+.mon {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transition: filter 120ms;
+
+  &.stunned {
+    filter: grayscale(0.8) brightness(0.75);
+  }
+
+  &.ok {
+    filter: drop-shadow(0 0 8px rgba(140, 255, 160, 0.9));
+  }
+
+  &.bad {
+    filter: drop-shadow(0 0 8px rgba(255, 90, 80, 0.9)) grayscale(0.4);
+  }
+}
+
+/* Display-only pad per lane: the matched prefix lights up. */
+.pad {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  width: 76px;
+  margin: 0 auto 4px;
+  opacity: 0.9;
+
+  &.stunned { opacity: 0.35; }
+
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.35);
+    color: #8f83b8;
+
+    ion-icon { font-size: 16px; }
+
+    &.done {
+      background: #7ee08a;
+      color: #14401c;
+    }
+  }
+}
+
+.fx-text {
+  @include minigame-stage.float-text;
+
+  &.good { color: #b8f5c0; }
+  &.complete { color: #ffe066; font-size: 26px; }
+  &.wrong { color: #ff8d80; font-size: 18px; }
+}
+
+.fx-burst {
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  width: 70px;
+  height: 70px;
+  margin-left: -35px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 240, 150, 0.95), rgba(255, 220, 80, 0) 70%);
+  animation: burst 0.45s ease-out forwards;
+}
+
+@keyframes burst {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(1.4); opacity: 0; }
+}

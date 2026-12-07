@@ -57,6 +57,9 @@
                 @case ('cut') {
                   <app-cut-view [view]="asCut(v)" [effects]="effects()" />
                 }
+                @case ('repeat') {
+                  <app-repeat-view [view]="asRepeat(v)" [effects]="effects()" />
+                }
               }
             }
             @if (countdown()) {
@@ -68,14 +71,24 @@
             }
           </div>
 
-          <app-minigame-button
-            [label]="d.i18nKey + '.button' | translate"
-            [hint]="(d.buttonMode === 'hold' ? 'minigames.hintHold' : 'minigames.hintTap') | translate"
-            [disabled]="phase() !== 'playing'"
-            [held]="keyHeld()"
-            (pressed)="press()"
-            (released)="release()"
-          />
+          @if (padButtons(); as pad) {
+            <app-minigame-pad
+              [buttons]="pad"
+              [disabled]="phase() !== 'playing'"
+              [held]="keysHeld()"
+              (pressed)="press($event)"
+              (released)="release($event)"
+            />
+          } @else {
+            <app-minigame-button
+              [label]="d.i18nKey + '.button' | translate"
+              [hint]="(d.buttonMode === 'hold' ? 'minigames.hintHold' : 'minigames.hintTap') | translate"
+              [disabled]="phase() !== 'playing'"
+              [held]="keysHeld().length > 0"
+              (pressed)="press()"
+              (released)="release()"
+            />
+          }
         </div>
       }
     }

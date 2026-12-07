@@ -1,0 +1,40 @@
+.pad {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(96px, 1fr));
+  grid-template-rows: repeat(2, 64px);
+  gap: 10px;
+  max-width: 340px;
+  margin: 0 auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pad-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #4a5578, #333d5c);
+  color: #ffe9a8;
+  box-shadow: 0 4px 0 #232a42, 0 6px 12px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 60ms, box-shadow 60ms, background 60ms;
+
+  ion-icon {
+    font-size: 34px;
+  }
+
+  &.down {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #232a42, 0 2px 6px rgba(0, 0, 0, 0.35);
+    background: linear-gradient(180deg, #6b5a2e, #54431f);
+    color: #fff3c8;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}

@@ -860,6 +860,16 @@
       "button": "Hieb!",
       "score": "Punkte",
       "perfect": "Perfekt!"
+    },
+    "repeat": {
+      "name": "Nachmacher",
+      "tagline": "Merke dir die Folge und tippe sie nach.",
+      "rules": "Eine Folge aus vier Richtungen blinkt einmal auf (je höher ein Ton, desto weiter rechts/unten der Pfeil). Tippe sie danach auf dem Steuerkreuz nach: +1 pro richtigem Pfeil, +2 Bonus für die ganze Folge. Ein falscher Tap oder zu spät = eine Runde benommen (grau). Die Folge wächst jede Runde um einen Pfeil. Wer die meisten Punkte sammelt, gewinnt. Steuerung: Steuerkreuz (Pfeiltasten, WASD oder 1-4).",
+      "button": "Pfeil",
+      "score": "Punkte",
+      "show": "Merken…",
+      "input": "Nachmachen!",
+      "wrong": "Falsch!"
     }
   },
   "bag": {

@@ -29,6 +29,10 @@ const SFX: Record<string, string> = {
   wake: 'wake',
   logSpawn: 'slide',
   cut: 'slash',
+  good: 'lamp',
+  complete: 'perfect',
+  wrong: 'hit',
+  roundStart: 'count',
   end: 'whistle',
 };
 
@@ -51,7 +55,7 @@ export class DomMinigameSink implements MinigameSink {
   handle(events: MinigameEvent[]): void {
     for (const e of events) {
       const own = e.slot === undefined || e.slot === this.viewer;
-      const sfx = SFX[e.kind];
+      const sfx = e.kind === 'cue' ? `cue${e.value ?? 0}` : SFX[e.kind];
       if (sfx && own) this.audio.playMinigameSfx(sfx);
       if (e.slot !== undefined && e.kind !== 'rockSpawn') this.addEffect(e);
     }

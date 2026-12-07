@@ -1,0 +1,51 @@
+<div class="stage">
+  <div class="seq-bar">
+    <span class="phase">{{ (view().phase === 'show' ? 'minigames.repeat.show' : 'minigames.repeat.input') | translate }}</span>
+    <div class="chips">
+      @for (c of chips(); track c.i) {
+        <span class="chip" [class.flash]="view().flash === c.i">
+          <ion-icon [name]="symbolIcons[c.sym]" />
+        </span>
+      }
+    </div>
+  </div>
+
+  @for (lane of lanes(); track lane.seat.slot) {
+    @let s = lane.seat;
+    <div class="lane" [class.me]="s.slot === view().viewer">
+      <div class="ground">
+        <img
+          class="mon"
+          [src]="sprite(s.species)"
+          [alt]="name(s.species)"
+          [class.stunned]="s.stunned"
+          [class.ok]="s.resolved === 'correct'"
+          [class.bad]="s.resolved === 'wrong'"
+        />
+        @for (e of effectsFor(s.slot); track e.id) {
+          @if (isWrong(e)) {
+            <span class="fx-text wrong">{{ 'minigames.repeat.wrong' | translate }}</span>
+          } @else {
+            <span [class]="'fx-text ' + e.kind">{{ effectText(e) }}</span>
+            @if (e.kind === 'complete') {
+              <span class="fx-burst"></span>
+            }
+          }
+        }
+      </div>
+
+      <div class="pad" [class.stunned]="s.stunned">
+        @for (p of lane.pad; track $index) {
+          <span class="cell" [class.done]="p.done">
+            <ion-icon [name]="symbolIcons[p.sym]" />
+          </span>
+        }
+      </div>
+
+      <div class="hud">
+        <span class="who">{{ s.slot === view().viewer ? ('minigames.you' | translate) : name(s.species) }}</span>
+        <span class="score">{{ s.score }}</span>
+      </div>
+    </div>
+  }
+</div>
