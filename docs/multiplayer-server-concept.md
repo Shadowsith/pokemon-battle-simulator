@@ -253,14 +253,17 @@ The same validator also runs **locally in the app**, so a player learns about an
 Every log line of the server is structured and carries the same fields, so a problem can be traced to the exact class and method:
 
 ```
-2026-12-07T17:13:18.412Z [INFO]  RoomManager.createRoom      room=K7XQ2M mode=pvp format=singles
-2026-12-07T17:13:25.087Z [INFO]  Room.join                   room=K7XQ2M seat=1 guest=true
-2026-12-07T17:14:02.530Z [WARN]  Gateway.onMessage           conn=c-41 reason=rateLimit msgPerSec=38
-2026-12-07T17:14:09.901Z [WARN]  TeamValidator.validate      room=K7XQ2M seat=1 reason="Glurak kann Surfer nicht erlernen"
-2026-12-07T17:15:44.218Z [ERROR] SessionHost.applyCommand    room=K7XQ2M requestId=12 err="TypeError: …" stack=…
+[2026-12-07T17:13:18.412Z] [INFO] [RoomManager.createRoom] room created room=K7XQ2M mode=pvp format=singles
+[2026-12-07T17:13:25.087Z] [INFO] [Room.join] player joined room=K7XQ2M seat=1 guest=true
+[2026-12-07T17:14:02.530Z] [WARN] [Gateway.onMessage] message dropped conn=c-41 reason=rateLimit msgPerSec=38
+[2026-12-07T17:14:09.901Z] [WARN] [TeamValidator.validate] team rejected room=K7XQ2M seat=1 reason="Glurak kann Surfer nicht erlernen"
+[2026-12-07T17:15:44.218Z] [ERROR] [SessionHost.applyCommand] command failed room=K7XQ2M requestId=12 err="TypeError: …"
+    at SessionHost.applyCommand (…)
 ```
 
-- **Fields in every line:** timestamp (ISO 8601, UTC, milliseconds), level as an annotation in square brackets (`[DEBUG]`, `[INFO]`, `[WARN]`, `[ERROR]`), `Class.method` where the line was written, the message, and context as `key=value` pairs (room code, seat, connection id, request id). Levels:
+**Line format:** `[Timestamp] [Level] [Class.method] message key=value …`, every one of the three leading fields in square brackets, separated by single spaces; for `[ERROR]` the stack follows on indented lines.
+
+- **Fields in every line:** `[Timestamp]` (ISO 8601, UTC, milliseconds), `[Level]` (`[DEBUG]`, `[INFO]`, `[WARN]`, `[ERROR]`), `[Class.method]` where the line was written, then the message and the context as `key=value` pairs (room code, seat, connection id, request id). Levels:
   - `[INFO]`: normal life cycle (server start, room created / started / finished, player joined / left, migrations applied).
   - `[WARN]`: something was rejected or degraded, but the server is fine (invalid message or team, rate limit hit, unknown room code, reconnect after the grace period, slow turn).
   - `[ERROR]`: a bug or an outage (exception in the engine or a room, database unreachable, failed migration); always with the error and stack.
@@ -281,7 +284,7 @@ export class RoomManager {
 ```
 
   `ServerLogger.for(cls)` returns a `pino` child with `{ cls }`; `info / warn / error / debug(method, msg, ctx?)` add `{ method }`, and `error` accepts an `Error` as `err` (pino's serializer writes message and stack).
-- **Output format:** the line format above (human-readable, rendered with `pino-pretty` and a fixed `messageFormat`) is used both in development and on the server, where Docker collects stdout (`docker compose logs`, rotated by the Docker log driver). For a log service later, `LOG_FORMAT=json` switches to plain pino JSON lines with the same fields (`time`, `level`, `cls`, `method`, `msg`, context), without touching code.
+- **Output format:** the line format above (human-readable, rendered with `pino-pretty` and a fixed `messageFormat` that produces `[{time}] [{level}] [{cls}.{method}] {msg} {context}`) is used both in development and on the server, where Docker collects stdout (`docker compose logs`, rotated by the Docker log driver). For a log service later, `LOG_FORMAT=json` switches to plain pino JSON lines with the same fields (`time`, `level`, `cls`, `method`, `msg`, context), without touching code.
 - **Correlation:** the room code (and the connection id for gateway lines) is in every line of a room, so `grep room=K7XQ2M` shows a whole battle from creation to the result.
 - **What is never logged:** session tokens, `resumeToken`s, OAuth codes or secrets, database passwords (pino `redact` for these keys as a safety net), full teams or message payloads at `[INFO]` and above. Player names only where needed. IP addresses only in gateway lines, kept as in the privacy rules above (short retention or truncated).
 - **Engine:** the shared `BattleEngine` stays logger-free (it runs in the app too); the server logs around it (`SessionHost`, `Room`), and engine exceptions are caught there and logged as `[ERROR]` with the room code, ending only that room.
