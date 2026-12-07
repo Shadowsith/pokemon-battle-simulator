@@ -1,6 +1,6 @@
 # Technisches Konzept: lokaler Webserver für Safari-Gäste („Webserver öffnen“)
 
-**Status:** Konzept, noch nicht implementiert · **Host-Plattformen:** Electron, Android · **Gast:** jeder Browser im selben Netz, Zielgruppe iOS Safari · **Verbindung:** LAN bzw. Hotspot des Hosts, HTTP + WebSocket (`http://` / `ws://`) · **Baut auf:** [multiplayer-concept.md](multiplayer-concept.md) (Abschnitt D, Transport), [ios-multiplayer-concept.md](ios-multiplayer-concept.md) (Plugin-Vertrag)
+**Status:** Konzept, abgestimmt (2026-12-07), noch nicht implementiert · **Host-Plattformen:** Electron, Android · **Gast:** jeder Browser im selben Netz, Zielgruppe iOS Safari · **Verbindung:** LAN bzw. Hotspot des Hosts, HTTP + WebSocket (`http://` / `ws://`) · **Baut auf:** [multiplayer-concept.md](multiplayer-concept.md) (Abschnitt D, Transport), [ios-multiplayer-concept.md](ios-multiplayer-concept.md) (Plugin-Vertrag)
 
 ## 1. Ziel und Kontext
 
@@ -136,7 +136,7 @@ Details:
 
 ### 4.4 Android (`android/app/src/main/java/com/pkm/battlesim/multiplayer/`)
 
-**Bibliothek oder selbst geschrieben?** Gängige Optionen sind NanoHTTPD (mit `nanohttpd-websocket`), Java-WebSocket (nur WebSocket, kein HTTP) und ein eingebetteter Ktor-Server (Kotlin, schwer für ein Java-Projekt). NanoHTTPD wird seit Jahren nicht mehr gepflegt (letzte Version 2.3.1). Empfehlung: **ein kleiner eigener Server auf `ServerSocket`**, im Stil des bestehenden `LanHost` / `LanPeer` (Threads, keine Fremd-Dependency):
+**Bibliothek oder selbst geschrieben?** Gängige Optionen sind NanoHTTPD (mit `nanohttpd-websocket`), Java-WebSocket (nur WebSocket, kein HTTP) und ein eingebetteter Ktor-Server (Kotlin, schwer für ein Java-Projekt). NanoHTTPD wird seit Jahren nicht mehr gepflegt (letzte Version 2.3.1). Entschieden: **ein kleiner eigener Server auf `ServerSocket`**, im Stil des bestehenden `LanHost` / `LanPeer` (Threads, keine Fremd-Dependency):
 
 | Datei | Klasse | Aufgabe |
 |---|---|---|
@@ -158,7 +158,7 @@ Details:
 - **`SessionService`** bekommt `readonly webServer = signal<WebServerInfo | null>(null)` und `selectedAddress`, Methoden `openWebServer()` / `closeWebServer()`, und `static webServerAvailable()` (= Electron oder Android; nicht iOS, nicht Web).
 - **QR-Code:** wird in JS erzeugt, damit Electron und Android dieselbe Lösung nutzen. Eine kleine MIT-lizenzierte Bibliothek (z. B. `qrcode-generator` oder `qrcode`) als SVG gerendert; neue Shared-Komponente `shared/qr-code` (`@Input() text`). Fehlerkorrektur `M`, die URL ist kurz.
 - **QR-Inhalt:** `http://<ip>:<port>/multiplayer?k=<token>`. Kein Session-Teil in der URL: welche Session offen ist, liest der Gast über `/api/session`. So bleibt der Code gültig, solange der Server läuft, auch wenn der Host nacheinander mehrere Sessions eröffnet (Revanche, neuer Modus).
-- **Port:** bevorzugt ein fester Port (Vorschlag `8642`), damit die Origin `http://ip:port` zwischen zwei Abenden gleich bleibt, solange die IP gleich ist (siehe 6.2, Speicher). Ist er belegt, der nächste freie.
+- **Port:** bevorzugt der feste Port `8642` (entschieden), damit die Origin `http://ip:port` zwischen zwei Abenden gleich bleibt, solange die IP gleich ist (siehe 6.2, Speicher). Ist er belegt, der nächste freie.
 
 ## 5. Gast: `WebSocketTransport` und Web-Gast-Modus
 
@@ -264,8 +264,8 @@ Der Server ist nur im lokalen Netz erreichbar, aber im Café-WLAN sieht ihn jede
 
 ## 11. Offene Punkte / Entscheidungen
 
-- **[Entscheidung] Android-Server selbst schreiben oder NanoHTTPD?** Empfehlung: selbst schreiben (siehe 4.4), weil es klein ist, zum bestehenden Thread-Stil passt und keine ungepflegte Dependency einführt.
-- **[Entscheidung] Fester Port 8642?** Empfehlung ja, mit Fallback auf den nächsten freien Port.
+- **Entschieden (2026-12-07): Der Android-Server wird selbst geschrieben** (siehe 4.4), ohne NanoHTTPD oder eine andere Fremd-Dependency.
+- **Entschieden (2026-12-07): Fester Port 8642**, mit Fallback auf den nächsten freien Port.
 - **Exakter Web-Root-Pfad im gepackten Electron-Build** beim Umsetzen prüfen (asar).
 - **Datei-Import von Teams in Safari** (Capacitor-Web-Fallbacks von Filesystem / Share) beim Umsetzen prüfen.
 - **Größe des Web-Builds:** Nur der Start-Bundle wird sofort geladen; Sprites, Sounds und Musik kommen bei Bedarf. Bei schwachem Hotspot kann das erste Laden eines Kampfes trotzdem kurz dauern; [assets-compression.md](assets-compression.md) hilft hier mit.
