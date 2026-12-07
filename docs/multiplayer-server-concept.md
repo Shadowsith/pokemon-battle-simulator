@@ -97,7 +97,7 @@ server/
     db/client.ts      # pg pool + drizzle() instance
   drizzle/            # generated SQL migrations (committed)
   drizzle.config.ts
-  Dockerfile
+  Dockerfile          # Alpine, multi-stage, non-root (see Docker image)
 ```
 - **Rooms in memory.** Running rooms and battles are never written to the database; a server restart ends running battles (acceptable for a hobby server; deploys happen when nobody is playing).
 - **Database: PostgreSQL.** Everything the server has to keep across restarts (accounts from the login mode, later match history, statistics, tournaments, cloud saves) goes into PostgreSQL. Access through the **Drizzle ORM** on top of the `pg` driver (node-postgres). Guest mode needs no tables, so the server starts without a database only while the login mode is switched off.
@@ -245,9 +245,93 @@ The same validator also runs **locally in the app**, so a player learns about an
 
 ## Hosting and operations
 - One small VPS (1 vCPU, 1–2 GB RAM, a few euros per month) is plenty: a battle turn is a few milliseconds of CPU, and an idle room costs almost nothing. One Node.js process can handle hundreds of parallel rooms.
-- Deployment: Docker image (`node:22-alpine`), `docker compose` with Caddy in front and a PostgreSQL container (`postgres:17-alpine`, data on a volume, only reachable inside the compose network). A nightly `pg_dump` is kept for a few days as a backup. A GitHub Actions workflow builds and deploys on a tag.
+- Deployment: Docker image based on Alpine (`node:24-alpine`, see [Docker image](#docker-image)), `docker compose` with Caddy in front and a PostgreSQL container (`postgres:17-alpine`, data on a volume, only reachable inside the compose network). A nightly `pg_dump` is kept for a few days as a backup. A GitHub Actions workflow builds the image, pushes it to the GitHub Container Registry (`ghcr.io`) and deploys on a tag.
 - Monitoring: `/healthz` endpoint, a simple uptime check, and structured log lines per room (created, started, finished, errors; see [Logging](#logging)).
 - Scaling beyond one process is not planned. If it is ever needed, rooms can be pinned to processes by room code; there is no shared state between rooms.
+
+### Docker image
+`server/Dockerfile`, built from the **repository root** (`docker build -f server/Dockerfile .`), because the server bundles the shared engine from `src/app/core/` and reads the generated dex data from `public/assets/data/`. A `.dockerignore` keeps `node_modules`, `android/`, `ios/`, `www/`, sounds, sprites and other app assets out of the build context.
+
+```dockerfile
+# syntax=docker/dockerfile:1
+
+# ---- 1. build: install all deps, bundle server + shared engine with esbuild ----
+FROM node:24-alpine AS build
+WORKDIR /app
+# root manifest (for the shared engine's deps such as @pkmn/sim) and the server's own
+COPY package.json package-lock.json ./
+COPY server/package.json server/package-lock.json ./server/
+RUN npm ci --ignore-scripts \
+ && npm ci --prefix server
+COPY tsconfig.json ./
+COPY src/app/core ./src/app/core
+COPY server ./server
+# type check, then one ESM bundle; npm packages stay external (installed in stage 2)
+RUN npm run --prefix server typecheck \
+ && npm run --prefix server build          # esbuild src/main.ts --bundle --platform=node --packages=external --outfile=dist/main.js
+
+# ---- 2. deps: production dependencies only ----
+FROM node:24-alpine AS deps
+WORKDIR /app
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+
+# ---- 3. runtime: small, non-root, no build tools ----
+FROM node:24-alpine
+RUN apk add --no-cache tini
+ENV NODE_ENV=production \
+    PORT=8787 \
+    LOG_LEVEL=info \
+    DEX_DATA_DIR=/app/data
+WORKDIR /app
+COPY --from=deps  --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/server/dist ./dist
+COPY --from=build --chown=node:node /app/server/drizzle ./drizzle
+COPY --chown=node:node public/assets/data ./data
+USER node
+EXPOSE 8787
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT}/healthz" || exit 1
+ENTRYPOINT ["/sbin/tini", "--"]
+CMD ["node", "--enable-source-maps", "dist/main.js"]
+```
+
+- **Alpine, multi-stage:** the build stage has the dev dependencies (TypeScript, esbuild, drizzle-kit); the runtime image only holds the bundle, the production `node_modules` (`ws`, `pg`, `drizzle-orm`, `pino`, `@msgpack/msgpack`, `valibot`, `@pkmn/sim`, …; the server's `package.json` lists every package the bundled engine imports), the migrations and the dex JSON. Expected size well under 200 MB, most of it Node.js itself and `@pkmn/sim`.
+- **Non-root:** runs as the `node` user that the official image already has; the files belong to it, nothing in the container needs root. In compose the container also gets `read_only: true` (pino writes to stdout, nothing is written to disk) and `cap_drop: [ALL]`.
+- **`tini` as PID 1** forwards `SIGTERM` to Node and reaps zombies. On `SIGTERM` the server stops accepting connections, tells open rooms `serverShutdown` (clients show "Server wird neu gestartet") and closes the database pool before exiting; compose gives it `stop_grace_period: 30s`.
+- **Health check:** busybox `wget` (part of Alpine, no curl needed) calls `/healthz`, which answers `200` only once migrations are applied and the database is reachable (when the login mode is on). Compose uses it for `depends_on: condition: service_healthy` and restarts an unhealthy container.
+- **Migrations on start:** `main.ts` runs Drizzle's `migrate()` against `./drizzle` **before** it opens the port; if a migration fails, the process logs `[ERROR] [Database.migrate]` and exits, so the old container keeps running and the health check never turns green for the broken one. Migrations are never run from outside the image (see the migration rule above).
+- **Configuration only through environment variables:** `DATABASE_URL`, `LOG_LEVEL`, `LOG_FORMAT`, `WIRE_FORMAT`, `ALLOWED_ORIGINS`, OAuth client ids and secrets. Secrets come from the compose `.env` file on the VPS (not in the repo, not in the image).
+- **Versions are pinned:** `node:24-alpine` (current LTS line) and `postgres:17-alpine`, updated deliberately (Renovate / Dependabot PR), with the image digest pinned in the deploy workflow.
+
+`docker-compose.yml` on the VPS (sketch):
+
+```yaml
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy-data:/data]
+    depends_on: { server: { condition: service_healthy } }
+    restart: unless-stopped
+  server:
+    image: ghcr.io/shadowsith/pokemon-battle-server:${SERVER_TAG}
+    env_file: .env                      # DATABASE_URL, OAuth secrets, …
+    read_only: true
+    cap_drop: [ALL]
+    stop_grace_period: 30s
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+  db:
+    image: postgres:17-alpine
+    env_file: .env.db                   # POSTGRES_USER / PASSWORD / DB
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER"], interval: 10s, retries: 5 }
+    restart: unless-stopped
+volumes: { caddy-data: {}, pg-data: {} }
+```
+
+Only Caddy publishes ports; the server (8787) and PostgreSQL (5432) are reachable only inside the compose network. The `Caddyfile` is two lines (`play.example.org { reverse_proxy server:8787 }`); Caddy fetches the TLS certificate and forwards the WebSocket upgrade by itself.
 
 ## Logging
 Every log line of the server is structured and carries the same fields, so a problem can be traced to the exact class and method:
