@@ -304,7 +304,7 @@ Login is optional and never required to play. It only unlocks features that need
 - No tracking, no data passed on; the providers only learn that the user signed in to this app.
 
 ## Statistics
-The server collects statistics from the battles it runs: **wins and losses per player and mode**, and **how often Pokémon, moves, held items and bag items are used**, from which it builds **rankings of the most popular ones per mode**.
+The server collects statistics from the battles it runs: **wins and losses per player and mode**, and **how often Pokémon, moves, held items and bag items are used**, from which it builds **rankings of the most popular ones per mode**, plus a **ranking of the modes themselves** (which modes and formats are played most).
 
 ### What is counted
 | Statistic | Key | Counters |
@@ -314,7 +314,7 @@ The server collects statistics from the battles it runs: **wins and losses per p
 | Moves | month, mode, format, move | times used (each successful or failed use of the move counts once; multi-turn moves once per selection) |
 | Held items | month, mode, format, item | carried in a team, on the winning side, triggered (e.g. Leftovers healed, berry eaten) |
 | Bag items | month, mode, format, item | times used (Trank, Beleber, …; only in modes that allow the bag) |
-| Battles | month, mode, format | number of counted battles (denominator for percentages) |
+| Battles / modes | month, mode, format, source | number of counted battles (also the denominator for percentages), number of player slots, sum of turns and of battle minutes (for the average length) |
 
 "Mode" is the online mode (`pvp-1v1`, `pvp-2v2`, `coop`, `coop-run`, `tournament`), plus whether it was a random battle or a room (`source: 'random' | 'room'`), so the random battle rankings can be shown separately.
 
@@ -338,7 +338,8 @@ seasons                (id serial pk, name, starts_on date, ends_on date)
 player_mode_stats      (account_id → accounts on delete cascade, season_id → seasons, mode, format, source,
                         battle_count, win_count, loss_count, draw_count, forfeit_count, updated_at;
                         pk (account_id, season_id, mode, format, source))
-battle_counts_monthly  (month, mode, format, source, battle_count, side_count;            pk (month, mode, format, source))
+battle_counts_monthly  (month, mode, format, source, battle_count, side_count, player_count, turn_sum, duration_sec_sum;
+                        pk (month, mode, format, source))
 species_usage_monthly  (month, mode, format, source, species_id, team_count, sent_out_count, win_count;
                         pk (month, mode, format, source, species_id))
 move_usage_monthly     (month, mode, format, source, move_id, use_count;                 pk (…, move_id))
@@ -352,9 +353,10 @@ recorded_battles       (battle_id uuid pk, recorded_at timestamptz)
 
 ### Rankings and display
 - **Ranking query** (example: most popular Pokémon in PvP 1 vs 1 singles this season): sum `team_count` over the months of the season, divide by the summed `side_count` of `battle_counts_monthly` → **usage in %** of all teams; also the win rate (`win_count / team_count`). Order by usage, top 50. The same query shape serves moves (uses per battle), held items and bag items.
+- **Mode ranking:** `battle_counts_monthly` summed over the period and grouped by mode and format (optionally split into random battle / room): number of battles, **share of all battles in %**, number of players, average length (turns, minutes), and the trend compared with the previous month. Example: "PvP 1 vs 1 · Einzel 46 % · Koop vs NPC · Doppel 21 % · …". It is computed from the same table that serves as denominator for the other rankings, so it needs no extra counters.
 - Entries with very few battles are hidden from rankings (e.g. fewer than 20 teams in the period), so one player's team does not top a near-empty mode.
-- **Delivery:** `GET /api/stats/{kind}?mode=…&format=…&source=…&period=month|season|all` (`kind` = `pokemon` / `moves` / `held-items` / `bag-items`) returns the top list as JSON. Public, read-only, no player data; the server caches each result in memory for 5 minutes and nginx may cache it too (`Cache-Control: max-age=300`). Parameters are validated with Valibot (only known modes / periods). A player's own results come over the authenticated WebSocket (`myStats` request → `myStatsResult { seasons: … }`).
-- **In the app:** a page **"Statistiken"** in the online menu with tabs **Pokémon · Attacken · Items · Beutel**, filters for mode, format, random battle / rooms and period (Diesen Monat · Saison · Gesamt). Each row: rank, sprite or item icon, German name, usage in %, win rate, and a small trend arrow compared with the previous month. A **"Meine Bilanz"** card shows the own wins / losses per mode and season (logged-in players; guests see the session only and a hint that logging in keeps the record).
+- **Delivery:** `GET /api/stats/{kind}?mode=…&format=…&source=…&period=month|season|all` (`kind` = `modes` / `pokemon` / `moves` / `held-items` / `bag-items`; `modes` ignores the `mode` / `format` filters) returns the top list as JSON. Public, read-only, no player data; the server caches each result in memory for 5 minutes and nginx may cache it too (`Cache-Control: max-age=300`). Parameters are validated with Valibot (only known modes / periods). A player's own results come over the authenticated WebSocket (`myStats` request → `myStatsResult { seasons: … }`).
+- **In the app:** a page **"Statistiken"** in the online menu with tabs **Modi · Pokémon · Attacken · Items · Beutel** ("Modi" shows the mode ranking as a list with a share bar per mode / format), filters for mode, format, random battle / rooms and period (Diesen Monat · Saison · Gesamt). Each row: rank, sprite or item icon, German name, usage in %, win rate, and a small trend arrow compared with the previous month. A **"Meine Bilanz"** card shows the own wins / losses per mode and season (logged-in players; guests see the session only and a hint that logging in keeps the record).
 - Other players' results are not shown publicly in the first version (a profile with win counts or a public ladder would be an opt-in later).
 
 ### Privacy and deletion
@@ -734,7 +736,7 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 ## Verification
 - **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup.
 - **Lobby:** snapshot + deltas stay consistent (a client that applies all deltas has the same lists as a new snapshot); `rev` gaps trigger a resync; private rooms never appear in other players' lists; one open room per player; a guest cannot use a reserved name (incl. look-alike letters).
-- **Statistics:** a seeded headless battle produces the expected counters (team, sent out, moves, items, bag items, result); the same battle recorded twice counts once (`recorded_battles`); NPC sides and same-account battles are excluded as specified; account deletion removes `player_mode_stats`; ranking query sums months correctly and hides small samples.
+- **Statistics:** a seeded headless battle produces the expected counters (team, sent out, moves, items, bag items, result); the same battle recorded twice counts once (`recorded_battles`); NPC sides and same-account battles are excluded as specified; account deletion removes `player_mode_stats`; ranking query sums months correctly and hides small samples; the mode ranking's shares add up to 100 %.
 - **Random battle:** two clients join the same queue → one private room, battle starts after the countdown; different mode / format never match; no self-match with two tabs; illegal team rejected at `queueJoin`; drop while searching keeps the place for 30 s; drop during the countdown requeues the other player at the front; `queueLeave` and the 10-minute timeout remove the entry.
 - **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
 - **Anti-cheat:** messages that fail the schema, commands outside the open request or not in the engine's `options`, `setTeam` after `ready`, illegal teams (move outside the learnset, ability that does not fit the species, cup violations) are rejected; a client-sent HP / damage / result field never has an effect.
