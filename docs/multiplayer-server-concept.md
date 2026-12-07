@@ -193,7 +193,7 @@ The server is reachable from the internet, so the client is never trusted:
 - **Validation** (details in [Anti-cheat and integrity](#anti-cheat-and-integrity)) as in the local host: teams through `sanitizeMon`, `knownItemId`, learnset legality, ≤ 6 Pokémon; commands only from the engine's `options`; requests only answered by the seat they belong to.
 - **Limits:** maximum message size (e.g. 64 KB of MessagePack; the decoder gets the same limits for string, array and map lengths, so a small hostile packet cannot claim huge allocations), messages per second per connection, rooms per IP, idle rooms closed after 10 minutes, finished rooms after 2 minutes.
 - **Names:** length limit, control characters stripped; they are only shown to the other players in the same room.
-- **Transport:** `wss://` only (required by browsers on https and by iOS App Transport Security). TLS ends at a reverse proxy (Caddy with automatic Let's Encrypt certificates).
+- **Transport:** `wss://` only (required by browsers on https and by iOS App Transport Security). TLS ends at the existing global nginx reverse proxy on the VPS (Let's Encrypt certificates, e.g. via certbot); see [Docker image](#docker-image).
 - **Origin check** for browser connections (only the app's own web origin and the Capacitor origins).
 - **Privacy:** in guest mode no persistent storage of names or teams (the login mode stores only what is listed in [Login modes](#login-modes)). Logs keep IP addresses only briefly (e.g. 7 days) or truncated. The legal notes in the app get a short section on the online mode.
 
@@ -203,7 +203,7 @@ The server is reachable from the internet, so the client is never trusted:
 What does **not** help: signing or encrypting messages on the client. The key would have to ship inside the app, and anyone who can modify the app can read it and sign whatever they like. Obfuscation and "secret" checksums only cost time. TLS protects the connection against third parties, not against the player at the other end.
 
 The layers, from outside in:
-1. **Transport:** `wss://` only (TLS at Caddy); nobody between the player and the server can read or change packets.
+1. **Transport:** `wss://` only (TLS at the global nginx); nobody between the player and the server can read or change packets.
 2. **Identity:** guests are bound to their seat by the random `resumeToken`, logged-in players by their session token (see [Login modes](#login-modes)); a connection can only act for its own seat.
 3. **Limits:** message size, messages per second, rooms per IP (see [Security and abuse](#security-and-abuse)); the MessagePack decoder has the same length limits.
 4. **Message schema:** after decoding, every message is checked against a schema before any code looks at it, with **[Valibot](https://valibot.dev/)** (small and tree-shakable, so the same schemas can also run in the app; `zod` would work the same way). The schemas live next to `protocol.ts` and are derived from the protocol types: unknown message types, missing or extra fields, wrong types, strings that are too long are rejected. Extra fields are dropped, never passed on.
@@ -245,7 +245,7 @@ The same validator also runs **locally in the app**, so a player learns about an
 
 ## Hosting and operations
 - One small VPS (1 vCPU, 1–2 GB RAM, a few euros per month) is plenty: a battle turn is a few milliseconds of CPU, and an idle room costs almost nothing. One Node.js process can handle hundreds of parallel rooms.
-- Deployment: Docker image based on Alpine (`node:24-alpine`, see [Docker image](#docker-image)), `docker compose` with Caddy in front and a PostgreSQL container (`postgres:17-alpine`, data on a volume, only reachable inside the compose network). A nightly `pg_dump` is kept for a few days as a backup. A GitHub Actions workflow builds the image, pushes it to the GitHub Container Registry (`ghcr.io`) and deploys on a tag.
+- Deployment: Docker image based on Alpine (`node:24-alpine`, see [Docker image](#docker-image)), `docker compose` with the server and a PostgreSQL container (`postgres:18-alpine`, data on a volume, only reachable inside the stack's internal network), behind the global nginx that already runs on the VPS and is reached through an external Docker network. A nightly `pg_dump` is kept for a few days as a backup. A GitHub Actions workflow builds the image, pushes it to the GitHub Container Registry (`ghcr.io`) and deploys on a tag.
 - Monitoring: `/healthz` endpoint, a simple uptime check, and structured log lines per room (created, started, finished, errors; see [Logging](#logging)).
 - Scaling beyond one process is not planned. If it is ever needed, rooms can be pinned to processes by room code; there is no shared state between rooms.
 
@@ -302,36 +302,107 @@ CMD ["node", "--enable-source-maps", "dist/main.js"]
 - **Health check:** busybox `wget` (part of Alpine, no curl needed) calls `/healthz`, which answers `200` only once migrations are applied and the database is reachable (when the login mode is on). Compose uses it for `depends_on: condition: service_healthy` and restarts an unhealthy container.
 - **Migrations on start:** `main.ts` runs Drizzle's `migrate()` against `./drizzle` **before** it opens the port; if a migration fails, the process logs `[ERROR] [Database.migrate]` and exits, so the old container keeps running and the health check never turns green for the broken one. Migrations are never run from outside the image (see the migration rule above).
 - **Configuration only through environment variables:** `DATABASE_URL`, `LOG_LEVEL`, `LOG_FORMAT`, `WIRE_FORMAT`, `ALLOWED_ORIGINS`, OAuth client ids and secrets. Secrets come from the compose `.env` file on the VPS (not in the repo, not in the image).
-- **Versions are pinned:** `node:24-alpine` (current LTS line) and `postgres:17-alpine`, updated deliberately (Renovate / Dependabot PR), with the image digest pinned in the deploy workflow.
+- **Versions are pinned:** `node:24-alpine` (current LTS line) and `postgres:18-alpine`, updated deliberately (Renovate / Dependabot PR), with the image digest pinned in the deploy workflow.
 
-`docker-compose.yml` on the VPS (sketch):
+`docker-compose.yml` on the VPS (sketch). The VPS already runs one **global nginx** (in its own container or compose stack) as the reverse proxy for all sites; it is attached to a Docker network `proxy` that is created once (`docker network create proxy`) and used by every stack as an **external** network. The battle server's stack therefore has no proxy of its own:
 
 ```yaml
+name: pokemon-battle-server
+
 services:
-  caddy:
-    image: caddy:2-alpine
-    ports: ["80:80", "443:443"]
-    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy-data:/data]
-    depends_on: { server: { condition: service_healthy } }
-    restart: unless-stopped
   server:
     image: ghcr.io/shadowsith/pokemon-battle-server:${SERVER_TAG}
-    env_file: .env                      # DATABASE_URL, OAuth secrets, …
+    env_file: .env                      # DATABASE_URL=postgres://pbs:…@db:5432/pbs, OAuth secrets, …
+    environment:
+      ALLOWED_ORIGINS: https://play.example.org
+    expose: ["8787"]                    # no published port: only nginx reaches it
+    networks: [proxy, backend]
     read_only: true
     cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     stop_grace_period: 30s
-    depends_on: { db: { condition: service_healthy } }
+    depends_on:
+      db: { condition: service_healthy }
     restart: unless-stopped
+
   db:
-    image: postgres:17-alpine
-    env_file: .env.db                   # POSTGRES_USER / PASSWORD / DB
-    volumes: [pg-data:/var/lib/postgresql/data]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER"], interval: 10s, retries: 5 }
+    image: postgres:18-alpine
+    env_file: .env.db                   # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
+    volumes:
+      - pg-data:/var/lib/postgresql     # Postgres 18 images: mount the parent dir (PGDATA is /var/lib/postgresql/18/docker)
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped
-volumes: { caddy-data: {}, pg-data: {} }
+
+networks:
+  proxy:
+    external: true                      # shared with the global nginx, created outside this stack
+  backend:
+    internal: true                      # server ↔ db only, no route to the outside
+
+volumes:
+  pg-data: {}
 ```
 
-Only Caddy publishes ports; the server (8787) and PostgreSQL (5432) are reachable only inside the compose network. The `Caddyfile` is two lines (`play.example.org { reverse_proxy server:8787 }`); Caddy fetches the TLS certificate and forwards the WebSocket upgrade by itself.
+- **Two networks:** the server sits in `proxy` (so nginx can reach it by its service name) and in `backend` (to reach the database). PostgreSQL is **only** in `backend`, which is `internal: true`: neither nginx, other stacks on the VPS nor the internet can reach port 5432. No container of this stack publishes a port; only the global nginx listens on 80 / 443.
+- **Service name in the shared network:** other stacks are in `proxy` too, so the server gets a unique alias there (`networks: { proxy: { aliases: [pbs-server] } }`) if the name `server` could clash; the nginx block below uses that alias.
+- **Postgres 18:** the official 18 images keep the data in a version-specific directory (`/var/lib/postgresql/18/docker`), so the volume is mounted on `/var/lib/postgresql`. That also makes later major upgrades (`pg_upgrade` next to the old directory) easier. The nightly backup runs `docker compose exec db pg_dump` from a cron job on the host.
+
+nginx server block in the global proxy (sketch, e.g. `conf.d/pokemon-battle.conf`):
+
+```nginx
+# Upgrade only when the client asks for it (keeps plain HTTP requests such as /healthz working)
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name play.example.org;
+
+    ssl_certificate     /etc/letsencrypt/live/play.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/play.example.org/privkey.pem;
+
+    location / {
+        # Docker's embedded DNS, so nginx resolves the container at request time
+        # and does not fail to start while the battle server is down
+        resolver 127.0.0.11 valid=10s;
+        set $pbs_upstream http://pbs-server:8787;
+        proxy_pass $pbs_upstream;
+
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        $connection_upgrade;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # WebSockets stay open for a whole battle; the app pings every few seconds
+        proxy_read_timeout  120s;
+        proxy_send_timeout  120s;
+        proxy_buffering     off;
+        client_max_body_size 64k;       # same limit as the server's message size
+    }
+}
+
+server {
+    listen 80;
+    server_name play.example.org;
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://$host$request_uri; }
+}
+```
+
+- `Upgrade` / `Connection` plus `proxy_http_version 1.1` are what make the WebSocket handshake pass through nginx; without them the connection falls back to plain HTTP and fails.
+- `proxy_read_timeout` must be longer than the app's ping interval, otherwise nginx closes idle battles (default 60 s).
+- The server takes the client IP from `X-Real-IP` / `X-Forwarded-For` **only** for connections coming from the proxy network (trusted proxy setting), for rate limits per IP and the log; a client cannot fake it by sending the header itself, because nginx overwrites it.
 
 ## Logging
 Every log line of the server is structured and carries the same fields, so a problem can be traced to the exact class and method:
@@ -392,7 +463,7 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 1. **Engine without Angular:** plain rule classes, `DexSource`, lint rule; a Node.js script runs a seeded battle headless and prints the event stream.
 2. **Server, relay (optional) or directly authoritative:** `server/` package, `ServerLogger` (pino), rooms, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `SessionHost` in the room, Docker image.
 3. **Client:** MessagePack codec (shared with the server), shared team validator on import and in team pickers, `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
-4. **Operations:** VPS, Caddy, deploy workflow, privacy notes, version check.
+4. **Operations:** VPS, stack behind the global nginx (external `proxy` network), deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
 6. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
 
