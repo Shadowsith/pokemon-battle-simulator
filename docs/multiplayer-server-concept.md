@@ -85,13 +85,14 @@ Variant A is a cheap first step; B replaces it later without changing the client
 ### B. Server: `server/` (new, separate package)
 ```
 server/
-  package.json        # ws, drizzle-orm, pg, drizzle-kit (dev), tsx / esbuild; no Angular
+  package.json        # ws, drizzle-orm, pg, pino, pino-pretty, drizzle-kit (dev), tsx / esbuild; no Angular
   tsconfig.json       # path alias to ../src/app/core/battle/engine and ../src/app/core/multiplayer/host
   src/
     main.ts           # HTTP server, /healthz, WebSocket upgrade
     gateway.ts        # one connection = one player; frame decode, size limit, rate limit
     room-manager.ts   # create / join / leave, room codes, cleanup of idle rooms
     room.ts           # seats, lobby state, wraps the shared SessionHost
+    logger.ts         # ServerLogger: pino root + per-class child loggers
     db/schema.ts      # Drizzle table definitions (account, identity, session, …)
     db/client.ts      # pg pool + drizzle() instance
   drizzle/            # generated SQL migrations (committed)
@@ -245,8 +246,45 @@ The same validator also runs **locally in the app**, so a player learns about an
 ## Hosting and operations
 - One small VPS (1 vCPU, 1–2 GB RAM, a few euros per month) is plenty: a battle turn is a few milliseconds of CPU, and an idle room costs almost nothing. One Node.js process can handle hundreds of parallel rooms.
 - Deployment: Docker image (`node:22-alpine`), `docker compose` with Caddy in front and a PostgreSQL container (`postgres:17-alpine`, data on a volume, only reachable inside the compose network). A nightly `pg_dump` is kept for a few days as a backup. A GitHub Actions workflow builds and deploys on a tag.
-- Monitoring: `/healthz` endpoint, a simple uptime check, and log lines per room (created, started, finished, errors).
+- Monitoring: `/healthz` endpoint, a simple uptime check, and structured log lines per room (created, started, finished, errors; see [Logging](#logging)).
 - Scaling beyond one process is not planned. If it is ever needed, rooms can be pinned to processes by room code; there is no shared state between rooms.
+
+## Logging
+Every log line of the server is structured and carries the same fields, so a problem can be traced to the exact class and method:
+
+```
+2026-12-07T17:13:18.412Z [INFO]  RoomManager.createRoom      room=K7XQ2M mode=pvp format=singles
+2026-12-07T17:13:25.087Z [INFO]  Room.join                   room=K7XQ2M seat=1 guest=true
+2026-12-07T17:14:02.530Z [WARN]  Gateway.onMessage           conn=c-41 reason=rateLimit msgPerSec=38
+2026-12-07T17:14:09.901Z [WARN]  TeamValidator.validate      room=K7XQ2M seat=1 reason="Glurak kann Surfer nicht erlernen"
+2026-12-07T17:15:44.218Z [ERROR] SessionHost.applyCommand    room=K7XQ2M requestId=12 err="TypeError: …" stack=…
+```
+
+- **Fields in every line:** timestamp (ISO 8601, UTC, milliseconds), level as an annotation in square brackets (`[DEBUG]`, `[INFO]`, `[WARN]`, `[ERROR]`), `Class.method` where the line was written, the message, and context as `key=value` pairs (room code, seat, connection id, request id). Levels:
+  - `[INFO]`: normal life cycle (server start, room created / started / finished, player joined / left, migrations applied).
+  - `[WARN]`: something was rejected or degraded, but the server is fine (invalid message or team, rate limit hit, unknown room code, reconnect after the grace period, slow turn).
+  - `[ERROR]`: a bug or an outage (exception in the engine or a room, database unreachable, failed migration); always with the error and stack.
+  - `[DEBUG]`: decoded messages, turn details; off in production (`LOG_LEVEL=info`).
+- **Library: [pino](https://getpino.io/).** The most used fast logger for Node.js: structured from the start, cheap when a level is off, child loggers for fixed context. Log formatting runs in a worker thread (pino transport), so writing logs never blocks the WebSocket loop.
+- **Class and method:** every class gets its own child logger, and the method name is passed with each call; it is **not** read from a stack trace (that is slow and breaks with bundling / minification). A small wrapper keeps the call sites short:
+
+```ts
+export class RoomManager {
+  private readonly log = ServerLogger.for('RoomManager');
+
+  createRoom(mode: RoomMode, format: BattleFormat): Room {
+    const room = /* … */;
+    this.log.info('createRoom', 'room created', { room: room.code, mode, format });
+    return room;
+  }
+}
+```
+
+  `ServerLogger.for(cls)` returns a `pino` child with `{ cls }`; `info / warn / error / debug(method, msg, ctx?)` add `{ method }`, and `error` accepts an `Error` as `err` (pino's serializer writes message and stack).
+- **Output format:** the line format above (human-readable, rendered with `pino-pretty` and a fixed `messageFormat`) is used both in development and on the server, where Docker collects stdout (`docker compose logs`, rotated by the Docker log driver). For a log service later, `LOG_FORMAT=json` switches to plain pino JSON lines with the same fields (`time`, `level`, `cls`, `method`, `msg`, context), without touching code.
+- **Correlation:** the room code (and the connection id for gateway lines) is in every line of a room, so `grep room=K7XQ2M` shows a whole battle from creation to the result.
+- **What is never logged:** session tokens, `resumeToken`s, OAuth codes or secrets, database passwords (pino `redact` for these keys as a safety net), full teams or message payloads at `[INFO]` and above. Player names only where needed. IP addresses only in gateway lines, kept as in the privacy rules above (short retention or truncated).
+- **Engine:** the shared `BattleEngine` stays logger-free (it runs in the app too); the server logs around it (`SessionHost`, `Room`), and engine exceptions are caught there and logged as `[ERROR]` with the room code, ending only that room.
 
 ## Complexity estimate
 Rough effort, assuming phase 1 and 2 of the local concept are done (they are needed for local multiplayer anyway):
@@ -265,7 +303,7 @@ Rough effort, assuming phase 1 and 2 of the local concept are done (they are nee
 ## Implementation phases
 Run after phase 2 of the local concept (the order relative to local phases 3–6 is free; online can even come first, because it needs no native plugin):
 1. **Engine without Angular:** plain rule classes, `DexSource`, lint rule; a Node.js script runs a seeded battle headless and prints the event stream.
-2. **Server, relay (optional) or directly authoritative:** `server/` package, rooms, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `SessionHost` in the room, Docker image.
+2. **Server, relay (optional) or directly authoritative:** `server/` package, `ServerLogger` (pino), rooms, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `SessionHost` in the room, Docker image.
 3. **Client:** MessagePack codec (shared with the server), shared team validator on import and in team pickers, `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
 4. **Operations:** VPS, Caddy, deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
