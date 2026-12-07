@@ -119,7 +119,7 @@ server/
 - The server URL is a build-time setting (`environment.ts`), with a dev default of `ws://localhost:8787`.
 
 ### D. Protocol
-The JSON protocol from the local concept (section E) is reused unchanged: `hello` / `welcome`, `lobby`, `setTeam`, `ready`, `events`, `request`, `command`, `snapshot`, `ack`, `ping` / `pong`. Additions:
+The protocol from the local concept (section E) is reused with the same messages: `hello` / `welcome`, `lobby`, `setTeam`, `ready`, `events`, `request`, `command`, `snapshot`, `ack`, `ping` / `pong`. Additions:
 
 | Phase | Server → client | Client → server |
 |---|---|---|
@@ -127,6 +127,17 @@ The JSON protocol from the local concept (section E) is reused unchanged: `hello
 | Session | `welcome { …, resumeToken }` | — |
 
 - WebSocket already delivers whole messages, so the 4-byte length framing of the LAN back end is not needed here.
+
+#### Wire format: MessagePack instead of JSON
+Data packets are sent as compact as possible: the server and the clients encode every message with **[MessagePack](https://msgpack.org/)** (a binary format with the same data model as JSON) and send it as a binary WebSocket frame, not as JSON text.
+- **Library:** [`@msgpack/msgpack`](https://github.com/msgpack/msgpack-javascript), the reference implementation for JavaScript. Written in TypeScript, no dependencies, runs unchanged in Node.js (server), the browser / Capacitor WebView (app, web build) and Electron, so both sides share one codec module (`core/multiplayer/codec.ts` with `encode` / `decode`) next to `protocol.ts`.
+- **Only the encoding changes:** the message objects (`hello`, `events`, `command`, …) stay exactly as in the protocol types; the codec sits between the session and the transport. The engine, the event stream and all message types are untouched.
+- **Why it pays off:** the big messages are `events` batches and `snapshot`s (HP values, ids, positions, log keys with params). MessagePack stores numbers and short strings in 1–5 bytes and needs no quotes, colons or escaping; such payloads typically shrink by about 30–50 % and decode faster than `JSON.parse`. That matters on mobile data and for reconnect snapshots.
+- **Further savings, in this order, only if measurements show a need:** (1) keep message keys short in the protocol types (`t` instead of `type` would save bytes in every message, but costs readability, so only for the hottest messages); (2) the view patches already send diffs (`battle-view`), so full states are only sent in `snapshot`; (3) WebSocket `permessage-deflate` is **off** by default (costs CPU and memory per connection on the server and gains little on small binary frames); it can be switched on for snapshots above a few KB.
+- **Dates and special values:** the protocol only uses JSON-compatible values (no `Date`, `Map`, `undefined` in arrays), so no MessagePack extension types are needed. A codec spec round-trips every message type and checks `decode(encode(m))` equals `m`.
+- **Version check:** `hello` is MessagePack too. An app that still sends JSON text (older build) is recognised by the text frame and gets `reject { reason: 'outdated' }`, sent once as JSON so that it can still show "Bitte die App aktualisieren".
+- **Debugging:** binary frames are not readable in the browser dev tools or in logs. Therefore: a dev setting (`environment.ts`, server env `WIRE_FORMAT=json`) switches both sides to JSON text frames for local debugging; the server's debug log decodes and prints messages as JSON; and the specs work on decoded objects. Production always uses MessagePack.
+- **Local multiplayer:** the LAN back end (4-byte length framing) can use the same codec later, so all transports send the same bytes; that is optional and not needed for the server.
 - Reconnect, `ack` resending, idempotent `requestId`, the 30 s grace period, the NPC taking over in coop and the optional turn timer all work as in the local concept; the server applies them.
 - `protocol` in `hello` is checked strictly. The server rejects older apps with `reject { reason: 'outdated' }` ("Bitte die App aktualisieren"). After a protocol change the server keeps accepting the previous version for a while, because app-store updates arrive with a delay.
 
@@ -179,7 +190,7 @@ Login is optional and never required to play. It only unlocks features that need
 ## Security and abuse
 The server is reachable from the internet, so the client is never trusted:
 - **Validation** as in the local host: teams through `sanitizeMon`, `knownItemId`, learnset legality, ≤ 6 Pokémon; commands only from the engine's `options`; requests only answered by the seat they belong to.
-- **Limits:** maximum message size (e.g. 64 KB), messages per second per connection, rooms per IP, idle rooms closed after 10 minutes, finished rooms after 2 minutes.
+- **Limits:** maximum message size (e.g. 64 KB of MessagePack; the decoder gets the same limits for string, array and map lengths, so a small hostile packet cannot claim huge allocations), messages per second per connection, rooms per IP, idle rooms closed after 10 minutes, finished rooms after 2 minutes.
 - **Names:** length limit, control characters stripped; they are only shown to the other players in the same room.
 - **Transport:** `wss://` only (required by browsers on https and by iOS App Transport Security). TLS ends at a reverse proxy (Caddy with automatic Let's Encrypt certificates).
 - **Origin check** for browser connections (only the app's own web origin and the Capacitor origins).
@@ -209,7 +220,7 @@ Rough effort, assuming phase 1 and 2 of the local concept are done (they are nee
 Run after phase 2 of the local concept (the order relative to local phases 3–6 is free; online can even come first, because it needs no native plugin):
 1. **Engine without Angular:** plain rule classes, `DexSource`, lint rule; a Node.js script runs a seeded battle headless and prints the event stream.
 2. **Server, relay (optional) or directly authoritative:** `server/` package, rooms, gateway, `SessionHost` in the room, Docker image.
-3. **Client:** `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
+3. **Client:** MessagePack codec (shared with the server), `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
 4. **Operations:** VPS, Caddy, deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
 6. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
@@ -217,7 +228,7 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 ## Verification
 - **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup.
 - **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
-- **Abuse:** oversized messages, invalid teams, commands for foreign slots, flooding: the server rejects or disconnects without affecting other rooms.
+- **Abuse:** oversized messages, malformed MessagePack and text frames, invalid teams, commands for foreign slots, flooding: the server rejects or disconnects without affecting other rooms.
 - **E2E:** Playwright with two browser contexts against a local server (`ws://localhost:8787`): create room → join by code → battle → result, both views showing the same HP and log.
 - **Database:** integration specs run against a throwaway PostgreSQL (Docker container in CI); the Drizzle migrations apply cleanly to an empty database, and `drizzle-kit generate` produces no new migration on a clean checkout (schema and committed migrations in sync). A CI check also fails if an already merged migration file was changed or removed.
 - **Login:** OAuth callback with a mocked provider (state / PKCE mismatch rejected, unknown provider rejected); only provider + user id end up in the database; account deletion removes all rows; guest mode works with the login disabled.
