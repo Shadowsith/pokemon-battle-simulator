@@ -93,7 +93,7 @@ server/
     room-manager.ts   # create / join / leave, room codes, cleanup of idle rooms
     room.ts           # seats, lobby state, wraps the shared SessionHost
     logger.ts         # ServerLogger: pino root + per-class child loggers
-    db/schema.ts      # Drizzle table definitions (account, identity, session, …)
+    db/schema.ts      # Drizzle table definitions (accounts, identities, sessions, …)
     db/client.ts      # pg pool + drizzle() instance
   drizzle/            # generated SQL migrations (committed)
   drizzle.config.ts
@@ -101,7 +101,7 @@ server/
 ```
 - **Rooms in memory.** Running rooms and battles are never written to the database; a server restart ends running battles (acceptable for a hobby server; deploys happen when nobody is playing).
 - **Database: PostgreSQL.** Everything the server has to keep across restarts (accounts from the login mode, later match history, statistics, tournaments, cloud saves) goes into PostgreSQL. Access through the **Drizzle ORM** on top of the `pg` driver (node-postgres). Guest mode needs no tables, so the server starts without a database only while the login mode is switched off.
-  - **Why Drizzle:** it is one of the most used TypeScript ORMs for Node.js and still slim: a small runtime without dependencies of its own, no code generation step and no separate query engine binary (unlike Prisma), no heavy unit-of-work / entity layer (unlike MikroORM or TypeORM). The schema is plain TypeScript, so table types are inferred and checked by the same compiler as the engine; queries stay close to SQL (`select().from(identity).where(…)`), and raw SQL is possible where needed. Kysely would be similarly slim, but it is only a query builder without schema definitions and migration generation.
+  - **Why Drizzle:** it is one of the most used TypeScript ORMs for Node.js and still slim: a small runtime without dependencies of its own, no code generation step and no separate query engine binary (unlike Prisma), no heavy unit-of-work / entity layer (unlike MikroORM or TypeORM). The schema is plain TypeScript, so table types are inferred and checked by the same compiler as the engine; queries stay close to SQL (`select().from(identities).where(…)`), and raw SQL is possible where needed. Kysely would be similarly slim, but it is only a query builder without schema definitions and migration generation.
   - **Migrations:** `drizzle-kit generate` turns changes in `db/schema.ts` into versioned SQL files in `server/drizzle/`, which are committed and reviewed like code. The server applies pending migrations on start (`migrate()` from `drizzle-orm/node-postgres/migrator`).
   - **Rule: the database is changed only through migrations** (the same discipline as FluentMigrator in .NET). Every change to tables, columns, indexes, constraints or seed data is a versioned migration file in `server/drizzle/`; nothing else touches the schema:
     - no `drizzle-kit push`, not even against a local dev database (a local database is reset and migrated like production);
@@ -110,6 +110,29 @@ server/
     - migrations run in a fixed order (numbered files plus the `meta/_journal.json`), each one inside a transaction; the applied ones are recorded in the `__drizzle_migrations` table, so every database's state can be traced back to a commit;
     - generated SQL may be edited before it is merged (e.g. a data migration or a rename that `generate` would turn into drop + add); custom data migrations are created with `drizzle-kit generate --custom`;
     - no down migrations: rollbacks are forward migrations, and a deploy takes a `pg_dump` first.
+  - **Naming: `snake_case` in the database, `camelCase` in TypeScript.** All table, column, index and constraint names in PostgreSQL are lower-case `snake_case`, as usual for SQL databases (no quoting needed, readable in `psql`); the TypeScript code keeps `camelCase`. Drizzle maps between the two with `casing: 'snake_case'`, set both in `drizzle.config.ts` (so `drizzle-kit generate` writes snake_case DDL) and in `drizzle(pool, { schema, casing: 'snake_case' })` (so queries use the same names). Rules:
+    - tables in the plural (`accounts`, `identities`, `sessions`, `match_results`); this also avoids reserved words such as `user`;
+    - columns singular, `id` as the primary key, foreign keys `<singular table>_id` (`account_id`), timestamps `*_at` (`created_at`, `expires_at`, type `timestamptz`), booleans `is_*` / `has_*`;
+    - indexes and constraints follow PostgreSQL's own defaults: `<table>_<columns>_idx`, `<table>_<columns>_key` (unique), `<table>_<column>_fkey`, `<table>_pkey`;
+    - no explicit column names in the schema code: names come from the `casing` setting, so a TypeScript property `providerUserId` is always the column `provider_user_id`. A spec on the generated migrations checks that every identifier matches `^[a-z][a-z0-9_]*$`.
+
+```ts
+// server/src/db/schema.ts (excerpt)
+export const accounts = pgTable('accounts', {
+  id: uuid().primaryKey().defaultRandom(),
+  displayName: varchar({ length: 20 }).notNull(),           // → display_name
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  lastLoginAt: timestamp({ withTimezone: true })
+});
+
+export const identities = pgTable('identities', {
+  id: uuid().primaryKey().defaultRandom(),
+  accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'cascade' }),  // → account_id
+  provider: varchar({ length: 16 }).notNull(),               // 'google' | 'github' | 'discord' | …
+  providerUserId: varchar({ length: 64 }).notNull(),         // → provider_user_id
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow()
+}, (t) => [unique('identities_provider_provider_user_id_key').on(t.provider, t.providerUserId)]);
+```
 - **Room codes** (6 characters, no ambiguous letters such as O / 0) instead of public matchmaking. The host shares the code; friends type it in.
 - **Guest mode needs no account.** On join, the server gives the client a random `resumeToken`; with it the client can rejoin its seat after a reconnect. Names and avatars are chosen per session, as in the local lobby. The optional login mode is described in [Login modes](#login-modes).
 - **Coop runs:** the run state (`TrainerRunService` save) stays on the room creator's device. The server sends `runState` after each fight; to continue a run later, the creator uploads it again when creating the room. The server validates it like a team (it is only trusted as much as the local host is today).
@@ -175,9 +198,9 @@ The server offers two modes. Both play the same battles over the same protocol; 
 
 #### What is stored
 With accounts the server needs persistent storage for the first time; it goes into the **PostgreSQL** database (see [Server](#b-server-server-new-separate-package)).
-- `account`: internal id, display name, created at.
-- `identity`: provider, provider user id, account id (unique on provider + id).
-- `session`: token hash, account id, expiry.
+- `accounts`: `id`, `display_name`, `created_at`, `last_login_at`.
+- `identities`: `id`, `account_id` (→ `accounts`, `on delete cascade`), `provider`, `provider_user_id`, `created_at`; unique on (`provider`, `provider_user_id`).
+- `sessions`: `id`, `account_id` (→ `accounts`, `on delete cascade`), `token_hash`, `expires_at`, `created_at`.
 - Later features attach to the account id (see below). No e-mail, no real name, no provider tokens, no profile pictures.
 
 #### What the login is for
