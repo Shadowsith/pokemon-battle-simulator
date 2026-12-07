@@ -36,4 +36,26 @@ test.describe('minigames', () => {
     await page.keyboard.up('Space');
     await expect(page.locator('app-harden-view .lane.me .mon.hard')).toHaveCount(0);
   });
+
+  test('Counting Parade: the target is announced and taps count up', async ({ page }) => {
+    await page.goto('/minigames/stampede');
+    await page.getByRole('button', { name: "Let's go!" }).click();
+    await expect(page.locator('app-stampede-view .lane')).toHaveCount(4);
+    // The target species is announced with sprite and name, and the parade marches.
+    await expect(page.locator('app-stampede-view .target .target-text')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('app-stampede-view .target .target-sprite')).toBeVisible();
+
+    // Wait for "Los!", then tap: every tap counts up, no counting skill needed here.
+    const button = page.locator('app-minigame-button button');
+    await expect(button).toBeEnabled({ timeout: 10_000 });
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press('Space');
+      await page.waitForTimeout(80);
+    }
+    const myScore = Number(await page.locator('app-stampede-view .lane.me .score').textContent());
+    expect(myScore).toBeGreaterThan(0);
+
+    await expect(page.locator('app-stampede-view .reveal')).toBeVisible({ timeout: 70_000 });
+    await expect(page.locator('app-minigame-podium')).toBeVisible({ timeout: 10_000 });
+  });
 });

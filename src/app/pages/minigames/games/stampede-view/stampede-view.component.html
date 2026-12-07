@@ -1,0 +1,36 @@
+<div class="parade-ground">
+  <div class="band">
+    @for (m of view().members; track m.id) {
+      <img class="marcher" [src]="sprite(m.species)" alt="" [style.left.%]="leftPct(m)" />
+    }
+    @if (view().actual !== null) {
+      <div class="reveal">{{ 'minigames.stampede.revealed' | translate: { count: view().actual } }}</div>
+    }
+  </div>
+
+  <div class="target">
+    <img class="target-sprite" [src]="sprite(view().targetSpecies)" [alt]="name(view().targetSpecies)" />
+    <span class="target-text">{{
+      'minigames.stampede.target' | translate: { species: name(view().targetSpecies) }
+    }}</span>
+  </div>
+
+  <div class="lanes">
+    @for (s of view().seats; track s.slot) {
+      <div class="lane" [class.me]="s.slot === view().viewer">
+        <div class="ground">
+          <img class="mon" [src]="sprite(s.species)" [alt]="name(s.species)" />
+        </div>
+        <div class="hud">
+          <span class="who">{{ s.slot === view().viewer ? ('minigames.you' | translate) : name(s.species) }}</span>
+          <span class="score">{{ s.score }}</span>
+        </div>
+        @for (e of effectsFor(s.slot); track e.id) {
+          @if (e.kind === 'tap') {
+            <span class="fx-text tap">+1</span>
+          }
+        }
+      </div>
+    }
+  </div>
+</div>

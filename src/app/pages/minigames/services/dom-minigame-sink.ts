@@ -36,6 +36,9 @@ const SFX: Record<string, string> = {
   lift: 'lift',
   grab: 'grab',
   zap: 'zap',
+  tap: 'lamp',
+  reveal: 'perfect',
+  paradeSpawn: 'march',
   end: 'whistle',
 };
 

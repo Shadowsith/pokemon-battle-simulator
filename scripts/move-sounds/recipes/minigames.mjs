@@ -167,6 +167,15 @@ export const MINIGAMES = {
     return s;
   },
 
+  /** A parade member marches in: a soft two-beat drum step. */
+  mg_march: () => {
+    const s = new MoveSfx(0.4, 0x3c18);
+    s.thud(0, 0.25, 0.5);
+    s.noise(0.14, 0.05, { clock: () => 7000, gain: env.attackDecay(0.2, 0.02), short: true });
+    s.pulse(0.16, 0.12, { freq: () => 240, gain: env.decay(0.22, 1.5), duty: 0.25 });
+    return s;
+  },
+
   /** Podium: a short original victory phrase. */
   mg_fanfare: () => {
     const s = new MoveSfx(1.6, 0x3c0b);

@@ -11,6 +11,7 @@ import { GrabView } from '../../core/minigames/grab/grab-game';
 import { HardenView } from '../../core/minigames/harden/harden-game';
 import { RepeatView } from '../../core/minigames/repeat/repeat-game';
 import { SnoreView } from '../../core/minigames/snore/snore-game';
+import { StampedeView } from '../../core/minigames/stampede/stampede-game';
 import { MinigameDef, minigameById, multiplayerSetup, soloSetup } from '../../core/minigames/minigame-registry';
 import { MinigameGame, MinigameStateBase } from '../../core/minigames/minigame-game';
 import { MinigameEventPlayer } from '../../core/minigames/minigame-event-player';
@@ -33,6 +34,7 @@ import { GrabViewComponent } from './games/grab-view/grab-view.component';
 import { HardenViewComponent } from './games/harden-view/harden-view.component';
 import { RepeatViewComponent } from './games/repeat-view/repeat-view.component';
 import { SnoreViewComponent } from './games/snore-view/snore-view.component';
+import { StampedeViewComponent } from './games/stampede-view/stampede-view.component';
 import { DomMinigameSink } from './services/dom-minigame-sink';
 import { MinigameRunner } from './services/minigame-runner';
 
@@ -91,6 +93,7 @@ const PAD_KEYS: Record<string, string> = {
     CutViewComponent,
     RepeatViewComponent,
     GrabViewComponent,
+    StampedeViewComponent,
     MinigamePadComponent,
   ],
   templateUrl: './minigame-play.page.html',
@@ -192,6 +195,10 @@ export class MinigamePlayPage implements OnDestroy {
 
   asGrab(v: MinigameViewBase): GrabView {
     return v as GrabView;
+  }
+
+  asStampede(v: MinigameViewBase): StampedeView {
+    return v as StampedeView;
   }
 
   pickSpecies(num: number): void {

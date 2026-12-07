@@ -13,6 +13,9 @@ import { HardenNpc } from './harden/harden-npc';
 import { SNORE } from './snore/snore-config';
 import { SnoreGame } from './snore/snore-game';
 import { SnoreNpc } from './snore/snore-npc';
+import { STAMPEDE } from './stampede/stampede-config';
+import { StampedeGame } from './stampede/stampede-game';
+import { StampedeNpc } from './stampede/stampede-npc';
 import { MinigameGame, MinigameStateBase } from './minigame-game';
 import { MinigameRng } from './minigame-rng';
 import {
@@ -112,6 +115,16 @@ export const MINIGAMES: readonly MinigameDef[] = [
     buttonMode: 'tap',
     create: (setup) => new GrabGame(setup),
     createNpc: (slot, difficulty, seed) => new GrabNpc(slot, difficulty, seed),
+  },
+  {
+    id: 'stampede',
+    i18nKey: 'minigames.stampede',
+    durationMs: STAMPEDE.durationMs,
+    speciesPool: STAMPEDE.speciesPool,
+    button: STAMPEDE.button,
+    buttonMode: 'tap',
+    create: (setup) => new StampedeGame(setup),
+    createNpc: (slot, difficulty, seed) => new StampedeNpc(slot, difficulty, seed),
   },
 ];
 

@@ -885,6 +885,15 @@
       "rules": "In jeder Bahn hebt sich ab und zu ein Deckel: Darunter liegt entweder eine Beere oder eine Attrappe (ein Voltobal). Tippe nur, solange eine Beere zu sehen ist: +1 Punkt und die Beere fliegt zu deinem Pokémon. Erwischt du die Attrappe, gibt es −1 Punkt und du bist kurz benommen. Tippen ohne offenen Deckel passiert nichts. Wer die meisten Punkte sammelt, gewinnt.",
       "button": "Schnapp!",
       "score": "Punkte"
+    },
+    "stampede": {
+      "name": "Zählparade",
+      "tagline": "Zähle mit, wie oft die gesuchte Art vorbeimarschiert.",
+      "rules": "Eine Parade von Pokémon zieht hinter den vier Bahnen vorbei. Zähle mit, wie oft die gesuchte Art (oben angesagt) vorbeikommt, und tippe deinen Zähler so oft: Jeder Treffer zählt +1. Am Ende wird abgerechnet – wer am nächsten dran liegt, gewinnt; wer genau richtig zählt, bekommt einen Bonus obendrauf. Die Parade eilt am Ende etwas, also nicht zu früh aufhören zu zählen.",
+      "button": "Zähle!",
+      "score": "Punkte",
+      "target": "Zähl die {{species}}!",
+      "revealed": "Es waren {{count}}!"
     }
   },
   "bag": {
