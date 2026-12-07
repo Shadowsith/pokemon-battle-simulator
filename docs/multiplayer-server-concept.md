@@ -192,8 +192,15 @@ The server offers two modes. Both play the same battles over the same protocol; 
 
 #### Flow
 - Authorization Code flow with **PKCE**; the server is the OAuth client and holds the client secrets (environment variables, never in the app).
-- App / web: the client opens `https://<server>/auth/<provider>/start` in the system browser (Capacitor `Browser` plugin; Electron opens the default browser). The provider redirects back to the server's callback; the server exchanges the code, reads the user id, discards the provider's access token right away (it is not needed afterwards) and redirects to the app with a short-lived one-time code (custom URL scheme / app link on Android and iOS, the web origin in the browser, a loopback port for Electron). The app trades that code for a session token over HTTPS.
+- App / web: the client opens `https://<server>/auth/<provider>/start` in the system browser (Capacitor `Browser` plugin; Electron opens the default browser). The provider redirects back to the server's callback; the server exchanges the code, reads the user id, discards the provider's access token right away (it is not needed afterwards) and redirects to the app with a short-lived one-time code (verified Android App Link / iOS Universal Link on `https://<server>/app/…`, the web origin in the browser, a loopback port on `127.0.0.1` for Electron). The app trades that code for a session token over HTTPS.
 - **Session token:** a random opaque token (stored hashed on the server) or a signed token with a short lifetime plus refresh; stored in the app's local storage. In `hello` the client sends either nothing (guest) or the session token.
+- **Hardening of the flow** (OAuth 2.0 Security Best Current Practice, RFC 9700):
+  - Library: **`openid-client`** (OpenID-certified, maintained, no dependencies) for Google / Microsoft (OIDC with discovery, ID token signature, `iss` / `aud` / `exp` / `nonce` checks) and for GitHub / Discord (plain OAuth 2.0 with a manually configured authorization server). No hand-written token parsing.
+  - `state` (CSRF) and PKCE `code_verifier` are random per attempt, stored server-side for at most 10 minutes and used once; OIDC additionally checks `nonce`. Redirect URIs are registered exactly at each provider (no wildcards), and the callback only accepts the provider it started.
+  - **No custom URL scheme** (`pkmbattle://…`) for the return to the app: any other app can register the same scheme and catch the code. Android App Links / iOS Universal Links are bound to the domain by a verified file (`assetlinks.json` / `apple-app-site-association`). Additionally the app sends its own random `app_verifier` hash when it opens `/auth/<provider>/start` and must present the matching verifier when it trades the one-time code, so a stolen code is useless.
+  - The one-time code is 256 bit random, valid for 60 seconds, single use. The session token is 256 bit random (`crypto.randomBytes(32)`), only its SHA-256 hash is stored, it expires after 30 days without use, is replaced on every login and deleted on logout and account deletion.
+  - Tokens never travel in URLs (nginx would log them): the session token goes in the `hello` message over the established `wss://` connection; the one-time code is posted in the request body.
+  - On native platforms the session token is stored in the Android Keystore / iOS Keychain (secure-storage plugin) instead of plain local storage; in the web build `localStorage` is the accepted compromise (no third-party scripts on the page, strict CSP).
 - One account can link several providers (e.g. GitHub on the desktop, Google on the phone); linking happens while already signed in.
 
 #### What is stored
@@ -218,6 +225,11 @@ The server is reachable from the internet, so the client is never trusted:
 - **Names:** length limit, control characters stripped; they are only shown to the other players in the same room.
 - **Transport:** `wss://` only (required by browsers on https and by iOS App Transport Security). TLS ends at the existing global nginx reverse proxy on the VPS (Let's Encrypt certificates, e.g. via certbot); see [Docker image](#docker-image).
 - **Origin check** for browser connections (only the app's own web origin and the Capacitor origins).
+- **WebSocket server settings:** `new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false })`. The `ws` default for `maxPayload` is 100 MiB, so it must be set explicitly; with compression off there is no decompression bomb. A connection that sends no valid `hello` within 10 seconds is closed; at most e.g. 8 open connections per IP and a global connection cap protect against exhaustion; `ping` / `pong` closes dead sockets.
+- **Decoded data is never used directly:** after MessagePack decoding only the Valibot output (a fresh object with known keys) is passed on; keys like `__proto__` / `constructor` never reach `Object.assign` or spreads (no prototype pollution).
+- **Database access:** only through Drizzle's parameterised queries; `sql.raw` with user input is forbidden (lint rule). The server connects with its own PostgreSQL role (owner of its database, **not** superuser, no `CREATEROLE` / `CREATEDB`); the `postgres` superuser password is only used for manual administration. PostgreSQL is not reachable from outside the stack (internal network).
+- **Secrets:** `.env` files on the VPS with `chmod 600`, owned by the deploy user, never in the repo or in the image; the image is scanned for accidental secrets in CI.
+- **Log injection:** user-controlled strings (names, rejection reasons) have control characters and line breaks stripped before they are logged, so a name cannot forge an extra `[ERROR]` line.
 - **Privacy:** in guest mode no persistent storage of names or teams (the login mode stores only what is listed in [Login modes](#login-modes)). Logs keep IP addresses only briefly (e.g. 7 days) or truncated. The legal notes in the app get a short section on the online mode.
 
 ## Anti-cheat and integrity
@@ -277,7 +289,7 @@ The same validator also runs **locally in the app**, so a player learns about an
 | **Stack total** | **~150–250 MB** | **~200–350 MB** | plus the global nginx (~10–20 MB) and the OS |
 
   A VPS with **1 GB RAM is enough**; 2 GB leave room for other stacks, `pg_dump`, image pulls during deploys and the page cache.
-- Deployment: Docker image based on Alpine (`node:24-alpine`, see [Docker image](#docker-image)), `docker compose` with the server and a PostgreSQL container (`postgres:18-alpine`, data on a volume, only reachable inside the stack's internal network), behind the global nginx that already runs on the VPS and is reached through an external Docker network. A nightly `pg_dump` is kept for a few days as a backup. A GitHub Actions workflow builds the image, pushes it to the GitHub Container Registry (`ghcr.io`) and deploys on a tag.
+- Deployment: Docker image based on Alpine (`node:26-alpine`, see [Docker image](#docker-image)), `docker compose` with the server and a PostgreSQL container (`postgres:18-alpine`, data on a volume, only reachable inside the stack's internal network), behind the global nginx that already runs on the VPS and is reached through an external Docker network. A nightly `pg_dump` is kept for a few days as a backup. A GitHub Actions workflow builds the image, pushes it to the GitHub Container Registry (`ghcr.io`) and deploys on a tag.
 - Monitoring: `/healthz` endpoint, a simple uptime check, and structured log lines per room (created, started, finished, errors; see [Logging](#logging)).
 - Scaling beyond one process is not planned. If it is ever needed, rooms can be pinned to processes by room code; there is no shared state between rooms.
 
@@ -288,7 +300,7 @@ The same validator also runs **locally in the app**, so a player learns about an
 # syntax=docker/dockerfile:1
 
 # ---- 1. build: install all deps, bundle server + shared engine with esbuild ----
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 # root manifest (for the shared engine's deps such as @pkmn/sim) and the server's own
 COPY package.json package-lock.json ./
@@ -303,13 +315,13 @@ RUN npm run --prefix server typecheck \
  && npm run --prefix server build          # esbuild src/main.ts --bundle --platform=node --packages=external --outfile=dist/main.js
 
 # ---- 2. deps: production dependencies only ----
-FROM node:24-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # ---- 3. runtime: small, non-root, no build tools ----
-FROM node:24-alpine
+FROM node:26-alpine
 RUN apk add --no-cache tini
 ENV NODE_ENV=production \
     PORT=8787 \
@@ -334,7 +346,7 @@ CMD ["node", "--enable-source-maps", "dist/main.js"]
 - **Health check:** busybox `wget` (part of Alpine, no curl needed) calls `/healthz`, which answers `200` only once migrations are applied and the database is reachable (when the login mode is on). Compose uses it for `depends_on: condition: service_healthy` and restarts an unhealthy container.
 - **Migrations on start:** `main.ts` runs Drizzle's `migrate()` against `./drizzle` **before** it opens the port; if a migration fails, the process logs `[ERROR] [Database.migrate]` and exits, so the old container keeps running and the health check never turns green for the broken one. Migrations are never run from outside the image (see the migration rule above).
 - **Configuration only through environment variables:** `DATABASE_URL`, `LOG_LEVEL`, `LOG_FORMAT`, `WIRE_FORMAT`, `ALLOWED_ORIGINS`, OAuth client ids and secrets. Secrets come from the compose `.env` file on the VPS (not in the repo, not in the image).
-- **Versions are pinned:** `node:24-alpine` (current LTS line) and `postgres:18-alpine`, updated deliberately (Renovate / Dependabot PR), with the image digest pinned in the deploy workflow.
+- **Versions are pinned:** `node:26-alpine` (Node.js 26 "Lithium", the active LTS line since October 2026; Node 24 is only in maintenance) and `postgres:18-alpine`, updated deliberately (Renovate PR), with the image digest pinned in the deploy workflow. See [Dependencies and security updates](#dependencies-and-security-updates).
 
 `docker-compose.yml` on the VPS (sketch). The VPS already runs one **global nginx** (in its own container or compose stack) as the reverse proxy for all sites; it is attached to a Docker network `proxy` that is created once (`docker network create proxy`) and used by every stack as an **external** network. The battle server's stack therefore has no proxy of its own:
 
@@ -350,6 +362,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
     mem_limit: 384m
     memswap_limit: 384m                 # no swap: hit the limit → OOM kill → restart, instead of crawling
     environment:
@@ -426,6 +439,23 @@ server {
 
     ssl_certificate     /etc/letsencrypt/live/play.example.org/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/play.example.org/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    server_tokens       off;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options    "nosniff" always;
+
+    # OAuth endpoints: strict request rate per IP (zone defined in the http block:
+    # limit_req_zone $binary_remote_addr zone=pbs_auth:10m rate=10r/m;)
+    location /auth/ {
+        limit_req zone=pbs_auth burst=5 nodelay;
+        resolver 127.0.0.11 valid=10s;
+        set $pbs_upstream http://pbs-server:8787;
+        proxy_pass $pbs_upstream;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
 
     location / {
         # Docker's embedded DNS, so nginx resolves the container at request time
@@ -461,6 +491,37 @@ server {
 - `Upgrade` / `Connection` plus `proxy_http_version 1.1` are what make the WebSocket handshake pass through nginx; without them the connection falls back to plain HTTP and fails.
 - `proxy_read_timeout` must be longer than the app's ping interval, otherwise nginx closes idle battles (default 60 s).
 - The server takes the client IP from `X-Real-IP` / `X-Forwarded-For` **only** for connections coming from the proxy network (trusted proxy setting), for rate limits per IP and the log; a client cannot fake it by sending the header itself, because nginx overwrites it.
+
+## Dependencies and security updates
+Checked on 2026-12-07 (`npm view`, `npm audit`, Docker Hub). The server's `package.json` starts with these versions (caret ranges, exact versions in the lockfile):
+
+| Package | Version | Use | Notes |
+|---|---|---|---|
+| Node.js | **26.x LTS** (`node:26-alpine`, 26.14 at the time of writing) | runtime | active LTS until October 2027, maintenance until April 2029 |
+| `ws` | ^8.23.1 | WebSocket server | `maxPayload` set explicitly (see [Security and abuse](#security-and-abuse)) |
+| `@msgpack/msgpack` | ^3.1.3 | wire format | decoder limits configured |
+| `valibot` | ^1.6.0 | message schemas | |
+| `pino` / `pino-pretty` | ^10.4.0 / ^13.2.0 | logging | |
+| `drizzle-orm` | ^0.45.4 | ORM | 1.0 is in RC; switch when it is stable (it reworks `casing` and the migration folder, so it gets its own PR) |
+| `pg` | ^8.23.1 | PostgreSQL driver | |
+| `openid-client` | ^6.9.1 | OAuth 2.0 / OIDC | |
+| `@pkmn/sim` | same version as the app | dex data | the app is on 0.10.x, 0.11.2 is current: app and server are upgraded together in one PR, because both must compute the same battles |
+| `drizzle-kit` (dev) | ^0.31.11 | migrations | see audit result below |
+| `esbuild` (dev) | ^0.28.2 | bundling | |
+| `tsx` (dev) | ^4.23.15 | dev server | |
+| `typescript` (dev) | same version as the app (5.9) | type check | TS 6.0 and 7.0 (native compiler) exist; the server follows the app when Angular supports them, because both compile the shared engine |
+| PostgreSQL | **18** (`postgres:18-alpine`) | database | |
+
+**Audit result** for this set: `npm audit --omit=dev` (everything that ends up in the image) reports **0 vulnerabilities**. With dev dependencies there are 4 moderate findings, all one advisory ([GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99), esbuild ≤ 0.24.2: its *development server* answers requests from any website) pulled in by `drizzle-kit` → `@esbuild-kit/esm-loader`. It does not apply here: drizzle-kit only runs `generate` locally and in CI, never starts an esbuild dev server, and is not in the runtime image. It is accepted and documented in the audit config; it disappears with drizzle-kit 1.0. `npm audit fix --force` must **not** be used for it (it would downgrade drizzle-kit to 0.18).
+
+**Rules for keeping dependencies current and safe:**
+- **Lockfile always:** `server/package-lock.json` is committed; CI and the Dockerfile only use `npm ci` (never `npm install`), with `--ignore-scripts` so that no install script of a dependency runs during the build.
+- **Few dependencies:** every new runtime package needs a reason in its PR (no frameworks, no utility libraries for things Node has built in, e.g. `crypto.randomUUID`, `fetch`, `node:test`).
+- **Renovate** (preferred over Dependabot, because it groups updates and also updates Dockerfile / compose images and their digests): weekly PRs, patch and minor updates of dev dependencies grouped and auto-merged when CI is green; runtime packages, Node / Postgres images and major versions always as a reviewed PR. `minimumReleaseAge: "3 days"`, so a freshly published (possibly hijacked) version is not picked up right away. Security updates are opened immediately, outside the weekly schedule.
+- **CI checks on every PR and nightly:** `npm audit --omit=dev --audit-level=high` fails the build; `npm audit signatures` checks registry signatures / provenance; the built image is scanned with **Trivy** (OS packages of the Alpine base and Node modules), failing on high / critical findings with a fix available.
+- **Base images are rebuilt weekly** even without code changes, so Alpine and Node security patches arrive without waiting for a release; the deploy uses the new digest after CI passes.
+- **Node.js and PostgreSQL release lines:** stay on an LTS / supported major; move to the next Node LTS within a few months after it becomes active LTS (October), Postgres majors once a year at most, with `pg_upgrade` and a backup.
+- **Accepted findings** (like the drizzle-kit one above) are listed with a reason and a review date; a finding without an entry fails CI.
 
 ## Logging
 Every log line of the server is structured and carries the same fields, so a problem can be traced to the exact class and method:
@@ -521,7 +582,7 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 1. **Engine without Angular:** plain rule classes, `DexSource`, lint rule; a Node.js script runs a seeded battle headless and prints the event stream.
 2. **Server, relay (optional) or directly authoritative:** `server/` package, `ServerLogger` (pino), rooms, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `SessionHost` in the room, Docker image.
 3. **Client:** MessagePack codec (shared with the server), shared team validator on import and in team pickers, `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
-4. **Operations:** VPS, stack behind the global nginx (external `proxy` network), deploy workflow, privacy notes, version check.
+4. **Operations:** Renovate, `npm audit` / `npm audit signatures` / Trivy in CI, weekly image rebuild, VPS, stack behind the global nginx (external `proxy` network), deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
 6. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
 
