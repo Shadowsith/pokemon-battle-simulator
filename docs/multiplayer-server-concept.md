@@ -133,7 +133,7 @@ export const identities = pgTable('identities', {
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow()
 }, (t) => [unique('identities_provider_provider_user_id_key').on(t.provider, t.providerUserId)]);
 ```
-- **Rooms are public or private.** Public rooms are listed in the [online lobby](#e-online-lobby) and can be joined with one tap; every room also has a **room code** (6 characters, no ambiguous letters such as O / 0), and a private room can only be joined with it. There is no automatic matchmaking.
+- **Rooms are public or private.** Public rooms are listed in the [online lobby](#e-online-lobby) and can be joined with one tap; every room also has a **room code** (6 characters, no ambiguous letters such as O / 0), and a private room can only be joined with it. Besides that there is automatic matchmaking, the [random battle](#f-random-battle-zufallskampf).
 - **Guest mode needs no account.** On join, the server gives the client a random `resumeToken`; with it the client can rejoin its seat after a reconnect. Names and avatars are chosen per session, as in the local lobby. The optional login mode is described in [Login modes](#login-modes).
 - **Coop runs:** the run state (`TrainerRunService` save) stays on the room creator's device. The server sends `runState` after each fight; to continue a run later, the creator uploads it again when creating the room. The server validates it like a team (it is only trusted as much as the local host is today).
 
@@ -148,6 +148,7 @@ The protocol from the local concept (section E) is reused with the same messages
 | Phase | Server → client | Client → server |
 |---|---|---|
 | Lobby | `lobbySnapshot`, `lobbyDelta` (see [Online lobby](#e-online-lobby)) | `enterLobby`, `leaveLobby`, `setProfile { name, avatarId }` |
+| Random battle | `queueStatus`, `matchFound`, `queueError` (see [Random battle](#f-random-battle-zufallskampf)) | `queueJoin { mode, format, team }`, `queueLeave` |
 | Room | `roomCreated { code }`, `roomError { reason: 'notFound' \| 'full' \| 'started' \| 'limit' }` | `createRoom { mode, format, visibility: 'public' \| 'private', run? }`, `joinRoom { code, resumeToken? }`, `closeRoom { code }` |
 | Session | `welcome { …, resumeToken }` | — |
 
@@ -176,7 +177,7 @@ After connecting, a player lands in the **online lobby** (no chat in the first v
 │ [sprite] Rocko        im Kampf │ │ [sprite] Gary     PvP 2 vs 2 · Doppel   3/4 [Beitreten]│
 │ …                              │ │ …                                                     │
 └────────────────────────────────┘ └───────────────────────────────────────────────────────┘
-                                     [Raum erstellen]  [Mit Code beitreten]
+                                     [Zufallskampf]  [Raum erstellen]  [Mit Code beitreten]
 
 Tab "Laufende Spiele":
 │ PvP 1 vs 1 · Einzel      [sprite] Rocko  vs  [sprite] Brock_7          seit 4 min │
@@ -193,7 +194,7 @@ Tab "Laufende Spiele":
 **Protocol (live updates):**
 - `enterLobby` (client → server, after `welcome`) subscribes to the lobby; the server answers with one `lobbySnapshot { players: LobbyPlayer[], rooms: LobbyRoom[], rev }`. `leaveLobby` unsubscribes (e.g. while in a battle, to save traffic; the player stays listed with status "im Kampf").
 - After that only changes: `lobbyDelta { rev, playersAdded?, playersUpdated?, playersRemoved?, roomsAdded?, roomsUpdated?, roomsRemoved? }`. `rev` increases by one per delta; if a client sees a gap (e.g. after a reconnect), it sends `enterLobby` again and gets a fresh snapshot.
-- Shapes: `LobbyPlayer { id, name, avatarId, guest, status: 'lobby' | 'room' | 'battle' }`, `LobbyRoom { code, ownerId, ownerName, ownerAvatarId, mode, format, seatsTaken, seatsTotal, state: 'waiting' | 'full' | 'running', participants?: { playerId, name, avatarId, side, npc? }[], startedAt?, progress? }` (`participants`, `startedAt` and `progress` only for running games; the client sorts by `state` into the two tabs). `progress` changes (next fight in a run) are sent as `roomsUpdated`, not every turn. `id` is a random per-connection id (never the account id or provider id); the room code is only included for public rooms.
+- Shapes: `LobbyPlayer { id, name, avatarId, guest, status: 'lobby' | 'searching' | 'room' | 'battle' }`, `LobbyRoom { code, ownerId, ownerName, ownerAvatarId, mode, format, seatsTaken, seatsTotal, state: 'waiting' | 'full' | 'running', participants?: { playerId, name, avatarId, side, npc? }[], startedAt?, progress? }` (`participants`, `startedAt` and `progress` only for running games; the client sorts by `state` into the two tabs). `progress` changes (next fight in a run) are sent as `roomsUpdated`, not every turn. `id` is a random per-connection id (never the account id or provider id); the room code is only included for public rooms.
 - **Batching:** the server collects changes and sends at most one `lobbyDelta` every 500 ms per client, so 50 people joining at once is one message, not 50. Lobby messages go through the same MessagePack codec and Valibot schemas as everything else.
 - `setProfile { name, avatarId }` changes nickname and sprite while in the lobby (validated: name length / characters, `avatarId` from the list of selectable sprites); it shows up for everyone with the next delta.
 
@@ -211,6 +212,42 @@ Tab "Laufende Spiele":
 - Names are filtered: length 3–16, letters / digits / `_ - .` and spaces, control characters and invisible Unicode removed; a small block list for obvious insults (configurable, German and English). Reporting / moderation is a later topic, together with chat.
 
 **Server side:** a `LobbyService` next to the `RoomManager` keeps the in-memory lists (players by connection, public rooms), produces the deltas from room / connection events and sends them to subscribed connections. Nothing about the lobby is stored in the database; after a server restart the lobby is empty and fills as players reconnect.
+
+### F. Random battle ("Zufallskampf")
+Besides creating or joining a room, a player can let the server find an opponent: **"Zufallskampf"**. No skill rating in the first version: whoever has waited longest for the same choice is matched first.
+
+**Entry in the lobby:**
+- The button **"Zufallskampf"** next to "Raum erstellen" opens a dialog: mode (PvP 1 vs 1, PvP 2 vs 2, Koop vs NPC) and format (Einzel / Doppel), plus the team to use (the active team preselected). Next to each choice the dialog shows how many players are currently searching for it ("2 suchen gerade"), so a player can pick a busy queue.
+- The team is validated **in the app** with the shared validator before the search starts (see [Validation in the app](#validation-in-the-app-early-feedback)); an illegal team cannot be sent to the queue.
+- "Suchen" closes the dialog and shows a search banner in the lobby ("Suche Kampf: PvP 1 vs 1 · Einzel … 0:42", button "Abbrechen"). The player can keep browsing the lobby; in the player list they show the status "sucht Kampf". Creating or joining a room while searching cancels the search first (one activity per player).
+
+**Queue logic on the server (`MatchmakingService`):**
+- One FIFO queue per combination of mode and format (e.g. `pvp-1v1/singles`, `pvp-1v1/doubles`, `pvp-2v2/doubles`, `coop/doubles`). Each entry: connection, player profile, the **validated team** (checked on the server at `queueJoin` exactly like `setTeam`, see [Team validation on the server](#team-validation-on-the-server); an illegal team is answered with `queueError { reason: 'team', details }` and never enters the queue), time of joining.
+- On every `queueJoin` (and on a 1-second tick) the service takes the oldest entries of a queue as soon as there are enough for one match: 2 for PvP 1 vs 1 and coop vs NPC, 4 for PvP 2 vs 2 (teams formed in queue order: 1 + 3 vs 2 + 4).
+- Players are never matched with themselves (same connection, same account, or several guest tabs with the same `clientId`), and two players are not matched again right after a battle against each other if anyone else is waiting (avoids rematches nobody chose).
+- **A match creates a private room** with the matched players already seated and their validated teams set, marked as "Zufallskampf" for the lobby's "Laufende Spiele" tab. Then everything runs like a normal room: same `SessionHost`, same battle protocol, same reconnect rules.
+- **The battle starts automatically:** the server sends `matchFound` to everyone in the match, shows a short intro (opponent's sprite and name, mode, a 5-second countdown "Kampf beginnt in 5 …"), and starts the battle. There is no extra "accept" step; the liveness check below replaces it.
+- Coop vs NPC: the NPC opponent is rolled by the server for the pair (same rules as the NPC trainers of the local coop mode; the strength follows the two teams).
+
+**Cancelling, timeouts, connection drops:**
+- `queueLeave` (button "Abbrechen", leaving the lobby or closing the app) removes the entry immediately; the server confirms with `queueStatus { state: 'idle' }`.
+- **Liveness before the match:** the server only matches entries whose connection answered a ping within the last 10 seconds. A player whose connection drops while searching keeps the place in the queue for a **30-second grace period** (reconnect with `resumeToken` / session token restores the search with its waiting time); after that the entry is removed.
+- If a matched player is gone at the moment of `matchFound` (socket closed during the countdown), the match is cancelled before the battle starts: the remaining players go back to the **front** of their queue with their original waiting time and get `queueStatus { state: 'searching', requeued: true }`.
+- After the battle has started, drops are handled by the normal battle rules (30 s grace, then forfeit in PvP, NPC takes over in coop).
+- **Search timeout:** after 3 minutes without a match the banner asks "Noch niemand gefunden. Weiter suchen?" with the options keep searching, change mode, or play against an NPC locally instead; without an answer the search ends after 10 minutes in total (`queueStatus { state: 'timeout' }`).
+- Rate limits: at most 10 `queueJoin` per minute per connection; one queue entry per player at a time; queue entries also count toward the per-IP limits.
+
+**Protocol messages:**
+
+| Server → client | Client → server |
+|---|---|
+| `queueStatus { state: 'searching' \| 'idle' \| 'timeout', mode?, format?, waitingSince?, searchingCount?, requeued? }` (on join, every 10 s while searching, on change) | `queueJoin { mode, format, team }` |
+| `matchFound { roomCode, mode, format, players: { playerId, name, avatarId, side }[], npc?: { name, avatarId }, startsInMs }` | `queueLeave` |
+| `queueError { reason: 'team' \| 'busy' \| 'unsupportedMode' \| 'limit', details? }` (`busy` = already in a room or another queue) | |
+
+The lobby snapshot / delta also carries `queueCounts { [modeFormat]: number }`, so the dialog can show how many are searching without extra requests.
+
+**Later extensions** (not part of the first version): a skill rating (Elo / Glicko-2, only for logged-in players, stored in the database) with a search window that widens with the waiting time; queues with a cup ruleset (e.g. "Zufallskampf Natural Cup", validated with `CupRuleset.issues`); match history and statistics.
 
 ## Login modes
 The server offers two modes. Both play the same battles over the same protocol; the login only adds a stable identity.
@@ -627,8 +664,8 @@ Rough effort, assuming phase 1 and 2 of the local concept are done (they are nee
 ## Implementation phases
 Run after phase 2 of the local concept (the order relative to local phases 3–6 is free; online can even come first, because it needs no native plugin):
 1. **Engine without Angular:** plain rule classes, `DexSource`, lint rule; a Node.js script runs a seeded battle headless and prints the event stream.
-2. **Server, relay (optional) or directly authoritative:** `server/` package, `ServerLogger` (pino), rooms, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `SessionHost` in the room, Docker image.
-3. **Client:** online lobby (player list, room list, live deltas), MessagePack codec (shared with the server), shared team validator on import and in team pickers, `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
+2. **Server, relay (optional) or directly authoritative:** `server/` package, `ServerLogger` (pino), rooms, lobby, `MatchmakingService`, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `SessionHost` in the room, Docker image.
+3. **Client:** online lobby (player list, room tabs, live deltas), random battle dialog and search banner, MessagePack codec (shared with the server), shared team validator on import and in team pickers, `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
 4. **Operations:** Renovate, `npm audit` / `npm audit signatures` / Trivy in CI, weekly image rebuild, VPS, stack behind the global nginx (external `proxy` network), deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
 6. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
@@ -636,6 +673,7 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 ## Verification
 - **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup.
 - **Lobby:** snapshot + deltas stay consistent (a client that applies all deltas has the same lists as a new snapshot); `rev` gaps trigger a resync; private rooms never appear in other players' lists; one open room per player; a guest cannot use a reserved name (incl. look-alike letters).
+- **Random battle:** two clients join the same queue → one private room, battle starts after the countdown; different mode / format never match; no self-match with two tabs; illegal team rejected at `queueJoin`; drop while searching keeps the place for 30 s; drop during the countdown requeues the other player at the front; `queueLeave` and the 10-minute timeout remove the entry.
 - **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
 - **Anti-cheat:** messages that fail the schema, commands outside the open request or not in the engine's `options`, `setTeam` after `ready`, illegal teams (move outside the learnset, ability that does not fit the species, cup violations) are rejected; a client-sent HP / damage / result field never has an effect.
 - **Abuse:** oversized messages, malformed MessagePack and text frames, invalid teams, commands for foreign slots, flooding: the server rejects or disconnects without affecting other rooms.
