@@ -105,7 +105,7 @@ server/
   - **Rule: the database is changed only through migrations** (the same discipline as FluentMigrator in .NET). Every change to tables, columns, indexes, constraints or seed data is a versioned migration file in `server/drizzle/`; nothing else touches the schema:
     - no `drizzle-kit push`, not even against a local dev database (a local database is reset and migrated like production);
     - no manual `ALTER TABLE` / `CREATE …` in `psql` or a GUI, on any environment;
-    - a migration that has been merged is **immutable**: a mistake is fixed by a new migration, never by editing or deleting an old one (Drizzle checks the hash of applied migrations, and CI fails if a committed migration changes);
+    - a migration that has been merged is **immutable**: a mistake is fixed by a new migration, never by editing or deleting an old one (Drizzle records a hash of each applied migration but does not enforce this itself, so a CI check fails if a merged migration file changes);
     - migrations run in a fixed order (numbered files plus the `meta/_journal.json`), each one inside a transaction; the applied ones are recorded in the `__drizzle_migrations` table, so every database's state can be traced back to a commit;
     - generated SQL may be edited before it is merged (e.g. a data migration or a rename that `generate` would turn into drop + add); custom data migrations are created with `drizzle-kit generate --custom`;
     - no down migrations: rollbacks are forward migrations, and a deploy takes a `pg_dump` first.
