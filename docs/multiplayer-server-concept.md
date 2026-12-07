@@ -189,12 +189,42 @@ Login is optional and never required to play. It only unlocks features that need
 
 ## Security and abuse
 The server is reachable from the internet, so the client is never trusted:
-- **Validation** as in the local host: teams through `sanitizeMon`, `knownItemId`, learnset legality, ≤ 6 Pokémon; commands only from the engine's `options`; requests only answered by the seat they belong to.
+- **Validation** (details in [Anti-cheat and integrity](#anti-cheat-and-integrity)) as in the local host: teams through `sanitizeMon`, `knownItemId`, learnset legality, ≤ 6 Pokémon; commands only from the engine's `options`; requests only answered by the seat they belong to.
 - **Limits:** maximum message size (e.g. 64 KB of MessagePack; the decoder gets the same limits for string, array and map lengths, so a small hostile packet cannot claim huge allocations), messages per second per connection, rooms per IP, idle rooms closed after 10 minutes, finished rooms after 2 minutes.
 - **Names:** length limit, control characters stripped; they are only shown to the other players in the same room.
 - **Transport:** `wss://` only (required by browsers on https and by iOS App Transport Security). TLS ends at a reverse proxy (Caddy with automatic Let's Encrypt certificates).
 - **Origin check** for browser connections (only the app's own web origin and the Capacitor origins).
 - **Privacy:** in guest mode no persistent storage of names or teams (the login mode stores only what is listed in [Login modes](#login-modes)). Logs keep IP addresses only briefly (e.g. 7 days) or truncated. The legal notes in the app get a short section on the online mode.
+
+## Anti-cheat and integrity
+**Principle: the server is authoritative, the client only sends intentions.** A client says "I want to use move 2 on target 1" or "this is my team"; it never sends results (damage, HP, hits, crits, status, who won). The server checks every intention against its own state and computes everything itself. So the protection against manipulation *is* the validation on the server; there is nothing extra to secure in the data the client sends.
+
+What does **not** help: signing or encrypting messages on the client. The key would have to ship inside the app, and anyone who can modify the app can read it and sign whatever they like. Obfuscation and "secret" checksums only cost time. TLS protects the connection against third parties, not against the player at the other end.
+
+The layers, from outside in:
+1. **Transport:** `wss://` only (TLS at Caddy); nobody between the player and the server can read or change packets.
+2. **Identity:** guests are bound to their seat by the random `resumeToken`, logged-in players by their session token (see [Login modes](#login-modes)); a connection can only act for its own seat.
+3. **Limits:** message size, messages per second, rooms per IP (see [Security and abuse](#security-and-abuse)); the MessagePack decoder has the same length limits.
+4. **Message schema:** after decoding, every message is checked against a schema before any code looks at it, with **[Valibot](https://valibot.dev/)** (small and tree-shakable, so the same schemas can also run in the app; `zod` would work the same way). The schemas live next to `protocol.ts` and are derived from the protocol types: unknown message types, missing or extra fields, wrong types, strings that are too long are rejected. Extra fields are dropped, never passed on.
+5. **Phase and turn checks:** a message is only accepted in the phase it belongs to (`setTeam` only in the lobby and before `ready`, `command` only while a request for that seat is open, with the matching `requestId`), and a command must be one of the `options` the engine offered for that slot (move with PP left, not disabled / taunted / locked, a valid target for the move's target type, a switch only to a healthy bench Pokémon). Anything else is answered with an error and ignored; the battle does not change.
+6. **Randomness only on the server:** the engine's seeded `rng` lives on the server; the seed is never sent to clients (not even after the battle, while a rematch could reuse it). Accuracy, crits, damage rolls, secondary effects, speed ties and NPC choices are all rolled there.
+7. **Team legality (below):** the most important check, because a team is the only larger piece of data a client sends.
+
+### Team validation on the server
+Teams are validated **once, when they arrive** (`setTeam`, room creation, run upload), with the existing data from the repo, and the server then only ever uses its own validated copy. Today's `validateTeam` (`core/multiplayer/team-validation.ts`) already covers most of it; for the server it becomes strict:
+- **Species:** must exist in the Gen 6 dex (`@pkmn/sim`, `Dex.forGen(6)`) and be within the app's species scope (Gen 1–6); no formes or species the team builder does not offer.
+- **Moves:** 1–4 moves, no duplicates, every move known in the Gen 6 dex **and in the species' learnset**. Source: the learnsets the app already uses (`public/assets/data/learnsets-gen6.json`, through `DexDataService.legalMoves` in the app and the `DexSource` interface with `fs` on the server). Cups with stricter move rules (Natural Cup: `learnsets-natural-gen6.json`, level-up / evolution moves only) check against that table instead.
+- **Ability:** must be one of the species' abilities (slot 1, slot 2 or hidden; `speciesAbilities` / `knownAbilityId` in `core/models/ability.model.ts`, based on the `@pkmn/sim` species data). Today `sanitizeMon` silently replaces an unknown ability with the default; the server instead **rejects** the team, because a wrong ability can only come from a modified app.
+- **Item:** a known item from the app's item table (`knownItemId`); item rules of a cup (e.g. no duplicate items, if a cup has that rule) apply on top.
+- **Nature:** one of the 25 natures (`knownNatureId`).
+- **Level, EVs, IVs:** the app's team model has none of these: every Pokémon fights at level 100 and stats are computed from the species' base stats and the nature (see `core/models/nature.model.ts`). The server therefore **ignores** any level / EV / IV / stat fields a client sends and computes stats itself with the same `damage-calc` / `toBattlePokemon` code. If EVs or IVs are ever added to the team builder, the same rule extends: IVs 0–31, EVs 0–252 per stat and ≤ 510 in total, checked here.
+- **HP, status, PP:** never taken from the client. Every battle starts with full HP and PP; in coop runs the carried state comes from the run state the server validates (see below), not from the battle messages.
+- **Names:** nickname length limit, control characters stripped (as for player names).
+- **Team size and format rules:** ≤ 6 Pokémon, and the mode's limits (e.g. 3 per player in coop runs).
+- **Cup rules:** for online cups or tournaments with a ruleset, the server runs the same `CupRuleset.issues(team, …)` from `core/cups/` that the app shows in the team picker (evolution stage, legendary cap, species clause, region dex, …). The app shows the problems before joining, the server enforces them; both use one implementation, so they cannot disagree.
+- **Coop run uploads:** the uploaded run state (`TrainerRunService` save) is checked like a team (members, moves, abilities, items), plus plausibility of the carry: HP between 0 and the computed max HP, PP within the move's max PP, a known status, a stage index within the run. It is still only as trustworthy as the creator's device (see [Server](#b-server-server-new-separate-package)); runs that should count for a leaderboard have to be played completely on the server.
+
+All of this is pure TypeScript without Angular (as `team-validation.ts` already is), so the local host and the server run the same checks, and the error texts (German) can be shown in the lobby. Specs feed it illegal teams (move not in the learnset, wrong ability, duplicate moves, unknown item, 7 Pokémon, cup violations, extra stat fields) and expect a rejection with the right reason.
 
 ## Hosting and operations
 - One small VPS (1 vCPU, 1–2 GB RAM, a few euros per month) is plenty: a battle turn is a few milliseconds of CPU, and an idle room costs almost nothing. One Node.js process can handle hundreds of parallel rooms.
@@ -219,7 +249,7 @@ Rough effort, assuming phase 1 and 2 of the local concept are done (they are nee
 ## Implementation phases
 Run after phase 2 of the local concept (the order relative to local phases 3–6 is free; online can even come first, because it needs no native plugin):
 1. **Engine without Angular:** plain rule classes, `DexSource`, lint rule; a Node.js script runs a seeded battle headless and prints the event stream.
-2. **Server, relay (optional) or directly authoritative:** `server/` package, rooms, gateway, `SessionHost` in the room, Docker image.
+2. **Server, relay (optional) or directly authoritative:** `server/` package, rooms, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `SessionHost` in the room, Docker image.
 3. **Client:** MessagePack codec (shared with the server), `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
 4. **Operations:** VPS, Caddy, deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
@@ -228,6 +258,7 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 ## Verification
 - **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup.
 - **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
+- **Anti-cheat:** messages that fail the schema, commands outside the open request or not in the engine's `options`, `setTeam` after `ready`, illegal teams (move outside the learnset, ability that does not fit the species, cup violations) are rejected; a client-sent HP / damage / result field never has an effect.
 - **Abuse:** oversized messages, malformed MessagePack and text frames, invalid teams, commands for foreign slots, flooding: the server rejects or disconnects without affecting other rooms.
 - **E2E:** Playwright with two browser contexts against a local server (`ws://localhost:8787`): create room → join by code → battle → result, both views showing the same HP and log.
 - **Database:** integration specs run against a throwaway PostgreSQL (Docker container in CI); the Drizzle migrations apply cleanly to an empty database, and `drizzle-kit generate` produces no new migration on a clean checkout (schema and committed migrations in sync). A CI check also fails if an already merged migration file was changed or removed.
