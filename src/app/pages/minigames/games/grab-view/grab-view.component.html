@@ -1,0 +1,48 @@
+<div class="picnic">
+  @for (lane of lanes(); track lane.seat.slot) {
+    @let s = lane.seat;
+    <div class="lane" [class.me]="s.slot === view().viewer">
+      <div class="ground">
+        <div class="dish">
+          @for (r of lane.reveals; track r.id) {
+            <div class="under" [class.decoy]="r.decoy" [class.grabbed]="r.grabbed">
+              @if (r.decoy) {
+                <img class="decoy-mon" [src]="sprite(view().decoySpecies)" alt="" />
+              } @else {
+                <span class="berry"><i></i></span>
+              }
+            </div>
+            <div class="cover" [class.open]="!r.grabbed" [class.gone]="r.grabbed"></div>
+          }
+          @if (lane.reveals.length === 0) {
+            <div class="cover"></div>
+          }
+        </div>
+
+        <img
+          class="mon"
+          [src]="sprite(s.species)"
+          [alt]="name(s.species)"
+          [class.stunned]="s.stunned"
+        />
+        @for (e of effectsFor(s.slot); track e.id) {
+          @switch (e.kind) {
+            @case ('grab') {
+              <span class="fx-text grab">{{ effectText(e) }}</span>
+              <span class="fly-berry"><i></i></span>
+            }
+            @case ('zap') {
+              <span class="fx-text zap">{{ effectText(e) }}</span>
+              <span class="fx-burst zap-burst"></span>
+            }
+          }
+        }
+      </div>
+
+      <div class="hud">
+        <span class="who">{{ s.slot === view().viewer ? ('minigames.you' | translate) : name(s.species) }}</span>
+        <span class="score">{{ s.score }}</span>
+      </div>
+    </div>
+  }
+</div>

@@ -69,7 +69,7 @@ All 21 minigames of the international Pokémon Stadium (9) and Pokémon Stadium 
 | Clear Cut Challenge (S2) | Sichlor, Scherox | a log passes by, slash exactly at the mark | **Kerbenschnitt** – implemented: a log slides past each lane, tap when the mark crosses the line; score by distance to the mark, perfect cut = sparkle. Slash is an effect (claw glyph), not a sprite move (id `cut`). Pool: Sichlor, Scherox, Pinsir, Kapilz |
 | Pichu's Power Plant (S2) | Pichu | charge, but keep the charge inside a zone; overcharging shocks you | *Spannungshalter*: tap to raise the charge, it decays; time inside the green zone scores, over the top = shock + stun. Reuses the Dynamo code (the "overload" variant from 1.3) |
 | Streaming Stampede (S2) | parade of Pokémon | count how many of one species pass by | *Zählparade*: a parade of sprites passes behind the four lanes, count the target species with a tap counter; closest count wins, exact = bonus. The players' sprites stay put; only the parade (not a player) moves along a path. Uses `species-names.de` for the target |
-| Eager Eevee (S2) | Evoli | a cover lifts; grab when it is food, not when it is a decoy | *Zugriff*: covers in each lane lift at random times; tap only when a berry shows, a decoy (e.g. a Voltobal) costs points + stun. Grabbing = the berry flies to the sprite. Pool: Evoli, Mauzi, Schlurp, Snubbull |
+| Eager Eevee (S2) | Evoli | a cover lifts; grab when it is food, not when it is a decoy | **Zugriff** – implemented: covers in each lane lift at random times; tap only while a berry shows (+1, the berry flies to the sprite), a decoy (Voltorb) costs −1 + stun (id `grab`). Pool: Evoli, Mauzi, Schlurp, Snubbull |
 
 **B. Original needs movement, but the core works stationary (adaptable)**
 

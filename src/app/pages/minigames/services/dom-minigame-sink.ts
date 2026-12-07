@@ -33,6 +33,9 @@ const SFX: Record<string, string> = {
   complete: 'perfect',
   wrong: 'hit',
   roundStart: 'count',
+  lift: 'lift',
+  grab: 'grab',
+  zap: 'zap',
   end: 'whistle',
 };
 

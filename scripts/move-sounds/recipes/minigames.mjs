@@ -142,6 +142,31 @@ export const MINIGAMES = {
   mg_cue2: () => cueTone(990, 0x3c13),
   mg_cue3: () => cueTone(1320, 0x3c14),
 
+  /** A cover lifts: a soft metallic clink rising. */
+  mg_lift: () => {
+    const s = new MoveSfx(0.35, 0x3c15);
+    s.noise(0, 0.08, { clock: () => 9000, gain: env.attackDecay(0.2, 0.02), short: true });
+    s.pulse(0.02, 0.22, { freq: (u) => 900 + 700 * u, gain: env.decay(0.16, 1.6), duty: 0.25 });
+    return s;
+  },
+
+  /** A berry is grabbed: a happy little munch. */
+  mg_grab: () => {
+    const s = new MoveSfx(0.35, 0x3c16);
+    s.pulse(0, 0.08, { freq: () => 520, gain: env.decay(0.25, 1.5), duty: 0.5 });
+    s.pulse(0.1, 0.1, { freq: () => 780, gain: env.decay(0.25, 1.5), duty: 0.5 });
+    s.sparkle(0.12, 0.18, 3, { lo: 2800, hi: 4500, gain: 0.09 });
+    return s;
+  },
+
+  /** Grabbing the decoy: an electric zap. */
+  mg_zap: () => {
+    const s = new MoveSfx(0.45, 0x3c17);
+    s.noise(0, 0.2, { clock: (u) => 9000 + 7000 * Math.sin(50 * u), gain: env.attackDecay(0.3, 0.08) });
+    s.pulse(0, 0.3, { freq: (u) => 1800 * Math.pow(0.25, u), gain: env.decay(0.22, 1.8), duty: 0.125 });
+    return s;
+  },
+
   /** Podium: a short original victory phrase. */
   mg_fanfare: () => {
     const s = new MoveSfx(1.6, 0x3c0b);

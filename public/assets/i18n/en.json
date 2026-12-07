@@ -870,6 +870,13 @@
       "show": "Memorize…",
       "input": "Repeat!",
       "wrong": "Wrong!"
+    },
+    "grab": {
+      "name": "Snack Grab",
+      "tagline": "Grab the berry – but not the Voltorb!",
+      "rules": "In each lane a cover lifts at random times: underneath is either a berry or a decoy (a Voltorb). Tap only while a berry is showing: +1 point and the berry flies to your Pokémon. Grabbing the decoy costs −1 point and leaves you dazed for a moment. Tapping with no cover open does nothing. Most points wins.",
+      "button": "Grab!",
+      "score": "points"
     }
   },
   "bag": {

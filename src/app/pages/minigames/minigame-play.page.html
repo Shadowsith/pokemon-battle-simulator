@@ -60,6 +60,9 @@
                 @case ('repeat') {
                   <app-repeat-view [view]="asRepeat(v)" [effects]="effects()" />
                 }
+                @case ('grab') {
+                  <app-grab-view [view]="asGrab(v)" [effects]="effects()" />
+                }
               }
             }
             @if (countdown()) {

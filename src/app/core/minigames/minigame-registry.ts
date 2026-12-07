@@ -4,6 +4,9 @@ import { CutNpc } from './cut/cut-npc';
 import { DYNAMO } from './dynamo/dynamo-config';
 import { DynamoGame } from './dynamo/dynamo-game';
 import { DynamoNpc } from './dynamo/dynamo-npc';
+import { GRAB } from './grab/grab-config';
+import { GrabGame } from './grab/grab-game';
+import { GrabNpc } from './grab/grab-npc';
 import { HARDEN } from './harden/harden-config';
 import { HardenGame } from './harden/harden-game';
 import { HardenNpc } from './harden/harden-npc';
@@ -92,6 +95,16 @@ export const MINIGAMES: readonly MinigameDef[] = [
     buttonMode: 'tap',
     create: (setup) => new RepeatGame(setup),
     createNpc: (slot, difficulty, seed) => new RepeatNpc(slot, difficulty, seed),
+  },
+  {
+    id: 'grab',
+    i18nKey: 'minigames.grab',
+    durationMs: GRAB.durationMs,
+    speciesPool: GRAB.speciesPool,
+    button: GRAB.button,
+    buttonMode: 'tap',
+    create: (setup) => new GrabGame(setup),
+    createNpc: (slot, difficulty, seed) => new GrabNpc(slot, difficulty, seed),
   },
 ];
 

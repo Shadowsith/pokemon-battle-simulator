@@ -6,6 +6,7 @@ import '../../shared/icons';
 import { randomSeed } from '../../core/battle/engine/rng';
 import { CutView } from '../../core/minigames/cut/cut-game';
 import { DynamoView } from '../../core/minigames/dynamo/dynamo-game';
+import { GrabView } from '../../core/minigames/grab/grab-game';
 import { HardenView } from '../../core/minigames/harden/harden-game';
 import { RepeatView } from '../../core/minigames/repeat/repeat-game';
 import { SnoreView } from '../../core/minigames/snore/snore-game';
@@ -22,6 +23,7 @@ import { MinigamePadComponent, PadButton } from './components/minigame-pad/minig
 import { MinigamePodiumComponent } from './components/minigame-podium/minigame-podium.component';
 import { CutViewComponent } from './games/cut-view/cut-view.component';
 import { DynamoViewComponent } from './games/dynamo-view/dynamo-view.component';
+import { GrabViewComponent } from './games/grab-view/grab-view.component';
 import { HardenViewComponent } from './games/harden-view/harden-view.component';
 import { RepeatViewComponent } from './games/repeat-view/repeat-view.component';
 import { SnoreViewComponent } from './games/snore-view/snore-view.component';
@@ -82,6 +84,7 @@ const PAD_KEYS: Record<string, string> = {
     SnoreViewComponent,
     CutViewComponent,
     RepeatViewComponent,
+    GrabViewComponent,
     MinigamePadComponent,
   ],
   templateUrl: './minigame-play.page.html',
@@ -152,6 +155,10 @@ export class MinigamePlayPage implements OnDestroy {
 
   asRepeat(v: MinigameViewBase): RepeatView {
     return v as RepeatView;
+  }
+
+  asGrab(v: MinigameViewBase): GrabView {
+    return v as GrabView;
   }
 
   pickSpecies(num: number): void {

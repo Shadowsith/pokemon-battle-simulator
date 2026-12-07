@@ -41,6 +41,10 @@
   &.repeat {
     background: linear-gradient(135deg, #3d2a63, #b05aa0);
   }
+
+  &.grab {
+    background: linear-gradient(135deg, #5d8a3e, #d8352a);
+  }
 }
 
 .preview {

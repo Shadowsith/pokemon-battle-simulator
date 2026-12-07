@@ -1,0 +1,175 @@
+@use '../minigame-stage';
+
+.picnic {
+  @include minigame-stage.stage;
+  background:
+    /* checkered picnic blanket */
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.12) 0 24px, transparent 24px 48px),
+    repeating-linear-gradient(0deg, rgba(200, 40, 60, 0.16) 0 24px, transparent 24px 48px),
+    linear-gradient(180deg, #8ec9e8 0%, #bfe3f2 40%, #7fae5a 41%, #5d8a3e 100%);
+}
+
+.lane {
+  @include minigame-stage.lane;
+}
+
+.ground {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  min-height: 130px;
+  padding-bottom: 4px;
+}
+
+.dish {
+  position: relative;
+  width: 74px;
+  height: 30px;
+  align-self: center;
+  margin-bottom: 26px;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(180deg, #d8d2c4, #a49c8a);
+  border: 2px solid #7a7263;
+  border-top: none;
+}
+
+.under {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  width: 40px;
+  height: 30px;
+  margin-left: -20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+
+  &.grabbed {
+    opacity: 0;
+  }
+}
+
+.decoy-mon {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+/* The berry is a small prop (red body + leaf), not a sprite. */
+.berry {
+  position: relative;
+  width: 22px;
+  height: 20px;
+  border-radius: 50% 50% 55% 45%;
+  background: radial-gradient(circle at 35% 30%, #ff8d7a, #d8352a 60%, #a02015);
+
+  i {
+    position: absolute;
+    top: -6px;
+    left: 8px;
+    width: 10px;
+    height: 6px;
+    border-radius: 60% 0 60% 0;
+    background: #3f8f3a;
+    transform: rotate(-20deg);
+  }
+}
+
+.cover {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: 28px;
+  height: 18px;
+  border-radius: 10px 10px 4px 4px;
+  background: linear-gradient(180deg, #f0ead8, #b8ae93);
+  border: 2px solid #7a7263;
+  z-index: 2;
+  transition: transform 120ms ease-out, opacity 120ms;
+
+  &.open {
+    transform: translateY(-34px) rotate(-8deg);
+    opacity: 0.9;
+  }
+
+  &.gone {
+    opacity: 0;
+  }
+}
+
+.mon {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transition: filter 100ms;
+
+  &.stunned {
+    animation: shake 0.25s linear infinite;
+    filter: grayscale(0.5) brightness(0.85) sepia(0.4) hue-rotate(-40deg);
+  }
+}
+
+@keyframes shake {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -4px 0; }
+  75% { translate: 4px 0; }
+}
+
+.fx-text {
+  @include minigame-stage.float-text;
+
+  &.grab { color: #b8f5c0; }
+  &.zap { color: #ff8d80; }
+}
+
+/* The grabbed berry flies from the dish to the Pokémon (an effect element). */
+.fly-berry {
+  position: absolute;
+  left: 22px;
+  bottom: 60px;
+  width: 22px;
+  height: 20px;
+  pointer-events: none;
+  animation: fly 0.45s ease-in forwards;
+
+  i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50% 50% 55% 45%;
+    background: radial-gradient(circle at 35% 30%, #ff8d7a, #d8352a 60%, #a02015);
+  }
+}
+
+@keyframes fly {
+  from { transform: translate(0, 0) scale(1); opacity: 1; }
+  to { transform: translate(46px, -34px) scale(0.6); opacity: 0; }
+}
+
+.fx-burst {
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  width: 70px;
+  height: 70px;
+  margin-left: -35px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: burst 0.45s ease-out forwards;
+
+  &.zap-burst {
+    background: radial-gradient(circle, rgba(255, 90, 70, 0.95), rgba(255, 200, 60, 0) 70%);
+  }
+}
+
+@keyframes burst {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(1.4); opacity: 0; }
+}
