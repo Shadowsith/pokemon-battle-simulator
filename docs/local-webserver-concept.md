@@ -199,15 +199,13 @@ export class WebSocketTransport implements MultiplayerTransport {
 
 ### 5.4 Pflicht-Nickname für Web-Gäste
 
-Heute schickt jedes Gerät im `hello` als Namen das Label seines Trainer-Avatars (`trainerLabel(settings.trainerAvatar())`, z. B. „Rot“). Für Web-Gäste reicht das nicht: Mehrere iPhones starten mit demselben Standard-Avatar, und die Sitzliste wäre nicht mehr zu unterscheiden. Deshalb gilt: **Ein Web-Gast muss vor dem Beitreten einen Nickname eingeben.**
+Nicknames gibt es künftig für alle Spieler im lokalen Multiplayer; Regeln, Speicherung und Host-Prüfung stehen in [multiplayer-concept.md](multiplayer-concept.md), Abschnitt „Nicknames“ (3–16 Zeichen, eine Klasse `PlayerName` für alle). Für Web-Gäste gilt zusätzlich: **Der Nickname ist Pflicht.**
 
-- **Eingabe:** Im Web-Gast-Modus zeigt die Multiplayer-Seite über der Session ein Pflichtfeld „Nickname“. „Beitreten“ bleibt deaktiviert, bis ein gültiger Name drinsteht. Der Avatar bleibt wählbar und wird weiter für das Trainer-Bild genutzt; nur der angezeigte Name kommt aus dem Nickname.
-- **Regeln:** getrimmt 2–16 Zeichen, Buchstaben (inkl. Umlaute), Ziffern, Leerzeichen, `-` und `_`; keine Steuerzeichen. Die Regel liegt einmal in einer kleinen Klasse `PlayerName` (`core/multiplayer/player-name.ts`) und wird auf beiden Seiten benutzt.
-- **Speichern:** Der Nickname wird in `localStorage` (`pbsim.mp.nickname`) gemerkt und beim nächsten Mal vorbelegt. Weil der Speicher pro Origin gilt (6.2), kann er nach einem IP-Wechsel leer sein; dann fragt die Seite einfach erneut.
-- **Host-seitige Prüfung:** Der Host verlässt sich nicht auf den Browser. `HostSession` prüft beim `hello` eines `wN`-Peers den Namen mit `PlayerName` und antwortet bei einem ungültigen oder fehlenden Namen mit `reject` („Bitte einen gültigen Nickname eingeben.“, neuer Eintrag in `ERROR_KEYS` mit Übersetzung). Native Gäste dürfen weiter ohne eigenen Nickname beitreten.
-- **Eindeutigkeit:** Ist der Name in der Lobby schon vergeben (Vergleich ohne Groß-/Kleinschreibung), lehnt der Host mit „Dieser Nickname ist schon vergeben.“ ab; der Gast ändert ihn und tritt erneut bei. Ein Reconnect mit derselben `clientId` zählt nicht als Kollision.
-- **Protokoll:** Kein neues Feld nötig, der Nickname geht im vorhandenen `name` des `hello` mit. `PROTOCOL_VERSION` bleibt gleich, weil der Host seinen eigenen Build ausliefert.
-- **Tests:** `PlayerName` (Grenzen, Umlaute, Steuerzeichen), `HostSession` lehnt leeren / doppelten Nickname eines `wN`-Peers ab und nimmt denselben Namen beim Reconnect an, Seite: „Beitreten“ erst mit gültigem Nickname aktiv.
+- Native Spieler dürfen ohne Nickname spielen und erscheinen dann mit dem Label ihres Avatars. Web-Gäste haben auf dem iPhone keinen eigenen Avatar gewählt, und mehrere iPhones würden alle mit demselben Standardnamen auftauchen. Darum gibt es für sie keinen Ersatznamen.
+- **Eingabe:** Im Web-Gast-Modus zeigt die Multiplayer-Seite über der Session ein Pflichtfeld „Nickname“. „Beitreten“ bleibt deaktiviert, bis ein gültiger Name drinsteht. Der Avatar bleibt wählbar und bestimmt weiter das Trainer-Bild.
+- **Speichern:** wie bei nativen Spielern in `localStorage`, beim nächsten Mal vorbelegt. Weil der Speicher pro Origin gilt (6.2), kann er nach einem IP-Wechsel leer sein; dann fragt die Seite erneut.
+- **Host-seitige Prüfung:** Der Host verlässt sich nicht auf den Browser. Schickt ein `wN`-Peer ein `hello` ohne `nickname: true` oder mit ungültigem Namen, lehnt `HostSession` ab („Bitte einen gültigen Nickname eingeben.“). Doppelte Namen lehnt er wie bei jedem selbst gewählten Nickname ab; der Gast ändert ihn und tritt erneut bei. Ein Reconnect mit derselben `clientId` zählt nicht als Kollision.
+- **Tests:** `HostSession` lehnt ein `hello` eines `wN`-Peers ohne Nickname ab; Seite: „Beitreten“ erst mit gültigem Nickname aktiv.
 
 ## 6. Safari-Besonderheiten
 
