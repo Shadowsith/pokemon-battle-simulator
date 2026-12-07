@@ -2,7 +2,7 @@
 
 **Status:** concept; not implemented yet · **Scope:** native apps and the web build · **Connection:** internet, WebSocket (`wss://`) to one dedicated server · **Builds on:** [multiplayer-concept.md](multiplayer-concept.md) (local multiplayer, implemented)
 
-This document describes how the modes from the local multiplayer concept (PvP 1 vs 1, 2 vs 2, coop vs NPC, coop runs, tournament) can be played over the internet through a dedicated server, and how much work that server is.
+This document describes how the modes from the local multiplayer concept (PvP 1 vs 1, 2 vs 2, coop vs NPC, coop runs, tournament) and the minigames ([minigames-concept.md](minigames-concept.md); see [G. Minigames online](#g-minigames-online)) can be played over the internet through a dedicated server, and how much work that server is.
 
 ## Context
 
@@ -231,7 +231,7 @@ Tab "Laufende Spiele":
 - **Left: players online**, each with the player sprite they picked (the same `avatarId` the local lobby uses, drawn from the selectable trainer sprites; the artwork variant if "Trainer-Darstellung" is on) and the nickname. A small status: in the lobby / in a room / in a battle; guests carry a "Gast" marker.
 - **Searching for a random battle:** a player in a random battle queue gets a small **spinning loading circle** (◌ above) next to the name instead of a status text. **Hovering** over the circle (or the row) shows a tooltip with what they want to play, e.g. "Sucht Zufallskampf: PvP 1 vs 1 · Einzel · seit 0:42". On touch devices a **tap** on the circle (or a long press on the row) opens the same info as a small popover, closed by tapping elsewhere. The circle respects "reduced motion" (pulsing dot instead of spinning) and has an `aria-label` with the same text for screen readers. The own entry shows it as well, so a player sees that the search is running. Sorted: own entry first, then by name.
 - **Right: rooms, in two tabs** (each tab label shows its count):
-  - **"Offene Räume"**: rooms waiting for players, each with the creator's sprite and nickname, the mode in German (PvP 1 vs 1, PvP 2 vs 2, Koop vs NPC, Koop-Run with Top-Vier / Arenaleiter, Turnier), the format (Einzel / Doppel), occupied / total seats and "Beitreten" (greyed out when full).
+  - **"Offene Räume"**: rooms waiting for players, each with the creator's sprite and nickname, the mode in German (PvP 1 vs 1, PvP 2 vs 2, Koop vs NPC, Koop-Run with Top-Vier / Arenaleiter, Turnier, Minispiel with the game's name, e.g. "Minispiel · Steinschlag"), the format (Einzel / Doppel), occupied / total seats and "Beitreten" (greyed out when full).
   - **"Laufende Spiele"**: battles in progress, each with the mode / format and **all participants** with sprite and nickname, grouped by side ("Rocko vs Brock_7", in coop "Misty + Ash_99 vs NPC" with the NPC trainer's name), plus how long it has been running and, for runs and tournaments, the progress (fight 3 / 5, round 2). Read-only for now; watching a battle live (spectator mode) would fit here later.
   - A room moves from the first tab to the second when its battle starts, and disappears after the result. Only **public** rooms appear in either tab; private rooms only for the players in them. A filter by mode is a later addition.
 - **Create room:** mode, format, public / private; the creator moves into the room (the existing room lobby with seats, team choice and "Bereit"). **Join:** tap on a room or enter a code.
@@ -293,6 +293,40 @@ Besides creating or joining a room, a player can let the server find an opponent
 The lobby snapshot / delta also carries `queueCounts { [modeFormat]: number }`, so the dialog can show how many are searching without extra requests.
 
 **Later extensions** (not part of the first version): a skill rating (Elo / Glicko-2, only for logged-in players, stored in the database) with a search window that widens with the waiting time; queues with a cup ruleset (e.g. "Zufallskampf Natural Cup", validated with `CupRuleset.issues`); a per-battle match history. Win / loss counts and usage statistics are part of the plan, see [Statistics](#statistics).
+
+### G. Minigames online
+
+The minigames (`core/minigames/`, concept [minigames-concept.md](minigames-concept.md)) are available online as well, as their own room mode **"Minispiel"** (`minigame`). The design follows the same rule as battles: **the server is the host**, it runs the only `MinigameSession` and the clients send inputs and replay events. Local multiplayer uses the same pieces with a device as host (minigames concept, section 7; local web server concept, section 5.5).
+
+**Why the server can run them unchanged:** `core/minigames/` is already Angular-free and deterministic: a fixed 60 Hz step, a seeded `MinigameRng`, the whole state in one JSON object (`snapshot()` / `restore()`), events instead of callbacks, and seats that do not know who drives them (`SeatController`: `LocalSeat`, `NpcSeat`). The server adds only a `RemoteSeat` (inputs that arrived over the connection, released at the step they are stamped with) and a broadcasting sink; the game classes stay untouched. The server bundle includes `core/minigames/` next to the engine (same path alias, same lint rule against Angular imports).
+
+**Room and lobby:**
+- `createRoom { mode: 'minigame', game, difficulty }`: `game` is a `MinigameDef.id` from the registry (unknown ids → `roomError`), `difficulty` is the NPC difficulty for empty seats. **No team is needed**: each player only picks the Pokémon shown in their lane (a species id, validated against the selectable species).
+- 2–4 players (`SEAT_COUNT` = 4); free seats are filled with `NpcSeat`s when the room starts, so a round always has four lanes, as in single player. The room creator starts the round once at least two players are ready.
+- After the podium the room stays open for "Nochmal" (same game) or another game (the creator changes `game`, like a rematch); a "Minispiel-Cup" (several games in a row, points per placement) fits the same room later.
+- Lobby: the room shows up in "Offene Räume" as "Minispiel · Steinschlag 2/4", in "Laufende Spiele" with the participants and the current round. No "Zufallskampf" queue for minigames in the first version.
+
+**Protocol (additions to the room phase):**
+
+| Server → client | Client → server |
+|---|---|
+| `mgStart { game, seed, seats: { slot, playerId?, name, species, npc }[], startAt }` (countdown, then step 0 at the server time `startAt`) | `mgInput { step, button, kind: 'down' \| 'up' }` |
+| `mgEvents { fromStep, events[] }` (batched every 3 steps ≈ 20 per second, plus the seats' view patches) | |
+| `mgSnapshot { step, state }` (on (re)join and every few seconds, so a client that missed a batch catches up) | |
+| `mgResult { ranking, scores }` | |
+
+- **Clock:** the client estimates the server clock from `ping` / `pong` (half the round trip as offset, smoothed). It stamps each input with the step it happened at on that clock.
+- **Latency:** over the internet a round trip of 50–150 ms is normal, which matters for reaction games. The client shows its **own** input at once (button pressed, own lane reacts); scores and hits come only from the server's events. The server accepts an input stamped up to **150 ms** in the past and applies it at that step (it keeps a short ring buffer of snapshots and replays the steps since; games are cheap enough for that). Older inputs are applied at the current step. Inputs stamped in the future are clamped to the current step.
+- **Hold games** (e.g. Steinschlag, hold Härtner): `down` / `up` pairs as in `LocalSeat`; a dropped connection counts as `up`, never as held.
+
+**Validation (the client is never trusted):**
+- Inputs only from the player's own slot, only buttons the game defines (`MinigameDef` button mode), only `down` after `up` (as `LocalSeat` already filters).
+- **Rate limit per game:** at most a human tap rate (e.g. 20 taps per second for mashing games such as Dynamo); more is dropped and logged, repeated flooding disconnects. Timestamps outside the 150 ms window are clamped (see above), so a client cannot place inputs at a convenient past step.
+- The server's result is final; clients never report scores.
+
+**Drops and reconnect:** a player who drops keeps the lane for the round; their seat sends no inputs (a held button is released). On reconnect within the round the client gets `mgSnapshot` and continues. A player who does not come back before the round ends is ranked from their score so far. No NPC takeover in the middle of a round (it would distort the ranking).
+
+**Statistics:** minigame rounds count as mode `minigame` with the game id instead of the format: per game the number of rounds and players for the mode ranking, and for logged-in players placements (1st–4th) per game in `player_mode_stats` (wins = 1st places). Highscores stay local (`minigame-score.service`); an online highscore list per game is a later addition, because it needs the login mode and stricter checks.
 
 ## Login modes
 The server offers two modes. Both play the same battles over the same protocol; the login only adds a stable identity.
@@ -360,7 +394,7 @@ The server collects statistics from the battles it runs: **wins and losses per p
 | Bag items | month, mode, format, item | times used (Trank, Beleber, …; only in modes that allow the bag) |
 | Battles / modes | month, mode, format, source | number of counted battles (also the denominator for percentages), number of player slots, sum of turns and of battle minutes (for the average length) |
 
-"Mode" is the online mode (`pvp-1v1`, `pvp-2v2`, `coop`, `coop-run`, `tournament`), plus whether it was a random battle or a room (`source: 'random' | 'room'`), so the random battle rankings can be shown separately.
+"Mode" is the online mode (`pvp-1v1`, `pvp-2v2`, `coop`, `coop-run`, `tournament`, `minigame`; for `minigame` the minigame id takes the place of the format, and only the "Battles / modes" and player results rows apply, see [G. Minigames online](#g-minigames-online)), plus whether it was a random battle or a room (`source: 'random' | 'room'`), so the random battle rankings can be shown separately.
 
 ### How it is collected
 - **Only on the server, only from the authoritative battle.** A `StatsCollector` per battle listens to the engine's events (the same stream the clients get: switch-in, move used, item triggered, bag item used, result) and keeps the counters in memory during the battle. Clients never send statistics; local / LAN battles do not count.
@@ -791,12 +825,14 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 3. **Client:** online lobby (player list, room tabs, live deltas), random battle dialog and search banner, MessagePack codec (shared with the server), shared team validator on import and in team pickers, `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
 4. **Operations:** Renovate, `npm audit` / `npm audit signatures` / Trivy in CI, weekly image rebuild, VPS, stack behind the global nginx (external `proxy` network), deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
-6. **Statistics:** `StatsCollector`, aggregate tables with their migration, `/api/stats` and the "Statistiken" page; player results once the login mode exists.
-7. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
+6. **Minigames online:** `RemoteSeat`, broadcasting sink and `MinigameEventPlayer` (shared with local multiplayer), `mg*` messages, clock sync and the 150 ms input window, per-game rate limits, "Minispiel" room mode in the lobby.
+7. **Statistics:** `StatsCollector`, aggregate tables with their migration, `/api/stats` and the "Statistiken" page; player results once the login mode exists.
+8. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
 
 ## Verification
 - **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup.
 - **Lobby:** snapshot + deltas stay consistent (a client that applies all deltas has the same lists as a new snapshot); `rev` gaps trigger a resync; private rooms never appear in other players' lists; one open room per player; a guest cannot use a reserved name (incl. look-alike letters).
+- **Minigames:** a seeded round with scripted inputs gives the same ranking on the server as in a local `MinigameSession`; an input stamped 100 ms late is applied at its step, one 300 ms late at the current step; taps above the rate limit and inputs for foreign slots are dropped; a client that reconnects mid-round continues from `mgSnapshot`.
 - **Statistics:** a seeded headless battle produces the expected counters (team, sent out, moves, items, bag items, result); the same battle recorded twice counts once (`recorded_battles`); NPC sides and same-account battles are excluded as specified; account deletion removes `player_mode_stats`; ranking query sums months correctly and hides small samples; the mode ranking's shares add up to 100 %.
 - **Random battle:** two clients join the same queue → one private room, battle starts after the countdown; different mode / format never match; no self-match with two tabs; illegal team rejected at `queueJoin`; drop while searching keeps the place for 30 s; drop during the countdown requeues the other player at the front; `queueLeave` and the 10-minute timeout remove the entry.
 - **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.

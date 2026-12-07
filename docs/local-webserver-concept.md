@@ -11,7 +11,7 @@ Der lokale Multiplayer läuft plattformübergreifend über das `LocalMultiplayer
 3. Die App zeigt **IP + Port als QR-Code** (eine URL wie `http://192.168.52.1:8642/?k=…`).
 4. Der iPhone-Nutzer verbindet sich vorher mit dem WLAN bzw. Hotspot des Hosts, scannt den Code mit der Kamera-App, Safari öffnet die App und tritt der Session des Hosts bei.
 
-Danach spielt der Safari-Gast wie jeder andere Gast: PvP 1 vs 1, Koop gegen NPC, Koop-Run und Turnier. Mehrere Safari-Gäste, native Gäste und der Host lassen sich mischen.
+Danach spielt der Safari-Gast wie jeder andere Gast: PvP 1 vs 1, Koop gegen NPC, Koop-Run, Turnier und **Minispiele** (Abschnitt 5.5). Mehrere Safari-Gäste, native Gäste und der Host lassen sich mischen.
 
 ### Bereits geklärte Punkte
 
@@ -207,6 +207,19 @@ Nicknames gibt es künftig für alle Spieler im lokalen Multiplayer; Regeln, Spe
 - **Host-seitige Prüfung:** Der Host verlässt sich nicht auf den Browser. Schickt ein `wN`-Peer ein `hello` ohne `nickname: true` oder mit ungültigem Namen, lehnt `HostSession` ab („Bitte einen gültigen Nickname eingeben.“). Doppelte Namen lehnt er wie bei jedem selbst gewählten Nickname ab; der Gast ändert ihn und tritt erneut bei. Ein Reconnect mit derselben `clientId` zählt nicht als Kollision.
 - **Tests:** `HostSession` lehnt ein `hello` eines `wN`-Peers ohne Nickname ab; Seite: „Beitreten“ erst mit gültigem Nickname aktiv.
 
+### 5.5 Minispiele
+
+Die Minispiele (`core/minigames/`, [minigames-concept.md](minigames-concept.md)) gibt es im lokalen Multiplayer als eigenen Session-Modus **„Minispiel“**, für native Gäste und Web-Gäste gleich. Auch der [Online-Server](multiplayer-server-concept.md) bietet sie an (Abschnitt „G. Minigames online“); lokal und online nutzen dieselben Bausteine, nur der Host ist einmal ein Gerät, einmal der Server.
+
+- **Host-autoritativ wie beim Kampf:** Der Host führt die einzige `MinigameSession` (60 Hz, gesäter `MinigameRng`). Die Eingaben eines Gastes kommen über einen neuen `RemoteSeat` an (mit dem Schritt gestempelt, an dem sie passiert sind); ein sendender Sink (wie `FanOutPresenter`: Host-Bildschirm + Broadcast) schickt die Events an alle, der Gast spielt sie mit einem `MinigameEventPlayer` über denselben `DomMinigameSink` ab. Die Spiele selbst bleiben unverändert.
+- **Protokoll:** dieselben neuen Nachrichten wie online (`mgStart`, `mgInput`, `mgEvents`, `mgSnapshot`, `mgResult`), als neue Nachrichtenarten in `protocol.ts` (`PROTOCOL_VERSION` steigt). Für Web-Gäste ändert sich am Transport nichts: es sind gerahmte Bytes über den WebSocket wie bei jeder anderen Nachricht.
+- **Sitze:** 2–4 Spieler, freie Bahnen füllt der Host mit `NpcSeat`s (Schwierigkeit wählt der Host). **Kein Team nötig**, jeder wählt nur das Pokémon seiner Bahn. Damit sind Minispiele für Safari-Gäste der einfachste Einstieg: der leere Speicher nach einem IP-Wechsel (6.2) stört nicht.
+- **Latenz:** Im WLAN / Hotspot liegt die Laufzeit bei wenigen Millisekunden, deutlich weniger als online. Trotzdem zeigt der Gast seine eigene Eingabe sofort an (Knopf gedrückt, eigene Bahn reagiert); Treffer und Punkte kommen nur vom Host. Der Host übernimmt das 150-ms-Fenster für verspätete Eingaben aus dem Server-Konzept, damit lokal und online gleich gewertet wird.
+- **Safari-Eingabe:** Touch-Knopf mit `pointerdown` / `pointerup` (nicht `click`, das kommt zu spät), `touch-action: none` und kein Doppeltipp-Zoom auf der Spielfläche; `pointercancel` und `visibilitychange` zählen als Loslassen, damit ein Halte-Spiel (Steinschlag) nicht hängen bleibt. Die erste Nutzergeste („Bereit“) gibt den `AudioContext` frei (6.4).
+- **Verbindungsabbruch:** Die Bahn bleibt für die Runde erhalten, ein gehaltener Knopf gilt als losgelassen. Ein Reconnect innerhalb der Runde bekommt `mgSnapshot` und spielt weiter; wer nicht zurückkommt, wird mit seinem bisherigen Punktestand gewertet. Keine NPC-Übernahme mitten in der Runde.
+- **Highscores** bleiben lokal auf jedem Gerät (`minigame-score.service`); im Multiplayer zählt nur die Platzierung der Runde.
+- **Tests:** `RemoteSeat` gibt Eingaben am gestempelten Schritt frei; eine Runde mit gleichem Seed und gleichen Eingaben ergibt auf Host und Gast dieselbe Rangliste; Gast-Eingaben für fremde Bahnen werden verworfen; `pointercancel` löst ein `up` aus.
+
 ## 6. Safari-Besonderheiten
 
 ### 6.1 Kein sicherer Kontext
@@ -262,7 +275,8 @@ Der Server ist nur im lokalen Netz erreichbar, aber im Café-WLAN sieht ihn jede
 
 1. **Electron-Host + `WebSocketTransport` (Kern).** `web-host.mts`, `static-files.mts`, Plugin-Methoden, `LanTransport`-Wrapper, `WebHostContext`, `WebSocketTransport`, Freischaltung in `SessionService`, Multiplayer-Seite (Host-Karte mit QR, Web-Gast-Ansicht mit Pflicht-Nickname, Abschnitt 5.4), i18n. Testbar ganz ohne Telefon: Electron hosten, Desktop-Browser auf `http://localhost:8642/multiplayer?k=…` als Gast.
 2. **Android-Host.** `WebHost`, `HttpConnection`, `StaticFiles`, `WsPeer`, `LanAddresses`, Lebensdauer, Bildschirm an. Safari-Robustheit: `visibilitychange`-Reconnect, längere Gnadenfrist für `wN`, `clientId` in `sessionStorage`, Auto-Rejoin nach Reload.
-3. **Komfort.** „Team vom Host leihen“, Browser-Symbol in der Sitzliste, Hilfe-Texte, optional Gzip.
+3. **Minispiele.** `RemoteSeat`, sendender Sink, `MinigameEventPlayer`, `mg*`-Nachrichten, Modus „Minispiel“ in der Lobby, Touch-Eingabe für Safari (Abschnitt 5.5); dieselben Bausteine nutzt später der Online-Server.
+4. **Komfort.** „Team vom Host leihen“, Browser-Symbol in der Sitzliste, Hilfe-Texte, optional Gzip.
 
 ## 10. Tests und Verifikation
 
@@ -270,7 +284,7 @@ Der Server ist nur im lokalen Netz erreichbar, aber im Café-WLAN sieht ihn jede
 - **Electron-Plugin (`npm run test:electron-plugins`):** siehe 4.3.
 - **Android (JUnit):** siehe 4.4.
 - **E2E (Playwright):** neue Spec, die den Electron-Webserver-Teil (`web-host.mjs`) in Node auf einem freien Port mit dem gebauten `www/` startet, einen Host über einen Test-Hook simuliert oder zwei Browser-Kontexte nutzt, und prüft: Seite lädt über den Server, Gast sieht die Session, Beitritt, Kampf bis zum Ende. Zusätzlich WebKit als Browser (`playwright` bringt WebKit mit), um Safari-Verhalten (MIME, Range, kein Secure Context) nahe am Original zu testen.
-- **Geräte-Matrix (manuell):** Android-Hotspot + iPhone Safari (PvP, Koop, Turnier mit zwei Safari-Gästen); Electron im Heim-WLAN + iPhone Safari; gemischt mit nativen Android-Gästen; Bildschirm sperren während des Kampfes und nach 20 s / 90 s zurückkehren; Seite neu laden mitten im Kampf; Hotspot erst nach „Webserver öffnen“ einschalten.
+- **Geräte-Matrix (manuell):** Android-Hotspot + iPhone Safari (PvP, Koop, Turnier mit zwei Safari-Gästen, Minispiel mit zwei Safari-Gästen + nativem Gast: Tipp- und Halte-Spiel); Electron im Heim-WLAN + iPhone Safari; gemischt mit nativen Android-Gästen; Bildschirm sperren während des Kampfes und nach 20 s / 90 s zurückkehren; Seite neu laden mitten im Kampf; Hotspot erst nach „Webserver öffnen“ einschalten.
 
 ## 11. Offene Punkte / Entscheidungen
 

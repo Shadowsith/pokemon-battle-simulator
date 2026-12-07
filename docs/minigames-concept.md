@@ -225,7 +225,7 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 
 ## 7. Multiplayer (later phase, prepared by 2.2)
 - **Hot seat on one device:** up to 2 players on one screen, each with their own big button (left/right half) and keys (`A` / `L`). Only needs two `LocalSeat`s; no network.
-- **Over the existing sessions:** the host runs `MinigameGame` (it already is deterministic and event-based), the guest sends its button events and replays the host's events, exactly like `BattleLink` does for battles. Latency matters for reaction games, so the guest's own inputs are shown immediately and the host's timestamps decide. Needs a new message kind in `core/multiplayer/protocol` and is a separate plan.
+- **Over the existing sessions:** the host runs `MinigameGame` (it already is deterministic and event-based), the guest sends its button events and replays the host's events, exactly like `BattleLink` does for battles. Latency matters for reaction games, so the guest's own inputs are shown immediately and the host's timestamps decide. Needs a new message kind in `core/multiplayer/protocol` and is a separate plan. Minigames are planned for both local multiplayer (incl. Safari guests over the local web server, [local-webserver-concept.md](local-webserver-concept.md) section 5.5) and the online server ([multiplayer-server-concept.md](multiplayer-server-concept.md), "G. Minigames online"); both share `RemoteSeat`, the broadcasting sink and the `mg*` messages.
 
 ## 8. Tests
 - `harden-game.spec.ts`: rock on hard = +1, on soft = −1 + stun, perfect brace window, gauge drain / refill / exhaustion, decoys cost gauge only, round ends at 45 s, same seed = same rock schedule.
