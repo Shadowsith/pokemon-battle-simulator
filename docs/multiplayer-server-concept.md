@@ -245,6 +245,15 @@ The same validator also runs **locally in the app**, so a player learns about an
 
 ## Hosting and operations
 - One small VPS (1 vCPU, 1–2 GB RAM, a few euros per month) is plenty: a battle turn is a few milliseconds of CPU, and an idle room costs almost nothing. One Node.js process can handle hundreds of parallel rooms.
+- **Memory estimate** (rough, to be checked with `docker stats` once the server runs):
+
+| Part | Idle | Under load | Notes |
+|---|---|---|---|
+| Node.js server | ~80–150 MB | + a few hundred KB per running battle | Node runtime ~40–50 MB, plus the Gen 6 dex from `@pkmn/sim` and the generated JSON (learnsets, moves, species) kept in memory. 100 parallel battles ≈ +30–50 MB. |
+| PostgreSQL 18 (lean settings) | ~50–100 MB | ~100–150 MB | Dominated by `shared_buffers` (64 MB) plus a few MB per connection; the database itself stays tiny (accounts, sessions). |
+| **Stack total** | **~150–250 MB** | **~200–350 MB** | plus the global nginx (~10–20 MB) and the OS |
+
+  A VPS with **1 GB RAM is enough**; 2 GB leave room for other stacks, `pg_dump`, image pulls during deploys and the page cache.
 - Deployment: Docker image based on Alpine (`node:24-alpine`, see [Docker image](#docker-image)), `docker compose` with the server and a PostgreSQL container (`postgres:18-alpine`, data on a volume, only reachable inside the stack's internal network), behind the global nginx that already runs on the VPS and is reached through an external Docker network. A nightly `pg_dump` is kept for a few days as a backup. A GitHub Actions workflow builds the image, pushes it to the GitHub Container Registry (`ghcr.io`) and deploys on a tag.
 - Monitoring: `/healthz` endpoint, a simple uptime check, and structured log lines per room (created, started, finished, errors; see [Logging](#logging)).
 - Scaling beyond one process is not planned. If it is ever needed, rooms can be pinned to processes by room code; there is no shared state between rooms.
@@ -313,13 +322,16 @@ services:
   server:
     image: ghcr.io/shadowsith/pokemon-battle-server:${SERVER_TAG}
     env_file: .env                      # DATABASE_URL=postgres://pbs:…@db:5432/pbs, OAuth secrets, …
-    environment:
-      ALLOWED_ORIGINS: https://play.example.org
     expose: ["8787"]                    # no published port: only nginx reaches it
     networks: [proxy, backend]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    memswap_limit: 384m                 # no swap: hit the limit → OOM kill → restart, instead of crawling
+    environment:
+      ALLOWED_ORIGINS: https://play.example.org
+      NODE_OPTIONS: --max-old-space-size=256   # V8 heap below the container limit
     stop_grace_period: 30s
     depends_on:
       db: { condition: service_healthy }
@@ -331,6 +343,27 @@ services:
     volumes:
       - pg-data:/var/lib/postgresql     # Postgres 18 images: mount the parent dir (PGDATA is /var/lib/postgresql/18/docker)
     networks: [backend]
+    mem_limit: 256m
+    memswap_limit: 256m
+    shm_size: 128m                      # Docker's default /dev/shm (64 MB) is too small for parallel queries
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=160MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=20
+      - -c
+      - max_worker_processes=4
+      - -c
+      - max_parallel_workers_per_gather=0
+      - -c
+      - wal_buffers=4MB
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
@@ -350,6 +383,8 @@ volumes:
 
 - **Two networks:** the server sits in `proxy` (so nginx can reach it by its service name) and in `backend` (to reach the database). PostgreSQL is **only** in `backend`, which is `internal: true`: neither nginx, other stacks on the VPS nor the internet can reach port 5432. No container of this stack publishes a port; only the global nginx listens on 80 / 443.
 - **Service name in the shared network:** other stacks are in `proxy` too, so the server gets a unique alias there (`networks: { proxy: { aliases: [pbs-server] } }`) if the name `server` could clash; the nginx block below uses that alias.
+- **Memory limits:** the server gets 384 MB with the V8 heap capped at 256 MB (`--max-old-space-size`), so the remaining ~130 MB cover Node's own memory, buffers of open WebSockets and native modules; Postgres gets 256 MB. Without swap a container that exceeds its limit is killed by the kernel and restarted by `restart: unless-stopped`, which is easier to notice (`[ERROR]` in the log, health check) than a slowly swapping server. If `docker stats` shows the server near its limit under normal load, the limit is raised, not the heap alone.
+- **Postgres settings** (for a database of a few MB and a server pool of at most 10 connections, `pg.Pool({ max: 10 })`): `shared_buffers` 64 MB (about a quarter of the limit), `effective_cache_size` 160 MB (only a planner hint, allocates nothing), `work_mem` 4 MB per sort / hash, `maintenance_work_mem` 32 MB for `VACUUM` / index builds, `max_connections` 20 (pool plus `pg_dump` and an admin session), parallel query off (pointless at this size, saves workers and shared memory). Worst case `shared_buffers` + 20 × `work_mem` stays well below 256 MB.
 - **Postgres 18:** the official 18 images keep the data in a version-specific directory (`/var/lib/postgresql/18/docker`), so the volume is mounted on `/var/lib/postgresql`. That also makes later major upgrades (`pg_upgrade` next to the old directory) easier. The nightly backup runs `docker compose exec db pg_dump` from a cron job on the host.
 
 nginx server block in the global proxy (sketch, e.g. `conf.d/pokemon-battle.conf`):
