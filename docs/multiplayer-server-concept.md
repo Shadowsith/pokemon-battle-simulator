@@ -96,7 +96,7 @@ server/
 ```
 - **Rooms in memory.** No database for v1. A server restart ends running battles (acceptable for a hobby server; deploys happen when nobody is playing).
 - **Room codes** (6 characters, no ambiguous letters such as O / 0) instead of public matchmaking. The host shares the code; friends type it in.
-- **No accounts.** On join, the server gives the client a random `resumeToken`; with it the client can rejoin its seat after a reconnect. Names and avatars are chosen per session, as in the local lobby.
+- **Guest mode needs no account.** On join, the server gives the client a random `resumeToken`; with it the client can rejoin its seat after a reconnect. Names and avatars are chosen per session, as in the local lobby. The optional login mode is described in [Login modes](#login-modes).
 - **Coop runs:** the run state (`TrainerRunService` save) stays on the room creator's device. The server sends `runState` after each fight; to continue a run later, the creator uploads it again when creating the room. The server validates it like a team (it is only trusted as much as the local host is today).
 
 ### C. Client: one more transport
@@ -116,6 +116,52 @@ The JSON protocol from the local concept (section E) is reused unchanged: `hello
 - Reconnect, `ack` resending, idempotent `requestId`, the 30 s grace period, the NPC taking over in coop and the optional turn timer all work as in the local concept; the server applies them.
 - `protocol` in `hello` is checked strictly. The server rejects older apps with `reject { reason: 'outdated' }` ("Bitte die App aktualisieren"). After a protocol change the server keeps accepting the previous version for a while, because app-store updates arrive with a delay.
 
+## Login modes
+The server offers two modes. Both play the same battles over the same protocol; the login only adds a stable identity.
+
+### 1. Guest mode (no login, default)
+- Works as described above: no account, a random `resumeToken` per room, name and avatar chosen per session.
+- Nothing is stored on the server beyond the running room. This stays the default and is enough for "play with friends by room code".
+- It is the only mode until a feature actually needs a stable identity (see below).
+
+### 2. Login only through third-party providers (OAuth 2.0 / OpenID Connect)
+- **No own registration:** no e-mail sign-up, no passwords, no "forgot password" flow, no verification mails. The server never handles credentials.
+- **No e-mail addresses stored.** The server keeps only the provider name and the provider's stable user id (`sub` in OIDC, the numeric user id at GitHub / Discord). The requested scopes are the minimum that returns that id, so the provider does not even send the address:
+
+| Provider | Free for the developer | Scope (no e-mail) | User id |
+|---|---|---|---|
+| Google | yes | `openid` | `sub` from the ID token |
+| GitHub | yes (OAuth App) | none (empty scope = public profile) | `id` from `GET /user` |
+| Discord | yes | `identify` (not `email`) | `id` from `GET /users/@me` |
+| Microsoft (personal accounts) | yes (Entra app registration) | `openid` | `sub` from the ID token |
+| Twitch / GitLab (optional) | yes | `openid` | `sub` |
+| **Apple ("Sign in with Apple")** | **no** | `openid` (no `email`, no `name`) | `sub` |
+
+- **Apple is not available for now.** "Sign in with Apple" can only be configured with a membership in the paid Apple Developer Program (currently 99 USD per year), and there is none for this project. Apple therefore stays out of the first version and is only an option if that membership is ever taken out (it would also be required to publish the iOS app in the App Store at all). Only providers that cost nothing are used: Google, GitHub and Discord in v1, Microsoft as an easy addition.
+- If the iOS app is ever published in the App Store with third-party logins, Apple's review guidelines (4.8, "Login Services") require an additional privacy-friendly login option. Keeping guest mode fully playable and asking for no e-mail at any provider is the intended way to meet that; it has to be checked against the guidelines at that time.
+- **The display name is chosen in the app**, not taken from the provider profile, so the real name from Google / GitHub is never stored or shown.
+
+#### Flow
+- Authorization Code flow with **PKCE**; the server is the OAuth client and holds the client secrets (environment variables, never in the app).
+- App / web: the client opens `https://<server>/auth/<provider>/start` in the system browser (Capacitor `Browser` plugin; Electron opens the default browser). The provider redirects back to the server's callback; the server exchanges the code, reads the user id, discards the provider's access token right away (it is not needed afterwards) and redirects to the app with a short-lived one-time code (custom URL scheme / app link on Android and iOS, the web origin in the browser, a loopback port for Electron). The app trades that code for a session token over HTTPS.
+- **Session token:** a random opaque token (stored hashed on the server) or a signed token with a short lifetime plus refresh; stored in the app's local storage. In `hello` the client sends either nothing (guest) or the session token.
+- One account can link several providers (e.g. GitHub on the desktop, Google on the phone); linking happens while already signed in.
+
+#### What is stored
+With accounts the server needs persistent storage for the first time: one **SQLite** file is enough (no extra database server).
+- `account`: internal id, display name, created at.
+- `identity`: provider, provider user id, account id (unique on provider + id).
+- `session`: token hash, account id, expiry.
+- Later features attach to the account id (see below). No e-mail, no real name, no provider tokens, no profile pictures.
+
+#### What the login is for
+Login is optional and never required to play. It only unlocks features that need a stable identity across rooms and devices, for example: a reserved display name, a friends list / "invite friend" instead of room codes, a match history and statistics, online tournaments with a persistent bracket, and later a cloud backup of teams and run saves. As long as none of these exist, the login mode is not built; guest mode covers all battle modes.
+
+#### Privacy
+- The provider user id is still personal data (pseudonymous) under the GDPR, so the privacy notes name the providers, the stored fields and the purpose.
+- **Delete account** in the app removes the account, all identities and sessions immediately. Accounts without a login for e.g. 24 months are deleted automatically.
+- No tracking, no data passed on; the providers only learn that the user signed in to this app.
+
 ## Security and abuse
 The server is reachable from the internet, so the client is never trusted:
 - **Validation** as in the local host: teams through `sanitizeMon`, `knownItemId`, learnset legality, ≤ 6 Pokémon; commands only from the engine's `options`; requests only answered by the seat they belong to.
@@ -123,7 +169,7 @@ The server is reachable from the internet, so the client is never trusted:
 - **Names:** length limit, control characters stripped; they are only shown to the other players in the same room.
 - **Transport:** `wss://` only (required by browsers on https and by iOS App Transport Security). TLS ends at a reverse proxy (Caddy with automatic Let's Encrypt certificates).
 - **Origin check** for browser connections (only the app's own web origin and the Capacitor origins).
-- **Privacy:** no persistent storage of names or teams. Logs keep IP addresses only briefly (e.g. 7 days) or truncated. The legal notes in the app get a short section on the online mode.
+- **Privacy:** in guest mode no persistent storage of names or teams (the login mode stores only what is listed in [Login modes](#login-modes)). Logs keep IP addresses only briefly (e.g. 7 days) or truncated. The legal notes in the app get a short section on the online mode.
 
 ## Hosting and operations
 - One small VPS (1 vCPU, 1–2 GB RAM, a few euros per month) is plenty: a battle turn is a few milliseconds of CPU, and an idle room costs almost nothing. One Node.js process can handle hundreds of parallel rooms.
@@ -152,10 +198,12 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 3. **Client:** `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
 4. **Operations:** VPS, Caddy, deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
+6. **Optional login mode:** only when a feature needs a stable identity. SQLite storage, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
 
 ## Verification
 - **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup.
 - **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
 - **Abuse:** oversized messages, invalid teams, commands for foreign slots, flooding: the server rejects or disconnects without affecting other rooms.
 - **E2E:** Playwright with two browser contexts against a local server (`ws://localhost:8787`): create room → join by code → battle → result, both views showing the same HP and log.
+- **Login:** OAuth callback with a mocked provider (state / PKCE mismatch rejected, unknown provider rejected); only provider + user id end up in the database; account deletion removes all rows; guest mode works with the login disabled.
 - **Devices (manual):** Android ↔ iOS ↔ web over mobile data and Wi-Fi, switching from Wi-Fi to mobile data mid-battle (reconnect).
