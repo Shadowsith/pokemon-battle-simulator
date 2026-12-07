@@ -133,7 +133,7 @@ export const identities = pgTable('identities', {
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow()
 }, (t) => [unique('identities_provider_provider_user_id_key').on(t.provider, t.providerUserId)]);
 ```
-- **Room codes** (6 characters, no ambiguous letters such as O / 0) instead of public matchmaking. The host shares the code; friends type it in.
+- **Rooms are public or private.** Public rooms are listed in the [online lobby](#e-online-lobby) and can be joined with one tap; every room also has a **room code** (6 characters, no ambiguous letters such as O / 0), and a private room can only be joined with it. There is no automatic matchmaking.
 - **Guest mode needs no account.** On join, the server gives the client a random `resumeToken`; with it the client can rejoin its seat after a reconnect. Names and avatars are chosen per session, as in the local lobby. The optional login mode is described in [Login modes](#login-modes).
 - **Coop runs:** the run state (`TrainerRunService` save) stays on the room creator's device. The server sends `runState` after each fight; to continue a run later, the creator uploads it again when creating the room. The server validates it like a team (it is only trusted as much as the local host is today).
 
@@ -147,7 +147,8 @@ The protocol from the local concept (section E) is reused with the same messages
 
 | Phase | Server → client | Client → server |
 |---|---|---|
-| Room | `roomCreated { code }`, `roomError { reason: 'notFound' \| 'full' \| 'started' }` | `createRoom { mode, format, run? }`, `joinRoom { code, resumeToken? }` |
+| Lobby | `lobbySnapshot`, `lobbyDelta` (see [Online lobby](#e-online-lobby)) | `enterLobby`, `leaveLobby`, `setProfile { name, avatarId }` |
+| Room | `roomCreated { code }`, `roomError { reason: 'notFound' \| 'full' \| 'started' \| 'limit' }` | `createRoom { mode, format, visibility: 'public' \| 'private', run? }`, `joinRoom { code, resumeToken? }`, `closeRoom { code }` |
 | Session | `welcome { …, resumeToken }` | — |
 
 - WebSocket already delivers whole messages, so the 4-byte length framing of the LAN back end is not needed here.
@@ -164,6 +165,45 @@ Data packets are sent as compact as possible: the server and the clients encode 
 - **Local multiplayer:** the LAN back end (4-byte length framing) can use the same codec later, so all transports send the same bytes; that is optional and not needed for the server.
 - Reconnect, `ack` resending, idempotent `requestId`, the 30 s grace period, the NPC taking over in coop and the optional turn timer all work as in the local concept; the server applies them.
 - `protocol` in `hello` is checked strictly. The server rejects older apps with `reject { reason: 'outdated' }` ("Bitte die App aktualisieren"). After a protocol change the server keeps accepting the previous version for a while, because app-store updates arrive with a delay.
+
+### E. Online lobby
+After connecting, a player lands in the **online lobby** (no chat in the first version). The screen has two columns (on narrow phones two tabs, "Spieler" / "Räume"):
+
+```
+┌──── Spieler online (23) ───────┐ ┌──── Offene Räume (5) ──────────────────────────────┐
+│ [sprite] Ash_99                │ │ Ash_99        PvP 1 vs 1 · Einzel      1/2  [Beitreten] │
+│ [sprite] Misty        (Gast)   │ │ Rocko         Koop vs NPC · Doppel     1/2  [Beitreten] │
+│ [sprite] Rocko        im Kampf │ │ Misty (Gast)  Koop-Run · Top-Vier      2/2  läuft       │
+│ …                              │ │ …                                                   │
+└────────────────────────────────┘ └─────────────────────────────────────────────────────┘
+                                     [Raum erstellen]  [Mit Code beitreten]
+```
+
+- **Left: players online**, each with the player sprite they picked (the same `avatarId` the local lobby uses, drawn from the selectable trainer sprites; the artwork variant if "Trainer-Darstellung" is on) and the nickname. A small status: in the lobby / in a room / in a battle; guests carry a "Gast" marker. Sorted: own entry first, then by name.
+- **Right: rooms**, each with the creator's sprite and nickname, the mode in German (PvP 1 vs 1, PvP 2 vs 2, Koop vs NPC, Koop-Run with Top-Vier / Arenaleiter, Turnier), the format (Einzel / Doppel), occupied / total seats and the state (waiting → "Beitreten"; full or running → greyed out, "läuft"). Only **public** rooms are listed; private rooms only appear for the players in them. A filter by mode is a later addition.
+- **Create room:** mode, format, public / private; the creator moves into the room (the existing room lobby with seats, team choice and "Bereit"). **Join:** tap on a room or enter a code.
+
+**Protocol (live updates):**
+- `enterLobby` (client → server, after `welcome`) subscribes to the lobby; the server answers with one `lobbySnapshot { players: LobbyPlayer[], rooms: LobbyRoom[], rev }`. `leaveLobby` unsubscribes (e.g. while in a battle, to save traffic; the player stays listed with status "im Kampf").
+- After that only changes: `lobbyDelta { rev, playersAdded?, playersUpdated?, playersRemoved?, roomsAdded?, roomsUpdated?, roomsRemoved? }`. `rev` increases by one per delta; if a client sees a gap (e.g. after a reconnect), it sends `enterLobby` again and gets a fresh snapshot.
+- Shapes: `LobbyPlayer { id, name, avatarId, guest, status: 'lobby' | 'room' | 'battle' }`, `LobbyRoom { code, ownerId, ownerName, ownerAvatarId, mode, format, seatsTaken, seatsTotal, state: 'waiting' | 'full' | 'running' }`. `id` is a random per-connection id (never the account id or provider id); the room code is only included for public rooms.
+- **Batching:** the server collects changes and sends at most one `lobbyDelta` every 500 ms per client, so 50 people joining at once is one message, not 50. Lobby messages go through the same MessagePack codec and Valibot schemas as everything else.
+- `setProfile { name, avatarId }` changes nickname and sprite while in the lobby (validated: name length / characters, `avatarId` from the list of selectable sprites); it shows up for everyone with the next delta.
+
+**Guests and logged-in players:**
+- Both can see the lobby, create and join rooms. Guests choose a nickname per session; it is shown with the "Gast" marker, so it cannot pass for a registered name.
+- Logged-in players have their **reserved display name** and saved sprite from the account (`accounts.display_name`, `accounts.avatar_id`); a guest cannot take a name that a registered account owns (case-insensitive, compared after Unicode normalisation (NFKC), so "Ash" and "Аsh" with a Cyrillic A do not both work).
+- Nicknames are unique among the players online at the same time (otherwise the server appends a number).
+- Later features that build on the account (friends, "invite to room", hiding oneself from the list) are only for logged-in players.
+
+**Limits:**
+- **One open room per player** (guest or logged in): a player who creates a new room leaves / closes the old one. Rooms whose creator leaves before the battle starts are closed; running battles continue.
+- A waiting room without a second player is closed after 10 minutes (as before); the server sends `roomsRemoved`.
+- Lobby list size: the full player list is sent up to e.g. 200 players; above that the snapshot contains the first 200 plus a counter (paging / search later). Rooms: up to 100 public waiting rooms listed, newest first.
+- Rate limits: `createRoom` at most 5 per minute per connection, `setProfile` 10 per minute, `enterLobby` 10 per minute. Rooms per IP stay limited as in [Security and abuse](#security-and-abuse) (e.g. 3), so several guest tabs cannot fill the list.
+- Names are filtered: length 3–16, letters / digits / `_ - .` and spaces, control characters and invisible Unicode removed; a small block list for obvious insults (configurable, German and English). Reporting / moderation is a later topic, together with chat.
+
+**Server side:** a `LobbyService` next to the `RoomManager` keeps the in-memory lists (players by connection, public rooms), produces the deltas from room / connection events and sends them to subscribed connections. Nothing about the lobby is stored in the database; after a server restart the lobby is empty and fills as players reconnect.
 
 ## Login modes
 The server offers two modes. Both play the same battles over the same protocol; the login only adds a stable identity.
@@ -205,7 +245,7 @@ The server offers two modes. Both play the same battles over the same protocol; 
 
 #### What is stored
 With accounts the server needs persistent storage for the first time; it goes into the **PostgreSQL** database (see [Server](#b-server-server-new-separate-package)).
-- `accounts`: `id`, `display_name`, `created_at`, `last_login_at`.
+- `accounts`: `id`, `display_name`, `avatar_id`, `created_at`, `last_login_at`.
 - `identities`: `id`, `account_id` (→ `accounts`, `on delete cascade`), `provider`, `provider_user_id`, `created_at`; unique on (`provider`, `provider_user_id`).
 - `sessions`: `id`, `account_id` (→ `accounts`, `on delete cascade`), `token_hash`, `expires_at`, `created_at`.
 - Later features attach to the account id (see below). No e-mail, no real name, no provider tokens, no profile pictures.
@@ -581,13 +621,14 @@ Rough effort, assuming phase 1 and 2 of the local concept are done (they are nee
 Run after phase 2 of the local concept (the order relative to local phases 3–6 is free; online can even come first, because it needs no native plugin):
 1. **Engine without Angular:** plain rule classes, `DexSource`, lint rule; a Node.js script runs a seeded battle headless and prints the event stream.
 2. **Server, relay (optional) or directly authoritative:** `server/` package, `ServerLogger` (pino), rooms, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `SessionHost` in the room, Docker image.
-3. **Client:** MessagePack codec (shared with the server), shared team validator on import and in team pickers, `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
+3. **Client:** online lobby (player list, room list, live deltas), MessagePack codec (shared with the server), shared team validator on import and in team pickers, `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
 4. **Operations:** Renovate, `npm audit` / `npm audit signatures` / Trivy in CI, weekly image rebuild, VPS, stack behind the global nginx (external `proxy` network), deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
 6. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
 
 ## Verification
 - **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup.
+- **Lobby:** snapshot + deltas stay consistent (a client that applies all deltas has the same lists as a new snapshot); `rev` gaps trigger a resync; private rooms never appear in other players' lists; one open room per player; a guest cannot use a reserved name (incl. look-alike letters).
 - **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
 - **Anti-cheat:** messages that fail the schema, commands outside the open request or not in the engine's `options`, `setTeam` after `ready`, illegal teams (move outside the learnset, ability that does not fit the species, cup violations) are rejected; a client-sent HP / damage / result field never has an effect.
 - **Abuse:** oversized messages, malformed MessagePack and text frames, invalid teams, commands for foreign slots, flooding: the server rejects or disconnects without affecting other rooms.
