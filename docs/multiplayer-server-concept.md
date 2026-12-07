@@ -213,7 +213,16 @@ The layers, from outside in:
 ### Team validation on the server
 Teams are validated **once, when they arrive** (`setTeam`, room creation, run upload), with the existing data from the repo, and the server then only ever uses its own validated copy. Today's `validateTeam` (`core/multiplayer/team-validation.ts`) already covers most of it; for the server it becomes strict:
 - **Species:** must exist in the Gen 6 dex (`@pkmn/sim`, `Dex.forGen(6)`) and be within the app's species scope (Gen 1–6); no formes or species the team builder does not offer.
-- **Moves:** 1–4 moves, no duplicates, every move known in the Gen 6 dex **and in the species' learnset**. Source: the learnsets the app already uses (`public/assets/data/learnsets-gen6.json`, through `DexDataService.legalMoves` in the app and the `DexSource` interface with `fs` on the server). Cups with stricter move rules (Natural Cup: `learnsets-natural-gen6.json`, level-up / evolution moves only) check against that table instead.
+- **Moves:** 1–4 moves, no duplicates, every move known in the Gen 6 dex **and learnable by the species**. "Learnable" means **every way of learning a move**:
+  - level-up and moves learned on evolution,
+  - TMs and HMs (TM / VM),
+  - move tutors,
+  - breeding (egg moves),
+  - event moves,
+  - moves of every pre-evolution (Glurak may use what Glumanda or Glutexo can learn),
+  - in any generation, as long as the move itself is a Gen 1–6 move the engine supports (so a move a species only gets by TM in a later game still counts); Farbeagle (Sketch) may use every supported move.
+
+  Source: the learnset table the team builder already uses, `public/assets/data/learnsets-gen6.json` (built by `scripts/build-team-data.mjs` from the `@pkmn/sim` learnsets with exactly these rules; read through `DexDataService.legalMoves` in the app and the `DexSource` interface with `fs` on the server). So the server accepts exactly what the team builder offers, no more and no less. Combinations are not checked (e.g. two egg moves that no single parent could pass on together, or an event move together with an egg move), matching the app; that would need the full `@pkmn/sim` team validator and is out of scope. Cups with stricter move rules (Natural Cup: `learnsets-natural-gen6.json`, level-up / evolution moves only) check against that table instead.
 - **Ability:** must be one of the species' abilities (slot 1, slot 2 or hidden; `speciesAbilities` / `knownAbilityId` in `core/models/ability.model.ts`, based on the `@pkmn/sim` species data). Today `sanitizeMon` silently replaces an unknown ability with the default; the server instead **rejects** the team, because a wrong ability can only come from a modified app.
 - **Item:** a known item from the app's item table (`knownItemId`); item rules of a cup (e.g. no duplicate items, if a cup has that rule) apply on top.
 - **Nature:** one of the 25 natures (`knownNatureId`).
