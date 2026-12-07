@@ -85,17 +85,23 @@ Variant A is a cheap first step; B replaces it later without changing the client
 ### B. Server: `server/` (new, separate package)
 ```
 server/
-  package.json        # ws, pg, tsx / esbuild; no Angular
+  package.json        # ws, drizzle-orm, pg, drizzle-kit (dev), tsx / esbuild; no Angular
   tsconfig.json       # path alias to ../src/app/core/battle/engine and ../src/app/core/multiplayer/host
   src/
     main.ts           # HTTP server, /healthz, WebSocket upgrade
     gateway.ts        # one connection = one player; frame decode, size limit, rate limit
     room-manager.ts   # create / join / leave, room codes, cleanup of idle rooms
     room.ts           # seats, lobby state, wraps the shared SessionHost
+    db/schema.ts      # Drizzle table definitions (account, identity, session, …)
+    db/client.ts      # pg pool + drizzle() instance
+  drizzle/            # generated SQL migrations (committed)
+  drizzle.config.ts
   Dockerfile
 ```
 - **Rooms in memory.** Running rooms and battles are never written to the database; a server restart ends running battles (acceptable for a hobby server; deploys happen when nobody is playing).
-- **Database: PostgreSQL.** Everything the server has to keep across restarts (accounts from the login mode, later match history, statistics, tournaments, cloud saves) goes into PostgreSQL. Access through the plain `pg` driver with hand-written SQL and versioned migration files (`server/migrations/`); no ORM. Guest mode needs no tables, so the server starts without a database only while the login mode is switched off.
+- **Database: PostgreSQL.** Everything the server has to keep across restarts (accounts from the login mode, later match history, statistics, tournaments, cloud saves) goes into PostgreSQL. Access through the **Drizzle ORM** on top of the `pg` driver (node-postgres). Guest mode needs no tables, so the server starts without a database only while the login mode is switched off.
+  - **Why Drizzle:** it is one of the most used TypeScript ORMs for Node.js and still slim: a small runtime without dependencies of its own, no code generation step and no separate query engine binary (unlike Prisma), no heavy unit-of-work / entity layer (unlike MikroORM or TypeORM). The schema is plain TypeScript, so table types are inferred and checked by the same compiler as the engine; queries stay close to SQL (`select().from(identity).where(…)`), and raw SQL is possible where needed. Kysely would be similarly slim, but it is only a query builder without schema definitions and migration generation.
+  - **Migrations:** `drizzle-kit generate` turns changes in `db/schema.ts` into versioned SQL files in `server/drizzle/`, which are committed and reviewed like code. The server applies pending migrations on start (`migrate()` from `drizzle-orm/node-postgres/migrator`); `drizzle-kit push` is only used against a local dev database.
 - **Room codes** (6 characters, no ambiguous letters such as O / 0) instead of public matchmaking. The host shares the code; friends type it in.
 - **Guest mode needs no account.** On join, the server gives the client a random `resumeToken`; with it the client can rejoin its seat after a reconnect. Names and avatars are chosen per session, as in the local lobby. The optional login mode is described in [Login modes](#login-modes).
 - **Coop runs:** the run state (`TrainerRunService` save) stays on the room creator's device. The server sends `runState` after each fight; to continue a run later, the creator uploads it again when creating the room. The server validates it like a team (it is only trusted as much as the local host is today).
@@ -199,13 +205,13 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 3. **Client:** `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
 4. **Operations:** VPS, Caddy, deploy workflow, privacy notes, version check.
 5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
-6. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables and migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
+6. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
 
 ## Verification
 - **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup.
 - **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
 - **Abuse:** oversized messages, invalid teams, commands for foreign slots, flooding: the server rejects or disconnects without affecting other rooms.
 - **E2E:** Playwright with two browser contexts against a local server (`ws://localhost:8787`): create room → join by code → battle → result, both views showing the same HP and log.
-- **Database:** integration specs run against a throwaway PostgreSQL (Docker container in CI); migrations apply cleanly to an empty database.
+- **Database:** integration specs run against a throwaway PostgreSQL (Docker container in CI); the Drizzle migrations apply cleanly to an empty database, and `drizzle-kit generate` produces no new migration on a clean checkout (schema and committed migrations in sync).
 - **Login:** OAuth callback with a mocked provider (state / PKCE mismatch rejected, unknown provider rejected); only provider + user id end up in the database; account deletion removes all rows; guest mode works with the login disabled.
 - **Devices (manual):** Android ↔ iOS ↔ web over mobile data and Wi-Fi, switching from Wi-Fi to mobile data mid-battle (reconnect).
