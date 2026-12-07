@@ -41,7 +41,9 @@ describe('protocol codec', () => {
       { v: PROTOCOL_VERSION, t: 'ack', battle: '1:0', seq: 13 },
       { v: PROTOCOL_VERSION, t: 'pong' },
       { v: PROTOCOL_VERSION, t: 'tournamentFight', round: 2, index: 0 },
-      { v: PROTOCOL_VERSION, t: 'tournamentReport', round: 0, index: 3, won: false }
+      { v: PROTOCOL_VERSION, t: 'tournamentReport', round: 0, index: 3, won: false },
+      { v: PROTOCOL_VERSION, t: 'mgPick', species: 25 },
+      { v: PROTOCOL_VERSION, t: 'mgInput', inputs: [{ button: 'main', kind: 'down' }, { button: 'main', kind: 'up' }] }
     ];
     for (const m of msgs) expect(roundTrip(m)).toEqual(m);
   });
@@ -103,7 +105,25 @@ describe('protocol codec', () => {
       { v: PROTOCOL_VERSION, t: 'runState', run: { a: 1 }, carry: null },
       { v: PROTOCOL_VERSION, t: 'tournament', state: { entrants: [], rounds: [] } },
       { v: PROTOCOL_VERSION, t: 'lobby', mode: 'tournament', format: 'doubles', seats: [] },
-      { v: PROTOCOL_VERSION, t: 'start', config: { ...config, mode: 'tournament', tournament: { round: 2, index: 0 } } }
+      { v: PROTOCOL_VERSION, t: 'start', config: { ...config, mode: 'tournament', tournament: { round: 2, index: 0 } } },
+      {
+        v: PROTOCOL_VERSION,
+        t: 'mgStart',
+        config: {
+          game: 'dynamo',
+          seed: 'mg-seed',
+          difficulty: 'normal',
+          seats: [
+            { seat: 0, slot: 0, species: 25, kind: 'local', name: 'Host', avatarId: 'red' },
+            { seat: 1, slot: 1, species: 81, kind: 'remote', name: 'Gast', avatarId: 'blue' },
+            { seat: -1, slot: 2, species: 100, kind: 'npc', name: '', avatarId: '' },
+            { seat: -1, slot: 3, species: 239, kind: 'npc', name: '', avatarId: '' }
+          ]
+        }
+      },
+      { v: PROTOCOL_VERSION, t: 'mgFrame', step: 12, events: [{ kind: 'lampUp', slot: 1, value: 3 }], view: { viewer: 1 } },
+      { v: PROTOCOL_VERSION, t: 'mgFrame', step: 13, events: [], view: { viewer: 1 } },
+      { v: PROTOCOL_VERSION, t: 'mgEnd', results: [{ slot: 1, species: 81, score: 90, place: 1 }] }
     ];
     for (const m of msgs) expect(roundTrip(m)).toEqual(m);
   });
@@ -134,6 +154,11 @@ describe('protocol codec', () => {
     expect(bad('events', { battle: 7, fromSeq: 1, events: [] })).toBeNull();
     expect(bad('start', { battle: 'main' })).toBeNull(); // no config
     expect(bad('ack', { battle: 'x', seq: 'a' })).toBeNull();
+    expect(bad('mgPick', {})).toBeNull();
+    expect(bad('mgInput', { inputs: [{ button: 'main', kind: 'tap' }] })).toBeNull();
+    expect(bad('mgStart', { config: { game: 'dynamo', seed: 's', difficulty: 'impossible', seats: [] } })).toBeNull();
+    expect(bad('mgFrame', { step: 1, events: [] })).toBeNull(); // no view
+    expect(bad('mgEnd', {})).toBeNull();
   });
 
   it('round-trips a coop start config with an NPC whose mons carry a nature', () => {

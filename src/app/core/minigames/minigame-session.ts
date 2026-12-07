@@ -13,15 +13,24 @@ import { SeatController } from './seat-controller';
  */
 export class MinigameSession<S extends MinigameStateBase, V extends MinigameViewBase> {
   private readonly clock = new FixedStepClock();
+  private readonly seatList: SeatController<V>[];
 
   constructor(
     readonly game: MinigameGame<S, V>,
-    private readonly seats: SeatController<V>[],
+    seats: SeatController<V>[],
     private readonly sink?: MinigameSink,
-  ) {}
+  ) {
+    this.seatList = [...seats];
+  }
 
   get finished(): boolean {
     return this.game.finished;
+  }
+
+  /** Swaps one seat's controller mid-round (a lost remote player taken over by an NPC). */
+  replaceSeat(slot: number, seat: SeatController<V>): void {
+    const i = this.seatList.findIndex((s) => s.slot === slot);
+    if (i >= 0) this.seatList[i] = seat;
   }
 
   /** Advances by real elapsed time; returns the events of all steps that ran. */
@@ -36,7 +45,7 @@ export class MinigameSession<S extends MinigameStateBase, V extends MinigameView
   stepOnce(): MinigameEvent[] {
     if (this.finished) return [];
     const step = this.game.stepIndex;
-    for (const seat of this.seats) {
+    for (const seat of this.seatList) {
       for (const input of seat.poll(this.game.view(seat.slot), step)) this.game.input(input);
     }
     const events = this.game.step();

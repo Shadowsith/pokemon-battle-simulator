@@ -7,6 +7,10 @@ import { CoopChallenge, CoopRunChoice } from '../../core/battle/engine/events';
 import { coopRunRegions } from '../../core/multiplayer/coop-run';
 import { frontSpritePath } from '../../core/models/pokemon.model';
 import type { RandomOpponentRules } from '../../core/models/custom-battle.model';
+import { MINIGAME_DIFFICULTIES, MinigameDifficulty } from '../../core/minigames/minigame-types';
+import { minigameById } from '../../core/minigames/minigame-registry';
+import { GameNameService } from '../../core/services/game-name.service';
+import { MinigameScoreService } from '../../core/services/minigame-score.service';
 import {
   TOURNAMENT_SIZES,
   TournamentConfig,
@@ -51,12 +55,22 @@ export class MultiplayerPage implements OnInit {
   private readonly nav = inject(NavController);
   private readonly lang = inject(LanguageService);
   private readonly teams = inject(TeamService);
+  private readonly gn = inject(GameNameService);
+  private readonly mgScores = inject(MinigameScoreService);
   readonly session = inject(SessionService);
 
   readonly spritePath = frontSpritePath;
   readonly format = signal<BattleFormat>('singles');
-  /** PvP 1 vs 1, coop (both players together against an NPC / through a run), or a knockout tournament. */
-  readonly mode = signal<'pvp-1v1' | 'coop' | 'coop-run' | 'tournament'>('pvp-1v1');
+  /** PvP 1 vs 1, coop (both players together against an NPC / through a run), a knockout tournament, or a minigame. */
+  readonly mode = signal<'pvp-1v1' | 'coop' | 'coop-run' | 'tournament' | 'minigame'>('pvp-1v1');
+  /** Minigame mode: the game and the NPC difficulty (the host's lobby choices). */
+  readonly mgGame = signal('dynamo');
+  readonly mgDifficulty = signal<MinigameDifficulty>('normal');
+  readonly mgDifficulties = MINIGAME_DIFFICULTIES;
+  /** Minigame mode: this seat's species pick in the lobby (null = not sent yet). */
+  readonly mgSpecies = signal<number | null>(null);
+  /** The lobby minigame's species pool. */
+  readonly mgPool = computed(() => minigameById(this.session.lobby()?.game)?.speciesPool ?? []);
   /** Tournament: bracket size and opponent rules, chosen by the host. */
   readonly tournamentConfig = signal<TournamentConfig>(defaultTournamentConfig());
   readonly tournamentSizes = TOURNAMENT_SIZES;
@@ -75,6 +89,20 @@ export class MultiplayerPage implements OnInit {
       if (this.session.phase() === 'battle' && this.session.hasPendingBattle()) {
         void this.router.navigateByUrl('/battle');
       }
+      // A minigame round: both devices open the play page, which takes the round from the session.
+      if (this.session.phase() === 'minigame' && this.session.hasPendingMinigame()) {
+        const start = this.session.minigameStart();
+        if (start) void this.router.navigate(['/minigames', start.game], { queryParams: { mp: 1 } });
+      }
+    });
+    // Minigame lobby: send this seat's species pick once (the default from the last round).
+    effect(() => {
+      const lobby = this.session.lobby();
+      if (lobby?.mode !== 'minigame' || this.mgSpecies() !== null) return;
+      const def = minigameById(lobby.game);
+      if (!def) return;
+      const saved = this.mgScores.prefs().species[def.id];
+      this.pickMgSpecies(saved && def.speciesPool.includes(saved) ? saved : def.speciesPool[0]);
     });
   }
 
@@ -84,6 +112,7 @@ export class MultiplayerPage implements OnInit {
 
   async host(): Promise<void> {
     this.busy.set(true);
+    this.mgSpecies.set(null);
     try {
       const run: CoopRunChoice = { challenge: this.challenge(), regionId: this.regionId() };
       const t = this.tournamentConfig();
@@ -91,7 +120,14 @@ export class MultiplayerPage implements OnInit {
         ...t,
         format: t.format === 'doubles' && this.canDouble() ? 'doubles' : 'singles',
       });
-      await this.session.host(this.mode(), this.format(), this.turnTimer() ? 60 : undefined, run, tournament);
+      await this.session.host(
+        this.mode(),
+        this.format(),
+        this.turnTimer() ? 60 : undefined,
+        run,
+        tournament,
+        { game: this.mgGame(), difficulty: this.mgDifficulty() },
+      );
     } catch (e) {
       this.session.setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -101,6 +137,7 @@ export class MultiplayerPage implements OnInit {
 
   async join(info: SessionInfo): Promise<void> {
     this.busy.set(true);
+    this.mgSpecies.set(null);
     try {
       await this.session.join(info);
     } finally {
@@ -115,11 +152,32 @@ export class MultiplayerPage implements OnInit {
 
   setMode(ev: Event): void {
     const value = (ev as CustomEvent<{ value: string }>).detail.value;
-    if (value === 'pvp-1v1' || value === 'coop' || value === 'coop-run' || value === 'tournament') {
+    if (value === 'pvp-1v1' || value === 'coop' || value === 'coop-run' || value === 'tournament' || value === 'minigame') {
       this.mode.set(value);
       // Tournaments with more than two players get the turn timer by default.
       if (value === 'tournament' && this.tournamentConfig().size > 2) this.turnTimer.set(true);
     }
+  }
+
+  /** Minigame mode: the host's game choice. */
+  setMgGame(ev: Event): void {
+    const value = (ev as CustomEvent<{ value: string }>).detail.value;
+    if (minigameById(value)) this.mgGame.set(value);
+  }
+
+  setMgDifficulty(ev: Event): void {
+    const value = (ev as CustomEvent<{ value: string }>).detail.value;
+    if (value === 'easy' || value === 'normal' || value === 'hard') this.mgDifficulty.set(value);
+  }
+
+  /** Minigame lobby: this seat's species pick (host: local, guest: sent to the host). */
+  pickMgSpecies(num: number): void {
+    this.mgSpecies.set(num);
+    this.session.setMgSpecies(num);
+  }
+
+  speciesName(num: number): string {
+    return this.gn.species(num);
   }
 
   setTournamentSize(size: TournamentSize): void {

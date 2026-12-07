@@ -1,6 +1,6 @@
 # Technical concept: Minigames ("Minispiele")
 
-**Status:** phases 1 and 2 implemented (framework, Dynamo, Steinschlag, pages, highscores, sounds). Open: section 9, phase 3 and later. Where the implementation differs from the first plan, the text below says so ("Implemented:").
+**Status:** phases 1 and 2 implemented (framework, Dynamo, Steinschlag, pages, highscores, sounds). Minigames in local multiplayer are implemented (section 7: two devices over the existing `core/multiplayer/` sessions, host-authoritative step streaming). Open: section 9, phase 3 and later; hot-seat 2 players on one device. Where the implementation differs from the first plan, the text below says so ("Implemented:").
 
 ## Context
 Next to the battle modes, the app gets a small arcade corner: short party games that last 30–60 seconds, four Pokémon side by side, one of them played by the player, three by NPCs, with a winner podium at the end. The feel is that of the classic console party minigames from the Stadium era: one simple button mechanic, readable at a glance, a loud countdown, a short round, instant ranking.
@@ -223,9 +223,15 @@ Styles: a shared `_minigame-stage.scss` partial for the four-lane layout (2×2 o
 ## 6. i18n
 New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `minigames.title`, `minigames.start`, `minigames.again`, `minigames.otherGame`, `minigames.countdownGo`, `minigames.place.{1..4}`, `minigames.newRecord`, and per game `minigames.<id>.{name,rules,button,…}` (e.g. `minigames.harden.exhausted` = "Erschöpft!", `minigames.dynamo.button` = "Laden!").
 
-## 7. Multiplayer (later phase, prepared by 2.2)
-- **Hot seat on one device:** up to 2 players on one screen, each with their own big button (left/right half) and keys (`A` / `L`). Only needs two `LocalSeat`s; no network.
-- **Over the existing sessions:** the host runs `MinigameGame` (it already is deterministic and event-based), the guest sends its button events and replays the host's events, exactly like `BattleLink` does for battles. Latency matters for reaction games, so the guest's own inputs are shown immediately and the host's timestamps decide. Needs a new message kind in `core/multiplayer/protocol` and is a separate plan. Minigames are planned for both local multiplayer (incl. Safari guests over the local web server, [local-webserver-concept.md](local-webserver-concept.md) section 5.5) and the online server ([multiplayer-server-concept.md](multiplayer-server-concept.md), "G. Minigames online"); both share `RemoteSeat`, the broadcasting sink and the `mg*` messages.
+## 7. Multiplayer (implemented for sessions; hot seat open)
+- **Over the existing sessions (implemented):** a new mode `minigame` in the `/multiplayer` lobby. The host picks the game and the NPC difficulty; both seats pick their Pokémon right in the lobby (`mgPick`, shown per seat as the species sprite) — the play page opens straight into the countdown (`/minigames/:id?mp=1`). No teams are needed; a seat is ready without a team.
+  - **The host simulates and streams; the guest never calculates** (the battle engine's rule). The host's `BroadcastMinigameSink` (`core/multiplayer/minigame-link.ts`, the counterpart of the engine's `BroadcastPresenter`) sends one `mgFrame { step, events, view }` per simulated step: the step's events plus the **full view for the guest's slot** (the games' views are small JSON, 60 frames/s is trivial for LAN/TCP). Because every frame carries the whole view, no determinism is needed on the wire and a reconnecting guest simply resumes with the next frame.
+  - **The guest renders:** `MinigameEventPlayer` (`core/minigames/minigame-event-player.ts`) feeds each frame's events into its `DomMinigameSink` and puts the frame's view on the screen; stale/repeated frames are dropped. Its button presses go to the host as `mgInput` batches; the host's `RemoteSeat` (`core/minigames/remote-seat.ts`) buffers them and releases them at the next step, like a `LocalSeat`.
+  - **Round start:** the `mgStart` message carries game id, seed, NPC difficulty and the four lanes (`MinigameStartConfig`; humans keep slot = seat, the NPC lanes are drawn species-wise from the pool, seeded). Both devices run the countdown locally.
+  - **Round end:** the host sends `mgEnd` with the ranking; both show the podium (no highscores in multiplayer). "Nochmal" reuses the battle rematch vote — once both seats confirmed, the host sends a fresh `mgStart` (new seed, same lobby picks) and both play pages restart in place.
+  - **Disconnects:** like the coop battle. If the guest is lost for good, the host swaps its lane for an NPC (`MinigameSession.replaceSeat`, brains of the chosen difficulty). If the host is lost, the guest's round ends and it returns to the multiplayer page; during the grace period the play page shows a "Verbindung verloren – warte …" banner.
+  - **Protocol (v5):** `mgStart` / `mgFrame` / `mgEnd` (host → guest), `mgPick` / `mgInput` (guest → host); the lobby carries `game` and per-seat `species`; `SessionInfo` advertises the game so the join list shows it. All messages are guarded in `protocol.ts`. Covered by `minigame-link.spec.ts` (a full round over `LoopbackTransport`), `minigame-mp.spec.ts`, the protocol spec and an E2E run with two tabs (`e2e/minigame-multiplayer.spec.ts`).
+- **Hot seat on one device (open):** up to 2 players on one screen, each with their own big button (left/right half) and keys (`A` / `L`). Only needs two `LocalSeat`s; no network.
 
 ## 8. Tests
 - `harden-game.spec.ts`: rock on hard = +1, on soft = −1 + stun, perfect brace window, gauge drain / refill / exhaustion, decoys cost gauge only, round ends at 45 s, same seed = same rock schedule.
@@ -239,8 +245,9 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 ## 9. Phases
 1. **Framework + Dynamo:** done.
 2. **Steinschlag:** done (view with CSS background, sound recipes in `scripts/move-sounds/recipes/minigames.mjs`).
-3. **Polish (open):** minigame theme music via `scripts/free-music/build.py`, SVG backgrounds `geroellhang` / `kraftwerk`, gamepad input.
-4. **Later:** hot-seat 2 players, more games from 1.3, multiplayer over sessions, a "Minispiel-Cup" (several games in a row, points per placement).
+3. **Multiplayer over sessions:** done (section 7; two devices, host-authoritative step streaming).
+4. **Polish (open):** minigame theme music via `scripts/free-music/build.py`, SVG backgrounds `geroellhang` / `kraftwerk`, gamepad input.
+5. **Later (open):** hot-seat 2 players, more games from 1.3, a "Minispiel-Cup" (several games in a row, points per placement).
 
 ## 10. Decisions
 All open questions are answered:

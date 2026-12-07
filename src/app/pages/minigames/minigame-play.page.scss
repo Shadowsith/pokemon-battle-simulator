@@ -8,6 +8,16 @@
   gap: 10px;
 }
 
+.mp-waiting {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  text-align: center;
+  font-size: 13px;
+}
+
 .timer {
   position: relative;
   height: 22px;

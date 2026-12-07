@@ -4,7 +4,8 @@ import { TeamPokemon } from '../models/team.model';
 import { LobbyMessage, PROTOCOL_VERSION, encodeMessage } from './protocol';
 import { LoopbackNetwork, LoopbackTransport } from './loopback-transport';
 import { CoopRun } from './coop-run';
-import { ClientSession, HostSession } from './session';
+import { HostSession } from './session';
+import { ClientSession } from './client-session';
 import { defaultTournamentConfig } from '../models/tournament.model';
 
 const APP = '1.0.0';

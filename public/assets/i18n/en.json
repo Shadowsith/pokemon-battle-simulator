@@ -515,7 +515,8 @@
       "pvp-2v2": "PvP 2 vs 2",
       "coop": "Coop vs NPC",
       "coop-run": "Coop challenge",
-      "tournament": "Tournament"
+      "tournament": "Tournament",
+      "minigame": "Minigame"
     },
     "coopNote": "You team up in a double battle against an NPC trainer. Each of you brings the first 3 Pokémon of your team.",
     "partnerTakenOver": "The connection to {{name}} was lost – the AI takes over.",
@@ -544,7 +545,14 @@
       "running": "{{count}} fights running",
       "runningTag": "live"
     },
-    "items": "Items (bag)"
+    "items": "Items (bag)",
+    "minigame": {
+      "gameLabel": "Minigame",
+      "difficultyLabel": "Opponent strength",
+      "note": "Both players pick their Pokémon in the lobby, then you play against each other – the NPC lanes follow the chosen strength.",
+      "start": "Start round",
+      "waiting": "Connection lost – waiting …"
+    }
   },
   "transfer": {
     "invalidJson": "The file is not valid JSON.",

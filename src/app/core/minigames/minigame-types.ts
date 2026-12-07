@@ -78,3 +78,38 @@ export interface MinigameResult {
   /** 1-based place; tied scores share a place. */
   place: number;
 }
+
+// --- multiplayer wire shapes (docs/minigames-concept.md, section 7) ----------
+
+/** One button press / release as it travels to the host (the host stamps slot and step). */
+export interface MgButtonInput {
+  button: string;
+  kind: 'down' | 'up';
+}
+
+/** One simulated step on the host, as the guest receives it: the step's events plus the full view for the guest's slot. */
+export interface MgFrame {
+  /** The host's step index the frame belongs to. */
+  step: number;
+  events: MinigameEvent[];
+  /** The game's `view(guestSlot)` — JSON-safe, applied as-is. */
+  view: unknown;
+}
+
+/** One human seat of a multiplayer round: its lane plus who plays it. */
+export interface MinigameSeatConfig extends MinigameSeat {
+  /** The session seat (0 = host). Human seats play their own lane, slot = seat. */
+  seat: number;
+  name: string;
+  avatarId: string;
+}
+
+/** The `mgStart` payload: which game, its seed and the four lanes. */
+export interface MinigameStartConfig {
+  /** Stable minigame id (`MinigameDef.id`). */
+  game: string;
+  seed: string;
+  /** NPC difficulty for the NPC lanes and for a guest the host takes over. */
+  difficulty: MinigameDifficulty;
+  seats: MinigameSeatConfig[];
+}

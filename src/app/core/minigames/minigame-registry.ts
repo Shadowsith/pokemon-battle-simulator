@@ -15,7 +15,14 @@ import { SnoreGame } from './snore/snore-game';
 import { SnoreNpc } from './snore/snore-npc';
 import { MinigameGame, MinigameStateBase } from './minigame-game';
 import { MinigameRng } from './minigame-rng';
-import { MinigameDifficulty, MinigameSeat, MinigameSetup, MinigameViewBase, SEAT_COUNT } from './minigame-types';
+import {
+  MinigameDifficulty,
+  MinigameSeat,
+  MinigameSetup,
+  MinigameStartConfig,
+  MinigameViewBase,
+  SEAT_COUNT,
+} from './minigame-types';
 import { NpcBrain } from './npc-brain';
 import { REPEAT } from './repeat/repeat-config';
 import { RepeatGame } from './repeat/repeat-game';
@@ -110,6 +117,15 @@ export const MINIGAMES: readonly MinigameDef[] = [
 
 export function minigameById(id: string | null | undefined): MinigameDef | undefined {
   return MINIGAMES.find((g) => g.id === id);
+}
+
+/**
+ * The seats of a multiplayer round (docs/minigames-concept.md, section 7):
+ * every seat of the host's `mgStart` config joins as-is — local, remote or
+ * NPC lanes are all the same to the rules.
+ */
+export function multiplayerSetup(start: MinigameStartConfig): MinigameSetup {
+  return { seed: start.seed, seats: start.seats.map((s) => ({ slot: s.slot, species: s.species, kind: s.kind })) };
 }
 
 /**

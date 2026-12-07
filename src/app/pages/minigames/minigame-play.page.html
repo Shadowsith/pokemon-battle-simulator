@@ -1,10 +1,17 @@
 <ion-content class="ion-padding">
   @if (def; as d) {
     <header class="cb-head">
-      <ion-button fill="clear" class="back-link" routerLink="/minigames">
-        <ion-icon slot="start" name="arrow-back" />
-        {{ 'common.back' | translate }}
-      </ion-button>
+      @if (isMp()) {
+        <ion-button fill="clear" class="back-link" (click)="leaveMp()">
+          <ion-icon slot="start" name="arrow-back" />
+          {{ 'multiplayer.leaveSession' | translate }}
+        </ion-button>
+      } @else {
+        <ion-button fill="clear" class="back-link" routerLink="/minigames">
+          <ion-icon slot="start" name="arrow-back" />
+          {{ 'common.back' | translate }}
+        </ion-button>
+      }
       <h1>{{ d.i18nKey + '.name' | translate }}</h1>
     </header>
 
@@ -23,20 +30,27 @@
       @case ('result') {
         <app-minigame-podium
           [results]="results()"
-          [playerSlot]="0"
+          [playerSlot]="mySlot()"
           [scoreKey]="d.i18nKey + '.score'"
           [newRecord]="newRecord()"
         />
         <div class="result-actions">
           <ion-button expand="block" (click)="again()">{{ 'minigames.again' | translate }}</ion-button>
-          <ion-button expand="block" fill="outline" (click)="toIntro()">{{ 'minigames.changePick' | translate }}</ion-button>
-          <ion-button expand="block" fill="clear" color="medium" routerLink="/minigames">{{
-            'minigames.otherGame' | translate
-          }}</ion-button>
+          @if (!isMp()) {
+            <ion-button expand="block" fill="outline" (click)="toIntro()">{{ 'minigames.changePick' | translate }}</ion-button>
+            <ion-button expand="block" fill="clear" color="medium" routerLink="/minigames">{{
+              'minigames.otherGame' | translate
+            }}</ion-button>
+          } @else {
+            <ion-button expand="block" fill="outline" (click)="leaveMp()">{{ 'multiplayer.leaveSession' | translate }}</ion-button>
+          }
         </div>
       }
       @default {
         <div class="play">
+          @if (waiting()) {
+            <p class="mp-waiting">{{ 'multiplayer.minigame.waiting' | translate }}</p>
+          }
           <div class="timer">
             <div class="timer-fill" [style.width.%]="timePct()" [class.low]="secondsLeft() <= 10"></div>
             <span class="timer-text">{{ secondsLeft() }} s</span>

@@ -1,19 +1,15 @@
 import { EMPTY, Observable, Subject, Subscription, firstValueFrom, timeout } from 'rxjs';
-import { BattleFormat, Side, SlotPos } from '../battle/battle-format';
-import { background, randomOutdoorScene, timeOfDay } from '../battle/battle-background';
+import { BattleFormat, Side } from '../battle/battle-format';
+import { MinigameDifficulty } from '../minigames/minigame-types';
 import {
   BattleEvent,
   CoopRunChoice,
   EngineConfig,
-  MULTI_TEAM_SIZE,
   MultiplayerMode,
-  SeatAssignment,
-  isOneVsOneMode,
   WireAnswer,
   WireRequest,
   teamPreviewOf
 } from '../battle/engine/events';
-import { randomSeed } from '../battle/engine/rng';
 import { TeamPokemon } from '../models/team.model';
 import type { TournamentConfig } from '../models/tournament.model';
 import {
@@ -25,6 +21,10 @@ import {
   LobbyMessage,
   LobbySeat,
   Message,
+  MgEndMessage,
+  MgFrameMessage,
+  MgPickMessage,
+  MgStartMessage,
   PROTOCOL_VERSION,
   ReadyMessage,
   RematchMessage,
@@ -45,11 +45,11 @@ import { HostBattle } from './host-battle';
 import { matchKey } from './tournament-run';
 import { MultiplayerTransport, PeerEvent, PeerId, SessionInfo } from './transport';
 import { validateTeam } from './team-validation';
+import { MgFrame, MgButtonInput, MinigameResult, MinigameStartConfig } from '../minigames/minigame-types';
+import { buildMgStart } from './minigame-start';
+import { assignmentFor, battleIdOf, buildStartConfig } from './start-config';
 
-/** The battle id of a start config: "round:index" for a tournament PvP match, else 'main'. */
-export function battleIdOf(config: EngineConfig): string {
-  return config.tournament ? matchKey(config.tournament.round, config.tournament.index) : 'main';
-}
+export { assignmentFor, battleIdOf };
 
 /**
  * Session / lobby layer (docs/multiplayer-concept.md, section C), plain
@@ -99,6 +99,8 @@ export interface SessionOptions {
   run?: CoopRunChoice;
   /** Host, tournament: the settings, shown in the lobby. */
   tournament?: TournamentConfig;
+  /** Host, minigame mode: the game and the NPC difficulty, chosen in the lobby. */
+  minigame?: { game: string; difficulty: MinigameDifficulty };
 }
 
 /** A tournament message from a seat, forwarded by the host. */
@@ -117,14 +119,16 @@ export interface SeatState {
   connected: boolean;
   /** The guest device's id from its hello, for reattaching after a reconnect. */
   clientId?: string;
+  /** Minigame mode: the species this seat picked in the lobby. */
+  species?: number;
 }
 
 const DEFAULT_PING_MS = 2000;
 const DEFAULT_GRACE_MS = 30000;
 /** Guest: pause between two reconnect attempts. */
-const DEFAULT_RETRY_MS = 2000;
+export const DEFAULT_RETRY_MS = 2000;
 /** Guest: how long a reconnect attempt waits for the host's welcome. */
-const WELCOME_TIMEOUT_MS = 5000;
+export const WELCOME_TIMEOUT_MS = 5000;
 
 export abstract class MultiplayerSession {
   readonly role: SessionRole;
@@ -142,6 +146,8 @@ export abstract class MultiplayerSession {
   readonly reject$: Observable<string>;
   readonly teamRejected$: Observable<string>;
   readonly peerEvents$: Observable<SessionPeerEvent>;
+  /** Minigame mode: a round starts (host: its own starts; guest: the host's). */
+  readonly mgStart$: Observable<MinigameStartConfig>;
 
   protected readonly lobbySub = new Subject<LobbyMessage>();
   protected readonly startSub = new Subject<EngineConfig>();
@@ -153,6 +159,7 @@ export abstract class MultiplayerSession {
   protected readonly rejectSub = new Subject<string>();
   protected readonly teamRejectedSub = new Subject<string>();
   protected readonly peerEventsSub = new Subject<SessionPeerEvent>();
+  protected readonly mgStartSub = new Subject<MinigameStartConfig>();
 
   private readonly subs = new Subscription();
   private lastSeen = Date.now();
@@ -175,6 +182,7 @@ export abstract class MultiplayerSession {
     this.reject$ = this.rejectSub.asObservable();
     this.teamRejected$ = this.teamRejectedSub.asObservable();
     this.peerEvents$ = this.peerEventsSub.asObservable();
+    this.mgStart$ = this.mgStartSub.asObservable();
 
     this.subs.add(
       this.transport.messages().subscribe(({ peer, msg }) => this.onBytes(peer, msg))
@@ -305,17 +313,6 @@ export abstract class MultiplayerSession {
   }
 }
 
-/** Where seat `seat` fights for a mode (1 vs 1: one owner per side, pos null). */
-export function assignmentFor(mode: MultiplayerMode, seat: number, name: string, avatarId: string): SeatAssignment {
-  if (isOneVsOneMode(mode)) {
-    return { seat, side: seat === 0 ? 'player' : 'opponent', pos: null, name, avatarId, npc: false };
-  }
-  // Multi battles: seats 0/1 on the player side, 2/3 on the opponent side.
-  const side: Side = seat < 2 ? 'player' : 'opponent';
-  const pos = (seat % 2) as SlotPos;
-  return { seat, side, pos, name, avatarId, npc: false };
-}
-
 export class HostSession extends MultiplayerSession {
   readonly sessionId: string;
   readonly mode: MultiplayerMode;
@@ -346,6 +343,9 @@ export class HostSession extends MultiplayerSession {
   private readonly seatCommandsSub = new Subject<{ seat: number; msg: CommandMessage }>();
   /** A guest's answer, with the seat it came from (routed to the battle it belongs to). */
   readonly seatCommands$: Observable<{ seat: number; msg: CommandMessage }> = this.seatCommandsSub.asObservable();
+  private readonly mgInputsSub = new Subject<{ seat: number; inputs: MgButtonInput[] }>();
+  /** Host, minigame mode: a guest's button presses, with the seat they came from. */
+  readonly mgInputs$: Observable<{ seat: number; inputs: MgButtonInput[] }> = this.mgInputsSub.asObservable();
 
   constructor(opts: SessionOptions) {
     super({ ...opts, role: 'host' });
@@ -374,7 +374,8 @@ export class HostSession extends MultiplayerSession {
       mode: this.mode,
       format: this.format,
       maxSeats: this.maxSeats,
-      advertisedAt: Date.now()
+      advertisedAt: Date.now(),
+      ...(this.opts.minigame ? { game: this.opts.minigame.game } : {})
     };
   }
 
@@ -425,6 +426,14 @@ export class HostSession extends MultiplayerSession {
         this.commandsSub.next(msg);
         const seat = this.seatByPeer(from);
         if (seat) this.seatCommandsSub.next({ seat: seat.seat, msg });
+        break;
+      }
+      case 'mgPick':
+        this.onMgPick(msg, from);
+        break;
+      case 'mgInput': {
+        const seat = this.seatByPeer(from);
+        if (seat) this.mgInputsSub.next({ seat: seat.seat, inputs: msg.inputs });
         break;
       }
       case 'ack':
@@ -538,6 +547,12 @@ export class HostSession extends MultiplayerSession {
     if (on) this.rematchVotes.add(seat);
     else this.rematchVotes.delete(seat);
     if (!this.seatList.every((s) => this.rematchVotes.has(s.seat))) return;
+    if (this.mode === 'minigame') {
+      // A minigame rematch is a fresh round (new seed, same lobby picks).
+      this.rematchVotes.clear();
+      this.emitMgStart();
+      return;
+    }
     if (!this.nextStart) {
       this.restart();
       return;
@@ -581,7 +596,8 @@ export class HostSession extends MultiplayerSession {
       avatarId: s.avatarId,
       teamPreview: s.team ? teamPreviewOf(s.team) : null,
       ready: s.ready,
-      connected: s.connected
+      connected: s.connected,
+      ...(s.species !== undefined ? { species: s.species } : {})
     }));
     return {
       v: PROTOCOL_VERSION,
@@ -590,7 +606,8 @@ export class HostSession extends MultiplayerSession {
       format: this.format,
       seats,
       ...(this.opts.run ? { run: this.opts.run } : {}),
-      ...(this.opts.tournament ? { tournament: this.opts.tournament } : {})
+      ...(this.opts.tournament ? { tournament: this.opts.tournament } : {}),
+      ...(this.opts.minigame ? { game: this.opts.minigame.game } : {})
     };
   }
 
@@ -618,6 +635,54 @@ export class HostSession extends MultiplayerSession {
   setLocalReady(on: boolean): void {
     this.seats.get(0)!.ready = on;
     this.broadcastLobby();
+  }
+
+  // --- minigame mode (docs/minigames-concept.md, section 7) -------------------
+
+  /** This seat picked its Pokémon in the lobby (cosmetic; the round keeps it). */
+  setLocalMgPick(species: number): void {
+    this.seats.get(0)!.species = species;
+    this.broadcastLobby();
+  }
+
+  private onMgPick(msg: MgPickMessage, from: PeerId): void {
+    const seat = this.seatByPeer(from);
+    if (!seat) return;
+    seat.species = msg.species;
+    this.broadcastLobby();
+  }
+
+  /**
+   * Start a minigame round: no teams are needed, every seat is ready (the host
+   * pressed "Start"). Builds the lanes from the lobby picks, sends `mgStart`
+   * and emits it to the host's own play page.
+   */
+  startMinigame(): MinigameStartConfig {
+    const mg = this.opts.minigame;
+    if (!mg) throw new Error('Kein Minispiel gewählt.');
+    if (this.started) throw new Error('Die Session hat bereits begonnen.');
+    this.started = true;
+    return this.emitMgStart();
+  }
+
+  /** Rematch / next round: a fresh seed and lineup, same game and lobby picks. */
+  private emitMgStart(): MinigameStartConfig {
+    const mg = this.opts.minigame!;
+    const config = buildMgStart(mg.game, mg.difficulty, this.seatList);
+    const msg: MgStartMessage = { v: PROTOCOL_VERSION, t: 'mgStart', config };
+    for (const peer of this.peersOf(this.seatList.map((s) => s.seat))) this.sendMsg(peer, msg);
+    this.mgStartSub.next(config);
+    return config;
+  }
+
+  /** One simulated step: events plus the guest's full view (a frame per step). */
+  sendMgFrame(frame: MgFrameMessage): void {
+    this.broadcastMsg(frame);
+  }
+
+  /** The round is over: the host's final ranking. */
+  sendMgEnd(results: MinigameResult[]): void {
+    this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'mgEnd', results });
   }
 
   /** Start the battle: every seat needs a validated team and must be ready. Coop passes the NPC (and a run's leg). */
@@ -653,9 +718,7 @@ export class HostSession extends MultiplayerSession {
   /** The battle id a start with these extras carries ('main', or the tournament match's "round:index"). */
   private startId(extras: StartExtras): string {
     return extras.tournament ? matchKey(extras.tournament.round, extras.tournament.index) : 'main';
-  }
-
-  /**
+  }  /**
    * Tournament PvP match: start the battle `id` ("round:index") between `seats`
    * only, and send the start just to their devices (the host's own battle page
    * takes it when it plays; two guests get a background battle on the host).
@@ -683,41 +746,15 @@ export class HostSession extends MultiplayerSession {
 
   private buildConfig(seats: readonly number[], sides?: ReadonlyMap<number, Side>): EngineConfig {
     const inBattle = this.seatList.filter((s) => seats.includes(s.seat));
-    return {
+    return buildStartConfig({
       sessionId: this.sessionId,
       mode: this.mode,
       format: this.format,
-      seed: randomSeed(),
-      // The host rolls the field once, so both devices show the same background.
-      background: this.extras.background ?? background(randomOutdoorScene(), timeOfDay(new Date())),
-      ...(this.turnSeconds > 0 ? { turnSeconds: this.turnSeconds } : {}),
-      seats: inBattle.map((s) => {
-        const a = assignmentFor(this.mode, s.seat, s.name, s.avatarId);
-        const side = sides?.get(s.seat);
-        return side ? { ...a, side } : a;
-      }),
-      // Multi battles: each player brings their first three.
-      teams: Object.fromEntries(
-        inBattle.map((s) => [s.seat, isOneVsOneMode(this.mode) ? s.team! : s.team!.slice(0, MULTI_TEAM_SIZE)])
-      ),
-      ...(this.extras.npc ? { npc: this.extras.npc } : {}),
-      ...(this.extras.run ? { run: this.extras.run } : {}),
-      ...(this.extras.tournament ? { tournament: this.extras.tournament } : {}),
-      // Items: every human seat gets the lobby's bag (both PvP players the same).
-      ...(this.extras.items?.bag
-        ? {
-            items: {
-              bags: Object.fromEntries(
-                inBattle
-                  .map((s) => assignmentFor(this.mode, s.seat, s.name, s.avatarId))
-                  .filter((a) => !a.npc)
-                  .map((a) => [a.seat, this.extras.items!.bag!])
-              ),
-              ...(this.extras.items.maxUsesPerBattle ? { maxUsesPerBattle: this.extras.items.maxUsesPerBattle } : {})
-            }
-          }
-        : {})
-    };
+      turnSeconds: this.turnSeconds,
+      extras: this.extras,
+      seats: inBattle.map((s) => ({ seat: s.seat, name: s.name, avatarId: s.avatarId, team: s.team! })),
+      sides,
+    });
   }
 
   private ensureBattle(id: string, seats: readonly number[], config: EngineConfig): HostBattle {
@@ -800,174 +837,7 @@ export class HostSession extends MultiplayerSession {
   }
 }
 
-export class ClientSession extends MultiplayerSession {
-  /** Assigned by the host's welcome message. */
-  seat = -1;
-  private peerId: PeerId | null = null;
-  private welcomeSub = new Subject<WelcomeMessage>();
-  private joinResolve: ((w: WelcomeMessage) => void) | null = null;
-  private joinReject: ((e: Error) => void) | null = null;
-  private reconnecting = false;
-  /** Sent in every hello, so the host recognizes this device when it reconnects. */
-  private readonly clientId = `cl-${Math.random().toString(36).slice(2, 10)}`;
-  readonly joined$: Observable<WelcomeMessage>;
-  private readonly tournamentSub = new Subject<unknown>();
-  /** Tournament: each state the host sends (unchecked; the caller sanitizes it). */
-  readonly tournament$: Observable<unknown> = this.tournamentSub.asObservable();
-
-  constructor(opts: SessionOptions) {
-    super({ ...opts, role: 'client' });
-    this.joined$ = this.welcomeSub.asObservable();
-  }
-
-  protected hostPeerId(): PeerId | null {
-    return this.peerId;
-  }
-
-  /** Connect to the target session and say hello; resolves on welcome, rejects on reject/timeout. */
-  async join(): Promise<WelcomeMessage> {
-    const target = this.opts.target;
-    if (!target) throw new Error('Kein Ziel-Session angegeben.');
-    this.peerId = await this.transport.connect(target.sessionId);
-    // Subscribe before the hello goes out: transports may deliver synchronously.
-    return new Promise<WelcomeMessage>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Keine Antwort vom Host.')), 5000);
-      this.joinResolve = (w) => {
-        clearTimeout(timer);
-        resolve(w);
-      };
-      this.joinReject = (e) => {
-        clearTimeout(timer);
-        reject(e);
-      };
-      this.sendHello();
-      this.wireKeepalive();
-    });
-  }
-
-  private sendHello(): void {
-    this.sendMsg(this.peerId!, {
-      v: PROTOCOL_VERSION,
-      t: 'hello',
-      protocol: PROTOCOL_VERSION,
-      appVersion: this.opts.appVersion,
-      name: this.opts.name,
-      avatarId: this.opts.avatarId,
-      clientId: this.clientId
-    });
-  }
-
-  /** The connection to the host dropped: show it as interrupted and reconnect. */
-  protected onConnectionDropped(peer: PeerId): void {
-    if (peer !== this.peerId || this.seat < 0 || this.reconnecting || this.isLost(peer)) return;
-    this.peerEventsSub.next({ peer, state: 'interrupted' });
-    void this.reconnect();
-  }
-
-  /**
-   * Connect again and say hello until the host welcomes this device back, the
-   * grace period runs out (the keepalive then declares the host lost) or the
-   * session closes. The host reattaches the seat and resends what was missed.
-   */
-  private async reconnect(): Promise<void> {
-    this.reconnecting = true;
-    const retry = this.opts.reconnectRetryMs ?? DEFAULT_RETRY_MS;
-    const target = this.opts.target!;
-    try {
-      while (!this.isClosed && this.withinGrace() && !this.isLost(this.peerId)) {
-        try {
-          this.peerId = await this.transport.connect(target.sessionId);
-          const welcomed = firstValueFrom(this.joined$.pipe(timeout(WELCOME_TIMEOUT_MS)));
-          this.sendHello();
-          await welcomed;
-          this.markConnected(this.peerId);
-          return;
-        } catch {
-          // host not reachable yet, or no welcome: try again
-        }
-        await new Promise((r) => setTimeout(r, retry));
-      }
-    } finally {
-      this.reconnecting = false;
-    }
-  }
-
-  protected dispatch(msg: Message, _from: PeerId): void {
-    switch (msg.t) {
-      case 'welcome':
-        this.seat = msg.seat;
-        this.welcomeSub.next(msg);
-        this.joinResolve?.(msg);
-        break;
-      case 'reject':
-        this.rejectSub.next(msg.reason);
-        this.joinReject?.(new Error(msg.reason));
-        if (this.reconnecting) this.declareLost(this.hostPeerId()); // the seat is gone
-        break;
-      case 'lobby':
-        this.lobbySub.next(msg);
-        break;
-      case 'teamRejected':
-        this.teamRejectedSub.next(msg.reason);
-        break;
-      case 'start':
-        this.startSub.next(msg.config);
-        break;
-      case 'events':
-        this.eventsSub.next(msg);
-        break;
-      case 'request':
-        this.requestsSub.next(msg);
-        break;
-      case 'snapshot':
-        this.snapshotSub.next(msg);
-        break;
-      case 'tournament':
-        this.tournamentSub.next(msg.state);
-        break;
-      case 'leave':
-        this.declareLost(this.hostPeerId());
-        break;
-    }
-  }
-
-  setTeam(team: unknown): void {
-    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'setTeam', team });
-  }
-
-  setReady(on: boolean): void {
-    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'ready', on });
-  }
-
-  /** Confirm a rematch after the battle ended. */
-  setRematch(on: boolean): void {
-    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'rematch', on });
-  }
-
-  sendAnswer(requestId: string, answer: WireAnswer, battle?: string): void {
-    this.sendMsg(this.hostPeerId()!, {
-      v: PROTOCOL_VERSION,
-      t: 'command',
-      ...(battle ? { battle } : {}),
-      requestId,
-      answer
-    });
-  }
-
-  sendAck(seq: number, battle?: string): void {
-    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'ack', ...(battle ? { battle } : {}), seq });
-  }
-
-  /** Tournament: this seat wants to fight its open match. */
-  sendTournamentFight(round: number, index: number): void {
-    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'tournamentFight', round, index });
-  }
-
-  /** Tournament: the outcome of this seat's NPC match. */
-  sendTournamentReport(round: number, index: number, won: boolean): void {
-    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'tournamentReport', round, index, won });
-  }
-}
 
 // Re-exported for consumers that build or inspect messages by hand.
 export type { HostMessage, ClientMessage, RejectMessage, TeamRejectedMessage };
+

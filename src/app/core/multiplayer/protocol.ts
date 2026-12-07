@@ -14,6 +14,7 @@ import {
 import { TeamPokemon } from '../models/team.model';
 import { knownNatureId } from '../models/nature.model';
 import type { TournamentConfig } from '../models/tournament.model';
+import { MgButtonInput, MinigameEvent, MinigameResult, MinigameStartConfig } from '../minigames/minigame-types';
 import { PeerId } from './transport';
 
 /**
@@ -24,8 +25,9 @@ import { PeerId } from './transport';
  * end additionally frames the bytes (framing.ts).
  */
 
-// Bumped to 4 with the consumable bag items: item commands / offers on the wire, the useItem presenter call, bags in the battle view.
-export const PROTOCOL_VERSION = 4;
+// Bumped to 5 with the minigames: the 'minigame' mode, mgStart / mgFrame / mgEnd
+// (host → guest) and mgPick / mgInput (guest → host), game + species in the lobby.
+export const PROTOCOL_VERSION = 5;
 
 // --- lobby -----------------------------------------------------------------
 
@@ -39,6 +41,8 @@ export interface LobbySeat {
   teamPreview: TeamPreview | null;
   ready: boolean;
   connected: boolean;
+  /** Minigame mode: the species this seat picked (dex number). */
+  species?: number;
 }
 
 // --- client → host -----------------------------------------------------------
@@ -111,10 +115,25 @@ export interface TournamentReportMessage {
   won: boolean;
 }
 
+/** Minigame mode: this seat picked its Pokémon (cosmetic only). */
+export interface MgPickMessage {
+  v: number;
+  t: 'mgPick';
+  species: number;
+}
+/** Minigame mode: this seat's button presses since the last message (the host stamps slot and step). */
+export interface MgInputMessage {
+  v: number;
+  t: 'mgInput';
+  inputs: MgButtonInput[];
+}
+
 export type ClientMessage =
   | HelloMessage
   | TournamentFightMessage
   | TournamentReportMessage
+  | MgPickMessage
+  | MgInputMessage
   | SetTeamMessage
   | ReadyMessage
   | RematchMessage
@@ -146,6 +165,8 @@ export interface LobbyMessage {
   run?: CoopRunChoice;
   /** Tournament: the host's settings (size, opponent rules). */
   tournament?: TournamentConfig;
+  /** Minigame mode: the game id the host chose. */
+  game?: string;
 }
 export interface TeamRejectedMessage {
   v: number;
@@ -199,8 +220,32 @@ export interface TournamentStateMessage {
   state: unknown;
 }
 
+/** Minigame mode: a round starts (game, seed, lanes). Sent like a battle's `start`. */
+export interface MgStartMessage {
+  v: number;
+  t: 'mgStart';
+  config: MinigameStartConfig;
+}
+/** Minigame mode: one simulated step on the host (events plus the full view for this guest). */
+export interface MgFrameMessage {
+  v: number;
+  t: 'mgFrame';
+  step: number;
+  events: MinigameEvent[];
+  view: unknown;
+}
+/** Minigame mode: the round is over; the host's final ranking. */
+export interface MgEndMessage {
+  v: number;
+  t: 'mgEnd';
+  results: MinigameResult[];
+}
+
 export type HostMessage =
   | TournamentStateMessage
+  | MgStartMessage
+  | MgFrameMessage
+  | MgEndMessage
   | WelcomeMessage
   | RejectMessage
   | LobbyMessage
@@ -243,7 +288,7 @@ const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinit
 const bool = (x: unknown): x is boolean => typeof x === 'boolean';
 const arr = Array.isArray;
 
-const MODES: readonly MultiplayerMode[] = ['pvp-1v1', 'pvp-2v2', 'coop', 'coop-run', 'tournament'];
+const MODES: readonly MultiplayerMode[] = ['pvp-1v1', 'pvp-2v2', 'coop', 'coop-run', 'tournament', 'minigame'];
 
 const SLOT_REF = /^[po][01]$/;
 const isSlotRef = (x: unknown): x is SlotRef => str(x) && SLOT_REF.test(x);
@@ -275,8 +320,28 @@ function isLobbySeat(x: unknown): x is LobbySeat {
     str(x['avatarId']) &&
     (x['teamPreview'] === null || isTeamPreview(x['teamPreview'])) &&
     bool(x['ready']) &&
-    bool(x['connected'])
+    bool(x['connected']) &&
+    (x['species'] === undefined || num(x['species']))
   );
+}
+
+/** The mgStart payload (minigame-types.ts); the guest trusts the host and only shape-checks. */
+function isMgStartConfig(x: unknown): x is MinigameStartConfig {
+  return (
+    isObj(x) &&
+    str(x['game']) &&
+    str(x['seed']) &&
+    (x['difficulty'] === 'easy' || x['difficulty'] === 'normal' || x['difficulty'] === 'hard') &&
+    arr(x['seats']) &&
+    x['seats'].every(
+      (s) =>
+        isObj(s) && num(s['slot']) && num(s['species']) && str(s['kind']) && num(s['seat']) && str(s['name']) && str(s['avatarId']),
+    )
+  );
+}
+
+function isMgEvent(x: unknown): x is MinigameEvent {
+  return isObj(x) && str(x['kind']) && (x['slot'] === undefined || num(x['slot'])) && (x['value'] === undefined || num(x['value']));
 }
 
 /** One coop NPC party member on the wire (species, moves, item, optional nature). */
@@ -395,7 +460,8 @@ function guardMessage(raw: unknown): Message | null {
       return MODES.includes(raw['mode'] as MultiplayerMode) &&
         (raw['format'] === 'singles' || raw['format'] === 'doubles') &&
         arr(raw['seats']) &&
-        raw['seats'].every(isLobbySeat)
+        raw['seats'].every(isLobbySeat) &&
+        (raw['game'] === undefined || str(raw['game']))
         ? (msg as LobbyMessage)
         : null;
     case 'teamRejected':
@@ -429,6 +495,23 @@ function guardMessage(raw: unknown): Message | null {
       return num(raw['round']) && num(raw['index']) && bool(raw['won']) ? (msg as TournamentReportMessage) : null;
     case 'runState':
       return 'run' in raw && 'carry' in raw ? (msg as RunStateMessage) : null;
+    case 'mgPick':
+      return num(raw['species']) ? (msg as MgPickMessage) : null;
+    case 'mgInput':
+      return arr(raw['inputs']) &&
+        raw['inputs'].every((i) => isObj(i) && str(i['button']) && (i['kind'] === 'down' || i['kind'] === 'up'))
+        ? (msg as MgInputMessage)
+        : null;
+    case 'mgStart':
+      return isMgStartConfig(raw['config']) ? (msg as MgStartMessage) : null;
+    case 'mgFrame':
+      return num(raw['step']) && arr(raw['events']) && raw['events'].every(isMgEvent) && 'view' in raw
+        ? (msg as MgFrameMessage)
+        : null;
+    case 'mgEnd':
+      return arr(raw['results']) && raw['results'].every((r) => isObj(r) && num(r['slot']) && num(r['score']) && num(r['place']))
+        ? (msg as MgEndMessage)
+        : null;
     default:
       return null;
   }

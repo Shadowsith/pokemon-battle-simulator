@@ -1,7 +1,8 @@
 import { EMPTY, Observable, ReplaySubject, Subscription, filter, map } from 'rxjs';
 import { BattleEvent, EngineConfig, SeatAssignment, WireAnswer, WireRequest } from '../battle/engine/events';
 import { SnapshotMessage } from './protocol';
-import { ClientSession, HostSession, MultiplayerSession, battleIdOf } from './session';
+import { HostSession, MultiplayerSession, battleIdOf } from './session';
+import { ClientSession } from './client-session';
 import { PeerId } from './transport';
 
 /**

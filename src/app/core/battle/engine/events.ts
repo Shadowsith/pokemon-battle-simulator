@@ -154,7 +154,7 @@ export interface SeatAssignment {
   npc: boolean;
 }
 
-export type MultiplayerMode = 'pvp-1v1' | 'pvp-2v2' | 'coop' | 'coop-run' | 'tournament';
+export type MultiplayerMode = 'pvp-1v1' | 'pvp-2v2' | 'coop' | 'coop-run' | 'tournament' | 'minigame';
 
 /** Battles with one player per side, each with their whole team (PvP 1 vs 1, a tournament final). */
 export function isOneVsOneMode(mode: MultiplayerMode): boolean {

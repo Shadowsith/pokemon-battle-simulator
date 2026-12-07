@@ -29,7 +29,11 @@ import { LanPermission, LanTransport } from './lan-transport';
 import { CoopRun, StartExtras } from './coop-run';
 import { ItemPreset, presetBag } from '../models/item-rules.model';
 import { LobbyMessage } from './protocol';
-import { ClientSession, HostSession, MultiplayerSession, SeatTournamentMessage } from './session';
+import { HostSession, MultiplayerSession, SeatTournamentMessage } from './session';
+import { ClientSession } from './client-session';
+import { MinigameLink } from './minigame-link';
+import { MinigameDifficulty, MinigameStartConfig } from '../minigames/minigame-types';
+import { MINIGAMES } from '../minigames/minigame-registry';
 import { TournamentRun, matchKey } from './tournament-run';
 import { MultiplayerTransport, PeerId, SessionInfo } from './transport';
 import { DamageCalcService } from '../services/damage-calc.service';
@@ -45,7 +49,7 @@ import { seatFromEntrantId } from '../models/tournament.model';
  * builds; the native LAN plugin (Capacitor) plugs in here in phase 3.
  */
 
-export type MultiplayerPhase = 'idle' | 'lobby' | 'tournament' | 'battle';
+export type MultiplayerPhase = 'idle' | 'lobby' | 'tournament' | 'battle' | 'minigame';
 
 /** This device's place in a multiplayer tournament, as the hub shows it. */
 export type TournamentSeatState =
@@ -114,6 +118,12 @@ export class SessionService implements OnDestroy {
   readonly myReady = signal(false);
   readonly error = signal<string | null>(null);
   readonly startConfig = signal<EngineConfig | null>(null);
+  /** Minigame mode: the round the play page takes (both roles). */
+  readonly minigameStart = signal<MinigameStartConfig | null>(null);
+  private readonly minigameTaken = signal(false);
+  private readonly minigameRestartSub = new Subject<MinigameStartConfig>();
+  /** A minigame rematch while the play page is already open: it restarts in place. */
+  readonly minigameRestart$ = this.minigameRestartSub.asObservable();
   /** Header dot: false once a peer crossed the grace period. */
   readonly connected = signal(true);
   /** Local network access (iOS reports it; `denied` shows the settings banner in the lobby). */
@@ -153,9 +163,13 @@ export class SessionService implements OnDestroy {
 
   readonly canStart = computed(() => {
     const lobby = this.lobby();
+    if (!lobby) return false;
+    // Minigames need no team: every seat just has to be ready.
+    if (lobby.mode === 'minigame') {
+      return this.isHost() && lobby.seats.length >= 2 && lobby.seats.every((s) => s.connected && s.ready);
+    }
     return (
       this.isHost() &&
-      !!lobby &&
       lobby.seats.length >= 2 &&
       lobby.seats.every((s) => s.connected && s.ready && s.teamPreview)
     );
@@ -228,13 +242,15 @@ export class SessionService implements OnDestroy {
    * Host a session: PvP 1 vs 1 (singles or doubles), coop against an NPC, or a
    * coop run through `run` (coop is always doubles), or a tournament with the
    * settings `tournament`; `turnSeconds` enables the optional turn timer.
+   * Minigame mode: the game and the NPC difficulty instead of teams.
    */
   async host(
-    mode: 'pvp-1v1' | 'coop' | 'coop-run' | 'tournament',
+    mode: 'pvp-1v1' | 'coop' | 'coop-run' | 'tournament' | 'minigame',
     format: BattleFormat,
     turnSeconds?: number,
     run?: CoopRunChoice,
     tournament?: TournamentConfig,
+    minigame?: { game: string; difficulty: MinigameDifficulty },
   ): Promise<void> {
     this.reset();
     const coopRun = mode === 'coop-run' ? new CoopRun(run ?? { challenge: 'elite-four', regionId: 'kanto' }) : null;
@@ -250,6 +266,7 @@ export class SessionService implements OnDestroy {
       format: mode === 'pvp-1v1' ? format : (tournamentConfig?.format ?? 'doubles'),
       run: coopRun?.choice,
       tournament: tournamentConfig ?? undefined,
+      minigame: mode === 'minigame' ? minigame : undefined,
       // A tournament seats up to its bracket size; the other modes keep their two seats.
       maxSeats: tournamentConfig ? tournamentConfig.size : 2,
       turnSeconds,
@@ -265,7 +282,8 @@ export class SessionService implements OnDestroy {
     this.isHost.set(true);
     await session.open();
     this.phase.set('lobby');
-    this.pushLocalTeam();
+    if (mode === 'minigame') session.setLocalReady(true); // no team; "Start" is the host's confirmation
+    else this.pushLocalTeam();
   }
 
   /** Join a discovered session as a client. */
@@ -295,8 +313,9 @@ export class SessionService implements OnDestroy {
     }
   }
 
-  /** Send the active team into the lobby (host validates locally, client sends it). */
+  /** Send the active team into the lobby (host validates locally, client sends it). Minigames need no team. */
   private pushLocalTeam(): void {
+    if (this.session instanceof HostSession && this.session.mode === 'minigame') return;
     const team = this.teams.activeTeam()?.pokemon ?? [];
     this.lockedTeam = team;
     if (this.session instanceof HostSession) {
@@ -319,6 +338,10 @@ export class SessionService implements OnDestroy {
     try {
       if (session.mode === 'tournament') {
         await this.startTournament(session);
+        return;
+      }
+      if (session.mode === 'minigame') {
+        session.startMinigame();
         return;
       }
       let extras: StartExtras = {};
@@ -531,6 +554,11 @@ export class SessionService implements OnDestroy {
     return this.lang.t(`multiplayer.mode.${mode}`);
   }
 
+  /** The playable minigames for the lobby's mode select (labels translated). */
+  minigames(): { id: string; label: string }[] {
+    return MINIGAMES.map((g) => ({ id: g.id, label: this.lang.t(`${g.i18nKey}.name`) }));
+  }
+
   /**
    * The started battle for the battle page; null when there is none or the
    * page already took it (a reload of the battle page plays a normal battle).
@@ -551,6 +579,30 @@ export class SessionService implements OnDestroy {
   /** The current battle link, without the one-shot take (used for a rematch on the open battle page). */
   currentBattle(): BattleLink | null {
     return this.link;
+  }
+
+  // --- minigame mode ---------------------------------------------------------
+
+  /** This seat picked its Pokémon in the lobby (host: local, guest: sent to the host). */
+  setMgSpecies(species: number): void {
+    if (this.session instanceof HostSession) this.session.setLocalMgPick(species);
+    else if (this.session instanceof ClientSession) this.session.sendMgPick(species);
+  }
+
+  /** A minigame round the play page has not taken yet. */
+  hasPendingMinigame(): boolean {
+    return !!this.minigameStart() && !this.minigameTaken();
+  }
+
+  /**
+   * The started minigame round for the play page; null when there is none or
+   * the page already took it (a rematch re-arms it on the next `mgStart`).
+   */
+  takeMinigame(): MinigameLink | null {
+    const start = this.minigameStart();
+    if (!start || this.minigameTaken() || !this.session) return null;
+    this.minigameTaken.set(true);
+    return new MinigameLink(this.session, start, this.mySeat());
   }
 
   /** Confirm a rematch on the result screen; the host starts a fresh battle once every seat confirmed. */
@@ -609,6 +661,8 @@ export class SessionService implements OnDestroy {
     this.myReady.set(false);
     this.error.set(null);
     this.startConfig.set(null);
+    this.minigameStart.set(null);
+    this.minigameTaken.set(false);
     this.connected.set(true);
     this.rematchRequested.set(false);
   }
@@ -630,6 +684,18 @@ export class SessionService implements OnDestroy {
     );
     this.subs.add(session.reject$.subscribe((r) => this.setError(r)));
     this.subs.add(session.teamRejected$.subscribe((r) => this.setError(r)));
+    this.subs.add(
+      session.mgStart$.subscribe((config) => {
+        this.minigameStart.set(config);
+        this.phase.set('minigame');
+        this.rematchRequested.set(false);
+        // A play page already took the first start: this is a rematch, hand it to that page.
+        if (this.minigameTaken()) {
+          this.minigameTaken.set(false);
+          this.minigameRestartSub.next(config);
+        }
+      }),
+    );
     if (session instanceof HostSession) {
       // Route a guest's answer to the background battle it belongs to.
       this.subs.add(

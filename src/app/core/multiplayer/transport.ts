@@ -28,6 +28,8 @@ export interface SessionInfo {
   format: BattleFormat;
   maxSeats: number;
   advertisedAt: number;
+  /** Minigame mode: the game id the host chose. */
+  game?: string;
 }
 
 export interface PeerMessage {

@@ -515,7 +515,8 @@
       "pvp-2v2": "PvP 2 gegen 2",
       "coop": "Koop gegen NPC",
       "coop-run": "Koop-Herausforderung",
-      "tournament": "Turnier"
+      "tournament": "Turnier",
+      "minigame": "Minispiel"
     },
     "coopNote": "Ihr kämpft zu zweit im Doppelkampf gegen einen NPC-Trainer. Jeder bringt die ersten 3 Pokémon seines Teams mit.",
     "partnerTakenOver": "Die Verbindung zu {{name}} ist abgebrochen – die KI übernimmt.",
@@ -544,7 +545,14 @@
       "running": "{{count}} Kämpfe laufen gerade",
       "runningTag": "läuft"
     },
-    "items": "Items (Beutel)"
+    "items": "Items (Beutel)",
+    "minigame": {
+      "gameLabel": "Minispiel",
+      "difficultyLabel": "Gegner-Stärke",
+      "note": "Beide Spieler wählen in der Lobby ihr Pokémon, dann spielt ihr gegeneinander – die NPC-Bahnen gehören der gewählten Stärke.",
+      "start": "Runde starten",
+      "waiting": "Verbindung verloren – warte …"
+    }
   },
   "transfer": {
     "invalidJson": "Die Datei ist kein gültiges JSON.",

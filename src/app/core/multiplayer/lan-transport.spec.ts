@@ -3,7 +3,8 @@ import { firstValueFrom, filter } from 'rxjs';
 import { TeamPokemon } from '../models/team.model';
 import { fromBase64, LanTransport, sessionFromTxt, sessionToTxt, toBase64 } from './lan-transport';
 import { LocalMultiplayerPlugin } from './local-multiplayer.plugin';
-import { ClientSession, HostSession } from './session';
+import { HostSession } from './session';
+import { ClientSession } from './client-session';
 import { SessionInfo } from './transport';
 
 /**

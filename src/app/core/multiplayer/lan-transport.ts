@@ -18,7 +18,7 @@ import { MultiplayerTransport, PeerEvent, PeerId, PeerMessage, SessionInfo } fro
  * frame (4-byte length + payload, framing.ts), reassembled per peer here.
  */
 
-const MODES: readonly MultiplayerMode[] = ['pvp-1v1', 'pvp-2v2', 'coop', 'coop-run', 'tournament'];
+const MODES: readonly MultiplayerMode[] = ['pvp-1v1', 'pvp-2v2', 'coop', 'coop-run', 'tournament', 'minigame'];
 const FORMATS: readonly BattleFormat[] = ['singles', 'doubles'];
 /** A DNS-SD TXT entry holds at most 255 bytes; names are cut well below. */
 const MAX_NAME_CHARS = 60;
@@ -31,7 +31,8 @@ export function sessionToTxt(info: SessionInfo): Record<string, string> {
     mode: info.mode,
     fmt: info.format,
     seats: String(info.maxSeats),
-    at: String(info.advertisedAt)
+    at: String(info.advertisedAt),
+    ...(info.game ? { game: info.game } : {})
   };
 }
 
@@ -48,7 +49,8 @@ export function sessionFromTxt(txt: Record<string, string>): SessionInfo | null 
     mode,
     format,
     maxSeats,
-    advertisedAt: Number(txt['at']) || 0
+    advertisedAt: Number(txt['at']) || 0,
+    ...(txt['game'] ? { game: txt['game'] } : {})
   };
 }
 
