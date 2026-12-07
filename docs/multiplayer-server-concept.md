@@ -170,23 +170,30 @@ Data packets are sent as compact as possible: the server and the clients encode 
 After connecting, a player lands in the **online lobby** (no chat in the first version). The screen has two columns (on narrow phones two tabs, "Spieler" / "Räume"):
 
 ```
-┌──── Spieler online (23) ───────┐ ┌──── Offene Räume (5) ──────────────────────────────┐
-│ [sprite] Ash_99                │ │ Ash_99        PvP 1 vs 1 · Einzel      1/2  [Beitreten] │
-│ [sprite] Misty        (Gast)   │ │ Rocko         Koop vs NPC · Doppel     1/2  [Beitreten] │
-│ [sprite] Rocko        im Kampf │ │ Misty (Gast)  Koop-Run · Top-Vier      2/2  läuft       │
-│ …                              │ │ …                                                   │
-└────────────────────────────────┘ └─────────────────────────────────────────────────────┘
+┌──── Spieler online (23) ───────┐ ┌─[ Offene Räume (5) ]─[ Laufende Spiele (3) ]────────┐
+│ [sprite] Ash_99                │ │ [sprite] Ash_99   PvP 1 vs 1 · Einzel   1/2 [Beitreten]│
+│ [sprite] Misty        (Gast)   │ │ [sprite] Rocko    Koop vs NPC · Doppel  1/2 [Beitreten]│
+│ [sprite] Rocko        im Kampf │ │ [sprite] Gary     PvP 2 vs 2 · Doppel   3/4 [Beitreten]│
+│ …                              │ │ …                                                     │
+└────────────────────────────────┘ └───────────────────────────────────────────────────────┘
                                      [Raum erstellen]  [Mit Code beitreten]
+
+Tab "Laufende Spiele":
+│ PvP 1 vs 1 · Einzel      [sprite] Rocko  vs  [sprite] Brock_7          seit 4 min │
+│ Koop-Run · Top-Vier      [sprite] Misty (Gast) + [sprite] Ash_99  vs  NPC  Kampf 3/5 │
 ```
 
 - **Left: players online**, each with the player sprite they picked (the same `avatarId` the local lobby uses, drawn from the selectable trainer sprites; the artwork variant if "Trainer-Darstellung" is on) and the nickname. A small status: in the lobby / in a room / in a battle; guests carry a "Gast" marker. Sorted: own entry first, then by name.
-- **Right: rooms**, each with the creator's sprite and nickname, the mode in German (PvP 1 vs 1, PvP 2 vs 2, Koop vs NPC, Koop-Run with Top-Vier / Arenaleiter, Turnier), the format (Einzel / Doppel), occupied / total seats and the state (waiting → "Beitreten"; full or running → greyed out, "läuft"). Only **public** rooms are listed; private rooms only appear for the players in them. A filter by mode is a later addition.
+- **Right: rooms, in two tabs** (each tab label shows its count):
+  - **"Offene Räume"**: rooms waiting for players, each with the creator's sprite and nickname, the mode in German (PvP 1 vs 1, PvP 2 vs 2, Koop vs NPC, Koop-Run with Top-Vier / Arenaleiter, Turnier), the format (Einzel / Doppel), occupied / total seats and "Beitreten" (greyed out when full).
+  - **"Laufende Spiele"**: battles in progress, each with the mode / format and **all participants** with sprite and nickname, grouped by side ("Rocko vs Brock_7", in coop "Misty + Ash_99 vs NPC" with the NPC trainer's name), plus how long it has been running and, for runs and tournaments, the progress (fight 3 / 5, round 2). Read-only for now; watching a battle live (spectator mode) would fit here later.
+  - A room moves from the first tab to the second when its battle starts, and disappears after the result. Only **public** rooms appear in either tab; private rooms only for the players in them. A filter by mode is a later addition.
 - **Create room:** mode, format, public / private; the creator moves into the room (the existing room lobby with seats, team choice and "Bereit"). **Join:** tap on a room or enter a code.
 
 **Protocol (live updates):**
 - `enterLobby` (client → server, after `welcome`) subscribes to the lobby; the server answers with one `lobbySnapshot { players: LobbyPlayer[], rooms: LobbyRoom[], rev }`. `leaveLobby` unsubscribes (e.g. while in a battle, to save traffic; the player stays listed with status "im Kampf").
 - After that only changes: `lobbyDelta { rev, playersAdded?, playersUpdated?, playersRemoved?, roomsAdded?, roomsUpdated?, roomsRemoved? }`. `rev` increases by one per delta; if a client sees a gap (e.g. after a reconnect), it sends `enterLobby` again and gets a fresh snapshot.
-- Shapes: `LobbyPlayer { id, name, avatarId, guest, status: 'lobby' | 'room' | 'battle' }`, `LobbyRoom { code, ownerId, ownerName, ownerAvatarId, mode, format, seatsTaken, seatsTotal, state: 'waiting' | 'full' | 'running' }`. `id` is a random per-connection id (never the account id or provider id); the room code is only included for public rooms.
+- Shapes: `LobbyPlayer { id, name, avatarId, guest, status: 'lobby' | 'room' | 'battle' }`, `LobbyRoom { code, ownerId, ownerName, ownerAvatarId, mode, format, seatsTaken, seatsTotal, state: 'waiting' | 'full' | 'running', participants?: { playerId, name, avatarId, side, npc? }[], startedAt?, progress? }` (`participants`, `startedAt` and `progress` only for running games; the client sorts by `state` into the two tabs). `progress` changes (next fight in a run) are sent as `roomsUpdated`, not every turn. `id` is a random per-connection id (never the account id or provider id); the room code is only included for public rooms.
 - **Batching:** the server collects changes and sends at most one `lobbyDelta` every 500 ms per client, so 50 people joining at once is one message, not 50. Lobby messages go through the same MessagePack codec and Valibot schemas as everything else.
 - `setProfile { name, avatarId }` changes nickname and sprite while in the lobby (validated: name length / characters, `avatarId` from the list of selectable sprites); it shows up for everyone with the next delta.
 
@@ -199,7 +206,7 @@ After connecting, a player lands in the **online lobby** (no chat in the first v
 **Limits:**
 - **One open room per player** (guest or logged in): a player who creates a new room leaves / closes the old one. Rooms whose creator leaves before the battle starts are closed; running battles continue.
 - A waiting room without a second player is closed after 10 minutes (as before); the server sends `roomsRemoved`.
-- Lobby list size: the full player list is sent up to e.g. 200 players; above that the snapshot contains the first 200 plus a counter (paging / search later). Rooms: up to 100 public waiting rooms listed, newest first.
+- Lobby list size: the full player list is sent up to e.g. 200 players; above that the snapshot contains the first 200 plus a counter (paging / search later). Rooms: up to 100 open rooms (newest first) and 100 running games (longest running first) listed.
 - Rate limits: `createRoom` at most 5 per minute per connection, `setProfile` 10 per minute, `enterLobby` 10 per minute. Rooms per IP stay limited as in [Security and abuse](#security-and-abuse) (e.g. 3), so several guest tabs cannot fill the list.
 - Names are filtered: length 3–16, letters / digits / `_ - .` and spaces, control characters and invisible Unicode removed; a small block list for obvious insults (configurable, German and English). Reporting / moderation is a later topic, together with chat.
 
