@@ -13,6 +13,13 @@ import java.nio.charset.StandardCharsets;
  * else is a static file of the web build.
  */
 final class HttpConnection {
+    /**
+     * An idle keep-alive connection is closed after this long. Browsers simply
+     * open a new one; without it, connections of reloaded or frozen Safari tabs
+     * (half-open after the iPhone slept) held their thread forever.
+     */
+    static final int IDLE_TIMEOUT_MS = 15000;
+
     private final Socket socket;
     private final StaticFiles files;
     private final WebHost host;
@@ -30,6 +37,7 @@ final class HttpConnection {
         boolean websocket = false;
         try {
             socket.setTcpNoDelay(true);
+            socket.setSoTimeout(IDLE_TIMEOUT_MS);
             BufferedReader reader = new BufferedReader(
                     new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII), 8 * 1024);
             while (!socket.isClosed()) {
@@ -50,6 +58,7 @@ final class HttpConnection {
                         writeSimple(403, "Forbidden", "");
                         return;
                     }
+                    socket.setSoTimeout(0); // the WsPeer sets its own read timeout
                     websocket = host.upgrade(socket, request);
                     return; // from here the socket belongs to the WsPeer
                 }
@@ -58,7 +67,7 @@ final class HttpConnection {
                 if (!request.keepAlive()) return;
             }
         } catch (IOException ignored) {
-            // connection dropped or malformed request
+            // connection dropped, idle timeout or malformed request
         } finally {
             if (!websocket) {
                 try {

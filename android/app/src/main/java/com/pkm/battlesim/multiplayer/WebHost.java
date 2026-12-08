@@ -9,8 +9,10 @@ import java.security.SecureRandom;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The web server for browser guests (docs/local-webserver-concept.md, 4.4):
@@ -25,32 +27,47 @@ final class WebHost {
     private static final int MAX_WS_PEERS = 16;
     /** Next-free-port tries, when the preferred one (8642) is taken. */
     private static final int PORT_TRIES = 50;
-    private static final int THREADS = 8;
+    /**
+     * Open HTTP connections at most. Each keep-alive connection holds one
+     * thread while it waits for the next request; Safari keeps several of them
+     * open per page (plus the media loader's own), so a small fixed pool ran
+     * full and the WebSocket upgrade queued behind idle connections until the
+     * guest's connect timed out — the page loaded, but joining failed.
+     */
+    static final int MAX_CONNECTIONS = 64;
 
     private final LanEvents events;
     private final StaticFiles files;
     private final Map<String, WsPeer> peers = new ConcurrentHashMap<>();
     private final AtomicInteger nextId = new AtomicInteger();
-    private final ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+    /** One thread per open connection (idle ones end after {@link HttpConnection#IDLE_TIMEOUT_MS}). */
+    private final ExecutorService pool = new ThreadPoolExecutor(0, MAX_CONNECTIONS, 30, TimeUnit.SECONDS,
+            new SynchronousQueue<>());
+    private final AtomicInteger openConnections = new AtomicInteger();
     private final ServerSocket server;
-    /** Access token; the /ws upgrade refuses anything else (128 bit, per start). */
+    /** Access token; the /ws upgrade refuses anything else (128 bit, stored once per installation). */
     private final String token;
     private volatile String sessionJson;
 
-    private WebHost(ServerSocket server, AssetManagerHolder assets, LanEvents events) {
+    private WebHost(ServerSocket server, String token, AssetManagerHolder assets, LanEvents events) {
         this.server = server;
-        this.token = newToken();
+        this.token = token;
         this.events = events;
         this.files = new StaticFiles(assets.get());
     }
 
     /** Opens on the preferred port, else the next free one; resolves once listening. */
     static WebHost open(int preferredPort, AssetManagerHolder assets, LanEvents events) throws IOException {
+        return open(preferredPort, newToken(), assets, events);
+    }
+
+    /** As above, with the installation's persistent token (see {@link LocalMultiplayerPlugin}). */
+    static WebHost open(int preferredPort, String token, AssetManagerHolder assets, LanEvents events) throws IOException {
         IOException last = null;
         for (int i = 0; i < PORT_TRIES; i++) {
             int port = preferredPort + i;
             try {
-                WebHost host = new WebHost(new ServerSocket(port), assets, events);
+                WebHost host = new WebHost(new ServerSocket(port), token, assets, events);
                 host.start();
                 return host;
             } catch (IOException e) {
@@ -89,6 +106,15 @@ final class WebHost {
         if (p != null) p.send(data);
     }
 
+    /**
+     * Closes every WS guest (they surface as `peer … lost`) but keeps serving:
+     * the host left its session, the server stays open for the next one.
+     */
+    void dropPeers() {
+        for (WsPeer p : peers.values()) p.close();
+        peers.clear();
+    }
+
     /** Closes every WS guest (they surface as `peer … lost`) and the HTTP port. */
     void close() {
         try {
@@ -105,7 +131,23 @@ final class WebHost {
         while (!server.isClosed()) {
             try {
                 Socket socket = server.accept();
-                pool.execute(() -> new HttpConnection(socket, files, this).serve());
+                if (openConnections.incrementAndGet() > MAX_CONNECTIONS) {
+                    openConnections.decrementAndGet();
+                    closeQuietly(socket);
+                    continue;
+                }
+                try {
+                    pool.execute(() -> {
+                        try {
+                            new HttpConnection(socket, files, this).serve();
+                        } finally {
+                            openConnections.decrementAndGet();
+                        }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException e) {
+                    openConnections.decrementAndGet();
+                    closeQuietly(socket);
+                }
             } catch (IOException e) {
                 if (server.isClosed()) return;
             }
@@ -152,6 +194,14 @@ final class WebHost {
         out.flush();
     }
 
+    private static void closeQuietly(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+            // already gone
+        }
+    }
+
     private void writeForbidden(Socket socket) {
         try {
             OutputStream out = socket.getOutputStream();
@@ -163,7 +213,8 @@ final class WebHost {
         }
     }
 
-    private static String newToken() {
+    /** A fresh 128-bit token as 32 hex digits. */
+    static String newToken() {
         SecureRandom random = new SecureRandom();
         byte[] bytes = new byte[16];
         random.nextBytes(bytes);

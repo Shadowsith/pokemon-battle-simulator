@@ -151,4 +151,67 @@ public class WebHostTest {
             web.close();
         }
     }
+
+    /**
+     * Safari keeps several keep-alive connections open per page (the media
+     * loader opens its own on top). Each one waits in its own thread, so the
+     * WebSocket upgrade must still be answered while many of them sit idle —
+     * regression for the fixed pool of 8 threads, where the upgrade queued
+     * behind idle connections and the guest's join timed out.
+     */
+    @Test
+    public void wsUpgrade_isAnsweredWhileManyKeepAliveConnectionsIdle() throws Exception {
+        Events events = new Events();
+        WebHost web = WebHost.open(0, () -> null, events);
+        List<Socket> idle = new ArrayList<>();
+        try {
+            for (int i = 0; i < 12; i++) {
+                Socket keepAlive = new Socket("127.0.0.1", web.port());
+                keepAlive.getOutputStream().write("GET /api/session HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"
+                        .getBytes(StandardCharsets.US_ASCII));
+                keepAlive.getOutputStream().flush();
+                idle.add(keepAlive);
+            }
+            Thread.sleep(200); // let every connection reach its idle wait
+
+            Socket socket = new Socket("127.0.0.1", web.port());
+            socket.setSoTimeout(3000);
+            String ok = get(socket, "/ws?k=" + web.token(), "http://127.0.0.1:" + web.port());
+            assertTrue(ok.startsWith("HTTP/1.1 101"));
+            socket.close();
+        } finally {
+            for (Socket s : idle) s.close();
+            web.close();
+        }
+    }
+
+    /** Leaving a session drops the WS guests, but the server keeps serving. */
+    @Test
+    public void dropPeers_closesWsGuestsButKeepsServing() throws Exception {
+        Events events = new Events();
+        WebHost web = WebHost.open(0, () -> null, events);
+        try {
+            Socket ws = new Socket("127.0.0.1", web.port());
+            assertTrue(get(ws, "/ws?k=" + web.token(), null).startsWith("HTTP/1.1 101"));
+            web.dropPeers();
+            assertTrue(events.peers.contains("w1:false"));
+            ws.close();
+
+            Socket after = new Socket("127.0.0.1", web.port());
+            assertTrue(get(after, "/api/session", null).startsWith("HTTP/1.1 204"));
+            after.close();
+        } finally {
+            web.close();
+        }
+    }
+
+    @Test
+    public void open_usesTheGivenPersistentToken() throws Exception {
+        WebHost web = WebHost.open(0, "0123456789abcdef0123456789abcdef", () -> null, new Events());
+        try {
+            assertEquals("0123456789abcdef0123456789abcdef", web.token());
+        } finally {
+            web.close();
+        }
+    }
 }

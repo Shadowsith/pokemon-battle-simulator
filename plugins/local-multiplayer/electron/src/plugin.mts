@@ -1,6 +1,5 @@
 import type { ElectronPluginContext } from '@capawesome/capacitor-electron/plugin';
 import Bonjour from 'bonjour-service';
-import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { connect, isIPv4 } from 'node:net';
@@ -8,6 +7,7 @@ import { LanHost } from './lan-host.mjs';
 import { LanEvents, LanPeer } from './lan-peer.mjs';
 import { lanAddresses } from './web-addresses.mjs';
 import { WebHost } from './web-host.mjs';
+import { persistentWebToken } from './web-token.mjs';
 
 /**
  * Electron back end of the `LocalMultiplayer` plugin, the same API as the
@@ -36,6 +36,16 @@ function defaultWebRoot(): string | null {
     const electron = requireModule('electron') as { app?: { getAppPath?: () => string } };
     const appPath = typeof electron?.app?.getAppPath === 'function' ? electron.app.getAppPath() : null;
     return appPath ? join(appPath, 'app') : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The app's user data directory (the persistent web token lives there); null outside Electron. */
+function userDataDir(): string | null {
+  try {
+    const electron = requireModule('electron') as { app?: { getPath?: (name: string) => string } };
+    return typeof electron?.app?.getPath === 'function' ? electron.app.getPath('userData') : null;
   } catch {
     return null;
   }
@@ -140,7 +150,8 @@ class LocalMultiplayerImpl implements LanEvents {
     if (this.web) return { port: this.web.port, token: this.webToken, addresses: lanAddresses() };
     const webRoot = this.context.services?.bundles?.getActiveBundlePath?.() ?? defaultWebRoot();
     if (!webRoot) throw new Error('Webserver konnte nicht gestartet werden: Web-Verzeichnis nicht gefunden.');
-    const token = randomBytes(16).toString('hex');
+    // Same token on every start of this installation (created once, concept 7).
+    const token = persistentWebToken(userDataDir());
     let web: WebHost;
     try {
       web = await WebHost.open({

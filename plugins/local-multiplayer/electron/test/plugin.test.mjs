@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { WebSocket } from 'ws';
 import { LocalMultiplayer } from '../dist/plugin.mjs';
+import { persistentWebToken } from '../dist/web-token.mjs';
 
 /** A plugin instance with a recording stand-in for the Capacitor context. */
 function create(webRoot = null) {
@@ -269,4 +270,16 @@ after(async () => {
   await host.plugin.close();
   await tcpGuest.plugin.close();
   await webHost.plugin.close();
+});
+
+test('web token: created once per installation, then read back unchanged', () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'pbsim-token-')), 'userData');
+  const first = persistentWebToken(dir);
+  assert.match(first, /^[0-9a-f]{32}$/);
+  assert.equal(persistentWebToken(dir), first, 'a restart keeps the token');
+  writeFileSync(join(dir, 'web-server-token'), 'kaputt');
+  const repaired = persistentWebToken(dir);
+  assert.match(repaired, /^[0-9a-f]{32}$/);
+  assert.notEqual(repaired, 'kaputt');
+  assert.equal(persistentWebToken(dir), repaired);
 });

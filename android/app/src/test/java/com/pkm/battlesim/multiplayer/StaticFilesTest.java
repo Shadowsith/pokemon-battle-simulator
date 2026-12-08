@@ -43,4 +43,28 @@ public class StaticFilesTest {
         // The JS side (web-host.ts) queries meta[name="pbsim-web-host"].
         assertTrue(StaticFiles.META_TAG.contains("pbsim-web-host"));
     }
+
+    /** A range of an in-memory body (html, js, json) sends only those bytes. */
+    @Test
+    public void response_slicesInMemoryBodiesToTheRange() throws Exception {
+        java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+        byte[] body = "0123456789".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        new StaticFiles.Response(raw).status(200, "OK").range("bytes=2-4", body.length).body(body).send();
+        String answer = raw.toString("US-ASCII");
+        assertTrue(answer.startsWith("HTTP/1.1 206"));
+        assertTrue(answer.contains("Content-Range: bytes 2-4/10\r\n"));
+        assertTrue(answer.contains("Content-Length: 3\r\n"));
+        assertTrue(answer.endsWith("\r\n\r\n234"));
+    }
+
+    /** HEAD keeps the real Content-Length but sends no body. */
+    @Test
+    public void response_headKeepsTheLengthWithoutABody() throws Exception {
+        java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+        byte[] body = "0123456789".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        new StaticFiles.Response(raw).status(200, "OK").range(null, body.length).body(body).headIf(true).send();
+        String answer = raw.toString("US-ASCII");
+        assertTrue(answer.contains("Content-Length: 10\r\n"));
+        assertTrue(answer.endsWith("\r\n\r\n"));
+    }
 }

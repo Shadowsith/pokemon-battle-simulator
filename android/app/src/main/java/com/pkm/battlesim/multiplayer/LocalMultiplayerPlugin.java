@@ -42,6 +42,12 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
     private static final int CONNECT_TIMEOUT_MS = 5000;
     /** The fixed web server port (concept 4.5); the next free one is a fallback. */
     private static final int WEB_SERVER_PORT = 8642;
+    /**
+     * The token file in the app's no-backup directory: removed with the app,
+     * kept across restarts and updates, and (unlike SharedPreferences under
+     * allowBackup) never restored onto a reinstall from a cloud backup.
+     */
+    private static final String WEB_TOKEN_FILE = "web-server-token";
 
     private final ExecutorService io = Executors.newCachedThreadPool();
     private LanHost host;
@@ -154,9 +160,16 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
         call.resolve();
     }
 
+    /**
+     * Ends hosting, discovery and the guest connection. The web server stays
+     * open (leaving a match must not cost the browser guests their page and
+     * link); only its WS guests are dropped, since their session is gone. It
+     * stops with "Webserver schließen", when the app goes to the background /
+     * the device sleeps ({@link #handleOnStop}) or when the app closes.
+     */
     @PluginMethod
     public void close(PluginCall call) {
-        shutdown();
+        closeSessions();
         call.resolve();
     }
 
@@ -172,7 +185,7 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
         io.execute(() -> {
             try {
                 WebHost server = WebHost.open(preferred != null ? preferred : WEB_SERVER_PORT,
-                        () -> assets(), this);
+                        webToken(), () -> assets(), this);
                 server.setSession(webSessionJson);
                 webServer = server;
                 keepScreenOn(true);
@@ -207,6 +220,17 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
         call.resolve();
     }
 
+    /**
+     * The app left the foreground (home button, app switch, screen off / sleep):
+     * stop the web server, the host can't keep its guests alive in the
+     * background anyway. The token is persistent, so reopening it later
+     * brings back the same link and QR code.
+     */
+    @Override
+    protected void handleOnStop() {
+        stopWebServerQuietly();
+    }
+
     @Override
     protected void handleOnDestroy() {
         shutdown();
@@ -230,11 +254,17 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
     }
 
     private synchronized void shutdown() {
+        closeSessions();
+        stopWebServerQuietly();
+    }
+
+    /** Everything of the current session; the web server keeps running (WS guests dropped). */
+    private synchronized void closeSessions() {
         if (discovery != null) discovery.stop();
         stopHosting();
         if (client != null) client.close();
         client = null;
-        stopWebServerQuietly();
+        if (webServer != null) webServer.dropPeers();
         if (multicastLock != null && multicastLock.isHeld()) multicastLock.release();
     }
 
@@ -293,6 +323,16 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
                 getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             }
         });
+    }
+
+    /**
+     * The web server's access token, the same on every start of this
+     * installation: created the first time the server opens and kept in the
+     * app's private no-backup storage until the app is uninstalled (or its
+     * data cleared). A saved link or QR code on a guest device keeps working.
+     */
+    private String webToken() {
+        return WebToken.loadOrCreate(new java.io.File(getContext().getNoBackupFilesDir(), WEB_TOKEN_FILE));
     }
 
     private AssetManager assets() {

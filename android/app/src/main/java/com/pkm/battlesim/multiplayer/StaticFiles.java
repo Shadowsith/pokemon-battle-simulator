@@ -79,7 +79,7 @@ final class StaticFiles {
                 .header("Cache-Control", cacheControl(rel))
                 .header("Accept-Ranges", "bytes")
                 .range(rangeHeader, all.length)
-                .body(headOnly ? new byte[0] : all)
+                .body(all) // HEAD: headIf skips the write, Content-Length stays right
                 .headIf(headOnly)
                 .send();
         return true;
@@ -105,7 +105,7 @@ final class StaticFiles {
                 .header("Cache-Control", "no-cache")
                 .header("Accept-Ranges", "bytes")
                 .range(rangeHeader, body.length)
-                .body(headOnly ? new byte[0] : body)
+                .body(body)
                 .headIf(headOnly)
                 .send();
     }
@@ -301,8 +301,9 @@ final class StaticFiles {
         void send() throws IOException {
             long length;
             if (inline != null) {
-                length = inline.length;
-            } else if (source != null) {
+                length = rangeStart != null ? rangeEnd - rangeStart + 1 : inline.length;
+            } else if (source != null || (headOnly && total != null)) {
+                // HEAD of a streamed asset: no source, but the length is known.
                 length = rangeStart != null ? rangeEnd - rangeStart + 1 : total;
             } else {
                 length = 0;
@@ -323,7 +324,10 @@ final class StaticFiles {
                 return;
             }
             if (inline != null && inline.length > 0) {
-                out.write(inline);
+                // A range of an in-memory body: only the requested bytes (the
+                // Content-Length above already counts just them).
+                if (rangeStart != null) out.write(inline, rangeStart.intValue(), (int) (rangeEnd - rangeStart + 1));
+                else out.write(inline);
             } else if (source != null) {
                 long start = rangeStart != null ? rangeStart : 0;
                 long end = rangeStart != null ? rangeEnd : total - 1;

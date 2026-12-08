@@ -30,6 +30,14 @@ final class WsPeer {
     private static final int OP_PING = 0x9;
     private static final int OP_PONG = 0xA;
     private static final int READ_BUFFER = 64 * 1024;
+    /**
+     * Silence on the socket for this long sends a ping; a second silent
+     * period closes the guest. A Safari tab frozen in the background leaves a
+     * half-open socket behind, which otherwise kept its slot (of
+     * {@code MAX_WS_PEERS}) forever — after enough reconnects every new
+     * upgrade was refused.
+     */
+    static final int IDLE_PING_MS = 30000;
 
     private final String id;
     private final Socket socket;
@@ -37,6 +45,8 @@ final class WsPeer {
     private final Runnable onClosed;
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private volatile boolean closed;
+    /** A ping went out after a silent period and nothing has arrived since. */
+    private boolean awaitingPong;
 
     WsPeer(String id, Socket socket, LanEvents events, Runnable onClosed) {
         this.id = id;
@@ -94,6 +104,11 @@ final class WsPeer {
     }
 
     void start() {
+        try {
+            socket.setSoTimeout(IDLE_PING_MS);
+        } catch (IOException ignored) {
+            // the reader notices a dead socket
+        }
         Thread reader = new Thread(this::readLoop, "pbsim-ws-" + id);
         reader.setDaemon(true);
         reader.start();
@@ -136,6 +151,14 @@ final class WsPeer {
             byte[] fragmentBuffer = null;
             while (!closed) {
                 Frame frame = readFrame(in);
+                if (frame == null) {
+                    // Silent period: ping once, close on the second one.
+                    if (awaitingPong) return;
+                    awaitingPong = true;
+                    writeFrame(OP_PING, new byte[0]);
+                    continue;
+                }
+                awaitingPong = false;
                 int opcode = frame.opcode;
                 if (opcode == OP_CONT && fragmentedOpcode < 0) throw new IOException("unexpected continuation");
                 if (opcode != OP_CONT && opcode != OP_PING && opcode != OP_PONG && opcode != OP_CLOSE) {
@@ -188,9 +211,18 @@ final class WsPeer {
         }
     }
 
-    /** Reads one complete frame; guests always mask their frames (RFC 6455, 5.3). */
+    /**
+     * Reads one complete frame; guests always mask their frames (RFC 6455, 5.3).
+     * Null when the read timeout passed before a frame began (a timeout in
+     * the middle of a frame throws: the stream position is lost then).
+     */
     private Frame readFrame(InputStream in) throws IOException {
-        int b0 = in.read();
+        int b0;
+        try {
+            b0 = in.read();
+        } catch (java.net.SocketTimeoutException e) {
+            return null;
+        }
         if (b0 < 0) throw new EOFException();
         int b1 = in.read();
         if (b1 < 0) throw new EOFException();

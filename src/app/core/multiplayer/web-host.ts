@@ -22,9 +22,24 @@ export class WebHostContext {
   static detect(): void {
     if (typeof document === 'undefined' || !document.querySelector(`meta[name="${META_NAME}"]`)) return;
     const token = new URLSearchParams(location.search).get('k') ?? '';
-    if (token) sessionStorage.setItem(TOKEN_KEY, token);
-    this.token = token || sessionStorage.getItem(TOKEN_KEY) || '';
+    this.token = token || WebHostContext.storedToken();
+    if (token) {
+      try {
+        sessionStorage.setItem(TOKEN_KEY, token);
+      } catch {
+        // Storage unavailable (older Safari in private mode throws): the token
+        // still lives in memory, only a reload loses it.
+      }
+    }
     this.active = true;
+  }
+
+  private static storedToken(): string {
+    try {
+      return sessionStorage.getItem(TOKEN_KEY) || '';
+    } catch {
+      return '';
+    }
   }
 }
 
