@@ -1,8 +1,13 @@
 import type { ElectronPluginContext } from '@capawesome/capacitor-electron/plugin';
 import Bonjour from 'bonjour-service';
+import { randomBytes } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { connect, isIPv4 } from 'node:net';
 import { LanHost } from './lan-host.mjs';
 import { LanEvents, LanPeer } from './lan-peer.mjs';
+import { lanAddresses } from './web-addresses.mjs';
+import { WebHost } from './web-host.mjs';
 
 /**
  * Electron back end of the `LocalMultiplayer` plugin, the same API as the
@@ -12,12 +17,29 @@ import { LanEvents, LanPeer } from './lan-peer.mjs';
  * per guest. Runs in the main process. Bytes cross the bridge as base64;
  * framing and the protocol live in the renderer (lan-transport.ts), so
  * Electron and Android talk to each other unchanged.
- * Events: `data`, `peer`, `serviceFound`, `serviceLost`.
+ * Events: `data`, `peer`, `serviceFound`, `serviceLost`, `webServerState`.
  */
 
 const SERVICE_TYPE = { type: 'pbsim', protocol: 'tcp' } as const;
 const HOST_PEER = 'host';
 const CONNECT_TIMEOUT_MS = 5000;
+/** The fixed web server port (concept 4.5); the next free one is a fallback. */
+const WEB_SERVER_PORT = 8642;
+
+const requireModule = createRequire(import.meta.url);
+
+/** The web root the app's own window loads from (concept 4.3): the active dev bundle, else the packaged `app/` directory. */
+function defaultWebRoot(): string | null {
+  // In an Electron main process; in plain Node (tests) this yields the binary
+  // path or throws, and the caller reports the missing web root.
+  try {
+    const electron = requireModule('electron') as { app?: { getAppPath?: () => string } };
+    const appPath = typeof electron?.app?.getAppPath === 'function' ? electron.app.getAppPath() : null;
+    return appPath ? join(appPath, 'app') : null;
+  } catch {
+    return null;
+  }
+}
 
 class LocalMultiplayerImpl implements LanEvents {
   private bonjour: Bonjour | null = null;
@@ -25,6 +47,10 @@ class LocalMultiplayerImpl implements LanEvents {
   private advertised: Bonjour.Service | null = null;
   private browser: Bonjour.Browser | null = null;
   private client: LanPeer | null = null;
+  private web: WebHost | null = null;
+  private webToken = '';
+  /** The session `/api/session` reports (kept for a server opened later). */
+  private webSessionTxt: Record<string, string> | null = null;
 
   constructor(private readonly context: ElectronPluginContext) {}
 
@@ -92,7 +118,9 @@ class LocalMultiplayerImpl implements LanEvents {
     const { peer, data } = opts;
     if (!peer || data === undefined) throw new Error('peer / data fehlen');
     const bytes = Buffer.from(data, 'base64');
+    if (peer === 'all') this.web?.send('all', bytes);
     if (this.client && (peer === HOST_PEER || peer === 'all')) this.client.send(bytes);
+    else if (peer.startsWith('w')) this.web?.send(peer, bytes);
     else this.host?.send(peer, bytes);
   }
 
@@ -101,8 +129,55 @@ class LocalMultiplayerImpl implements LanEvents {
     await this.stopHosting();
     this.client?.close();
     this.client = null;
+    this.stopWebServerQuietly();
     this.bonjour?.destroy();
     this.bonjour = null;
+  }
+
+  // --- web server for browser guests (concept 4.1) --------------------------
+
+  async startWebServer(opts: { port?: number }): Promise<{ port: number; token: string; addresses: ReturnType<typeof lanAddresses> }> {
+    if (this.web) return { port: this.web.port, token: this.webToken, addresses: lanAddresses() };
+    const webRoot = this.context.services?.bundles?.getActiveBundlePath?.() ?? defaultWebRoot();
+    if (!webRoot) throw new Error('Webserver konnte nicht gestartet werden: Web-Verzeichnis nicht gefunden.');
+    const token = randomBytes(16).toString('hex');
+    let web: WebHost;
+    try {
+      web = await WebHost.open({
+        preferredPort: opts?.port ?? WEB_SERVER_PORT,
+        webRoot,
+        token,
+        events: this,
+      });
+    } catch (e) {
+      throw new Error(`Webserver konnte nicht gestartet werden: ${(e as Error).message}`);
+    }
+    this.web = web;
+    this.webToken = token;
+    web.setSession(this.webSessionTxt);
+    this.context.notifyListeners('webServerState', { state: 'running' });
+    return { port: web.port, token, addresses: lanAddresses() };
+  }
+
+  async stopWebServer(): Promise<void> {
+    this.stopWebServerQuietly();
+  }
+
+  async webServerAddresses(): Promise<{ addresses: ReturnType<typeof lanAddresses> }> {
+    return { addresses: lanAddresses() };
+  }
+
+  async setWebSession(opts: { txt?: Record<string, string> | null }): Promise<void> {
+    this.webSessionTxt = opts?.txt ?? null;
+    this.web?.setSession(this.webSessionTxt);
+  }
+
+  private stopWebServerQuietly(): void {
+    const web = this.web;
+    this.web = null;
+    if (!web) return;
+    web.close(); // every WS guest surfaces as `peer … lost`
+    this.context.notifyListeners('webServerState', { state: 'stopped' });
   }
 
   onData(peer: string, chunk: Buffer): void {
@@ -156,7 +231,18 @@ function pickAddress(service: Bonjour.Service): string | null {
 // Discovery contract of @capawesome/capacitor-electron: registration name and bridged methods.
 (LocalMultiplayerImpl as unknown as Record<string, unknown>)['__capacitorElectronPlugin'] = {
   name: 'LocalMultiplayer',
-  methods: ['advertise', 'startDiscovery', 'stopDiscovery', 'connect', 'send', 'close'],
+  methods: [
+    'advertise',
+    'startDiscovery',
+    'stopDiscovery',
+    'connect',
+    'send',
+    'close',
+    'startWebServer',
+    'stopWebServer',
+    'webServerAddresses',
+    'setWebSession',
+  ],
 };
 
 export { LocalMultiplayerImpl as LocalMultiplayer };

@@ -101,6 +101,24 @@ class FakePlugin {
 
   async openSettings(): Promise<void> {}
 
+  // --- web server (only the Electron plugin implements these so far) --------
+
+  readonly webSessionCalls: (Record<string, string> | null)[] = [];
+
+  async startWebServer(opts: { port?: number }): Promise<{ port: number; token: string; addresses: never[] }> {
+    return { port: opts?.port ?? 8642, token: 'token-1234', addresses: [] };
+  }
+
+  async stopWebServer(): Promise<void> {}
+
+  async webServerAddresses(): Promise<{ addresses: never[] }> {
+    return { addresses: [] };
+  }
+
+  async setWebSession(opts: { txt: Record<string, string> | null }): Promise<void> {
+    this.webSessionCalls.push(opts.txt);
+  }
+
   /** The service as a browser of the given style reports it. */
   private serviceEvent(style: 'address' | 'ios') {
     const name = this.service!.serviceName;
@@ -220,6 +238,34 @@ describe('LanTransport', () => {
     plugin.emit('discoveryState', { state: 'failed', reason: 'x' });
     plugin.emit('discoveryState', { state: 'ready' });
     expect(seen).toEqual(['unknown', 'denied', 'granted']);
+    await transport.close();
+  });
+
+  it('advertise and close tell the web server which session to report to browsers', async () => {
+    const plugin = new FakePlugin(new FakeLan());
+    const transport = new LanTransport(plugin as unknown as LocalMultiplayerPlugin);
+    const info: SessionInfo = {
+      sessionId: 'sess-web',
+      transport: 'lan',
+      hostName: 'Rot',
+      mode: 'coop',
+      format: 'doubles',
+      maxSeats: 2,
+      advertisedAt: 1
+    };
+    await transport.advertise(info);
+    expect(plugin.webSessionCalls).toEqual([sessionToTxt(info)]);
+    await transport.close();
+    expect(plugin.webSessionCalls[1]).toBeNull();
+  });
+
+  it('passes the web server calls through to the plugin', async () => {
+    const plugin = new FakePlugin(new FakeLan());
+    const transport = new LanTransport(plugin as unknown as LocalMultiplayerPlugin);
+    const info = await transport.startWebServer(1234);
+    expect(info).toEqual({ port: 1234, token: 'token-1234', addresses: [] });
+    await expectAsync(transport.stopWebServer()).toBeResolved();
+    await expectAsync(transport.refreshWebServerAddresses()).toBeResolvedTo([]);
     await transport.close();
   });
 });

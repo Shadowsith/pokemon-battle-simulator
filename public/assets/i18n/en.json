@@ -552,6 +552,21 @@
       "note": "Both players pick their Pokémon in the lobby, then you play against each other – the NPC lanes follow the chosen strength.",
       "start": "Start round",
       "waiting": "Connection lost – waiting …"
+    },
+    "webServer": {
+      "title": "Open for Safari / browsers",
+      "open": "Open web server",
+      "close": "Close web server",
+      "help": "Connect to this device's Wi-Fi or hotspot and scan the code with the camera.",
+      "noAddress": "No Wi-Fi or hotspot found.",
+      "refresh": "Refresh address",
+      "address": "Address",
+      "guests": "{{count}} browser guests connected",
+      "waitingSession": "Waiting for the host's session …",
+      "guestNote": "Opened via the host's QR code. Enter a nickname and join the session.",
+      "nickname": "Nickname",
+      "nicknameInvalid": "Please enter a valid nickname (3–16 characters).",
+      "showQr": "Show QR code"
     }
   },
   "transfer": {

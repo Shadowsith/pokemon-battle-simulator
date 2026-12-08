@@ -552,6 +552,21 @@
       "note": "Beide Spieler wählen in der Lobby ihr Pokémon, dann spielt ihr gegeneinander – die NPC-Bahnen gehören der gewählten Stärke.",
       "start": "Runde starten",
       "waiting": "Verbindung verloren – warte …"
+    },
+    "webServer": {
+      "title": "Für Safari / Browser öffnen",
+      "open": "Webserver öffnen",
+      "close": "Webserver schließen",
+      "help": "Mit dem WLAN oder Hotspot dieses Geräts verbinden und den Code mit der Kamera scannen.",
+      "noAddress": "Kein WLAN oder Hotspot gefunden.",
+      "refresh": "Adresse aktualisieren",
+      "address": "Adresse",
+      "guests": "{{count}} Browser-Gäste verbunden",
+      "waitingSession": "Warte auf die Session des Hosts …",
+      "guestNote": "Über den QR-Code des Hosts geöffnet. Gib einen Nickname ein und tritt der Session bei.",
+      "nickname": "Nickname",
+      "nicknameInvalid": "Bitte einen gültigen Nickname eingeben. (3–16 Zeichen)",
+      "showQr": "QR-Code zeigen"
     }
   },
   "transfer": {

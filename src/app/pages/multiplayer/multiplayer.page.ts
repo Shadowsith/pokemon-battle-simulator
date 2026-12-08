@@ -1,6 +1,13 @@
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { IonButton, IonContent, IonSelect, IonSelectOption, NavController } from '@ionic/angular/standalone';
+import {
+  IonButton,
+  IonContent,
+  IonInput,
+  IonSelect,
+  IonSelectOption,
+  NavController,
+} from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import { BattleFormat } from '../../core/battle/battle-format';
 import { CoopChallenge, CoopRunChoice } from '../../core/battle/engine/events';
@@ -23,8 +30,10 @@ import { TeamService } from '../../core/services/team.service';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
 import { TournamentHubComponent } from './tournament-hub/tournament-hub.component';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
+import { WebServerCardComponent } from './web-server-card.component';
 import { SessionService } from '../../core/multiplayer/session.service';
 import { SessionInfo } from '../../core/multiplayer/transport';
+import { WebHostContext, isValidNickname, loadNickname } from '../../core/multiplayer/web-host';
 import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 /**
@@ -40,9 +49,11 @@ import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.
     TrainerImageDirective,
     IonContent,
     IonButton,
+    IonInput,
     IonSelect,
     IonSelectOption,
     ItemIconComponent,
+    WebServerCardComponent,
     TranslatePipe,
     OpponentRulesComponent,
     TournamentHubComponent,
@@ -84,6 +95,16 @@ export class MultiplayerPage implements OnInit {
   readonly turnTimer = signal(false);
   readonly busy = signal(false);
 
+  /** Web guest mode (concept 5.2): served by a host, joins only. */
+  readonly isWebGuest = WebHostContext.active;
+  /** Mandatory for web guests (concept 5.4); prefilled from the last visit. */
+  readonly nickname = signal(loadNickname());
+  readonly nicknameValid = computed(() => isValidNickname(this.nickname()));
+  /** Host: the QR code can be shown again in the lobby for latecomers (concept 8). */
+  readonly showQr = signal(false);
+  /** "Webserver öffnen" exists on Electron (Android gets its host in phase 2). */
+  readonly webServerAvailable = SessionService.webServerAvailable();
+
   constructor() {
     effect(() => {
       if (this.session.phase() === 'battle' && this.session.hasPendingBattle()) {
@@ -92,7 +113,8 @@ export class MultiplayerPage implements OnInit {
       // A minigame round: both devices open the play page, which takes the round from the session.
       if (this.session.phase() === 'minigame' && this.session.hasPendingMinigame()) {
         const start = this.session.minigameStart();
-        if (start) void this.router.navigate(['/minigames', start.game], { queryParams: { mp: 1 } });
+        if (start)
+          void this.router.navigate(['/minigames', start.game], { queryParams: { mp: 1 } });
       }
     });
     // Minigame lobby: send this seat's species pick once (the default from the last round).
@@ -126,7 +148,7 @@ export class MultiplayerPage implements OnInit {
         this.turnTimer() ? 60 : undefined,
         run,
         tournament,
-        { game: this.mgGame(), difficulty: this.mgDifficulty() },
+        { game: this.mgGame(), difficulty: this.mgDifficulty() }
       );
     } catch (e) {
       this.session.setError(e instanceof Error ? e.message : String(e));
@@ -139,10 +161,15 @@ export class MultiplayerPage implements OnInit {
     this.busy.set(true);
     this.mgSpecies.set(null);
     try {
+      if (this.isWebGuest) this.session.setWebNickname(this.nickname());
       await this.session.join(info);
     } finally {
       this.busy.set(false);
     }
+  }
+
+  setNickname(ev: Event): void {
+    this.nickname.set((ev as CustomEvent<{ value?: string }>).detail.value ?? '');
   }
 
   setFormat(ev: Event): void {
@@ -152,7 +179,13 @@ export class MultiplayerPage implements OnInit {
 
   setMode(ev: Event): void {
     const value = (ev as CustomEvent<{ value: string }>).detail.value;
-    if (value === 'pvp-1v1' || value === 'coop' || value === 'coop-run' || value === 'tournament' || value === 'minigame') {
+    if (
+      value === 'pvp-1v1' ||
+      value === 'coop' ||
+      value === 'coop-run' ||
+      value === 'tournament' ||
+      value === 'minigame'
+    ) {
       this.mode.set(value);
       // Tournaments with more than two players get the turn timer by default.
       if (value === 'tournament' && this.tournamentConfig().size > 2) this.turnTimer.set(true);
@@ -189,7 +222,8 @@ export class MultiplayerPage implements OnInit {
     const value = (ev as CustomEvent<{ value: string }>).detail.value;
     if (value !== 'elite-four' && value !== 'gyms' && value !== 'masters-eight') return;
     this.challenge.set(value);
-    if (!this.regions().some((r) => r.id === this.regionId())) this.regionId.set(this.regions()[0]?.id ?? 'kanto');
+    if (!this.regions().some((r) => r.id === this.regionId()))
+      this.regionId.set(this.regions()[0]?.id ?? 'kanto');
   }
 
   setRegion(ev: Event): void {
@@ -200,7 +234,9 @@ export class MultiplayerPage implements OnInit {
   /** Lobby line of a coop run: challenge and region. */
   runLabel(run: CoopRunChoice): string {
     const region = coopRunRegions(run.challenge).find((r) => r.id === run.regionId);
-    return `${this.lang.t(`multiplayer.challenge.${run.challenge}`)} · ${region?.label ?? run.regionId}`;
+    return `${this.lang.t(`multiplayer.challenge.${run.challenge}`)} · ${
+      region?.label ?? run.regionId
+    }`;
   }
 
   setTournamentRules(rules: RandomOpponentRules): void {
@@ -209,9 +245,12 @@ export class MultiplayerPage implements OnInit {
 
   /** Lobby line of a tournament: entrants and Pokémon per NPC team. */
   tournamentLabel(c: TournamentConfig): string {
-    return `${this.lang.t('tournament.sizes', { count: c.size })} · ${this.lang.t('multiplayer.tournament.perTeam', {
-      count: c.opponentCount,
-    })}`;
+    return `${this.lang.t('tournament.sizes', { count: c.size })} · ${this.lang.t(
+      'multiplayer.tournament.perTeam',
+      {
+        count: c.opponentCount,
+      }
+    )}`;
   }
 
   toggleReady(): void {
@@ -242,7 +281,7 @@ export class MultiplayerPage implements OnInit {
     this.session.openNetworkSettings().catch((e) => console.warn('[multiplayer] settings', e));
   }
 
-    formatLabel(f: BattleFormat): string {
+  formatLabel(f: BattleFormat): string {
     return this.lang.t(f === 'singles' ? 'format.singlesShort' : 'format.doublesShort');
   }
 }

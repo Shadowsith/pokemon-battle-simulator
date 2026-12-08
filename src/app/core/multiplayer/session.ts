@@ -45,6 +45,7 @@ import { HostBattle } from './host-battle';
 import { matchKey } from './tournament-run';
 import { MultiplayerTransport, PeerEvent, PeerId, SessionInfo } from './transport';
 import { validateTeam } from './team-validation';
+import { isValidNickname } from './web-host';
 import { MgFrame, MgButtonInput, MinigameResult, MinigameStartConfig } from '../minigames/minigame-types';
 import { buildMgStart } from './minigame-start';
 import { assignmentFor, battleIdOf, buildStartConfig } from './start-config';
@@ -448,6 +449,12 @@ export class HostSession extends MultiplayerSession {
 
   private onHello(msg: Extract<ClientMessage, { t: 'hello' }>, from: PeerId): void {
     const reject = (reason: string) => this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'reject', reason });
+    // Browser guests (web server peers, ids "wN") must have chosen a nickname
+    // (docs/local-webserver-concept.md, 5.4); the host does not trust the page.
+    if (from.startsWith('w') && !isValidNickname(msg.name)) {
+      reject('Bitte einen gültigen Nickname eingeben.');
+      return;
+    }
     if (msg.protocol !== PROTOCOL_VERSION || msg.appVersion !== this.opts.appVersion) {
       reject('Bitte alle Apps aktualisieren.');
       return;

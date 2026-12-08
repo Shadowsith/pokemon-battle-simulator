@@ -1,6 +1,6 @@
 # Technisches Konzept: lokaler Webserver für Safari-Gäste („Webserver öffnen“)
 
-**Status:** Konzept, abgestimmt (2026-12-07), noch nicht implementiert · **Host-Plattformen:** Electron, Android · **Gast:** jeder Browser im selben Netz, Zielgruppe iOS Safari · **Verbindung:** LAN bzw. Hotspot des Hosts, HTTP + WebSocket (`http://` / `ws://`) · **Baut auf:** [multiplayer-concept.md](multiplayer-concept.md) (Abschnitt D, Transport), [ios-multiplayer-concept.md](ios-multiplayer-concept.md) (Plugin-Vertrag)
+**Status:** Konzept, abgestimmt (2026-12-07) · **Umsetzung:** Phase 1 implementiert (Electron-Host in `plugins/local-multiplayer/electron/src/web-host.mts` / `static-files.mts` / `web-addresses.mts`, Plugin-Methoden `startWebServer` / `stopWebServer` / `webServerAddresses` / `setWebSession`, `WebHostContext`, `WebSocketTransport`, Freischaltung in `SessionService`, Multiplayer-Seite mit QR-Karte und Pflicht-Nickname). Offen: Phase 2 (Android-Host), Phase 3 (Minispiele-Feinschliff) und Phase 4 (Komfort) wie unten; Nickname-System für native Spieler (5.4 verweist darauf). · **Host-Plattformen:** Electron, Android · **Gast:** jeder Browser im selben Netz, Zielgruppe iOS Safari · **Verbindung:** LAN bzw. Hotspot des Hosts, HTTP + WebSocket (`http://` / `ws://`) · **Baut auf:** [multiplayer-concept.md](multiplayer-concept.md) (Abschnitt D, Transport), [ios-multiplayer-concept.md](ios-multiplayer-concept.md) (Plugin-Vertrag)
 
 ## 1. Ziel und Kontext
 

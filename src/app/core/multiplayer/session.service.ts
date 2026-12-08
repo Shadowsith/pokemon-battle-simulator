@@ -25,7 +25,14 @@ import { TeamService } from '../services/team.service';
 import { BattleLink } from './battle-link';
 import { BackgroundBattle } from './background-battle';
 import { BroadcastChannelTransport } from './broadcast-channel-transport';
-import { LanPermission, LanTransport } from './lan-transport';
+import {
+  LanPermission,
+  LanTransport,
+  WEB_SERVER_PORT
+} from './lan-transport';
+import { WebServerAddress, WebServerInfo } from './local-multiplayer.plugin';
+import { isValidNickname, loadNickname, saveNickname, WebHostContext } from './web-host';
+import { WebSocketTransport } from './websocket-transport';
 import { CoopRun, StartExtras } from './coop-run';
 import { ItemPreset, presetBag } from '../models/item-rules.model';
 import { LobbyMessage } from './protocol';
@@ -79,6 +86,7 @@ const ERROR_KEYS: [RegExp, string, (m: RegExpExecArray) => Record<string, unknow
   [/^Kein Ziel-Session angegeben\.$/, 'multiplayer.error.noTarget', () => ({})],
   [/^Session nicht gefunden/, 'multiplayer.error.sessionNotFound', () => ({})],
   [/^Kein Team empfangen\.$/, 'multiplayer.validation.noTeam', () => ({})],
+  [/^Bitte einen gültigen Nickname eingeben\.$/, 'multiplayer.webServer.nicknameInvalid', () => ({})],
   [/^Das Team braucht mindestens 1 Pokémon\.$/, 'multiplayer.validation.minOne', () => ({})],
   [/^Maximal (\d+) Pokémon pro Team\.$/, 'multiplayer.validation.maxTeam', (m) => ({ max: m[1] })],
   [/^Ein Pokémon im Team ist ungültig\.$/, 'multiplayer.validation.invalidMon', () => ({})],
@@ -193,14 +201,19 @@ export class SessionService implements OnDestroy {
   private transport: MultiplayerTransport | null = null;
   private subs = new Subscription();
 
-  /** The feature exists in native apps and in dev builds (two tabs on ng serve). */
+  /** The feature exists in native apps, in dev builds (two tabs on ng serve), and for web guests. */
   static available(): boolean {
-    return isDevMode() || Capacitor.isNativePlatform();
+    return isDevMode() || Capacitor.isNativePlatform() || WebHostContext.active;
   }
 
   /** Native apps (Android, iOS, Electron) play over the LAN plugin. */
   static usesLan(): boolean {
     return Capacitor.isNativePlatform() || Capacitor.getPlatform() === 'electron';
+  }
+
+  /** "Webserver öffnen": Electron so far (Android gets its host in phase 2). */
+  static webServerAvailable(): boolean {
+    return Capacitor.getPlatform() === 'electron';
   }
 
   /** iOS: open the app's settings page to allow local network access again. */
@@ -209,19 +222,83 @@ export class SessionService implements OnDestroy {
     if (transport instanceof LanTransport) await transport.openSettings();
   }
 
+  // --- web server for browser guests (concept 4.5, 8) ------------------------
+
+  /** Set once "Webserver öffnen" succeeded; null while closed. */
+  readonly webServer = signal<WebServerInfo | null>(null);
+  /** Interfaces the server is reachable on (re-read by "Adresse aktualisieren"). */
+  readonly webAddresses = signal<WebServerAddress[]>([]);
+  /** The QR code shows this address (hotspot first). */
+  readonly selectedWebAddress = signal<WebServerAddress | null>(null);
+
+  async openWebServer(): Promise<void> {
+    const transport = this.ensureTransport();
+    if (!(transport instanceof LanTransport)) {
+      this.setError('Webserver ist auf dieser Plattform nicht verfügbar.');
+      return;
+    }
+    try {
+      const info = await transport.startWebServer(WEB_SERVER_PORT);
+      this.webServer.set(info);
+      this.applyWebAddresses(info.addresses);
+    } catch (e) {
+      this.setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async closeWebServer(): Promise<void> {
+    const transport = this.transport;
+    if (transport instanceof LanTransport) await transport.stopWebServer().catch(() => undefined);
+    this.webServer.set(null);
+    this.webAddresses.set([]);
+    this.selectedWebAddress.set(null);
+  }
+
+  /** Hotspot switched on after the server started: re-read the addresses. */
+  async refreshWebAddresses(): Promise<void> {
+    const transport = this.transport;
+    if (!(transport instanceof LanTransport)) return;
+    this.applyWebAddresses(await transport.refreshWebServerAddresses());
+  }
+
+  selectWebAddress(address: WebServerAddress): void {
+    this.selectedWebAddress.set(address);
+  }
+
+  private applyWebAddresses(addresses: WebServerAddress[]): void {
+    this.webAddresses.set(addresses);
+    const previous = this.selectedWebAddress();
+    this.selectedWebAddress.set(addresses.find((a) => a.ip === previous?.ip) ?? addresses[0] ?? null);
+  }
+
+  /** Multiplayer page: nickname of a web guest (validated, persisted, used as the lobby name). */
+  setWebNickname(name: string): void {
+    saveNickname(name);
+  }
+
+  webNicknameValid(name: string): boolean {
+    return isValidNickname(name);
+  }
+
     private playerName(): string {
-    return trainerLabel(this.settings.trainerAvatar());
+    // Web guests enter a mandatory nickname (concept 5.4); native players are
+    // labelled by their avatar.
+    return WebHostContext.active ? loadNickname() : trainerLabel(this.settings.trainerAvatar());
   }
 
   private ensureTransport(): MultiplayerTransport {
     if (!this.transport) {
       // Android: Java plugin; iOS: Swift plugin (ios/App/App/Multiplayer/); Electron:
-      // plugins/local-multiplayer. Same API, all interoperable. Dev web builds: two tabs.
+      // plugins/local-multiplayer. Same API, all interoperable. A browser served by a
+      // multiplayer host (web guest, concept 5.2) plays over its WebSocket. Dev web
+      // builds: two tabs.
       if (SessionService.usesLan()) {
         const lan = new LanTransport();
         // Completes when the transport closes; the last known state stays (it is device-wide).
         lan.permission().subscribe((p) => this.lanPermission.set(p));
         this.transport = lan;
+      } else if (WebHostContext.active) {
+        this.transport = new WebSocketTransport({ token: WebHostContext.token });
       } else {
         this.transport = new BroadcastChannelTransport();
       }

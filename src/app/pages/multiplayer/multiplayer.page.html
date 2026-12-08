@@ -9,290 +9,324 @@
   </header>
 
   @if (session.error(); as err) {
-    <p class="mp-error">{{ err }}</p>
-  }
+  <p class="mp-error">{{ err }}</p>
+  } @if (session.lanPermission() === 'denied') {
+  <div class="mp-permission">
+    <p>{{ 'multiplayer.permission.denied' | translate }}</p>
+    <ion-button size="small" fill="outline" (click)="openNetworkSettings()">{{
+      'multiplayer.permission.openSettings' | translate
+    }}</ion-button>
+  </div>
+  } @if (session.tournament()) {
+  <app-tournament-hub (left)="leave()" />
+  } @else if (session.phase() === 'idle') { @if (isWebGuest) {
+  <p class="mp-note">{{ 'multiplayer.webServer.guestNote' | translate }}</p>
+  <ion-input
+    class="mp-nickname"
+    [label]="'multiplayer.webServer.nickname' | translate"
+    labelPlacement="stacked"
+    [value]="nickname()"
+    (ionInput)="setNickname($event)"
+    maxlength="16"
+    autocapitalize="off"
+    autocomplete="off"
+  ></ion-input>
+  @if (nickname() && !nicknameValid()) {
+  <p class="mp-error">{{ 'multiplayer.webServer.nicknameInvalid' | translate }}</p>
+  } } @else {
+  <p class="mp-note">
+    {{ 'multiplayer.idleNote' | translate }}
+  </p>
 
-  @if (session.lanPermission() === 'denied') {
-    <div class="mp-permission">
-      <p>{{ 'multiplayer.permission.denied' | translate }}</p>
-      <ion-button size="small" fill="outline" (click)="openNetworkSettings()">{{
-        'multiplayer.permission.openSettings' | translate
-      }}</ion-button>
+  <ion-select
+    [label]="'multiplayer.modeLabel' | translate"
+    [value]="mode()"
+    (ionChange)="setMode($event)"
+    interface="popover"
+    class="mp-format mp-mode"
+  >
+    <ion-select-option value="pvp-1v1">{{
+      'multiplayer.mode.pvp-1v1' | translate
+    }}</ion-select-option>
+    <ion-select-option value="coop">{{ 'multiplayer.mode.coop' | translate }}</ion-select-option>
+    <ion-select-option value="coop-run">{{
+      'multiplayer.mode.coop-run' | translate
+    }}</ion-select-option>
+    <ion-select-option value="tournament">{{
+      'multiplayer.mode.tournament' | translate
+    }}</ion-select-option>
+    <ion-select-option value="minigame">{{
+      'multiplayer.mode.minigame' | translate
+    }}</ion-select-option>
+  </ion-select>
+
+  @if (mode() === 'minigame') {
+  <ion-select
+    [label]="'multiplayer.minigame.gameLabel' | translate"
+    [value]="mgGame()"
+    (ionChange)="setMgGame($event)"
+    interface="popover"
+    class="mp-format mp-mggame"
+  >
+    @for (g of session.minigames(); track g.id) {
+    <ion-select-option [value]="g.id">{{ g.label }}</ion-select-option>
+    }
+  </ion-select>
+  <ion-select
+    [label]="'multiplayer.minigame.difficultyLabel' | translate"
+    [value]="mgDifficulty()"
+    (ionChange)="setMgDifficulty($event)"
+    interface="popover"
+    class="mp-format mp-mgdifficulty"
+  >
+    @for (d of mgDifficulties; track d) {
+    <ion-select-option [value]="d">{{
+      'minigames.difficulties.' + d | translate
+    }}</ion-select-option>
+    }
+  </ion-select>
+  <p class="mp-note">{{ 'multiplayer.minigame.note' | translate }}</p>
+  } @if (mode() === 'coop-run') {
+  <ion-select
+    [label]="'multiplayer.challengeLabel' | translate"
+    [value]="challenge()"
+    (ionChange)="setChallenge($event)"
+    interface="popover"
+    class="mp-format mp-challenge"
+  >
+    <ion-select-option value="elite-four">{{
+      'multiplayer.challenge.elite-four' | translate
+    }}</ion-select-option>
+    <ion-select-option value="gyms">{{
+      'multiplayer.challenge.gyms' | translate
+    }}</ion-select-option>
+    <ion-select-option value="masters-eight">{{
+      'multiplayer.challenge.masters-eight' | translate
+    }}</ion-select-option>
+  </ion-select>
+  <ion-select
+    [label]="'multiplayer.regionLabel' | translate"
+    [value]="regionId()"
+    (ionChange)="setRegion($event)"
+    interface="popover"
+    class="mp-format mp-region"
+  >
+    @for (r of regions(); track r.id) {
+    <ion-select-option [value]="r.id">{{ r.label }}</ion-select-option>
+    }
+  </ion-select>
+  } @if (mode() === 'tournament') {
+  <p class="mp-note">{{ 'multiplayer.tournament.note' | translate }}</p>
+  <section class="cb-section">
+    <span class="cb-label">{{ 'tournament.entrants' | translate }}</span>
+    <div class="cb-segment">
+      @for (size of tournamentSizes; track size) {
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="tournamentConfig().size === size"
+        (click)="setTournamentSize(size)"
+      >
+        {{ 'tournament.sizes' | translate : { count: size } }}
+      </button>
+      }
     </div>
+  </section>
+  <app-opponent-rules
+    [rules]="tournamentConfig()"
+    [canDouble]="canDouble()"
+    [countLabel]="'tournament.perTeam' | translate"
+    (rulesChange)="setTournamentRules($event)"
+  />
+  } @else if (mode() !== 'pvp-1v1' && mode() !== 'minigame') {
+  <p class="mp-note">
+    {{ (mode() === 'coop-run' ? 'multiplayer.coopRunNote' : 'multiplayer.coopNote') | translate }}
+  </p>
+  } @else if (mode() === 'pvp-1v1') {
+  <ion-select
+    [label]="'multiplayer.format' | translate"
+    [value]="format()"
+    (ionChange)="setFormat($event)"
+    interface="popover"
+    class="mp-format"
+  >
+    <ion-select-option value="singles">{{ 'format.singlesShort' | translate }}</ion-select-option>
+    <ion-select-option value="doubles">{{ 'format.doublesShort' | translate }}</ion-select-option>
+  </ion-select>
   }
 
-  @if (session.tournament()) {
-    <app-tournament-hub (left)="leave()" />
-  } @else if (session.phase() === 'idle') {
-    <p class="mp-note">
-      {{ 'multiplayer.idleNote' | translate }}
-    </p>
+  <ion-button expand="block" [disabled]="busy()" (click)="host()">{{
+    'multiplayer.host' | translate
+  }}</ion-button>
 
-    <ion-select
-      [label]="'multiplayer.modeLabel' | translate"
-      [value]="mode()"
-      (ionChange)="setMode($event)"
-      interface="popover"
-      class="mp-format mp-mode"
+  @if (webServerAvailable) {
+  <app-web-server-card />
+  } }
+
+  <h2>{{ 'multiplayer.found' | translate }}</h2>
+  @if (session.discovered().length === 0) {
+  <p class="mp-note">
+    {{
+      (isWebGuest ? 'multiplayer.webServer.waitingSession' : 'multiplayer.searching') | translate
+    }}
+  </p>
+  } @for (s of session.discovered(); track s.sessionId) {
+  <div class="mp-session">
+    <div>
+      <strong>{{ s.hostName }}</strong>
+      <small>
+        @if (s.game; as gameId) {
+        {{ 'minigames.' + gameId + '.name' | translate }}
+        } @else {
+        {{ formatLabel(s.format) }}
+        } · {{ session.modeLabel(s.mode) }}
+      </small>
+    </div>
+    <ion-button
+      size="small"
+      [disabled]="busy() || (isWebGuest && !nicknameValid())"
+      (click)="join(s)"
+      >{{ 'multiplayer.join' | translate }}</ion-button
     >
-      <ion-select-option value="pvp-1v1">{{ 'multiplayer.mode.pvp-1v1' | translate }}</ion-select-option>
-      <ion-select-option value="coop">{{ 'multiplayer.mode.coop' | translate }}</ion-select-option>
-      <ion-select-option value="coop-run">{{ 'multiplayer.mode.coop-run' | translate }}</ion-select-option>
-      <ion-select-option value="tournament">{{ 'multiplayer.mode.tournament' | translate }}</ion-select-option>
-      <ion-select-option value="minigame">{{ 'multiplayer.mode.minigame' | translate }}</ion-select-option>
-    </ion-select>
-
-    @if (mode() === 'minigame') {
-      <ion-select
-        [label]="'multiplayer.minigame.gameLabel' | translate"
-        [value]="mgGame()"
-        (ionChange)="setMgGame($event)"
-        interface="popover"
-        class="mp-format mp-mggame"
-      >
-        @for (g of session.minigames(); track g.id) {
-          <ion-select-option [value]="g.id">{{ g.label }}</ion-select-option>
-        }
-      </ion-select>
-      <ion-select
-        [label]="'multiplayer.minigame.difficultyLabel' | translate"
-        [value]="mgDifficulty()"
-        (ionChange)="setMgDifficulty($event)"
-        interface="popover"
-        class="mp-format mp-mgdifficulty"
-      >
-        @for (d of mgDifficulties; track d) {
-          <ion-select-option [value]="d">{{ 'minigames.difficulties.' + d | translate }}</ion-select-option>
-        }
-      </ion-select>
-      <p class="mp-note">{{ 'multiplayer.minigame.note' | translate }}</p>
-    }
-
-    @if (mode() === 'coop-run') {
-      <ion-select
-        [label]="'multiplayer.challengeLabel' | translate"
-        [value]="challenge()"
-        (ionChange)="setChallenge($event)"
-        interface="popover"
-        class="mp-format mp-challenge"
-      >
-        <ion-select-option value="elite-four">{{ 'multiplayer.challenge.elite-four' | translate }}</ion-select-option>
-        <ion-select-option value="gyms">{{ 'multiplayer.challenge.gyms' | translate }}</ion-select-option>
-        <ion-select-option value="masters-eight">{{ 'multiplayer.challenge.masters-eight' | translate }}</ion-select-option>
-      </ion-select>
-      <ion-select
-        [label]="'multiplayer.regionLabel' | translate"
-        [value]="regionId()"
-        (ionChange)="setRegion($event)"
-        interface="popover"
-        class="mp-format mp-region"
-      >
-        @for (r of regions(); track r.id) {
-          <ion-select-option [value]="r.id">{{ r.label }}</ion-select-option>
-        }
-      </ion-select>
-    }
-    @if (mode() === 'tournament') {
-      <p class="mp-note">{{ 'multiplayer.tournament.note' | translate }}</p>
-      <section class="cb-section">
-        <span class="cb-label">{{ 'tournament.entrants' | translate }}</span>
-        <div class="cb-segment">
-          @for (size of tournamentSizes; track size) {
-            <button
-              type="button"
-              class="seg-btn"
-              [class.active]="tournamentConfig().size === size"
-              (click)="setTournamentSize(size)"
-            >
-              {{ 'tournament.sizes' | translate: { count: size } }}
-            </button>
-          }
-        </div>
-      </section>
-      <app-opponent-rules
-        [rules]="tournamentConfig()"
-        [canDouble]="canDouble()"
-        [countLabel]="'tournament.perTeam' | translate"
-        (rulesChange)="setTournamentRules($event)"
+  </div>
+  }
+  <ion-button expand="block" fill="clear" color="medium" (click)="leave()">{{
+    'multiplayer.back' | translate
+  }}</ion-button>
+  } @if (session.phase() === 'lobby' && !session.tournament()) { @if (session.lobby(); as lobby) {
+  <p class="mp-note">{{ formatLabel(lobby.format) }} · {{ session.modeLabel(lobby.mode) }}</p>
+  @if (lobby.game; as gameId) {
+  <p class="mp-note">{{ 'minigames.' + gameId + '.name' | translate }}</p>
+  } @if (lobby.run; as run) {
+  <p class="mp-note">{{ runLabel(run) }}</p>
+  } @if (lobby.tournament; as tc) {
+  <p class="mp-note">{{ tournamentLabel(tc) }}</p>
+  <p class="mp-note">
+    {{ 'multiplayer.tournament.players' | translate : { count: lobby.seats.length, max: tc.size } }}
+  </p>
+  <p class="mp-note">{{ 'multiplayer.tournament.note' | translate }}</p>
+  } @if (lobby.mode === 'coop' || lobby.mode === 'coop-run') {
+  <p class="mp-note">
+    {{
+      (lobby.mode === 'coop-run' ? 'multiplayer.coopRunNote' : 'multiplayer.coopNote') | translate
+    }}
+  </p>
+  }
+  <div class="mp-seats">
+    @for (seat of lobby.seats; track seat.seat) {
+    <div class="mp-seat" [class.off]="!seat.connected">
+      <img
+        class="mp-avatar"
+        [appTrainerImage]="seat.avatarId"
+        [alt]="seat.name"
+        width="40"
+        height="40"
       />
-    } @else if (mode() !== 'pvp-1v1' && mode() !== 'minigame') {
-      <p class="mp-note">{{ (mode() === 'coop-run' ? 'multiplayer.coopRunNote' : 'multiplayer.coopNote') | translate }}</p>
-    } @else if (mode() === 'pvp-1v1') {
-      <ion-select
-        [label]="'multiplayer.format' | translate"
-        [value]="format()"
-        (ionChange)="setFormat($event)"
-        interface="popover"
-        class="mp-format"
-      >
-        <ion-select-option value="singles">{{ 'format.singlesShort' | translate }}</ion-select-option>
-        <ion-select-option value="doubles">{{ 'format.doublesShort' | translate }}</ion-select-option>
-      </ion-select>
-    }
-
-    <ion-button expand="block" [disabled]="busy()" (click)="host()">{{
-      'multiplayer.host' | translate
-    }}</ion-button>
-
-    <h2>{{ 'multiplayer.found' | translate }}</h2>
-    @if (session.discovered().length === 0) {
-      <p class="mp-note">{{ 'multiplayer.searching' | translate }}</p>
-    }
-    @for (s of session.discovered(); track s.sessionId) {
-      <div class="mp-session">
-        <div>
-          <strong>{{ s.hostName }}</strong>
-          <small>
-            @if (s.game; as gameId) {
-              {{ 'minigames.' + gameId + '.name' | translate }}
-            } @else {
-              {{ formatLabel(s.format) }}
-            }
-            · {{ session.modeLabel(s.mode) }}
-          </small>
-        </div>
-        <ion-button size="small" [disabled]="busy()" (click)="join(s)">{{
-          'multiplayer.join' | translate
-        }}</ion-button>
-      </div>
-    }
-    <ion-button expand="block" fill="clear" color="medium" (click)="leave()">{{
-      'multiplayer.back' | translate
-    }}</ion-button>
-  }
-
-  @if (session.phase() === 'lobby' && !session.tournament()) {
-    @if (session.lobby(); as lobby) {
-      <p class="mp-note">{{ formatLabel(lobby.format) }} · {{ session.modeLabel(lobby.mode) }}</p>
-      @if (lobby.game; as gameId) {
-        <p class="mp-note">{{ 'minigames.' + gameId + '.name' | translate }}</p>
-      }
-      @if (lobby.run; as run) {
-        <p class="mp-note">{{ runLabel(run) }}</p>
-      }
-      @if (lobby.tournament; as tc) {
-        <p class="mp-note">{{ tournamentLabel(tc) }}</p>
-        <p class="mp-note">
-          {{ 'multiplayer.tournament.players' | translate: { count: lobby.seats.length, max: tc.size } }}
-        </p>
-        <p class="mp-note">{{ 'multiplayer.tournament.note' | translate }}</p>
-      }
-      @if (lobby.mode === 'coop' || lobby.mode === 'coop-run') {
-        <p class="mp-note">
-          {{ (lobby.mode === 'coop-run' ? 'multiplayer.coopRunNote' : 'multiplayer.coopNote') | translate }}
-        </p>
-      }
-      <div class="mp-seats">
-      @for (seat of lobby.seats; track seat.seat) {
-        <div class="mp-seat" [class.off]="!seat.connected">
-          <img
-            class="mp-avatar"
-            [appTrainerImage]="seat.avatarId"
-            [alt]="seat.name"
-            width="40"
-            height="40"
-          />
-          <div class="mp-seat-main">
-            <strong>{{ seat.name }}</strong>
-            @if (seat.seat === 0) {
-              <small>{{ 'multiplayer.hostTag' | translate }}</small>
-            }
-            @if (lobby.mode === 'minigame') {
-              @if (seat.species; as sp) {
-                <img
-                  class="mp-mon"
-                  [src]="spritePath(sp)"
-                  [alt]="'multiplayer.pokemonAlt' | translate: { dex: sp }"
-                  width="32"
-                  height="32"
-                />
-              }
-            } @else if (seat.teamPreview; as preview) {
-              <div class="mp-team">
-                @for (dex of preview.species; track dex; let i = $index) {
-                  <span class="mp-mon">
-                    <img
-                      [src]="spritePath(dex)"
-                      [alt]="'multiplayer.pokemonAlt' | translate: { dex: dex }"
-                      width="32"
-                      height="32"
-                    />
-                    <app-item-icon [itemId]="preview.items[i]" />
-                  </span>
-                }
-              </div>
-            } @else {
-              <small>{{ 'multiplayer.noTeam' | translate }}</small>
-            }
-          </div>
-          <span class="mp-ready" [class.on]="seat.ready">{{
-            seat.ready ? ('multiplayer.ready' | translate) : ('multiplayer.waiting' | translate)
-          }}</span>
-        </div>
-      }
-      </div>
-      @if (!session.isHost()) {
-        <ion-button
-          expand="block"
-          [color]="session.myReady() ? 'medium' : 'primary'"
-          (click)="toggleReady()"
-        >
-          {{ (session.myReady() ? 'multiplayer.notReadyBtn' : 'multiplayer.readyBtn') | translate }}
-        </ion-button>
-      }
-      @if (session.isHost() && lobby.mode !== 'minigame') {
-        <ion-button
-          expand="block"
-          fill="clear"
-          [color]="turnTimer() ? 'primary' : 'medium'"
-          (click)="turnTimer.set(!turnTimer())"
-        >
-          {{ 'multiplayer.turnTimer' | translate }}
-        </ion-button>
-        <ion-select
-          class="lobby-select"
-          [label]="'multiplayer.items' | translate"
-          [value]="session.itemPreset()"
-          (ionChange)="session.itemPreset.set($any($event.detail.value))"
-        >
-          <ion-select-option value="none">{{ 'itemRules.preset.none' | translate }}</ion-select-option>
-          <ion-select-option value="standard">{{ 'itemRules.preset.standard' | translate }}</ion-select-option>
-          <ion-select-option value="lots">{{ 'itemRules.preset.lots' | translate }}</ion-select-option>
-        </ion-select>
-      }
-      @if (lobby.mode === 'minigame') {
-        <ion-select
-          class="lobby-select"
-          [label]="'minigames.pick' | translate"
-          [value]="mgSpecies()"
-          (ionChange)="pickMgSpecies($any($event.detail.value))"
-        >
-          @for (p of mgPool(); track p) {
-            <ion-select-option [value]="p">{{ speciesName(p) }}</ion-select-option>
+      <div class="mp-seat-main">
+        <strong>{{ seat.name }}</strong>
+        @if (seat.seat === 0) {
+        <small>{{ 'multiplayer.hostTag' | translate }}</small>
+        } @if (lobby.mode === 'minigame') { @if (seat.species; as sp) {
+        <img
+          class="mp-mon"
+          [src]="spritePath(sp)"
+          [alt]="'multiplayer.pokemonAlt' | translate : { dex: sp }"
+          width="32"
+          height="32"
+        />
+        } } @else if (seat.teamPreview; as preview) {
+        <div class="mp-team">
+          @for (dex of preview.species; track dex; let i = $index) {
+          <span class="mp-mon">
+            <img
+              [src]="spritePath(dex)"
+              [alt]="'multiplayer.pokemonAlt' | translate : { dex: dex }"
+              width="32"
+              height="32"
+            />
+            <app-item-icon [itemId]="preview.items[i]" />
+          </span>
           }
-        </ion-select>
-      }
-      @if (session.isHost()) {
-        <ion-button expand="block" [disabled]="busy() || !session.canStart()" (click)="start()">{{
-          (lobby.mode === 'tournament'
-            ? 'tournament.start'
-            : lobby.mode === 'minigame'
-              ? 'multiplayer.minigame.start'
-              : 'multiplayer.startBattle') | translate
-        }}</ion-button>
-      }
+        </div>
+        } @else {
+        <small>{{ 'multiplayer.noTeam' | translate }}</small>
+        }
+      </div>
+      <span class="mp-ready" [class.on]="seat.ready">{{
+        seat.ready ? ('multiplayer.ready' | translate) : ('multiplayer.waiting' | translate)
+      }}</span>
+    </div>
     }
-    <ion-button expand="block" fill="clear" color="medium" (click)="leave()">{{
-      'multiplayer.leaveSession' | translate
-    }}</ion-button>
-  }
-
-  @if (session.phase() === 'battle' && !session.tournament()) {
-    <p class="mp-note">
-      {{ 'multiplayer.battleNote' | translate }}
-    </p>
-    <ion-button expand="block" fill="clear" color="medium" (click)="leave()">{{
-      'multiplayer.back' | translate
-    }}</ion-button>
+  </div>
+  @if (!session.isHost()) {
+  <ion-button
+    expand="block"
+    [color]="session.myReady() ? 'medium' : 'primary'"
+    (click)="toggleReady()"
+  >
+    {{ (session.myReady() ? 'multiplayer.notReadyBtn' : 'multiplayer.readyBtn') | translate }}
+  </ion-button>
+  } @if (session.isHost() && lobby.mode !== 'minigame') {
+  <ion-button
+    expand="block"
+    fill="clear"
+    [color]="turnTimer() ? 'primary' : 'medium'"
+    (click)="turnTimer.set(!turnTimer())"
+  >
+    {{ 'multiplayer.turnTimer' | translate }}
+  </ion-button>
+  <ion-select
+    class="lobby-select"
+    [label]="'multiplayer.items' | translate"
+    [value]="session.itemPreset()"
+    (ionChange)="session.itemPreset.set($any($event.detail.value))"
+  >
+    <ion-select-option value="none">{{ 'itemRules.preset.none' | translate }}</ion-select-option>
+    <ion-select-option value="standard">{{
+      'itemRules.preset.standard' | translate
+    }}</ion-select-option>
+    <ion-select-option value="lots">{{ 'itemRules.preset.lots' | translate }}</ion-select-option>
+  </ion-select>
+  } @if (lobby.mode === 'minigame') {
+  <ion-select
+    class="lobby-select"
+    [label]="'minigames.pick' | translate"
+    [value]="mgSpecies()"
+    (ionChange)="pickMgSpecies($any($event.detail.value))"
+  >
+    @for (p of mgPool(); track p) {
+    <ion-select-option [value]="p">{{ speciesName(p) }}</ion-select-option>
+    }
+  </ion-select>
+  } @if (session.isHost() && webServerAvailable && session.webServer()) {
+  <ion-button
+    expand="block"
+    fill="clear"
+    [color]="showQr() ? 'primary' : 'medium'"
+    (click)="showQr.set(!showQr())"
+    >{{ 'multiplayer.webServer.showQr' | translate }}</ion-button
+  >
+  @if (showQr()) {
+  <app-web-server-card />
+  } } @if (session.isHost()) {
+  <ion-button expand="block" [disabled]="busy() || !session.canStart()" (click)="start()">{{
+    (lobby.mode === 'tournament'
+      ? 'tournament.start'
+      : lobby.mode === 'minigame'
+      ? 'multiplayer.minigame.start'
+      : 'multiplayer.startBattle'
+    ) | translate
+  }}</ion-button>
+  } }
+  <ion-button expand="block" fill="clear" color="medium" (click)="leave()">{{
+    'multiplayer.leaveSession' | translate
+  }}</ion-button>
+  } @if (session.phase() === 'battle' && !session.tournament()) {
+  <p class="mp-note">
+    {{ 'multiplayer.battleNote' | translate }}
+  </p>
+  <ion-button expand="block" fill="clear" color="medium" (click)="leave()">{{
+    'multiplayer.back' | translate
+  }}</ion-button>
   }
 </ion-content>

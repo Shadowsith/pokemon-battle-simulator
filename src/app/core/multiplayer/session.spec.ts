@@ -1,7 +1,8 @@
-import { filter, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, Subject, filter, firstValueFrom } from 'rxjs';
 import { BattleEvent, EngineConfig } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
-import { LobbyMessage, PROTOCOL_VERSION, encodeMessage } from './protocol';
+import { LobbyMessage, PROTOCOL_VERSION, decodeMessage, encodeMessage } from './protocol';
+import { PeerEvent, PeerMessage, SessionInfo } from './transport';
 import { LoopbackNetwork, LoopbackTransport } from './loopback-transport';
 import { CoopRun } from './coop-run';
 import { HostSession } from './session';
@@ -679,5 +680,71 @@ describe('parallel tournament battles (part C)', () => {
     expect(seen).toEqual(['1:0:0:r1']);
     await host.close();
     for (const g of guests) await g.close();
+  });
+
+  it('a web guest (peer "wN") must send a valid nickname; a reconnect with the same clientId is no collision', async () => {
+    // A stub transport whose guest connects as "w1" — the peer id of a browser
+    // guest over the host's web server (docs/local-webserver-concept.md, 5.4).
+    const messages$ = new Subject<PeerMessage>();
+    const sent: { peer: string; msg: unknown }[] = [];
+    const transport = {
+      kind: 'lan' as const,
+      advertise: () => Promise.resolve(),
+      discover: () => new BehaviorSubject<SessionInfo[]>([]),
+      connect: () => Promise.resolve('w1'),
+      send: (peer: string, msg: Uint8Array) => sent.push({ peer, msg: decodeMessage(msg) }),
+      messages: () => messages$.asObservable(),
+      peerEvents: () => new Subject<PeerEvent>(),
+      close: async () => {},
+    };
+    const { host, info } = await setup();
+    // Re-open the host on the stub transport: setup() already created one; use a fresh host instead.
+    await host.close();
+
+    const webHost = new HostSession({
+      transport: transport as never,
+      role: 'host',
+      name: 'Host',
+      avatarId: 'red',
+      appVersion: APP,
+      legalMoves,
+      format: 'singles',
+      maxSeats: 2,
+    });
+    await webHost.open();
+
+    const hello = (name: string, clientId?: string) =>
+      messages$.next({
+        peer: 'w1',
+        msg: encodeMessage({
+          v: PROTOCOL_VERSION,
+          t: 'hello',
+          protocol: PROTOCOL_VERSION,
+          appVersion: APP,
+          name,
+          avatarId: 'red',
+          ...(clientId ? { clientId } : {}),
+        }) as never,
+      });
+
+    hello(''); // no nickname: refused
+    await sleep(0);
+    expect(sent.at(-1)).toEqual({ peer: 'w1', msg: { v: PROTOCOL_VERSION, t: 'reject', reason: 'Bitte einen gültigen Nickname eingeben.' } });
+
+    hello('ab'); // too short: refused
+    await sleep(0);
+    expect(sent.at(-1)?.msg).toEqual({ v: PROTOCOL_VERSION, t: 'reject', reason: 'Bitte einen gültigen Nickname eingeben.' });
+
+    hello('Gast 1', 'cl-web'); // valid: welcomed
+    await sleep(0);
+    const toGuest = sent.filter((s) => s.peer === 'w1');
+    expect((toGuest.at(-1)?.msg as { t?: string }).t).toBe('welcome');
+    expect(info.sessionId).toBeTruthy();
+
+    // The same clientId reconnecting (with its nickname) is no name collision.
+    hello('Gast 1', 'cl-web');
+    await sleep(0);
+    expect((sent.filter((s) => s.peer === 'w1').at(-1)?.msg as { t?: string }).t).toBe('welcome');
+    await webHost.close();
   });
 });

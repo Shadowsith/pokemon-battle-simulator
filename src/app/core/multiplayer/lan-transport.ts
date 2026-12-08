@@ -7,7 +7,10 @@ import {
   LanDiscoveryStateEvent,
   LanService,
   LocalMultiplayer,
-  LocalMultiplayerPlugin
+  LocalMultiplayerPlugin,
+  WebServerAddress,
+  WebServerInfo,
+  WebServerStateEvent
 } from './local-multiplayer.plugin';
 import { MultiplayerTransport, PeerEvent, PeerId, PeerMessage, SessionInfo } from './transport';
 
@@ -22,6 +25,8 @@ const MODES: readonly MultiplayerMode[] = ['pvp-1v1', 'pvp-2v2', 'coop', 'coop-r
 const FORMATS: readonly BattleFormat[] = ['singles', 'doubles'];
 /** A DNS-SD TXT entry holds at most 255 bytes; names are cut well below. */
 const MAX_NAME_CHARS = 60;
+/** The fixed web server port (concept 4.5); the plugin falls back to the next free one. */
+export const WEB_SERVER_PORT = 8642;
 
 /** `SessionInfo` as TXT records (string values only). */
 export function sessionToTxt(info: SessionInfo): Record<string, string> {
@@ -87,12 +92,15 @@ export class LanTransport implements MultiplayerTransport {
 
   private readonly messages$ = new Subject<PeerMessage>();
   private readonly peerEvents$ = new Subject<PeerEvent>();
+  private readonly webState$ = new Subject<WebServerStateEvent>();
   private readonly discovered$ = new BehaviorSubject<SessionInfo[]>([]);
   private readonly permission$ = new BehaviorSubject<LanPermission>('unknown');
   /** Resolved hosts by DNS-SD service name. */
   private readonly endpoints = new Map<string, Endpoint>();
   private readonly joiners = new Map<PeerId, FrameJoiner>();
   private readonly listeners: Promise<PluginListenerHandle[]>;
+  /** The web server state listener; null on plugins without it (Android so far). */
+  private readonly webListener: Promise<PluginListenerHandle | null>;
   private ownSessionId: string | null = null;
   /** The host joined last: a reconnect falls back to it while DNS-SD has not found the host again. */
   private joined: Endpoint | null = null;
@@ -105,8 +113,15 @@ export class LanTransport implements MultiplayerTransport {
       plugin.addListener('peer', (ev) => this.onPeer(ev.peer, ev.state)),
       plugin.addListener('serviceFound', (ev) => this.onServiceFound(ev)),
       plugin.addListener('serviceLost', (ev) => this.onServiceLost(ev.serviceName)),
-      plugin.addListener('discoveryState', (ev) => this.onDiscoveryState(ev))
+      plugin.addListener('discoveryState', (ev) => this.onDiscoveryState(ev)),
     ]);
+    // Only the Electron plugin sends this so far (Android follows in phase 2);
+    // a rejected registration is fine, the web server card is hidden there.
+    this.webListener = plugin
+      .addListener('webServerState', (ev) => {
+        if (!this.closed) this.webState$.next(ev);
+      })
+      .catch(() => null);
   }
 
   async advertise(session: SessionInfo): Promise<void> {
@@ -114,6 +129,8 @@ export class LanTransport implements MultiplayerTransport {
     this.ownSessionId = session.sessionId;
     this.emitDiscovered();
     await this.plugin.advertise({ serviceName: session.sessionId, txt: sessionToTxt(session) });
+    // Browser guests read the session from the web server's /api/session.
+    await this.plugin.setWebSession({ txt: sessionToTxt(session) }).catch(() => undefined);
   }
 
   discover(): Observable<SessionInfo[]> {
@@ -163,12 +180,36 @@ export class LanTransport implements MultiplayerTransport {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    await this.plugin.setWebSession({ txt: null }).catch(() => undefined);
     await this.plugin.close().catch((e) => console.warn('[lan] close', e));
+    const webListener = await this.webListener;
+    if (webListener) await webListener.remove();
     for (const handle of await this.listeners) await handle.remove();
     this.messages$.complete();
     this.peerEvents$.complete();
+    this.webState$.complete();
     this.discovered$.complete();
     this.permission$.complete();
+  }
+
+  // --- web server for browser guests (concept 4.5) --------------------------
+
+  /** Thin wrappers over the plugin; only the Electron plugin implements them so far. */
+
+  startWebServer(port: number = WEB_SERVER_PORT): Promise<WebServerInfo> {
+    return this.plugin.startWebServer({ port });
+  }
+
+  async stopWebServer(): Promise<void> {
+    await this.plugin.stopWebServer();
+  }
+
+  async refreshWebServerAddresses(): Promise<WebServerAddress[]> {
+    return (await this.plugin.webServerAddresses().catch(() => ({ addresses: [] }))).addresses;
+  }
+
+  webServerState(): Observable<WebServerStateEvent> {
+    return this.webState$.asObservable();
   }
 
   private onData(peer: PeerId, data: string): void {
