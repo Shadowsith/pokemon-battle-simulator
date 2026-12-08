@@ -122,37 +122,8 @@
   gap: 4px;
 }
 
-/* "Für Safari / Browser öffnen": QR code, URL, address picker. */
-.mp-webserver {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px;
-  margin-bottom: 12px;
-  border: 1px solid var(--ion-color-light-shade);
-  border-radius: 8px;
-  text-align: center;
-
-  .mp-note {
-    margin: 0;
-  }
-}
-
-.mp-url {
-  margin: 0;
-  font-family: monospace;
-  word-break: break-all;
-}
-
-.mp-webserver-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
+/* "Für Safari / Browser öffnen" is styled inside web-server-card.component:
+   the page's emulated view encapsulation does not reach into the child. */
 .mp-nickname {
   margin-bottom: 12px;
 }

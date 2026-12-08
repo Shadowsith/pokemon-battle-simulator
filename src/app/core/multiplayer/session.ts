@@ -126,6 +126,12 @@ export interface SeatState {
 
 const DEFAULT_PING_MS = 2000;
 const DEFAULT_GRACE_MS = 30000;
+/**
+ * Browser guests (peer ids `wN`) hold their seat longer: Safari freezes the
+ * tab in the background and drops the socket, and the guest is back within
+ * seconds of returning (docs/local-webserver-concept.md, 6.3).
+ */
+export const WEB_GRACE_MS = 120000;
 /** Guest: pause between two reconnect attempts. */
 export const DEFAULT_RETRY_MS = 2000;
 /** Guest: how long a reconnect attempt waits for the host's welcome. */
@@ -199,7 +205,7 @@ export abstract class MultiplayerSession {
       if (this.role === 'host') {
         this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'ping', seq: ++this.pingSeq });
         for (const [peer, lastPong] of this.lastPongSeen()) {
-          if (now - lastPong > grace) this.declareLost(peer);
+          if (now - lastPong > this.graceFor(peer)) this.declareLost(peer);
         }
       } else if (now - this.lastSeen > grace) {
         this.declareLost(this.hostPeerId());
@@ -210,6 +216,12 @@ export abstract class MultiplayerSession {
   /** Host: last pong per peer. Overridden by HostSession; base keeps a global view. */
   protected lastPongSeen(): Map<PeerId, number> {
     return new Map();
+  }
+
+  /** The grace period for one peer: web guests (`wN`) wait longer (concept 6.3). */
+  protected graceFor(peer: PeerId): number {
+    const grace = this.opts.graceMs ?? DEFAULT_GRACE_MS;
+    return peer.startsWith('w') ? Math.max(grace, WEB_GRACE_MS) : grace;
   }
 
   /** The peer id that stands for "the other side" on this transport. */

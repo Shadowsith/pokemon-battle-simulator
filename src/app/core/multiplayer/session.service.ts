@@ -1,6 +1,6 @@
 import { Injectable, OnDestroy, computed, inject, isDevMode, signal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { Subject, Subscription } from 'rxjs';
+import { Subject, Subscription, first, firstValueFrom, timeout } from 'rxjs';
 import { BattleFormat } from '../battle/battle-format';
 import { background, randomOutdoorScene, timeOfDay } from '../battle/battle-background';
 import { CoopRunChoice, EngineConfig, MULTI_TEAM_SIZE, MultiplayerMode, NpcTrainer, WireAnswer } from '../battle/engine/events';
@@ -36,7 +36,7 @@ import { WebSocketTransport } from './websocket-transport';
 import { CoopRun, StartExtras } from './coop-run';
 import { ItemPreset, presetBag } from '../models/item-rules.model';
 import { LobbyMessage } from './protocol';
-import { HostSession, MultiplayerSession, SeatTournamentMessage } from './session';
+import { HostSession, MultiplayerSession, SeatTournamentMessage, WEB_GRACE_MS } from './session';
 import { ClientSession } from './client-session';
 import { MinigameLink } from './minigame-link';
 import { MinigameDifficulty, MinigameStartConfig } from '../minigames/minigame-types';
@@ -67,6 +67,38 @@ export type TournamentSeatState =
 
 /** Return route of the battle screen after a tournament match. */
 const MULTIPLAYER_ROUTE = '/multiplayer';
+
+/**
+ * Web guest: the session of the auto-rejoin after a reload (concept 6.3).
+ * sessionStorage, so a fresh tab starts clean; the `clientId` (also
+ * sessionStorage) gives the guest its seat back.
+ */
+const REJOIN_KEY = 'pbsim.webRejoin';
+
+function saveRejoin(info: SessionInfo): void {
+  try {
+    sessionStorage.setItem(REJOIN_KEY, JSON.stringify(info));
+  } catch {
+    // Storage unavailable: the reload then simply rejoins by hand.
+  }
+}
+
+function loadRejoin(): SessionInfo | null {
+  try {
+    const raw = sessionStorage.getItem(REJOIN_KEY);
+    return raw ? (JSON.parse(raw) as SessionInfo) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearRejoin(): void {
+  try {
+    sessionStorage.removeItem(REJOIN_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 /** Matches package.json; both sides must run the same build to be accepted. */
 const APP_VERSION = '0.0.0';
@@ -199,6 +231,8 @@ export class SessionService implements OnDestroy {
   private link: BattleLink | null = null;
   private linkTaken = false;
   private transport: MultiplayerTransport | null = null;
+  /** Set once an auto-rejoin was attempted, so a later startDiscovery does not retry it. */
+  private autoRejoinTried = false;
   private subs = new Subscription();
 
   /** The feature exists in native apps, in dev builds (two tabs on ng serve), and for web guests. */
@@ -211,9 +245,9 @@ export class SessionService implements OnDestroy {
     return Capacitor.isNativePlatform() || Capacitor.getPlatform() === 'electron';
   }
 
-  /** "Webserver öffnen": Electron so far (Android gets its host in phase 2). */
+  /** "Webserver öffnen": Android (Java WebHost) and Electron; iOS has no host yet. */
   static webServerAvailable(): boolean {
-    return Capacitor.getPlatform() === 'electron';
+    return Capacitor.getPlatform() === 'android' || Capacitor.getPlatform() === 'electron';
   }
 
   /** iOS: open the app's settings page to allow local network access again. */
@@ -313,6 +347,29 @@ export class SessionService implements OnDestroy {
         .discover()
         .subscribe((list) => this.discovered.set(list)),
     );
+    this.maybeAutoRejoin();
+  }
+
+  /**
+   * Web guest after a reload (concept 6.3): join the saved session again once
+   * the host reports it. The WebSocket transport's `connect` only accepts the
+   * currently reported session, so waiting for the poll is required.
+   */
+  private maybeAutoRejoin(): void {
+    if (!WebHostContext.active || this.autoRejoinTried || this.session) return;
+    const saved = loadRejoin();
+    if (!saved) return;
+    this.autoRejoinTried = true;
+    void firstValueFrom(
+      this.ensureTransport()
+        .discover()
+        .pipe(
+          first((list) => list.some((i) => i.sessionId === saved.sessionId)),
+          timeout(10_000),
+        ),
+    )
+      .then(() => this.join(saved, true))
+      .catch(() => clearRejoin()); // the host has no such session (any more)
   }
 
   /**
@@ -363,16 +420,22 @@ export class SessionService implements OnDestroy {
     else this.pushLocalTeam();
   }
 
-  /** Join a discovered session as a client. */
-  async join(info: SessionInfo): Promise<void> {
+  /**
+   * Join a discovered session as a client. `auto` rejoins after a page reload
+   * (web guest, concept 6.3): a failure is silent, the join list shows again.
+   */
+  async join(info: SessionInfo, auto = false): Promise<void> {
     this.reset();
+    const transport = this.ensureTransport();
     const session = new ClientSession({
-      transport: this.ensureTransport(),
+      transport,
       role: 'client',
       name: this.playerName(),
       avatarId: this.settings.trainerAvatar(),
       appVersion: APP_VERSION,
       target: info,
+      // The host holds a web guest's seat for WEB_GRACE_MS; the guest waits just as long.
+      graceMs: transport instanceof WebSocketTransport ? WEB_GRACE_MS : undefined,
     });
     this.bind(session);
     this.session = session;
@@ -383,9 +446,14 @@ export class SessionService implements OnDestroy {
       this.seat.set(welcome.seat);
       this.phase.set('lobby');
       this.pushLocalTeam();
+      if (WebHostContext.active) saveRejoin(info);
     } catch (e) {
       await this.leave();
       this.startDiscovery(); // back in the join list
+      if (auto) {
+        clearRejoin(); // the host's session is gone; the join list is the place to be
+        return;
+      }
       this.setError(e instanceof Error ? e.message : String(e)); // after leave(): reset() clears it
     }
   }
@@ -693,6 +761,7 @@ export class SessionService implements OnDestroy {
     const session = this.session;
     const transport = this.transport;
     this.reset();
+    clearRejoin(); // deliberate leave: a reload should not rejoin
     // Closing a session closes its transport; the next host / join / discovery opens a fresh one.
     this.transport = null;
     if (session) await session.close();

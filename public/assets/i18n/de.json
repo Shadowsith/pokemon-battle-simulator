@@ -560,6 +560,8 @@
       "help": "Mit dem WLAN oder Hotspot dieses Geräts verbinden und den Code mit der Kamera scannen.",
       "noAddress": "Kein WLAN oder Hotspot gefunden.",
       "refresh": "Adresse aktualisieren",
+      "copy": "Adresse kopieren",
+      "copied": "Kopiert",
       "address": "Adresse",
       "guests": "{{count}} Browser-Gäste verbunden",
       "waitingSession": "Warte auf die Session des Hosts …",

@@ -1,10 +1,13 @@
 package com.pkm.battlesim.multiplayer;
 
 import android.content.Context;
+import android.content.res.AssetManager;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
 import android.util.Base64;
+import android.view.WindowManager;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -17,6 +20,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,13 +30,18 @@ import java.util.concurrent.Executors;
  * DNS-SD `_pbsim._tcp` for discovery, a TCP server on the host, one TCP
  * connection per guest. Bytes cross the bridge as base64; framing and the
  * protocol live in JS (lan-transport.ts). Events: `data`, `peer`,
- * `serviceFound`, `serviceLost`.
+ * `serviceFound`, `serviceLost`, `webServerState`.
+ * The web server for browser guests (docs/local-webserver-concept.md, 4.4)
+ * serves the web build from the assets (`public/`, copied by `npx cap sync`)
+ * and accepts the guests as WebSocket peers `w1`, `w2`, ….
  */
 @CapacitorPlugin(name = "LocalMultiplayer")
 public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
     static final String SERVICE_TYPE = "_pbsim._tcp";
     private static final String HOST_PEER = "host";
     private static final int CONNECT_TIMEOUT_MS = 5000;
+    /** The fixed web server port (concept 4.5); the next free one is a fallback. */
+    private static final int WEB_SERVER_PORT = 8642;
 
     private final ExecutorService io = Executors.newCachedThreadPool();
     private LanHost host;
@@ -40,6 +49,9 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
     private LanDiscovery discovery;
     private LanPeer client;
     private WifiManager.MulticastLock multicastLock;
+    private WebHost webServer;
+    /** The session `/api/session` reports (kept for a server opened later). */
+    private String webSessionJson;
 
     @PluginMethod
     public void advertise(PluginCall call) {
@@ -135,7 +147,9 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
             return;
         }
         byte[] bytes = Base64.decode(data, Base64.NO_WRAP);
+        if ("all".equals(peer) && webServer != null) webServer.send("all", bytes);
         if (client != null && (HOST_PEER.equals(peer) || "all".equals(peer))) client.send(bytes);
+        else if (peer.startsWith("w") && webServer != null) webServer.send(peer, bytes);
         else if (host != null) host.send(peer, bytes);
         call.resolve();
     }
@@ -143,6 +157,53 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
     @PluginMethod
     public void close(PluginCall call) {
         shutdown();
+        call.resolve();
+    }
+
+    // --- web server for browser guests (docs/local-webserver-concept.md, 4.1) ---
+
+    @PluginMethod
+    public void startWebServer(PluginCall call) {
+        if (webServer != null) {
+            call.resolve(webServerInfo());
+            return;
+        }
+        Integer preferred = call.getInt("port");
+        io.execute(() -> {
+            try {
+                WebHost server = WebHost.open(preferred != null ? preferred : WEB_SERVER_PORT,
+                        () -> assets(), this);
+                server.setSession(webSessionJson);
+                webServer = server;
+                keepScreenOn(true);
+                notifyWebState("running", null);
+                call.resolve(webServerInfo());
+            } catch (IOException e) {
+                notifyWebState("failed", e.getMessage());
+                call.reject("Webserver konnte nicht gestartet werden: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopWebServer(PluginCall call) {
+        stopWebServerQuietly();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void webServerAddresses(PluginCall call) {
+        // Read fresh: the hotspot subnet changes (Android 11+), never store IPs.
+        JSObject ret = new JSObject();
+        ret.put("addresses", addressesJson());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setWebSession(PluginCall call) {
+        JSObject txt = call.getObject("txt", null);
+        webSessionJson = txt != null ? txt.toString() : null;
+        if (webServer != null) webServer.setSession(webSessionJson);
         call.resolve();
     }
 
@@ -173,6 +234,7 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
         stopHosting();
         if (client != null) client.close();
         client = null;
+        stopWebServerQuietly();
         if (multicastLock != null && multicastLock.isHeld()) multicastLock.release();
     }
 
@@ -181,6 +243,60 @@ public class LocalMultiplayerPlugin extends Plugin implements LanEvents {
         advertiser = null;
         if (host != null) host.close();
         host = null;
+    }
+
+    private synchronized void stopWebServerQuietly() {
+        WebHost server = webServer;
+        webServer = null;
+        if (server == null) return;
+        server.close(); // every WS guest surfaces as `peer … lost`
+        keepScreenOn(false);
+        notifyWebState("stopped", null);
+    }
+
+    private JSObject webServerInfo() {
+        JSObject ret = new JSObject();
+        ret.put("port", webServer.port());
+        ret.put("token", webServer.token());
+        ret.put("addresses", addressesJson());
+        return ret;
+    }
+
+    /** Hotspot interfaces first (concept 4.4); each as { ip, iface, hotspot }. */
+    private JSArray addressesJson() {
+        JSArray list = new JSArray();
+        for (LanAddresses.Address address : LanAddresses.list()) {
+            JSObject entry = new JSObject();
+            entry.put("ip", address.ip);
+            entry.put("iface", address.iface);
+            entry.put("hotspot", address.hotspot);
+            list.put(entry);
+        }
+        return list;
+    }
+
+    private void notifyWebState(String state, String reason) {
+        JSObject ev = new JSObject();
+        ev.put("state", state);
+        if (reason != null) ev.put("reason", reason);
+        notifyListeners("webServerState", ev);
+    }
+
+    /** The host device must not sleep while browser guests are connected. */
+    private void keepScreenOn(boolean on) {
+        if (getActivity() == null) return;
+        getActivity().runOnUiThread(() -> {
+            if (getActivity().getWindow() == null) return;
+            if (on) {
+                getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            } else {
+                getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+        });
+    }
+
+    private AssetManager assets() {
+        return getContext().getAssets();
     }
 
     private NsdManager nsd() {

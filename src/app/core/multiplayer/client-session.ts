@@ -4,6 +4,7 @@ import { Message, MgPickMessage, PROTOCOL_VERSION, WelcomeMessage, encodeMessage
 import { DEFAULT_RETRY_MS, WELCOME_TIMEOUT_MS, MultiplayerSession, SessionOptions } from './session';
 import { PeerId } from './transport';
 import { MgButtonInput, MgFrame, MinigameResult, MinigameStartConfig } from '../minigames/minigame-types';
+import { WebHostContext } from './web-host';
 
 export class ClientSession extends MultiplayerSession {
   /** Assigned by the host's welcome message. */
@@ -13,8 +14,15 @@ export class ClientSession extends MultiplayerSession {
   private joinResolve: ((w: WelcomeMessage) => void) | null = null;
   private joinReject: ((e: Error) => void) | null = null;
   private reconnecting = false;
-  /** Sent in every hello, so the host recognizes this device when it reconnects. */
-  private readonly clientId = `cl-${Math.random().toString(36).slice(2, 10)}`;
+  /** A reconnect loop is running or the connection is down (woken by visibilitychange). */
+  private dropped = false;
+  private wake: (() => void) | null = null;
+  /**
+   * Sent in every hello, so the host recognizes this device when it reconnects.
+   * Web guests keep it in sessionStorage: a reload mid-battle rejoins with the
+   * same clientId and gets its seat and battle state back (concept 6.3).
+   */
+  private readonly clientId = ClientSession.loadClientId();
   readonly joined$: Observable<WelcomeMessage>;
   private readonly tournamentSub = new Subject<unknown>();
   /** Tournament: each state the host sends (unchecked; the caller sanitizes it). */
@@ -29,6 +37,34 @@ export class ClientSession extends MultiplayerSession {
   constructor(opts: SessionOptions) {
     super({ ...opts, role: 'client' });
     this.joined$ = this.welcomeSub.asObservable();
+    // Safari freezes the tab in the background; on return, reconnect at once
+    // instead of waiting out the retry pause (concept 6.3).
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && this.dropped && !this.reconnecting) {
+          void this.reconnect();
+        } else if (document.visibilityState === 'visible') {
+          this.wake?.();
+        }
+      });
+    }
+  }
+
+  private static loadClientId(): string {
+    // Only web guests persist it (concept 6.3); native guests and dev tabs
+    // stay per-session, so several clients in one tab keep their own ids.
+    if (WebHostContext.active) {
+      try {
+        const stored = sessionStorage.getItem('pbsim.clientId');
+        if (stored) return stored;
+        const id = `cl-${Math.random().toString(36).slice(2, 10)}`;
+        sessionStorage.setItem('pbsim.clientId', id);
+        return id;
+      } catch {
+        // sessionStorage unavailable: in-memory, like native guests
+      }
+    }
+    return `cl-${Math.random().toString(36).slice(2, 10)}`;
   }
 
   protected hostPeerId(): PeerId | null {
@@ -71,6 +107,7 @@ export class ClientSession extends MultiplayerSession {
   /** The connection to the host dropped: show it as interrupted and reconnect. */
   protected onConnectionDropped(peer: PeerId): void {
     if (peer !== this.peerId || this.seat < 0 || this.reconnecting || this.isLost(peer)) return;
+    this.dropped = true;
     this.peerEventsSub.next({ peer, state: 'interrupted' });
     void this.reconnect();
   }
@@ -92,15 +129,31 @@ export class ClientSession extends MultiplayerSession {
           this.sendHello();
           await welcomed;
           this.markConnected(this.peerId);
+          this.dropped = false;
           return;
         } catch {
           // host not reachable yet, or no welcome: try again
         }
-        await new Promise((r) => setTimeout(r, retry));
+        await this.sleep(retry);
       }
     } finally {
       this.reconnecting = false;
     }
+  }
+
+  /** Waits `ms`, unless `visibilitychange` wakes the loop for an instant retry. */
+  private async sleep(ms: number): Promise<void> {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        this.wake = null;
+        resolve();
+      }, ms);
+      this.wake = () => {
+        clearTimeout(timer);
+        this.wake = null;
+        resolve();
+      };
+    });
   }
 
   protected dispatch(msg: Message, _from: PeerId): void {
