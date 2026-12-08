@@ -283,6 +283,19 @@ export class SessionService implements OnDestroy {
   async closeWebServer(): Promise<void> {
     const transport = this.transport;
     if (transport instanceof LanTransport) await transport.stopWebServer().catch(() => undefined);
+    this.clearWebServer();
+  }
+
+  /**
+   * Android keeps the web server open when a session is left (only closing
+   * the app or sending it to the background stops it); Electron's plugin
+   * still stops it together with the transport.
+   */
+  static webServerOutlivesSession(): boolean {
+    return Capacitor.getPlatform() === 'android';
+  }
+
+  private clearWebServer(): void {
     this.webServer.set(null);
     this.webAddresses.set([]);
     this.selectedWebAddress.set(null);
@@ -330,6 +343,11 @@ export class SessionService implements OnDestroy {
         const lan = new LanTransport();
         // Completes when the transport closes; the last known state stays (it is device-wide).
         lan.permission().subscribe((p) => this.lanPermission.set(p));
+        // The plugin may stop the web server on its own (Android: app in the
+        // background / device asleep); the card then offers to open it again.
+        lan.webServerState().subscribe((ev) => {
+          if (ev.state !== 'running') this.clearWebServer();
+        });
         this.transport = lan;
       } else if (WebHostContext.active) {
         this.transport = new WebSocketTransport({ token: WebHostContext.token });
@@ -764,6 +782,7 @@ export class SessionService implements OnDestroy {
     clearRejoin(); // deliberate leave: a reload should not rejoin
     // Closing a session closes its transport; the next host / join / discovery opens a fresh one.
     this.transport = null;
+    if (transport instanceof LanTransport && !SessionService.webServerOutlivesSession()) this.clearWebServer();
     if (session) await session.close();
     else await transport?.close();
   }

@@ -140,7 +140,7 @@ Details:
 
 | Datei | Klasse | Aufgabe |
 |---|---|---|
-| `WebHost.java` | `WebHost` | `ServerSocket` (bevorzugter Port, sonst nächster freier), Accept-Loop, Thread-Pool (z. B. `Executors.newFixedThreadPool(8)`), Start/Stopp |
+| `WebHost.java` | `WebHost` | `ServerSocket` (bevorzugter Port, sonst nächster freier), Accept-Loop, ein Thread je offener Verbindung (höchstens 64; **kein** kleiner fester Pool, siehe unten), Start/Stopp |
 | `HttpConnection.java` | `HttpConnection` | HTTP/1.1-Request parsen (Request-Zeile, Header, Keep-Alive), an `StaticFiles` oder `/api/session` geben oder zum WebSocket upgraden |
 | `StaticFiles.java` | `StaticFiles` | Liest aus `AssetManager` unter `public/` (dorthin kopiert `npx cap sync` den Web-Build), MIME, Range, Cache-Header, SPA-Fallback, Meta-Injektion in `index.html` |
 | `WsPeer.java` | `WsPeer` | RFC-6455-Handshake (`Sec-WebSocket-Accept` = Base64(SHA-1(Key + GUID))), Frames lesen (Maskierung, Fragmentierung, Ping/Pong, Close), Binary-Frames schreiben (Single-Thread-Writer wie `LanPeer`); meldet `onPeer("wN")` / `onData` an `LanEvents` |
@@ -148,7 +148,8 @@ Details:
 
 - Range-Anfragen auf Assets: `AssetManager.openFd()` liefert Länge und Offset nur für **unkomprimierte** Assets. Für MP3/PNG/WebP gilt das ohnehin (aapt komprimiert sie nicht); für den Rest reicht `open()` + `skip()`. Optional `noCompress` in `build.gradle` für `mp3`.
 - **Hotspot-Subnetz ist zufällig.** Seit Android 11 wechselt das Subnetz des Hotspots (früher fest `192.168.43.1`). Die IP wird deshalb bei jedem Start gelesen und nie gespeichert; `webServerAddresses()` liest neu, wenn der Hotspot erst nach dem Öffnen eingeschaltet wird (UI-Knopf „Adresse aktualisieren“, plus Neu-Lesen bei `onResume`).
-- **Lebensdauer:** Der Server hängt am Plugin und damit an der Activity. `handleOnDestroy` des Plugins ruft `stopWebServer()`. Kein Foreground-Service (siehe 1, geklärt). Optional `FLAG_KEEP_SCREEN_ON`, solange der Webserver läuft, damit das Host-Gerät nicht in den Ruhezustand geht und die Verbindungen kappt.
+- **Lebensdauer:** Der Server hängt am Plugin und damit an der Activity. Verlässt der Host eine Partie (`close()` des Plugins), läuft der Server weiter; nur die WS-Gäste werden getrennt, weil ihre Session weg ist (Wunsch vom 2026-12-08). Gestoppt wird er über „Webserver schließen“, in `handleOnStop` (App im Hintergrund, Bildschirm aus / Gerät schläft) und in `handleOnDestroy` (App geschlossen); der Zustand `stopped` geht als `webServerState` an die Karte. Electron stoppt ihn weiterhin mit `close()`. Kein Foreground-Service (siehe 1, geklärt). Optional `FLAG_KEEP_SCREEN_ON`, solange der Webserver läuft, damit das Host-Gerät nicht in den Ruhezustand geht und die Verbindungen kappt.
+- **Verbindungen und Threads (Safari-Fehler vom 2026-12-08):** Jede Keep-Alive-Verbindung belegt einen Thread, solange sie auf die nächste Anfrage wartet. Safari hält pro Seite mehrere davon offen (der Media-Loader für Musik und Rufe öffnet eigene dazu). Mit dem ursprünglichen festen Pool von 8 Threads waren alle belegt, der WebSocket-Upgrade wartete in der Warteschlange, und der Gast brach nach 5 s mit einer Zeitüberschreitung ab: Seite geladen, Beitritt fehlgeschlagen. Deshalb: bis zu 64 Verbindungen mit je eigenem Thread, Leerlauf-Timeout von 15 s für HTTP-Verbindungen, und `WsPeer` schickt nach 30 s Stille einen Ping und schließt nach weiteren 30 s ohne Antwort (halboffene Sockets eingefrorener Safari-Tabs belegen sonst dauerhaft einen der 16 WS-Plätze).
 - Berechtigungen: `INTERNET` ist schon da. Fürs Lauschen auf einem Port braucht es nichts weiter; Cleartext-Regeln (`usesCleartextTraffic`) betreffen nur ausgehende Verbindungen der App.
 - JUnit-Tests für `WsPeer` (Handshake-Hash mit dem Beispiel aus RFC 6455, Maskierung, fragmentierte Frames, Close) und `StaticFiles` (Pfadprüfung, Range-Header-Parsing) ohne Gerät; den Ende-zu-Ende-Test macht ein Gerät mit Safari (Abschnitt 9).
 
@@ -157,7 +158,7 @@ Details:
 - **`LanTransport`** bekommt dünne Wrapper: `startWebServer()`, `stopWebServer()`, `webServerAddresses()`, `webServerState()` (Observable). In `advertise()` ruft er zusätzlich `setWebSession({ txt: sessionToTxt(session) })`, in `close()` `setWebSession({ txt: null })`. Die Peer-Verwaltung bleibt unverändert, weil `wN`-Peers wie `cN`-Peers ankommen.
 - **`SessionService`** bekommt `readonly webServer = signal<WebServerInfo | null>(null)` und `selectedAddress`, Methoden `openWebServer()` / `closeWebServer()`, und `static webServerAvailable()` (= Electron oder Android; nicht iOS, nicht Web).
 - **QR-Code:** wird in JS erzeugt, damit Electron und Android dieselbe Lösung nutzen. Eine kleine MIT-lizenzierte Bibliothek (z. B. `qrcode-generator` oder `qrcode`) als SVG gerendert; neue Shared-Komponente `shared/qr-code` (`@Input() text`). Fehlerkorrektur `M`, die URL ist kurz.
-- **QR-Inhalt:** `http://<ip>:<port>/multiplayer?k=<token>`. Kein Session-Teil in der URL: welche Session offen ist, liest der Gast über `/api/session`. So bleibt der Code gültig, solange der Server läuft, auch wenn der Host nacheinander mehrere Sessions eröffnet (Revanche, neuer Modus).
+- **QR-Inhalt:** `http://<ip>:<port>/multiplayer?k=<token>`. Kein Session-Teil in der URL: welche Session offen ist, liest der Gast über `/api/session`. So bleibt der Code gültig, auch über Neustarts von Server und App (das Token ist pro Installation fest, Abschnitt 7), und auch wenn der Host nacheinander mehrere Sessions eröffnet (Revanche, neuer Modus).
 - **Port:** bevorzugt der feste Port `8642` (entschieden), damit die Origin `http://ip:port` zwischen zwei Abenden gleich bleibt, solange die IP gleich ist (siehe 6.2, Speicher). Ist er belegt, der nächste freie.
 
 ## 5. Gast: `WebSocketTransport` und Web-Gast-Modus
@@ -257,7 +258,7 @@ Eine Seite über `http://<LAN-IP>` ist **kein Secure Context**. Damit fehlen in 
 
 Der Server ist nur im lokalen Netz erreichbar, aber im Café-WLAN sieht ihn jeder.
 
-- **Zugangstoken** (zufällig, 128 Bit, pro `startWebServer` neu) in der QR-URL; der WS-Upgrade verlangt es. Die statischen Dateien sind ohne Token abrufbar (es ist nur die App, keine Nutzerdaten); `/api/session` verrät nur Hostname, Modus und Format.
+- **Zugangstoken** (zufällig, 128 Bit, einmal pro App-Installation beim ersten `startWebServer` erzeugt und gespeichert: Android als Datei im No-Backup-Verzeichnis der App, Electron als Datei `web-server-token` im `userData`-Verzeichnis; bleibt bis zur Deinstallation gleich, gespeicherte Links und QR-Codes funktionieren also nach einem Neustart weiter) in der QR-URL; der WS-Upgrade verlangt es. Die statischen Dateien sind ohne Token abrufbar (es ist nur die App, keine Nutzerdaten); `/api/session` verrät nur Hostname, Modus und Format.
 - WS-Upgrade prüft zusätzlich den `Origin`-Header (muss `http://<eine eigene Adresse>:<port>` sein), damit keine fremde Webseite im selben Netz eine Verbindung aufbaut.
 - Höchstens 16 WS-Peers (Turniergröße) und eine Frame-Grenze von 1 MiB (wie `MAX_FRAME_BYTES`); nur `GET`; Pfadprüfung siehe 4.2.
 - Der Host validiert wie bisher alles, was ein Gast schickt (`team-validation.ts`, Befehlsprüfung in den Controllern); ein Browser-Gast ist nicht vertrauenswürdiger als ein nativer.

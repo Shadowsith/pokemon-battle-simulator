@@ -99,7 +99,7 @@ export class LanTransport implements MultiplayerTransport {
   private readonly endpoints = new Map<string, Endpoint>();
   private readonly joiners = new Map<PeerId, FrameJoiner>();
   private readonly listeners: Promise<PluginListenerHandle[]>;
-  /** The web server state listener; null on plugins without it (Android so far). */
+  /** The web server state listener; null on plugins without it (iOS). */
   private readonly webListener: Promise<PluginListenerHandle | null>;
   private ownSessionId: string | null = null;
   /** The host joined last: a reconnect falls back to it while DNS-SD has not found the host again. */
@@ -115,8 +115,8 @@ export class LanTransport implements MultiplayerTransport {
       plugin.addListener('serviceLost', (ev) => this.onServiceLost(ev.serviceName)),
       plugin.addListener('discoveryState', (ev) => this.onDiscoveryState(ev)),
     ]);
-    // Only the Electron plugin sends this so far (Android follows in phase 2);
-    // a rejected registration is fine, the web server card is hidden there.
+    // Electron and Android send this; a rejected registration is fine, the
+    // web server card is hidden there.
     this.webListener = plugin
       .addListener('webServerState', (ev) => {
         if (!this.closed) this.webState$.next(ev);
@@ -194,7 +194,7 @@ export class LanTransport implements MultiplayerTransport {
 
   // --- web server for browser guests (concept 4.5) --------------------------
 
-  /** Thin wrappers over the plugin; only the Electron plugin implements them so far. */
+  /** Thin wrappers over the plugin; Electron and Android implement them. */
 
   startWebServer(port: number = WEB_SERVER_PORT): Promise<WebServerInfo> {
     return this.plugin.startWebServer({ port });
