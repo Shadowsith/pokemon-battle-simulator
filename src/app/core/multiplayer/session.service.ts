@@ -31,7 +31,7 @@ import {
   WEB_SERVER_PORT
 } from './lan-transport';
 import { WebServerAddress, WebServerInfo } from './local-multiplayer.plugin';
-import { isValidNickname, loadNickname, saveNickname, WebHostContext } from './web-host';
+import { isValidNickname, loadNickname, playerDisplayName, saveNickname, WebHostContext } from './web-host';
 import { WebSocketTransport } from './websocket-transport';
 import { CoopRun, StartExtras } from './coop-run';
 import { ItemPreset, presetBag } from '../models/item-rules.model';
@@ -330,10 +330,11 @@ export class SessionService implements OnDestroy {
     return isValidNickname(name);
   }
 
-    private playerName(): string {
-    // Web guests enter a mandatory nickname (concept 5.4); native players are
-    // labelled by their avatar.
-    return WebHostContext.active ? loadNickname() : trainerLabel(this.settings.trainerAvatar());
+  private playerName(): string {
+    // Web guests may enter a nickname (concept 5.4); without one, and on native
+    // devices, the player is labelled by their trainer sprite.
+    const avatar = this.settings.trainerAvatar();
+    return WebHostContext.active ? playerDisplayName(loadNickname(), avatar) : trainerLabel(avatar);
   }
 
   private ensureTransport(): MultiplayerTransport {

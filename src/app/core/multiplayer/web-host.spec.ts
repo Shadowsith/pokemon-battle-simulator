@@ -1,4 +1,5 @@
-import { isValidNickname, loadNickname, saveNickname, WebHostContext } from './web-host';
+import { isAcceptableNickname, isValidNickname, loadNickname, playerDisplayName, saveNickname, WebHostContext } from './web-host';
+import { trainerLabel } from '../models/trainer.model';
 
 /** Set the meta tag the host injects into index.html. */
 function setMetaTag(on: boolean): void {
@@ -66,6 +67,14 @@ describe('web guest nickname (concept 5.4)', () => {
     expect(isValidNickname('ab')).toBeFalse();
     expect(isValidNickname('x'.repeat(17))).toBeFalse();
     expect(isValidNickname('   ')).toBeFalse();
+  });
+
+  it('is optional: an empty field falls back to the trainer sprite label', () => {
+    expect(isAcceptableNickname('')).toBeTrue();
+    expect(isAcceptableNickname('  ')).toBeTrue();
+    expect(isAcceptableNickname('ab')).toBeFalse();
+    expect(playerDisplayName('', 'red')).toBe(trainerLabel('red'));
+    expect(playerDisplayName('  Misty ', 'red')).toBe('Misty');
   });
 
   it('persists the nickname and loads it trimmed', () => {

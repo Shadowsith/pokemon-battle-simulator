@@ -7,10 +7,12 @@
  * `SessionService.ensureTransport()` depends on it.
  */
 
+import { trainerLabel } from '../models/trainer.model';
+
 const META_NAME = 'pbsim-web-host';
 /** Kept across a reload and page changes within the served app. */
 const TOKEN_KEY = 'pbsim.webHostToken';
-/** The web guest's nickname (mandatory, docs/local-webserver-concept.md, 5.4). */
+/** The web guest's nickname (optional, docs/local-webserver-concept.md, 5.4). */
 const NICKNAME_KEY = 'pbsim.webNickname';
 
 export class WebHostContext {
@@ -44,13 +46,23 @@ export class WebHostContext {
 }
 
 /**
- * Nickname rules of the local multiplayer (3–16 characters, trimmed). Web
- * guests must enter one: on the iPhone no avatar was chosen, and several
- * iPhones would all appear under the same default name.
+ * Nickname rules of the local multiplayer (3–16 characters, trimmed). The
+ * nickname is optional: without one a web guest appears under the label of
+ * its trainer sprite ({@link playerDisplayName}).
  */
 export function isValidNickname(name: string): boolean {
   const trimmed = name.trim();
   return trimmed.length >= 3 && trimmed.length <= 16;
+}
+
+/** An empty field means "no nickname"; anything else must follow the rules. */
+export function isAcceptableNickname(name: string): boolean {
+  return name.trim() === '' || isValidNickname(name);
+}
+
+/** The name shown for a player: the nickname if one was entered, else the trainer sprite's label. */
+export function playerDisplayName(nickname: string, avatarId: string): string {
+  return isValidNickname(nickname) ? nickname.trim() : trainerLabel(avatarId);
 }
 
 export function loadNickname(): string {
