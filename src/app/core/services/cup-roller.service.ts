@@ -5,11 +5,12 @@ import { CHAMPION_ROLLS, CupStageInfo, planStages, stageLabel } from '../cups/cu
 import { rulesetById } from '../cups/cup-registry';
 import type { CupDex, CupRuleset } from '../cups/cup-ruleset';
 import type { CupStage } from '../cups/cup-run';
+import type { TeamPokemon } from '../models/team.model';
 import type { RunMon } from '../models/trainer-run.model';
 import { trainerLabel } from '../models/trainer.model';
 import { DamageCalcService } from './damage-calc.service';
 import { DexDataService } from './dex-data.service';
-import { NpcTeamService } from './npc-team.service';
+import { NpcTeamOptions, NpcTeamService } from './npc-team.service';
 import { SettingsService } from './settings.service';
 import { TrainerRosterService } from './trainer-roster.service';
 
@@ -68,6 +69,16 @@ export class CupRollerService {
     });
   }
 
+  /**
+   * The player's rolled team for cups that hand out random teams (Random
+   * Cup); null when the player enters with the active team.
+   */
+  async rollEntry(config: CupConfig): Promise<TeamPokemon[] | null> {
+    const spec = rulesetById(config.rulesetId)?.entrySpec();
+    if (!spec) return null;
+    return this.rollMons(config.teamSize, spec);
+  }
+
   /** One stage's team; the champion keeps the strongest of several rolls. */
   private async rollStageTeam(
     ruleset: CupRuleset,
@@ -86,8 +97,13 @@ export class CupRollerService {
     stage: CupStageInfo,
     cfg: CupConfig
   ): Promise<RunMon[]> {
-    const rolled = await this.npcTeam.generate(cfg.teamSize, ruleset.opponentSpec(stage, cfg));
-    if (rolled.length < cfg.teamSize) throw new CupRollError();
+    return this.rollMons(cfg.teamSize, ruleset.opponentSpec(stage, cfg));
+  }
+
+  /** `size` rolled Pokémon; throws CupRollError when the pool runs dry. */
+  private async rollMons(size: number, spec: NpcTeamOptions): Promise<RunMon[]> {
+    const rolled = await this.npcTeam.generate(size, spec);
+    if (rolled.length < size) throw new CupRollError();
     const species = await this.dexData.species();
     const idByNum = new Map(species.map((s) => [s.num, s.id] as const));
     return rolled.map((p) => ({

@@ -106,7 +106,9 @@
     <ion-button expand="block" [disabled]="!canStart()" (click)="start()">
       {{ (starting() ? 'cups.starting' : 'cups.start') | translate }}
     </ion-button>
-    @if (!teamService.activeReady()) {
+    @if (rollsEntry()) {
+    <p class="cb-hint">{{ 'cups.rolledTeamHint' | translate }}</p>
+    } @else if (!teamService.activeReady()) {
     <p class="cb-hint">{{ 'cups.needReady' | translate }}</p>
     } @else if (team().length > c.teamSize) {
     <p class="cb-hint">{{ 'cups.pickHint' | translate : { count: c.teamSize } }}</p>

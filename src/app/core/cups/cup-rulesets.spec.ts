@@ -112,6 +112,7 @@ describe('cup rulesets', () => {
       'experts',
       'natural',
       'legendary',
+      'random',
       'region-kanto',
       'region-johto',
       'region-hoenn',
@@ -169,6 +170,19 @@ describe('cup rulesets', () => {
     expect(r.hasValidSelection([mon(150), mon(150), mon(144)], 2, dex)).toBe(true);
     expect(r.hasValidSelection([mon(150), mon(150), mon(6)], 2, dex)).toBe(false);
     expect(r.opponentSpec({ index: 0, count: 3, champion: false }, null!).legendaries).toBe(true);
+  });
+
+  it('Random Cup: rolled team for the player too, any stage, random moves', () => {
+    const r = rulesetById('random')!;
+    expect(r.rollsEntry).toBe(true);
+    expect(r.hasValidSelection([], 6, dex)).toBe(true);
+    const spec = r.opponentSpec({ index: 0, count: 3, champion: false }, null!);
+    expect(spec.fullyEvolvedOnly).toBe(false);
+    expect(spec.moveRoll).toBe('random');
+    expect(spec.movesPerMon).toBe(4);
+    expect(r.entrySpec()).toEqual(spec);
+    expect(rulesetById('experts')!.rollsEntry).toBe(false);
+    expect(rulesetById('experts')!.entrySpec()).toBeNull();
   });
 
   it('Region Cups: by dex number, NPCs field the strongest form within the region', () => {

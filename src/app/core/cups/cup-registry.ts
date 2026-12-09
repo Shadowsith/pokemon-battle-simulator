@@ -6,6 +6,7 @@ import {
   LegendaryCup,
   NaturalCup,
   RegionCup,
+  RandomCup,
   RisingCup,
 } from './rulesets';
 
@@ -16,6 +17,7 @@ export const CUP_RULESETS: readonly CupRuleset[] = [
   new ExpertsCup(),
   new NaturalCup(),
   new LegendaryCup(),
+  new RandomCup(),
   ...CUP_REGIONS.map((r) => new RegionCup(r)),
 ];
 

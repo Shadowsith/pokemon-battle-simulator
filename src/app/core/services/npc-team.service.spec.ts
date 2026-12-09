@@ -19,6 +19,21 @@ const MOVES: Record<string, MoveInfo> = {
 };
 const ALL = Object.keys(MOVES);
 
+/** Random Cup moves: weak plain attacks, a weak attack with an effect, many status moves. */
+const RANDOM_MOVES: Record<string, MoveInfo> = {
+  ...MOVES,
+  tackle: { name: 'Tackle', type: 'Normal', category: 'phys', bp: 50, pp: 35 },
+  pound: { name: 'Klaps', type: 'Normal', category: 'phys', bp: 40, pp: 35 },
+  scratch: { name: 'Kratzer', type: 'Normal', category: 'phys', bp: 40, pp: 35 },
+  ember: { name: 'Glut', type: 'Fire', category: 'spec', bp: 40, pp: 25 },
+  quickattack: { name: 'Ruckzuckhieb', type: 'Normal', category: 'phys', bp: 40, pp: 30 },
+  growl: { name: 'Heuler', type: 'Normal', category: 'status', bp: 0, pp: 40 },
+  leer: { name: 'Silberblick', type: 'Normal', category: 'status', bp: 0, pp: 30 },
+  swordsdance: { name: 'Schwerttanz', type: 'Normal', category: 'status', bp: 0, pp: 20 },
+  toxic: { name: 'Toxin', type: 'Poison', category: 'status', bp: 0, pp: 10 },
+  protect: { name: 'Schutzschild', type: 'Normal', category: 'status', bp: 0, pp: 10 },
+};
+
 const sp = (num: number, id: string, extra: Partial<SpeciesInfo> = {}): SpeciesInfo => ({
   num,
   id,
@@ -105,6 +120,35 @@ describe('NpcTeamService cup options', () => {
   it('keeps the plain roll unchanged without cup options', async () => {
     const team = await svc.generate(6);
     expect(team.every((m) => SPECIES.find((s) => s.num === m.dexId)?.fullyEvolved)).toBe(true);
+  });
+
+  it('rolls random movesets: at most two status moves, no weak plain attacks', async () => {
+    const dex = TestBed.inject(DexDataService) as unknown as FakeDex;
+    dex.moves = async () => RANDOM_MOVES;
+    dex.legalMoves = async () => Object.keys(RANDOM_MOVES);
+    const status = new Set(['growl', 'leer', 'swordsdance', 'toxic', 'protect']);
+    const seen = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      const team = await svc.generate(7, {
+        fullyEvolvedOnly: false,
+        moveRoll: 'random',
+        movesPerMon: 4,
+      });
+      expect(team.length).toBeGreaterThanOrEqual(5); // unevolved ones are in too
+      for (const m of team) {
+        const ids = m.moves.map((mv) => mv.showdownId);
+        expect(ids.length).toBe(4);
+        expect(new Set(ids).size).toBe(4);
+        expect(ids.filter((id) => status.has(id)).length).toBeLessThanOrEqual(2);
+        expect(ids).not.toContain('pound');
+        expect(ids).not.toContain('scratch');
+        ids.forEach((id) => seen.add(id));
+      }
+    }
+    // Weak attacks with an extra effect and 50-power moves stay in the pool.
+    expect(seen.has('ember')).toBe(true);
+    expect(seen.has('quickattack')).toBe(true);
+    expect(seen.has('tackle')).toBe(true);
   });
 
   it('gives every NPC the neutral nature unless randomNatures is on', async () => {

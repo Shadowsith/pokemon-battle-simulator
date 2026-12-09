@@ -265,6 +265,17 @@ Consequences of the dex-number rule (stated so they can be changed): later evolu
 - **The selection is fixed for the whole run** and stored in the run as a snapshot (`CupRun.entry: TeamPokemon[]`), like the tournament's locked multiplayer team (`TournamentFight.team`). Editing the team in the team builder during a run therefore does not change the cup team, and `RunCarry` (keyed by party slot) stays consistent.
 - Component: `pages/cups/cup-team-pick` (bottom sheet with the team's six sprites, counter "2 / 3", "Bestätigen"). It is generic and can later serve the tournament or Custom Battle.
 
+### 2.12 Ruleset 7: "Random Cup" (specified by the user)
+**Rule (user):** the player gets a team of randomly rolled Pokémon, just like the NPCs. Neither side is limited to final evolutions: any Pokémon may appear. Moves are completely random, with at most two status moves, and weak attacks (< 50 power) without an extra effect are ignored.
+
+**Name:** "Random Cup" in every language, id `random`, file `rulesets/random-cup.ts`.
+
+**Ruleset contents:**
+- `entrySpec()` (new hook on `CupRuleset`, default `null`): the roll for the player's own team. When it returns a spec (`rollsEntry`), the cups page skips the eligibility check and the team selection, `CupRollerService.rollEntry()` rolls the entry together with the stages, and "Nochmal antreten" rolls a new team. The active team plays no part (team size defaults to 6, doubles always possible).
+- `opponentSpec` and `entrySpec` are the same: `fullyEvolvedOnly: false`, `moveRoll: 'random'`, `movesPerMon: 4` (the player's move limit, so both sides are equal).
+- **Random moves** (`core/battle/random-moveset.ts`, used by `NpcTeamService` when `moveRoll: 'random'`): any legal move of the species, at most two status moves, no strong-attack threshold and no NPC avoid list. A damaging move is ignored when its Gen 6 base power is below 50 **and** it has no extra effect (`hasExtraEffect`: secondary effect, stat change, recoil / drain, multi-hit, priority, high crit, never misses, variable / fixed damage, trapping, switching, …). In practice that drops Pfund, Kratzer, Rankenhieb, Aquaknarre, Pikser, Windstoß, Zahltag, Trugschlag, Zurückhaltung, Säuselstimme and Feenbrise; Glut, Ruckzuckhieb, Doppelkick, Absorber and the like stay.
+- Items are rolled like the NPCs' (`pickNpcItem`), natures stay neutral, legendaries follow the global "Legendäre erlauben" setting for both sides.
+
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
 - `speciesFilter?`, `fullyEvolvedOnly?` (default true), `legendaries?` (default: setting), `maxLegendaries?` (skip further legendaries once the cap is reached, like the distinct-type rule)

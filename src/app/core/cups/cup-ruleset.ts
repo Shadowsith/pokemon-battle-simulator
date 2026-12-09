@@ -109,6 +109,19 @@ export abstract class CupRuleset {
     return usable >= size;
   }
 
+  /**
+   * How the player's own team is rolled when the cup hands out random teams
+   * (Random Cup); null (default) = the player enters with the active team.
+   */
+  entrySpec(): NpcTeamOptions | null {
+    return null;
+  }
+
+  /** Whether the player's team is rolled instead of picked from the active team. */
+  get rollsEntry(): boolean {
+    return this.entrySpec() !== null;
+  }
+
   /** The NPC roll for one stage. Team size comes from the config. */
   abstract opponentSpec(stage: CupStageInfo, cfg: CupConfig): NpcTeamOptions;
 
