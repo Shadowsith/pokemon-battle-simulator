@@ -155,6 +155,8 @@ export abstract class MultiplayerSession {
   readonly peerEvents$: Observable<SessionPeerEvent>;
   /** Minigame mode: a round starts (host: its own starts; guest: the host's). */
   readonly mgStart$: Observable<MinigameStartConfig>;
+  /** The battle is over and the lobby is open again (host: its own reopen; guest: the host's `toLobby`). */
+  readonly lobbyReturn$: Observable<void>;
 
   protected readonly lobbySub = new Subject<LobbyMessage>();
   protected readonly startSub = new Subject<EngineConfig>();
@@ -167,6 +169,7 @@ export abstract class MultiplayerSession {
   protected readonly teamRejectedSub = new Subject<string>();
   protected readonly peerEventsSub = new Subject<SessionPeerEvent>();
   protected readonly mgStartSub = new Subject<MinigameStartConfig>();
+  protected readonly lobbyReturnSub = new Subject<void>();
 
   private readonly subs = new Subscription();
   private lastSeen = Date.now();
@@ -190,6 +193,7 @@ export abstract class MultiplayerSession {
     this.teamRejected$ = this.teamRejectedSub.asObservable();
     this.peerEvents$ = this.peerEventsSub.asObservable();
     this.mgStart$ = this.mgStartSub.asObservable();
+    this.lobbyReturn$ = this.lobbyReturnSub.asObservable();
 
     this.subs.add(
       this.transport.messages().subscribe(({ peer, msg }) => this.onBytes(peer, msg))
@@ -429,6 +433,9 @@ export class HostSession extends MultiplayerSession {
       case 'rematch':
         this.onRematch(msg, from);
         break;
+      case 'toLobby':
+        if (this.seatByPeer(from)) this.returnToLobby();
+        break;
       case 'tournamentFight':
       case 'tournamentReport': {
         const seat = this.seatByPeer(from);
@@ -579,6 +586,23 @@ export class HostSession extends MultiplayerSession {
     const next = this.nextStart();
     if (next) this.restart(next);
     else this.rematchVotes.clear(); // nothing follows (a finished coop run)
+  }
+
+  /**
+   * Back to the lobby after a battle (any seat may ask): no battle runs any
+   * more, every seat is unready, and the guests are told to leave their result
+   * screens. Teams stay; a seat may change it before readying up again.
+   * Not in a tournament, whose bracket lives on in the hub.
+   */
+  returnToLobby(): void {
+    if (!this.started || this.mode === 'tournament') return;
+    this.started = false;
+    this.rematchVotes.clear();
+    this.extras = {};
+    for (const seat of this.seats.values()) seat.ready = false;
+    this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'toLobby' });
+    this.lobbyReturnSub.next();
+    this.broadcastLobby();
   }
 
   protected override onPeerLost(peer: PeerId): void {

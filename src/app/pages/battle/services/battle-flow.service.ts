@@ -170,8 +170,9 @@ export class BattleFlowService {
     this.dom.stopMusic();
     this.subs.unsubscribe();
     this.battleSubs.unsubscribe();
-    // A tournament final hands back to the hub, which keeps the session (and the bracket) alive.
-    if (this.link && !this.link.config.tournament) void this.session.leave();
+    // A tournament final hands back to the hub, which keeps the session (and the bracket) alive;
+    // "Zur Lobby" keeps it too (the lobby is open again).
+    if (this.link && !this.link.config.tournament && this.session.phase() !== 'lobby') void this.session.leave();
   }
 
   /** Dismiss the intro and fight it out. */

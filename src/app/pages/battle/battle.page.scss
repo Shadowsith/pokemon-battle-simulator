@@ -673,6 +673,20 @@ app-trainer-panel {
   justify-content: center;
 }
 
+/* Multiplayer result: Rematch / Zur Lobby / Zum Hauptmenü stack centered on phones. */
+@media (max-width: 639px) {
+  .trainer-actions.mp-actions {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: center;
+
+    ion-button {
+      width: min(260px, 100%);
+      margin: 0;
+    }
+  }
+}
+
 /* --- double battles ---------------------------------------------------
    Same 640 × 300 coordinate system as singles: the opponent pair stands
    back-right with its HUDs top-left, the player pair front-left with its
