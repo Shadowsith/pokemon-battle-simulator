@@ -7,6 +7,7 @@ import { DexDataService } from './dex-data.service';
 import { GameNameService } from './game-name.service';
 import { SettingsService } from './settings.service';
 import { pickNpcItem } from '../battle/npc-items';
+import { isIgnoredWeakMove, rollRandomMoveset } from '../battle/random-moveset';
 
 /** One rolled NPC Pokémon: species identity plus a ready-to-use moveset. */
 export interface NpcPokemon {
@@ -50,6 +51,15 @@ export interface NpcTeamOptions {
   preferEviolite?: boolean;
   /** Roll a random nature per Pokémon (default false = the neutral default). */
   randomNatures?: boolean;
+  /**
+   * 'strong' (default): the curated NPC set (strong attacks, few useful status
+   * moves). 'random' (Random Cup): any legal moves, at most two status moves,
+   * weak attacks without an extra effect left out; the thresholds above and
+   * the NPC avoid list don't apply.
+   */
+  moveRoll?: 'strong' | 'random';
+  /** Moves per Pokémon (default 5). */
+  movesPerMon?: number;
 }
 
 const MOVES_PER_NPC = 5;
@@ -139,7 +149,10 @@ export class NpcTeamService {
       }
       const legal =
         opts.learnset === 'natural' ? await this.dex.naturalMoves(s.id) : await this.dex.legalMoves(s.id);
-      const moves = this.buildMoveset(s, legal, moveInfo, thresholds);
+      const moves =
+        opts.moveRoll === 'random'
+          ? this.buildRandomMoveset(legal, moveInfo, opts.movesPerMon ?? MOVES_PER_NPC)
+          : this.buildMoveset(s, legal, moveInfo, thresholds, opts.movesPerMon ?? MOVES_PER_NPC);
       if (!moves) return false;
       const taken = new Set(team.map((m) => m.item).filter((i): i is string => !!i));
       const item =
@@ -179,7 +192,8 @@ export class NpcTeamService {
     species: SpeciesInfo,
     legal: string[],
     info: Record<string, MoveInfo>,
-    thresholds: { bp: number; count: number } = { bp: MIN_DAMAGING_BP, count: MIN_DAMAGING }
+    thresholds: { bp: number; count: number } = { bp: MIN_DAMAGING_BP, count: MIN_DAMAGING },
+    perMon: number = MOVES_PER_NPC
   ): Move[] | null {
     const ownTypes = species.types.map((t) => t.toLowerCase());
     const known = legal.filter((id) => this.moveById.has(id) && info[id]);
@@ -213,12 +227,21 @@ export class NpcTeamService {
     // never more - and enough to fill five slots if the species is short on
     // strong attacks.
     const want = [0, 1, 1, 2][Math.floor(Math.random() * 4)];
-    const minStatus = MOVES_PER_NPC - Math.min(damaging.length, MOVES_PER_NPC);
+    const minStatus = perMon - Math.min(damaging.length, perMon);
     const statusCount = Math.min(MAX_STATUS, status.length, Math.max(minStatus, want));
-    const attackCount = MOVES_PER_NPC - statusCount;
+    const attackCount = perMon - statusCount;
 
     const picks = [...this.spreadByType(damaging, attackCount), ...status.slice(0, statusCount)];
     return picks.map((id) => this.moveById.get(id) as Move);
+  }
+
+  /** Random Cup: any legal moves (weak plain attacks dropped), or null when none are left. */
+  private buildRandomMoveset(legal: string[], info: Record<string, MoveInfo>, count: number): Move[] | null {
+    const candidates = legal
+      .filter((id) => this.moveById.has(id) && info[id] && !isIgnoredWeakMove(id))
+      .map((id) => ({ id, status: info[id].category === 'status' }));
+    const ids = rollRandomMoveset(candidates, count);
+    return ids.length ? ids.map((id) => this.moveById.get(id) as Move) : null;
   }
 
   /**

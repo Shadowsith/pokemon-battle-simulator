@@ -42,4 +42,22 @@ test.describe('cups', () => {
     await expect(page.locator('.player-sprite')).toHaveCount(1);
     await expect(page.locator('.opponent-sprite')).toHaveCount(1);
   });
+
+  test('Random Cup rolls the player team too: no selection, straight into the run', async ({ page }) => {
+    await page.goto('/cups');
+    await page.locator('[data-cup="random"]').click();
+    // A rolled team is not bound to the active team's 2 Pokémon.
+    await expect(page.locator('app-opponent-rules .cb-count')).toHaveText('6');
+    await page.locator('app-opponent-rules .cb-stepper .cb-btn').first().click();
+    await expect(page.locator('.blockers')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Start cup' }).click();
+
+    await expect(page.locator('app-cup-team-pick')).toHaveCount(0);
+    await expect(page.locator('.member-track .track-row')).toHaveCount(5);
+    await expect(page.locator('.entry .mon-row img')).toHaveCount(5);
+    await page.getByRole('button', { name: 'Start battle' }).click();
+    await page.waitForURL('**/battle');
+    await beginFight(page);
+    await expect(page.locator('.player-sprite')).toHaveCount(1);
+  });
 });

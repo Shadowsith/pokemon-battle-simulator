@@ -98,7 +98,9 @@ export class CupsPage {
   });
 
   readonly team = computed<TeamPokemon[]>(() => this.teamService.activeTeam()?.pokemon ?? []);
-  readonly canDouble = computed(() => this.team().length >= 2);
+  /** The configured cup hands out a rolled team instead of using the active one (Random Cup). */
+  readonly rollsEntry = computed(() => !!this.ruleset()?.rollsEntry);
+  readonly canDouble = computed(() => this.rollsEntry() || this.team().length >= 2);
 
   /** The part of the config the shared opponent-rules controls edit. */
   readonly basics = computed<RandomOpponentRules>(() => {
@@ -117,7 +119,7 @@ export class CupsPage {
     const r = this.ruleset();
     const dex = this.dex();
     const team = this.team();
-    if (!c || !r || !dex || !this.teamService.activeReady()) return [];
+    if (!c || !r || !dex || r.rollsEntry || !this.teamService.activeReady()) return [];
     if (team.length < c.teamSize) return [this.tooFewText(team.length, c.teamSize)];
     if (r.hasValidSelection(team, c.teamSize, dex)) return [];
     const lines = this.issueText.lines(team.flatMap((m) => r.monIssues(m, dex)));
@@ -126,7 +128,7 @@ export class CupsPage {
 
   readonly canStart = computed(
     () =>
-      this.teamService.activeReady() &&
+      (this.rollsEntry() || this.teamService.activeReady()) &&
       !!this.dex() &&
       !!this.config() &&
       !this.blockers().length &&
@@ -148,7 +150,9 @@ export class CupsPage {
   openCup(r: CupRuleset): void {
     const keep = this.config();
     // First cup looked at: as many Pokémon as the active team has (at most 6).
-    const base = { ...defaultCupConfig(r), teamSize: Math.max(1, Math.min(6, this.team().length)) };
+    // A rolled team (Random Cup) is not bound to the active team's size.
+    const size = r.rollsEntry ? 6 : Math.max(1, Math.min(6, this.team().length));
+    const base = { ...defaultCupConfig(r), teamSize: size };
     // Common settings carry over from the last cup looked at.
     this.config.set(
       clampCupConfig(keep ? { ...keep, rulesetId: r.id, options: base.options } : base, r)
@@ -193,7 +197,8 @@ export class CupsPage {
   start(): void {
     const c = this.config();
     if (!c || !this.canStart()) return;
-    if (this.team().length > c.teamSize) this.picking.set(true);
+    if (this.rollsEntry()) void this.begin(null);
+    else if (this.team().length > c.teamSize) this.picking.set(true);
     else void this.begin(this.team());
   }
 
@@ -202,14 +207,17 @@ export class CupsPage {
     void this.begin(entry);
   }
 
-  private async begin(entry: TeamPokemon[]): Promise<void> {
+  /** `entry` null: the cup rolls the player's team too (Random Cup). */
+  private async begin(entry: TeamPokemon[] | null): Promise<void> {
     const c = this.config();
     if (!c) return;
     this.starting.set(true);
     this.rollFailed.set(false);
     try {
-      const stages = await this.roller.roll(c);
-      this.cupRun.startRun(c, stages, entry, this.runOptions());
+      const [stages, rolled] = await Promise.all([this.roller.roll(c), this.roller.rollEntry(c)]);
+      const team = entry ?? rolled;
+      if (!team) throw new CupRollError();
+      this.cupRun.startRun(c, stages, team, this.runOptions());
       this.view.set('run');
     } catch (e) {
       if (!(e instanceof CupRollError)) throw e;
@@ -259,15 +267,21 @@ export class CupsPage {
     );
   }
 
-  /** Same cup, same settings and the same team again, with freshly rolled trainers. */
+  /**
+   * Same cup, same settings and the same team again, with freshly rolled
+   * trainers. A cup that rolls the player's team (Random Cup) rolls it anew.
+   */
   async again(): Promise<void> {
     const r = this.cupRun.run();
     if (!r || this.starting()) return;
     this.config.set(r.config);
     this.starting.set(true);
     try {
-      const stages = await this.roller.roll(r.config);
-      this.cupRun.startRun(r.config, stages, r.entry, r.options);
+      const [stages, rolled] = await Promise.all([
+        this.roller.roll(r.config),
+        this.roller.rollEntry(r.config),
+      ]);
+      this.cupRun.startRun(r.config, stages, rolled ?? r.entry, r.options);
     } catch (e) {
       if (!(e instanceof CupRollError)) throw e;
     } finally {

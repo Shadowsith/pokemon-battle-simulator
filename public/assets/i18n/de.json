@@ -344,6 +344,7 @@
     "blocked": "Dein Team kann so nicht antreten:",
     "tooFew": "Dein Team hat nur {{have}} Pokémon, dieser Cup verlangt {{need}}.",
     "rollFailed": "Mit diesem Regelwerk ließen sich keine vollständigen Gegnerteams bilden. Versuche es mit weniger Pokémon pro Team.",
+    "rolledTeamHint": "Dein Team wird beim Start zufällig ausgelost – genau wie die Teams der Gegner.",
     "noRun": "Kein Cup aktiv.",
     "pick": {
       "title": "Wähle {{count}} Pokémon",
@@ -396,6 +397,10 @@
       "legendary": {
         "name": "Legendary Cup",
         "description": "Nur legendäre Pokémon, keines doppelt im Team."
+      },
+      "random": {
+        "name": "Random Cup",
+        "description": "Alle bekommen ein zufälliges Team aus beliebigen Pokémon jeder Entwicklungsstufe – du auch. Die Attacken sind komplett zufällig: höchstens zwei Statusattacken, schwache Attacken unter 50 Stärke ohne Zusatzeffekt fallen weg."
       },
       "region-kanto": {
         "name": "Kanto Cup",

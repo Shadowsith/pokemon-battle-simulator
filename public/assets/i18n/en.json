@@ -344,6 +344,7 @@
     "blocked": "Your team can't enter like this:",
     "tooFew": "Your team only has {{have}} Pokémon, this cup requires {{need}}.",
     "rollFailed": "These rules didn't leave enough Pokémon for full opponent teams. Try fewer Pokémon per team.",
+    "rolledTeamHint": "Your team is rolled at random when the cup starts – just like the opponents' teams.",
     "noRun": "No cup running.",
     "pick": {
       "title": "Pick {{count}} Pokémon",
@@ -396,6 +397,10 @@
       "legendary": {
         "name": "Legendary Cup",
         "description": "Only legendary Pokémon, none twice in a team."
+      },
+      "random": {
+        "name": "Random Cup",
+        "description": "Everyone gets a random team of any Pokémon at any evolution stage – you too. Moves are completely random: at most two status moves, weak attacks below 50 power without an extra effect are left out."
       },
       "region-kanto": {
         "name": "Kanto Cup",
