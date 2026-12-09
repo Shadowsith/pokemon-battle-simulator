@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe } from '@ngx-translate/core';
 import { IonContent, IonButton, IonIcon } from '@ionic/angular/standalone';
 import '../../shared/icons';
@@ -141,6 +142,8 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly partnerReplaced = this.flow.partnerReplaced;
   /** Multiplayer result screen: this device already confirmed the rematch. */
   readonly rematchRequested = this.session.rematchRequested;
+  /** "Zur Lobby" was pressed here; the host reopens the lobby and every device heads back. */
+  readonly lobbyRequested = signal(false);
   readonly gymTitle = this.setup.gymTitle;
   readonly masterIntro = this.setup.masterIntro;
 
@@ -291,6 +294,10 @@ export class BattlePage implements OnInit, OnDestroy {
         this.fieldRef.nativeElement,
       );
     });
+    // The lobby is open again (pressed here or on the other device): back to it together.
+    if (this.inMultiplayer) {
+      this.session.lobbyReturn$.pipe(takeUntilDestroyed()).subscribe(() => void this.router.navigateByUrl('/multiplayer'));
+    }
   }
 
   /**
@@ -469,6 +476,17 @@ export class BattlePage implements OnInit, OnDestroy {
   /** Multiplayer result screen: confirm a rematch (a coop run: the next fight); the host starts it once both seats did. */
   requestRematch(): void {
     this.session.rematch();
+  }
+
+  /** Multiplayer result screen: back to the lobby with the same players (teams can be changed there). */
+  toLobby(): void {
+    this.lobbyRequested.set(true);
+    this.session.toLobby();
+  }
+
+  /** Multiplayer result screen: leave the session and go to the main menu (the page's teardown leaves it). */
+  toMainMenu(): void {
+    this.router.navigateByUrl('/team-select');
   }
 
   /** Tournament final over: back to the multiplayer hub, which shows the bracket's result. */

@@ -74,6 +74,15 @@ export interface RematchMessage {
   t: 'rematch';
   on: boolean;
 }
+/**
+ * Back to the lobby after a battle ended. A guest asks the host for it; the
+ * host then reopens the lobby (every seat unready, no battle running) and sends
+ * it to every guest, so all devices leave the result screen together.
+ */
+export interface ToLobbyMessage {
+  v: number;
+  t: 'toLobby';
+}
 /** The answer to a {@link RequestMessage}. */
 export interface CommandMessage {
   v: number;
@@ -137,6 +146,7 @@ export type ClientMessage =
   | SetTeamMessage
   | ReadyMessage
   | RematchMessage
+  | ToLobbyMessage
   | CommandMessage
   | AckMessage
   | PongMessage
@@ -256,6 +266,7 @@ export type HostMessage =
   | SnapshotMessage
   | PingMessage
   | RunStateMessage
+  | ToLobbyMessage
   | LeaveMessage;
 
 export type Message = ClientMessage | HostMessage;
@@ -452,6 +463,8 @@ function guardMessage(raw: unknown): Message | null {
       return msg as PongMessage;
     case 'leave':
       return msg as LeaveMessage;
+    case 'toLobby':
+      return msg as ToLobbyMessage;
     case 'welcome':
       return str(raw['sessionId']) && num(raw['seat']) ? (msg as WelcomeMessage) : null;
     case 'reject':

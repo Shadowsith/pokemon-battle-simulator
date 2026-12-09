@@ -198,6 +198,9 @@ export class ClientSession extends MultiplayerSession {
       case 'mgEnd':
         this.mgEndSub.next(msg.results);
         break;
+      case 'toLobby':
+        this.lobbyReturnSub.next();
+        break;
       case 'leave':
         this.declareLost(this.hostPeerId());
         break;
@@ -215,6 +218,11 @@ export class ClientSession extends MultiplayerSession {
   /** Confirm a rematch after the battle ended. */
   setRematch(on: boolean): void {
     this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'rematch', on });
+  }
+
+  /** Ask the host to reopen the lobby after the battle ended (it answers with `toLobby` to every guest). */
+  requestLobby(): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'toLobby' });
   }
 
   sendAnswer(requestId: string, answer: WireAnswer, battle?: string): void {

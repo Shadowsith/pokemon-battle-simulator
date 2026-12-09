@@ -455,6 +455,51 @@ describe('multiplayer session over loopback', () => {
     await client.close();
   });
 
+  it('toLobby: a guest asks, the host reopens the lobby for everyone; a new start works from there', async () => {
+    const { host, client } = await setup();
+    await client.join();
+    await host.setLocalTeam(team);
+    client.setTeam(team);
+    await sleep(0);
+    client.setReady(true);
+    await sleep(0);
+    const starts: EngineConfig[] = [];
+    client.start$.subscribe((c) => starts.push(c));
+    let hostReturns = 0;
+    let clientReturns = 0;
+    host.lobbyReturn$.subscribe(() => hostReturns++);
+    client.lobbyReturn$.subscribe(() => clientReturns++);
+    const lobbies: LobbyMessage[] = [];
+    client.lobby$.subscribe((l) => lobbies.push(l));
+    host.start();
+
+    client.requestLobby();
+    await sleep(0);
+    expect(hostReturns).toBe(1);
+    expect(clientReturns).toBe(1);
+    // Every seat is unready again, the teams stay.
+    const lobby = lobbies.at(-1)!;
+    expect(lobby.seats.every((s) => !s.ready)).toBeTrue();
+    expect(lobby.seats.every((s) => !!s.teamPreview)).toBeTrue();
+    // A rematch vote no longer starts anything; a second request is ignored.
+    host.setLocalRematch(true);
+    client.setRematch(true);
+    host.returnToLobby();
+    await sleep(0);
+    expect(starts.length).toBe(1);
+    expect(hostReturns).toBe(1);
+    // Ready again: the host can start a fresh battle.
+    expect(() => host.start()).toThrowError(/nicht bereit/);
+    host.setLocalReady(true);
+    client.setReady(true);
+    await sleep(0);
+    host.start();
+    await sleep(0);
+    expect(starts.length).toBe(2);
+    await host.close();
+    await client.close();
+  });
+
   it('reconnect: a dropped guest that rejoins gets a snapshot plus the missed events and the reattach signal', async () => {
     const { network, host, client, clientTransport, info } = await setup();
     await client.join();

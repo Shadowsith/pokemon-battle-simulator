@@ -45,7 +45,7 @@
           ) | translate
         }}
       </h2>
-      <div class="trainer-actions">
+      <div class="trainer-actions" [class.mp-actions]="inMultiplayer && !inTournamentFinal">
         @if (inRunBattle) {
           @if (outcome() === 'win' && runPrize() > 0) {
             <p class="trainer-text run-prize">{{ 'battle.result.prize' | translate: { amount: runPrize() } }}</p>
@@ -62,20 +62,26 @@
             {{ coopRunResultKey() | translate: { n: run.index + 1, total: run.total } }}
           </p>
           @if (coopRunContinues()) {
-            <ion-button [disabled]="rematchRequested()" (click)="requestRematch()">{{
+            <ion-button [disabled]="rematchRequested() || !connected()" (click)="requestRematch()">{{
               'battle.result.continue' | translate
             }}</ion-button>
           }
-          <ion-button fill="outline" (click)="toTeamSelect()">{{
-            'battle.result.toSelect' | translate
+          <ion-button fill="outline" [disabled]="lobbyRequested() || !connected()" (click)="toLobby()">{{
+            'battle.result.toLobby' | translate
+          }}</ion-button>
+          <ion-button fill="outline" (click)="toMainMenu()">{{
+            'battle.result.toMainMenu' | translate
           }}</ion-button>
         } @else if (inMultiplayer) {
           <p class="trainer-text">{{ logText() }}</p>
-          <ion-button [disabled]="rematchRequested()" (click)="requestRematch()">{{
-            'battle.result.rematch' | translate
+          <ion-button [disabled]="rematchRequested() || !connected()" (click)="requestRematch()">{{
+            'battle.result.mpRematch' | translate
           }}</ion-button>
-          <ion-button fill="outline" (click)="toTeamSelect()">{{
-            'battle.result.toSelect' | translate
+          <ion-button fill="outline" [disabled]="lobbyRequested() || !connected()" (click)="toLobby()">{{
+            'battle.result.toLobby' | translate
+          }}</ion-button>
+          <ion-button fill="outline" (click)="toMainMenu()">{{
+            'battle.result.toMainMenu' | translate
           }}</ion-button>
         } @else {
           <ion-button (click)="resetBattle()">{{ 'battle.result.rematch' | translate }}</ion-button>

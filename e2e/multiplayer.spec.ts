@@ -56,6 +56,46 @@ test.describe('multiplayer pvp over BroadcastChannel', () => {
     await expectInSync(host, guest);
   });
 
+  test('result screen: "Back to lobby" brings both devices back to the lobby, a new battle starts from there', async ({ context }) => {
+    const host = await context.newPage();
+    const guest = await context.newPage();
+
+    await host.goto('/multiplayer');
+    await host.getByRole('button', { name: 'Create game' }).click();
+    await guest.goto('/multiplayer');
+    await guest.getByRole('button', { name: 'Join' }).first().click();
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await host.getByRole('button', { name: 'Start battle' }).click();
+    await host.waitForURL('**/battle');
+    await guest.waitForURL('**/battle');
+    await beginFight(host);
+    await beginFight(guest);
+    await guest.locator('.action-panel .menu-btn').nth(3).click(); // "Aufgeben"
+    await guest.locator('.forfeit-btn').first().click(); // "Ja"
+    await expect(guest.locator('.trainer-overlay.result')).toBeVisible();
+    await expect(host.locator('.trainer-overlay.result')).toBeVisible();
+
+    // The three options of a multiplayer result screen.
+    const actions = guest.locator('.trainer-actions ion-button');
+    await expect(actions).toHaveText(['Rematch', 'Back to lobby', 'Main menu']);
+
+    // The guest goes back to the lobby; the host follows on its own.
+    await guest.getByRole('button', { name: 'Back to lobby' }).click();
+    await guest.waitForURL('**/multiplayer');
+    await host.waitForURL('**/multiplayer');
+    await expect(host.locator('.mp-seat')).toHaveCount(2);
+    await expect(guest.locator('.mp-seat')).toHaveCount(2);
+
+    // Ready again: a fresh battle starts.
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await host.getByRole('button', { name: 'Start battle' }).click();
+    await host.waitForURL('**/battle');
+    await guest.waitForURL('**/battle');
+    await beginFight(host);
+    await beginFight(guest);
+    await expectInSync(host, guest);
+  });
+
   test('guest can forfeit through its answer', async ({ context }) => {
     const host = await context.newPage();
     const guest = await context.newPage();

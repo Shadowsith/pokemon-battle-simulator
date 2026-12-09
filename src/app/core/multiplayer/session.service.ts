@@ -173,6 +173,9 @@ export class SessionService implements OnDestroy {
   private readonly rematchSub = new Subject<EngineConfig>();
   /** A second start after the battle page already took the first one (rematch). */
   readonly rematch$ = this.rematchSub.asObservable();
+  private readonly lobbyReturnSub = new Subject<void>();
+  /** The battle is over and the lobby is open again: the battle page heads back to it. */
+  readonly lobbyReturn$ = this.lobbyReturnSub.asObservable();
   /** Multiplayer tournament: the shared state (host: its own run; guest: the host's last broadcast). */
   readonly tournament = signal<Tournament | null>(null);
   /** PvP matches of the tournament currently running ("round:index"). */
@@ -775,6 +778,34 @@ export class SessionService implements OnDestroy {
     else if (this.session instanceof ClientSession) this.session.setRematch(true);
   }
 
+  /**
+   * "Zur Lobby" on the result screen: the host reopens the lobby, a guest asks
+   * the host for it. Every device then returns together (see `onLobbyReturn`).
+   */
+  toLobby(): void {
+    if (this.session instanceof HostSession) this.session.returnToLobby();
+    else if (this.session instanceof ClientSession) this.session.requestLobby();
+  }
+
+  /** The lobby is open again: drop the finished battle and start the lobby round afresh (teams are sent again). */
+  private onLobbyReturn(session: MultiplayerSession): void {
+    this.link?.dispose();
+    this.link = null;
+    this.linkTaken = false;
+    this.startConfig.set(null);
+    this.rematchRequested.set(false);
+    this.myReady.set(false);
+    // A coop run starts over from its first trainer.
+    if (this.coopRun && session instanceof HostSession) {
+      const run = new CoopRun(this.coopRun.choice);
+      this.coopRun = run;
+      session.nextStart = () => run.next();
+    }
+    this.phase.set('lobby');
+    this.pushLocalTeam(); // the active team may have changed since the lobby
+    this.lobbyReturnSub.next();
+  }
+
   async leave(): Promise<void> {
     const session = this.session;
     const transport = this.transport;
@@ -847,6 +878,7 @@ export class SessionService implements OnDestroy {
         if (this.linkTaken) this.rematchSub.next(config);
       }),
     );
+    this.subs.add(session.lobbyReturn$.subscribe(() => this.onLobbyReturn(session)));
     this.subs.add(session.reject$.subscribe((r) => this.setError(r)));
     this.subs.add(session.teamRejected$.subscribe((r) => this.setError(r)));
     this.subs.add(

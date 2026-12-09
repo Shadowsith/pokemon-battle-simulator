@@ -593,6 +593,9 @@
       "loss": "Du wurdest besiegt!",
       "continue": "Weiter",
       "rematch": "Nochmal",
+      "mpRematch": "Rematch",
+      "toLobby": "Zur Lobby",
+      "toMainMenu": "Zum Hauptmenü",
       "toSelect": "Zur Auswahl",
       "disconnected": "Verbindung verloren",
       "prize": "Du erhältst {{amount}} ₽."
