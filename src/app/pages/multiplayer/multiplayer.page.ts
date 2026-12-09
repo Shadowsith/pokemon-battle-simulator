@@ -27,13 +27,15 @@ import {
 } from '../../core/models/tournament.model';
 import { LanguageService } from '../../core/services/language.service';
 import { TeamService } from '../../core/services/team.service';
+import { SettingsService } from '../../core/services/settings.service';
+import { trainerLabel } from '../../core/models/trainer.model';
 import { OpponentRulesComponent } from '../../shared/opponent-rules/opponent-rules.component';
 import { TournamentHubComponent } from './tournament-hub/tournament-hub.component';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { WebServerCardComponent } from './web-server-card.component';
 import { SessionService } from '../../core/multiplayer/session.service';
 import { SessionInfo } from '../../core/multiplayer/transport';
-import { WebHostContext, isValidNickname, loadNickname } from '../../core/multiplayer/web-host';
+import { WebHostContext, isAcceptableNickname, loadNickname } from '../../core/multiplayer/web-host';
 import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 /**
@@ -68,6 +70,7 @@ export class MultiplayerPage implements OnInit {
   private readonly teams = inject(TeamService);
   private readonly gn = inject(GameNameService);
   private readonly mgScores = inject(MinigameScoreService);
+  private readonly settings = inject(SettingsService);
   readonly session = inject(SessionService);
 
   readonly spritePath = frontSpritePath;
@@ -97,9 +100,12 @@ export class MultiplayerPage implements OnInit {
 
   /** Web guest mode (concept 5.2): served by a host, joins only. */
   readonly isWebGuest = WebHostContext.active;
-  /** Mandatory for web guests (concept 5.4); prefilled from the last visit. */
+  /** Optional for web guests (concept 5.4); prefilled from the last visit. */
   readonly nickname = signal(loadNickname());
-  readonly nicknameValid = computed(() => isValidNickname(this.nickname()));
+  /** Empty (the trainer sprite's name is shown) or a valid nickname. */
+  readonly nicknameValid = computed(() => isAcceptableNickname(this.nickname()));
+  /** Shown as placeholder: the name used when the field stays empty. */
+  readonly fallbackName = computed(() => trainerLabel(this.settings.trainerAvatar()));
   /** Host: the QR code can be shown again in the lobby for latecomers (concept 8). */
   readonly showQr = signal(false);
   /** "Webserver öffnen" exists on Electron (Android gets its host in phase 2). */

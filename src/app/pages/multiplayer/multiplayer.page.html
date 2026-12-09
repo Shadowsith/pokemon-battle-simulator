@@ -26,12 +26,14 @@
     [label]="'multiplayer.webServer.nickname' | translate"
     labelPlacement="stacked"
     [value]="nickname()"
+    [placeholder]="fallbackName()"
+    [helperText]="'multiplayer.webServer.nicknameOptional' | translate: { name: fallbackName() }"
     (ionInput)="setNickname($event)"
     maxlength="16"
     autocapitalize="off"
     autocomplete="off"
   ></ion-input>
-  @if (nickname() && !nicknameValid()) {
+  @if (!nicknameValid()) {
   <p class="mp-error">{{ 'multiplayer.webServer.nicknameInvalid' | translate }}</p>
   } } @else {
   <p class="mp-note">

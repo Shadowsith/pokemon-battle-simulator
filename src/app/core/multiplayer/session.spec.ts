@@ -1,3 +1,4 @@
+import { trainerLabel } from '../models/trainer.model';
 import { BehaviorSubject, Subject, filter, firstValueFrom } from 'rxjs';
 import { BattleEvent, EngineConfig } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
@@ -682,7 +683,7 @@ describe('parallel tournament battles (part C)', () => {
     for (const g of guests) await g.close();
   });
 
-  it('a web guest (peer "wN") must send a valid nickname; a reconnect with the same clientId is no collision', async () => {
+  it('a web guest (peer "wN") may leave out the nickname (trainer label instead); a reconnect with the same clientId is no collision', async () => {
     // A stub transport whose guest connects as "w1" — the peer id of a browser
     // guest over the host's web server (docs/local-webserver-concept.md, 5.4).
     const messages$ = new Subject<PeerMessage>();
@@ -713,7 +714,7 @@ describe('parallel tournament battles (part C)', () => {
     });
     await webHost.open();
 
-    const hello = (name: string, clientId?: string) =>
+    const hello = (name: string, clientId?: string, avatarId = 'red') =>
       messages$.next({
         peer: 'w1',
         msg: encodeMessage({
@@ -722,16 +723,12 @@ describe('parallel tournament battles (part C)', () => {
           protocol: PROTOCOL_VERSION,
           appVersion: APP,
           name,
-          avatarId: 'red',
+          avatarId,
           ...(clientId ? { clientId } : {}),
         }) as never,
       });
 
-    hello(''); // no nickname: refused
-    await sleep(0);
-    expect(sent.at(-1)).toEqual({ peer: 'w1', msg: { v: PROTOCOL_VERSION, t: 'reject', reason: 'Bitte einen gültigen Nickname eingeben.' } });
-
-    hello('ab'); // too short: refused
+    hello('ab'); // too short and not the trainer label: refused
     await sleep(0);
     expect(sent.at(-1)?.msg).toEqual({ v: PROTOCOL_VERSION, t: 'reject', reason: 'Bitte einen gültigen Nickname eingeben.' });
 
@@ -743,6 +740,16 @@ describe('parallel tournament battles (part C)', () => {
 
     // The same clientId reconnecting (with its nickname) is no name collision.
     hello('Gast 1', 'cl-web');
+    await sleep(0);
+    expect((sent.filter((s) => s.peer === 'w1').at(-1)?.msg as { t?: string }).t).toBe('welcome');
+
+    // No nickname: welcomed under the trainer sprite's label.
+    hello('', 'cl-web', 'n');
+    await sleep(0);
+    expect((sent.filter((s) => s.peer === 'w1').at(-1)?.msg as { t?: string }).t).toBe('welcome');
+    expect(webHost.seatList.find((s) => s.clientId === 'cl-web')?.name).toBe(trainerLabel('n'));
+    // A label shorter than 3 characters is accepted when it matches the avatar.
+    hello(trainerLabel('n'), 'cl-web', 'n');
     await sleep(0);
     expect((sent.filter((s) => s.peer === 'w1').at(-1)?.msg as { t?: string }).t).toBe('welcome');
     await webHost.close();

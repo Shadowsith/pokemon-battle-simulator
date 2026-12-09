@@ -565,9 +565,10 @@
       "address": "Address",
       "guests": "{{count}} browser guests connected",
       "waitingSession": "Waiting for the host's session …",
-      "guestNote": "Opened via the host's QR code. Enter a nickname and join the session.",
+      "guestNote": "Opened via the host's QR code. Optionally enter a nickname and join the session.",
       "nickname": "Nickname",
-      "nicknameInvalid": "Please enter a valid nickname (3–16 characters).",
+      "nicknameInvalid": "Please enter a valid nickname (3–16 characters) or leave the field empty.",
+      "nicknameOptional": "Optional. Without a nickname you appear as \"{{name}}\".",
       "showQr": "Show QR code"
     }
   },

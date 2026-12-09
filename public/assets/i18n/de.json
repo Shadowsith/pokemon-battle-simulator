@@ -565,9 +565,10 @@
       "address": "Adresse",
       "guests": "{{count}} Browser-Gäste verbunden",
       "waitingSession": "Warte auf die Session des Hosts …",
-      "guestNote": "Über den QR-Code des Hosts geöffnet. Gib einen Nickname ein und tritt der Session bei.",
+      "guestNote": "Über den QR-Code des Hosts geöffnet. Gib optional einen Nickname ein und tritt der Session bei.",
       "nickname": "Nickname",
-      "nicknameInvalid": "Bitte einen gültigen Nickname eingeben. (3–16 Zeichen)",
+      "nicknameInvalid": "Bitte einen gültigen Nickname eingeben (3–16 Zeichen) oder das Feld leer lassen.",
+      "nicknameOptional": "Optional. Ohne Nickname erscheinst du als „{{name}}“.",
       "showQr": "QR-Code zeigen"
     }
   },
