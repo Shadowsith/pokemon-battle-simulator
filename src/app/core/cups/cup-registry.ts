@@ -4,6 +4,7 @@ import {
   ExpertsCup,
   JuniorCup,
   LegendaryCup,
+  MonoCup,
   NaturalCup,
   RegionCup,
   RandomCup,
@@ -17,6 +18,7 @@ export const CUP_RULESETS: readonly CupRuleset[] = [
   new ExpertsCup(),
   new NaturalCup(),
   new LegendaryCup(),
+  new MonoCup(),
   new RandomCup(),
   ...CUP_REGIONS.map((r) => new RegionCup(r)),
 ];

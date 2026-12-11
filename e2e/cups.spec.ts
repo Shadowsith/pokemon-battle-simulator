@@ -43,6 +43,21 @@ test.describe('cups', () => {
     await expect(page.locator('.opponent-sprite')).toHaveCount(1);
   });
 
+  test('Mono Cup blocks a team without a shared type, one Pokémon is fine', async ({ page }) => {
+    await page.goto('/cups');
+    await page.locator('[data-cup="mono"]').click();
+    // Charizard (Fire/Flying) and Blastoise (Water) share no type.
+    await expect(page.locator('.blockers')).toContainText('share no type');
+    await expect(page.getByRole('button', { name: 'Start cup' })).toBeDisabled();
+    await page.locator('app-opponent-rules .cb-stepper .cb-btn').first().click();
+    await expect(page.locator('.blockers')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Start cup' }).click();
+    await expect(page.locator('app-cup-team-pick .sheet')).toBeVisible();
+    await page.locator('.pick-cell', { hasText: 'Charizard' }).click();
+    await page.getByRole('button', { name: 'Confirm' }).click();
+    await expect(page.locator('.member-track .track-row')).toHaveCount(5);
+  });
+
   test('Random Cup rolls the player team too: no selection, straight into the run', async ({ page }) => {
     await page.goto('/cups');
     await page.locator('[data-cup="random"]').click();

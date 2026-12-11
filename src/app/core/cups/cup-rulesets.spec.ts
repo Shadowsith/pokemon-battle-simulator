@@ -1,7 +1,8 @@
 import type { SpeciesInfo, TeamPokemon } from '../models/team.model';
 import { CUP_RULESETS, rulesetById } from './cup-registry';
 import type { CupDex } from './cup-ruleset';
-import { RegionCup } from './rulesets';
+import { MonoCup, RegionCup } from './rulesets';
+import { planStages } from './cup-plan';
 
 /** A tiny dex: just the species the tests talk about. */
 const SPECIES: SpeciesInfo[] = [
@@ -112,6 +113,7 @@ describe('cup rulesets', () => {
       'experts',
       'natural',
       'legendary',
+      'mono',
       'random',
       'region-kanto',
       'region-johto',
@@ -183,6 +185,39 @@ describe('cup rulesets', () => {
     expect(r.entrySpec()).toEqual(spec);
     expect(rulesetById('experts')!.rollsEntry).toBe(false);
     expect(rulesetById('experts')!.entrySpec()).toBeNull();
+  });
+
+  it('Mono Cup: the team shares a primary or secondary type', () => {
+    const r = rulesetById('mono')!;
+    // Raichu (Electric) + Magneton (Electric/Steel): Electric is shared.
+    expect(r.teamIssues([mon(26), mon(82)], dex)).toEqual([]);
+    // Arktos (Ice/Flying) + Glurak (Fire/Flying): the secondary type counts.
+    expect(r.teamIssues([mon(144), mon(6)], dex)).toEqual([]);
+    expect(keys(r.teamIssues([mon(26), mon(6)], dex))).toEqual(['cups.issue.noSharedType']);
+    expect(keys(r.teamIssues([mon(26), mon(82), mon(128)], dex))).toEqual([
+      'cups.issue.noSharedType',
+    ]);
+    expect(r.teamIssues([mon(128)], dex)).toEqual([]);
+    expect(r.teamIssues([], dex)).toEqual([]);
+    const team = [mon(26), mon(82), mon(6), mon(144), mon(128)];
+    expect(r.hasValidSelection(team, 2, dex)).toBe(true); // Electric or Flying pair
+    expect(r.hasValidSelection(team, 3, dex)).toBe(false);
+    expect(r.hasValidSelection([mon(128), mon(6)], 1, dex)).toBe(true);
+    expect(r.hasValidSelection([mon(128), mon(6)], 2, dex)).toBe(false);
+  });
+
+  it('Mono Cup: every NPC team gets its own type, distinct across the run', () => {
+    const r = new MonoCup(() => 0.5);
+    // One stage per type: every type once, so exactly the specs of Glurak's
+    // two types (Fire, Flying) accept it, and only Electric accepts Pikachu.
+    const specs = r.opponentSpecs(planStages({ stageCount: 18, champion: false }), null!);
+    expect(specs.length).toBe(18);
+    expect(specs.filter((s) => s.speciesFilter!(SPECIES[8])).length).toBe(2);
+    expect(specs.filter((s) => s.speciesFilter!(SPECIES[0])).length).toBe(1);
+    // Past 18 stages the types start over.
+    const more = r.opponentSpecs(planStages({ stageCount: 20, champion: false }), null!);
+    expect(more.filter((s) => s.speciesFilter!(SPECIES[0])).length).toBeGreaterThanOrEqual(1);
+    expect(r.opponentSpec().speciesFilter).toBeDefined();
   });
 
   it('Region Cups: by dex number, NPCs field the strongest form within the region', () => {
