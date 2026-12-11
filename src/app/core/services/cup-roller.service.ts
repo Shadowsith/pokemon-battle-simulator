@@ -3,7 +3,7 @@ import { teamStrength } from '../battle/team-strength';
 import type { CupConfig } from '../cups/cup-config';
 import { CHAMPION_ROLLS, CupStageInfo, planStages, stageLabel } from '../cups/cup-plan';
 import { rulesetById } from '../cups/cup-registry';
-import type { CupDex, CupRuleset } from '../cups/cup-ruleset';
+import type { CupDex } from '../cups/cup-ruleset';
 import type { CupStage } from '../cups/cup-run';
 import type { TeamPokemon } from '../models/team.model';
 import type { RunMon } from '../models/trainer-run.model';
@@ -46,9 +46,10 @@ export class CupRollerService {
     const ruleset = rulesetById(config.rulesetId);
     if (!ruleset) throw new CupRollError();
     const plan = planStages(config);
+    const specs = ruleset.opponentSpecs(plan, config);
     const [sprites, teams] = await Promise.all([
       this.pickSprites(plan.length),
-      Promise.all(plan.map((stage) => this.rollStageTeam(ruleset, stage, config))),
+      Promise.all(plan.map((stage, i) => this.rollStageTeam(stage, specs[i], config.teamSize))),
     ]);
 
     const usedNames = new Map<string, number>();
@@ -81,23 +82,13 @@ export class CupRollerService {
 
   /** One stage's team; the champion keeps the strongest of several rolls. */
   private async rollStageTeam(
-    ruleset: CupRuleset,
     stage: CupStageInfo,
-    cfg: CupConfig
+    spec: NpcTeamOptions,
+    size: number
   ): Promise<RunMon[]> {
     const rolls = stage.champion ? CHAMPION_ROLLS : 1;
-    const teams = await Promise.all(
-      Array.from({ length: rolls }, () => this.rollTeam(ruleset, stage, cfg))
-    );
+    const teams = await Promise.all(Array.from({ length: rolls }, () => this.rollMons(size, spec)));
     return teams.reduce((best, t) => (this.strength(t) > this.strength(best) ? t : best));
-  }
-
-  private async rollTeam(
-    ruleset: CupRuleset,
-    stage: CupStageInfo,
-    cfg: CupConfig
-  ): Promise<RunMon[]> {
-    return this.rollMons(cfg.teamSize, ruleset.opponentSpec(stage, cfg));
   }
 
   /** `size` rolled Pokémon; throws CupRollError when the pool runs dry. */

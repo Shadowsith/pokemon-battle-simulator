@@ -276,6 +276,15 @@ Consequences of the dex-number rule (stated so they can be changed): later evolu
 - **Random moves** (`core/battle/random-moveset.ts`, used by `NpcTeamService` when `moveRoll: 'random'`): any legal move of the species, at most two status moves, no strong-attack threshold and no NPC avoid list. A damaging move is ignored when its Gen 6 base power is below 50 **and** it has no extra effect (`hasExtraEffect`: secondary effect, stat change, recoil / drain, multi-hit, priority, high crit, never misses, variable / fixed damage, trapping, switching, …). In practice that drops Pfund, Kratzer, Rankenhieb, Aquaknarre, Pikser, Windstoß, Zahltag, Trugschlag, Zurückhaltung, Säuselstimme and Feenbrise; Glut, Ruckzuckhieb, Doppelkick, Absorber and the like stay.
 - Items are rolled like the NPCs' (`pickNpcItem`), natures stay neutral, legendaries follow the global "Legendäre erlauben" setting for both sides.
 
+### 2.13 Ruleset 8: "Mono Cup" (specified by the user)
+**Rule (user):** every Pokémon of a team has at least one type in common, as primary or secondary type (e.g. every Pokémon is a Water type). The NPC teams follow the same rule, but each team picks its own type, independent of the player's.
+
+**Name:** "Mono Cup" in every language, id `mono`, file `rulesets/mono-cup.ts`.
+
+**Ruleset contents:**
+- Team-wide rule `rules/shared-type.ts`: `sharedTypeIssues` reports `cups.issue.noSharedType` once when a selection of two or more Pokémon has no common type (types read from the dex). `hasValidSelection` additionally needs `size` eligible Pokémon that share one type (`largestSharedTypeGroup`), so the start button and the team picker block a team without a large enough mono-type group.
+- NPCs: `CupRuleset.opponentSpecs(plan, cfg)` (new hook, default `opponentSpec` per stage) lets a ruleset plan the whole run. The Mono Cup shuffles the 18 types and gives every stage the next one (`speciesFilter`: the species has the type as primary or secondary type), so no type repeats within a run of up to 18 fights; the champion's three rolls share its stage's type. Otherwise the normal roll: final stages, legendaries follow the global setting. Every type has at least 13 non-legendary final stages, enough for a team of six.
+
 ## 3. NPC roll changes (`core/services/npc-team.service.ts`)
 `NpcTeamService.generate(size, opts)` already supports type rules. It gets the remaining `CupOpponentSpec` fields as optional extensions of `NpcTeamOptions`, all defaulting to today's behaviour:
 - `speciesFilter?`, `fullyEvolvedOnly?` (default true), `legendaries?` (default: setting), `maxLegendaries?` (skip further legendaries once the cap is reached, like the distinct-type rule)

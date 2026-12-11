@@ -125,6 +125,15 @@ export abstract class CupRuleset {
   /** The NPC roll for one stage. Team size comes from the config. */
   abstract opponentSpec(stage: CupStageInfo, cfg: CupConfig): NpcTeamOptions;
 
+  /**
+   * The NPC rolls of a whole run, one per stage (a champion's repeated rolls
+   * share its stage's spec). Override to coordinate stages, e.g. a different
+   * type per opponent (Mono Cup); the default asks `opponentSpec` per stage.
+   */
+  opponentSpecs(plan: readonly CupStageInfo[], cfg: CupConfig): NpcTeamOptions[] {
+    return plan.map((stage) => this.opponentSpec(stage, cfg));
+  }
+
   /** Per-species rule (e.g. evolution stage, region). */
   protected speciesIssues(_species: SpeciesInfo, _dex: CupDex): CupIssue[] {
     return [];

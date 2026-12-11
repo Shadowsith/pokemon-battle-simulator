@@ -375,7 +375,8 @@
       "notLegendary": "{{name}} ist nicht legendär.",
       "otherRegion": "{{name}} stammt nicht aus dieser Region.",
       "tooManyLegendaries": "{{name}}: höchstens ein legendäres Pokémon pro Team.",
-      "duplicate": "{{name}} ist doppelt im Team."
+      "duplicate": "{{name}} ist doppelt im Team.",
+      "noSharedType": "Die Pokémon haben keinen gemeinsamen Typ (Haupt- oder Zweittyp)."
     },
     "rulesets": {
       "junior": {
@@ -397,6 +398,10 @@
       "legendary": {
         "name": "Legendary Cup",
         "description": "Nur legendäre Pokémon, keines doppelt im Team."
+      },
+      "mono": {
+        "name": "Mono Cup",
+        "description": "Alle Pokémon eines Teams teilen mindestens einen Typ als Haupt- oder Zweittyp, z. B. jedes Pokémon ist vom Typ Wasser. Jedes Gegnerteam hat seinen eigenen gemeinsamen Typ."
       },
       "random": {
         "name": "Random Cup",
