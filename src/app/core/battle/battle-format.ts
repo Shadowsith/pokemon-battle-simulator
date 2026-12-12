@@ -1,4 +1,4 @@
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX as MOVEDEX } from './move-dex';
 import type { Move } from '../models/move.model';
 
 /**
@@ -6,8 +6,6 @@ import type { Move } from '../models/move.model';
  * slot addressing, which Pokémon a move hits (from @pkmn/sim's `target` data),
  * redirection and turn order. Pure functions — no Angular, no DOM.
  */
-
-const MOVEDEX = Dex.forGen(6);
 
 export type BattleFormat = 'singles' | 'doubles';
 export type Side = 'player' | 'opponent';
@@ -190,10 +188,21 @@ const ORDER_RANK: Record<OrderableAction['kind'], number> = { item: 2, switch: 1
  * Turn order: items first (in the fixed order they were queued — side by side,
  * then position; speed plays no role for them), then switches, then higher
  * move priority, then higher Speed; exact ties are broken at random.
+ *
+ * `ties` (one entry per action, aligned by index) reuses a caller-drawn
+ * random tie order instead of drawing new ones. The battle engine draws one
+ * tie per action at the start of the round and keeps it for the whole round:
+ * Gen 8 re-sorts the remaining actions after every action, and reusing the
+ * draws keeps the round's rng call count fixed (no surprise draws for
+ * ScriptedRng or a multiplayer replay).
  */
-export function orderActions<T extends OrderableAction>(actions: T[], rng: () => number = Math.random): T[] {
+export function orderActions<T extends OrderableAction>(
+  actions: T[],
+  rng: () => number = Math.random,
+  ties?: number[],
+): T[] {
   return actions
-    .map((a, idx) => ({ a, idx, tie: rng() }))
+    .map((a, idx) => ({ a, idx, tie: ties?.[idx] ?? rng() }))
     .sort((x, y) => {
       const rx = ORDER_RANK[x.a.kind];
       const ry = ORDER_RANK[y.a.kind];

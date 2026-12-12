@@ -1,4 +1,4 @@
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX } from './move-dex';
 import type { Move } from '../models/move.model';
 import type { Side, Slot } from './battle-format';
 
@@ -26,5 +26,5 @@ export interface FutureAttack {
 
 /** Whether `move` is a delayed attack (Future Sight, Doom Desire). */
 export function isFutureMove(move: Move): boolean {
-  return !!Dex.moves.get(move.showdownId).flags?.['futuremove'];
+  return !!MOVE_DEX.moves.get(move.showdownId).flags?.['futuremove'];
 }

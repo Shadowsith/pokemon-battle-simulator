@@ -1,11 +1,9 @@
 import { Injectable } from '@angular/core';
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX as MOVEDEX } from '../battle/move-dex';
 import { Boosts, StatKey } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
 import { Rng } from '../battle/engine/rng';
 
-/** Move data (boosts, secondary effects, type immunities) at Gen 6. */
-const MOVEDEX = Dex.forGen(6);
 const STAT_KEYS: StatKey[] = ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion'];
 
 export interface StatChange {
@@ -62,8 +60,11 @@ export class StatChangeService {
       else if (hitsTarget) merge(toTarget, md.boosts);
     }
 
-    // Guaranteed self-drawback (Overheat, Draco Meteor, Superpower, Close Combat, Hammer Arm…)
-    if (md.self?.boosts && connected) merge(toUser, md.self.boosts);
+    // Self-drawback (Overheat, Draco Meteor, Superpower…) or chance-based self
+    // boost (Diamond Storm's 50 % +2 Def). No roll when no chance is attached,
+    // so the rng sequence stays unchanged for unconditional drops.
+    if (md.self?.boosts && connected && (md.self.chance == null || roll(md.self.chance, rng)))
+      merge(toUser, md.self.boosts);
 
     // Chance-based secondary effects on a damaging hit.
     if (dealtDamage > 0) {

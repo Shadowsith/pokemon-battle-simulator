@@ -64,8 +64,10 @@ export class MoveResolver extends SupportMoveResolver {
       return;
     }
 
-    // Destiny Bond only lasts until its user moves again.
-    s.destinyBonds.delete(slotKey(user));
+    // Destiny Bond only lasts until its user moves again: any other move
+    // takes it down. Using Destiny Bond again while the previous one is
+    // still up fails (Gen 7+) — handled at the dispatch below.
+    if (id !== 'destinybond') s.destinyBonds.delete(slotKey(user));
 
     // --- status gate: sleep / freeze / paralysis / confusion may stop the move ---
     const pre = this.status.resolvePreMove(attacker, s.rng);
@@ -129,7 +131,21 @@ export class MoveResolver extends SupportMoveResolver {
       return;
     }
     if (id === 'destinybond') {
-      await this.performDestinyBond(move, user);
+      // Gen 7+: a Destiny Bond used again while the previous one is still
+      // up fails and takes the old bond down with it (the next one after a
+      // different move - or after this failure - works again).
+      if (s.destinyBonds.has(slotKey(user))) {
+        s.destinyBonds.delete(slotKey(user));
+        s.log.set(L('battle.log.usesMove', { name: monRef(attacker), move: moveRef(move) }));
+        this.presenter.moveSound(move);
+        const foe = livingFoes(user, s.field())[0] ?? user;
+        await this.presenter.playMove(move, user, foe);
+        await this.presenter.wait(500);
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+      } else {
+        await this.performDestinyBond(move, user);
+      }
       return;
     }
     if (isFutureMove(move)) {

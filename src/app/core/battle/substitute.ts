@@ -1,4 +1,4 @@
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX } from './move-dex';
 import type { Move } from '../models/move.model';
 import type { BattlePokemon } from '../models/pokemon.model';
 
@@ -22,7 +22,7 @@ export function canAffordSubstitute(mon: Pick<BattlePokemon, 'maxHp' | 'currentH
 
 /** Sound moves and a few others reach the Pokémon behind a substitute. */
 export function bypassesSubstitute(move: Pick<Move, 'showdownId'>): boolean {
-  return !!Dex.moves.get(move.showdownId)?.flags?.['bypasssub'];
+  return !!MOVE_DEX.moves.get(move.showdownId)?.flags?.['bypasssub'];
 }
 
 /** A hit on a doll with `subHp` HP: the damage it soaks up and the HP it keeps (0 = it broke). */

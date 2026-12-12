@@ -326,9 +326,21 @@ export class BattleEngine {
       }
     }
 
+    // Gen 8: turn order is dynamic. Items and switches keep their fixed
+    // lead; after every action the remaining actions are re-sorted by their
+    // current Speed, so a Pokémon slowed (Icy Wind) or sped up mid-round
+    // moves in its new position. Priority brackets stay fixed at the values
+    // decided when the round started. The random tie order is drawn once
+    // here, one draw per action, and reused by every re-sort - the round's
+    // rng call sequence stays the same as before, and a speed tie keeps the
+    // order it was dealt for the whole round.
+    const ties: Record<string, number> = {};
+    for (const a of actions) ties[slotKey(a.slot)] = s.rng();
     let first = true;
-    for (const a of orderActions(actions, s.rng)) {
+    let remaining = orderActions(actions, s.rng, actions.map((a) => ties[slotKey(a.slot)]));
+    while (remaining.length) {
       if (s.battleDecided()) break;
+      const a = remaining.shift()!;
       if (s.partyIdxAt(a.slot) !== a.partyIdx || !s.alive(a.slot)) continue; // KO'd or switched out
       if (!first) await this.presenter.wait(550);
       first = false;
@@ -342,7 +354,34 @@ export class BattleEngine {
       }
       s.moved.add(slotKey(a.slot));
       await this.settleFaints();
+      if (remaining.length > 1) remaining = this.resortActions(remaining, ties);
     }
+  }
+
+  /**
+   * The round's remaining actions, re-sorted by their current Speed (Gen 8
+   * dynamic turn order) with the tie order drawn at the start of the round.
+   * Items keep their fixed queue order; a slot whose Pokémon left the field
+   * or fainted can no longer act and sorts last (its action is dropped by
+   * the caller anyway).
+   */
+  private resortActions(remaining: TurnAction[], ties: Record<string, number>): TurnAction[] {
+    const s = this.state;
+    return orderActions(
+      remaining.map((a) => {
+        if (a.kind === 'item') return a;
+        const mon = s.monAt(a.slot);
+        return {
+          ...a,
+          speed:
+            mon && mon.currentHp > 0
+              ? this.damageCalc.effectiveSpeed(mon, s.weather()?.kind ?? null)
+              : 0,
+        };
+      }),
+      s.rng,
+      remaining.map((a) => ties[slotKey(a.slot)]),
+    );
   }
 
   /** End-of-turn foreseen attacks, status damage, weather countdown and Encore; true when the battle is decided. */

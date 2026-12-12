@@ -1,4 +1,4 @@
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX } from './move-dex';
 import type { Move } from '../models/move.model';
 
 /**
@@ -17,7 +17,7 @@ export const WEATHER_DURATION = 5;
 
 /** The weather `move` sets, or null (reads @pkmn/sim's `weather` field, normalized). */
 export function moveSetsWeather(move: Pick<Move, 'showdownId'>): WeatherKind | null {
-  const w = Dex.moves.get(move.showdownId)?.weather;
+  const w = MOVE_DEX.moves.get(move.showdownId)?.weather;
   if (!w) return null;
   switch (w.toLowerCase()) {
     case 'raindance':

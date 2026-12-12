@@ -1,7 +1,7 @@
-import { Dex } from '@pkmn/sim';
 import type { Move } from '../models/move.model';
 import { BattlePokemon, StatKey } from '../models/pokemon.model';
 import type { AbilityId } from '../models/ability.model';
+import { MOVE_DEX } from './move-dex';
 import { WeatherKind } from './weather';
 
 /**
@@ -11,8 +11,6 @@ import { WeatherKind } from './weather';
  * applies them and writes the log lines. A curated subset of the Gen 6
  * ability set - an ability not listed here is inert (its name still shows).
  */
-
-const DEX = Dex.forGen(6);
 
 /** Every ability this file gives an effect; any other ability is inert in battle. */
 export const MODELLED_ABILITIES: ReadonlySet<AbilityId> = new Set<AbilityId>([
@@ -36,7 +34,7 @@ export function abilityOf(mon: BattlePokemon): AbilityId | null {
 }
 
 function moveData(move: Move) {
-  const md = DEX.moves.get(move.showdownId);
+  const md = MOVE_DEX.moves.get(move.showdownId);
   return {
     type: md?.type ?? move.type,
     category: md?.category ?? 'Status',

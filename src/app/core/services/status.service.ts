@@ -1,12 +1,10 @@
 import { Injectable } from '@angular/core';
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX as MOVEDEX } from '../battle/move-dex';
 import { L, LogLine, LogRef, joinLines, monRef } from '../battle/log-line';
 import { BattlePokemon, MajorStatus, StatusState } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
 import { Rng } from '../battle/engine/rng';
 
-/** Move data (types, effect chances, immunities) at Gen 6 - Fairy exists. */
-const MOVEDEX = Dex.forGen(6);
 
 export type Inflicted = MajorStatus | 'confusion';
 
@@ -34,9 +32,9 @@ function secondaries(md: ReturnType<typeof MOVEDEX.moves.get>) {
  * infliction from moves (with type immunities), and end-of-turn burn / poison
  * / toxic damage. Burned physical attackers deal half; burn chips 1/16 max HP,
  * confusion self-hits 33 %, and paralysis halves Speed (see DamageCalcService) -
- * all Gen 7+ / Gen 8 values. Move DATA (types, effect chances) is read from the
- * Gen 6 dex via {@link MOVEDEX} so Fairy-typed moves resolve like the rest of
- * the app.
+ * all Gen 7+ / Gen 8 values. Move DATA (types, effect chances) comes from the
+ * shared Gen 8 move dex ({@link MOVE_DEX}) — Fairy-typed moves resolve like
+ * the rest of the app.
  */
 @Injectable({ providedIn: 'root' })
 export class StatusService {

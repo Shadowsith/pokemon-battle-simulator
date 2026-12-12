@@ -108,11 +108,12 @@ describe('BattleEngine: bag items', () => {
     expect(state.bagOf('player', 0)!.isEmpty).toBeTrue();
   });
 
-  it('an X item raises the active Pokémon\'s stat one stage', async () => {
+  it('an X item raises the active Pokémon\'s stat two stages (Gen 7+)', async () => {
     setup([() => ({ kind: 'item', itemId: 'xattack', target: 0 })], { xattack: 1 });
     await fight();
-    // The boost may have been reset by a later switch-out, so check it right after turn 1 instead:
     expect(state.itemUses.player).toEqual([{ turn: 1, itemId: 'xattack' }]);
+    // The +2 stages stay on the Pokémon (it keeps fighting, no switch-out).
+    expect(state.playerTeam()[0].boosts.atk).toBe(2);
   });
 
   it('an item on a full-HP, healthy target is not offered (no useless items)', async () => {

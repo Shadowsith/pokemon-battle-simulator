@@ -1,4 +1,5 @@
 import { Dex } from '@pkmn/sim';
+import { MOVE_DEX } from './move-dex';
 import type { Move } from '../models/move.model';
 import { BattlePokemon, StatKey } from '../models/pokemon.model';
 import { BattleItemId, HeldItem, heldItem } from '../models/item.model';
@@ -23,7 +24,7 @@ function battleItem(mon: BattlePokemon): BattleItemId | null {
 }
 
 function moveData(move: Move) {
-  const md = DEX.moves.get(move.showdownId);
+  const md = MOVE_DEX.moves.get(move.showdownId);
   return {
     type: md?.type ?? move.type,
     category: md?.category ?? 'Status',

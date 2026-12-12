@@ -120,12 +120,12 @@ describe('bag item rules: applyBagItem', () => {
     expect(rMax.pp).toEqual({ ember: 40 });
   });
 
-  it('an X item raises the stat by one stage (Gen 6), capped at +6', () => {
+  it('an X item raises the stat by two stages (Gen 7+), capped at +6', () => {
     const r = applyBagItem(item('xattack'), mon(100), null, ctx([]));
-    expect(r.patch.boosts?.atk).toBe(1);
+    expect(r.patch.boosts?.atk).toBe(2);
     const high = mon(100);
     high.boosts.atk = 5;
     expect(applyBagItem(item('xattack'), high, null, ctx([])).patch.boosts?.atk).toBe(6);
-    expect(applyBagItem(item('xaccuracy'), mon(100), null, ctx([])).patch.boosts?.accuracy).toBe(1);
+    expect(applyBagItem(item('xaccuracy'), mon(100), null, ctx([])).patch.boosts?.accuracy).toBe(2);
   });
 });

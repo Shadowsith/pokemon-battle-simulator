@@ -1,10 +1,10 @@
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX } from '../../battle/move-dex';
 import { Move } from '../../models/move.model';
 import { MoveVisualBuilder } from './move-visual.builder';
 import { CUSTOM_CHARGE_ANIMATIONS, CUSTOM_MOVE_ANIMATIONS, MOVE_ANIMATION_GROUPS } from './moves';
 
 function moveFor(id: string): Move {
-  const d = Dex.moves.get(id);
+  const d = MOVE_DEX.moves.get(id);
   return { showdownId: id, name: d.name, type: d.type, color: '#ffffff' } as Move;
 }
 
@@ -20,13 +20,13 @@ describe('move animation registry', () => {
   });
 
   it('only uses real @pkmn/sim move ids', () => {
-    const unknown = Object.keys(CUSTOM_MOVE_ANIMATIONS).filter((id) => !Dex.moves.get(id).exists);
+    const unknown = Object.keys(CUSTOM_MOVE_ANIMATIONS).filter((id) => !MOVE_DEX.moves.get(id).exists);
     expect(unknown).toEqual([]);
   });
 
   it('only registers turn-1 animations for two-turn and delayed moves', () => {
     const wrong = Object.keys(CUSTOM_CHARGE_ANIMATIONS).filter((id) => {
-      const flags = Dex.moves.get(id).flags;
+      const flags = MOVE_DEX.moves.get(id).flags;
       return !flags.charge && !flags.futuremove;
     });
     expect(wrong).toEqual([]);

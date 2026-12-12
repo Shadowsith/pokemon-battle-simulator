@@ -7,6 +7,7 @@ import { accuracyStageMultiplier, stageMultiplier } from './stat-change.service'
 import { accuracyMult, speedMult } from '../battle/item-effects';
 import { abilitySpeedMult } from '../battle/ability-effects';
 import { Rng } from '../battle/engine/rng';
+import { MOVE_DEX } from '../battle/move-dex';
 import {
   WeatherKind,
   rockSpdMult,
@@ -123,19 +124,19 @@ export class DamageCalcService {
   maxPp(move: Move): number {
     const cached = this.ppByMove.get(move.showdownId);
     if (cached !== undefined) return cached;
-    const pp = Dex.moves.get(move.showdownId)?.pp || 1;
+    const pp = MOVE_DEX.moves.get(move.showdownId)?.pp || 1;
     this.ppByMove.set(move.showdownId, pp);
     return pp;
   }
 
   /** Priority bracket of a move (Quick Attack +1, Roar -6, most moves 0). */
   movePriority(move: Move): number {
-    return Dex.moves.get(move.showdownId)?.priority ?? 0;
+    return MOVE_DEX.moves.get(move.showdownId)?.priority ?? 0;
   }
 
   /** A move's base power from @pkmn/sim (0 for status / fixed-damage moves). */
   basePower(move: Move): number {
-    return Dex.moves.get(move.showdownId)?.basePower ?? 0;
+    return MOVE_DEX.moves.get(move.showdownId)?.basePower ?? 0;
   }
 
   /**
@@ -143,7 +144,7 @@ export class DamageCalcService {
    * Ace, Aura Sphere, most self-targeted status moves) report 1.
    */
   accuracy(move: Move): number {
-    const acc = Dex.moves.get(move.showdownId)?.accuracy;
+    const acc = MOVE_DEX.moves.get(move.showdownId)?.accuracy;
     return typeof acc === 'number' ? acc / 100 : 1;
   }
 
@@ -161,7 +162,7 @@ export class DamageCalcService {
     weather: WeatherKind | null = null,
   ): number {
     const override = weatherAccuracy(move, weather);
-    const acc = Dex.moves.get(move.showdownId)?.accuracy;
+    const acc = MOVE_DEX.moves.get(move.showdownId)?.accuracy;
     const base = override ?? (typeof acc === 'number' ? acc / 100 : 1);
     if (base >= 1) return 1;
     const stage = attacker.boosts.accuracy - defender.boosts.evasion;
@@ -186,7 +187,7 @@ export class DamageCalcService {
    * 10 000 000 Volt Thunderbolt. @pkmn/sim's move data defaults this to 1.
    */
   baseCritRatio(move: Move): number {
-    return Dex.moves.get(move.showdownId)?.critRatio ?? 1;
+    return MOVE_DEX.moves.get(move.showdownId)?.critRatio ?? 1;
   }
 
   /**
@@ -200,7 +201,7 @@ export class DamageCalcService {
 
   /** Moves that always crit (Storm Throw, Frost Breath, Wicked Blow …). */
   willCrit(move: Move): boolean {
-    return !!Dex.moves.get(move.showdownId)?.willCrit;
+    return !!MOVE_DEX.moves.get(move.showdownId)?.willCrit;
   }
 
   /**
@@ -209,7 +210,7 @@ export class DamageCalcService {
    * for single-hit moves.
    */
   multihit(move: Move): number | [number, number] | undefined {
-    return Dex.moves.get(move.showdownId)?.multihit as number | [number, number] | undefined;
+    return MOVE_DEX.moves.get(move.showdownId)?.multihit as number | [number, number] | undefined;
   }
 
   /**
@@ -249,7 +250,7 @@ export class DamageCalcService {
    * misses: half the user's max HP (Gen 6+ / Gen 8). 0 for every other move.
    */
   crashDamage(move: Move, user: BattlePokemon): number {
-    return Dex.moves.get(move.showdownId)?.hasCrashDamage ? Math.floor(user.maxHp / 2) : 0;
+    return MOVE_DEX.moves.get(move.showdownId)?.hasCrashDamage ? Math.floor(user.maxHp / 2) : 0;
   }
 
   /**
@@ -257,7 +258,7 @@ export class DamageCalcService {
    * 0 (immune), 0.25, 0.5, 1, 2 or 4. Status / no-power moves report 1.
    */
   effectiveness(move: Move, defender: BattlePokemon): number {
-    const moveData = Dex.moves.get(move.showdownId);
+    const moveData = MOVE_DEX.moves.get(move.showdownId);
     if (!moveData?.exists || moveData.category === 'Status' || !moveData.basePower) return 1;
     const species = this.lookupSpecies(defender.dexId);
     if (!species) return 1;
@@ -267,12 +268,12 @@ export class DamageCalcService {
 
   /** A non-damaging status move (Swords Dance, Toxic, Thunder Wave …). */
   isStatusMove(move: Move): boolean {
-    return Dex.moves.get(move.showdownId)?.category === 'Status';
+    return MOVE_DEX.moves.get(move.showdownId)?.category === 'Status';
   }
 
   /** Two-turn move (Solar Beam, Fly, Dig, Sky Attack …): charges turn 1, hits turn 2. */
   isChargeMove(move: Move): boolean {
-    return !!Dex.moves.get(move.showdownId)?.flags?.['charge'];
+    return !!MOVE_DEX.moves.get(move.showdownId)?.flags?.['charge'];
   }
 
   /**
@@ -281,7 +282,7 @@ export class DamageCalcService {
    * user must spend the following turn recharging and cannot act.
    */
   needsRecharge(move: Move): boolean {
-    return !!Dex.moves.get(move.showdownId)?.flags?.['recharge'];
+    return !!MOVE_DEX.moves.get(move.showdownId)?.flags?.['recharge'];
   }
 
   /** The subset of two-turn moves where the user vanishes and dodges attacks turn 1. */
@@ -313,7 +314,7 @@ export class DamageCalcService {
     mods: DamageMods = {},
     randomFactor = damageRoll(Math.random)
   ): number {
-    const moveData = Dex.moves.get(move.showdownId);
+    const moveData = MOVE_DEX.moves.get(move.showdownId);
     if (!moveData?.exists || !moveData.basePower) return 0;
 
     const attackerSpecies = this.lookupSpecies(attacker.dexId);
@@ -373,7 +374,7 @@ export class DamageCalcService {
    * `amount` is already clamped to the missing HP.
    */
   calculateRecovery(move: Move, user: BattlePokemon, damageDealt: number, weather: WeatherKind | null = null): Recovery {
-    const md = Dex.moves.get(move.showdownId);
+    const md = MOVE_DEX.moves.get(move.showdownId);
     if (!md?.exists) return { amount: 0, kind: 'none' };
 
     const missing = Math.max(0, user.maxHp - user.currentHp);
@@ -419,7 +420,7 @@ export class DamageCalcService {
    * crash damage on a miss is handled separately by {@link crashDamage}.
    */
   calculateSelfDamage(move: Move, user: BattlePokemon, damageDealt: number): SelfDamage {
-    const md = Dex.moves.get(move.showdownId);
+    const md = MOVE_DEX.moves.get(move.showdownId);
     if (!md?.exists) return { amount: 0, kind: 'none' };
 
     if (md.selfdestruct) return { amount: user.currentHp, kind: 'selfKo' };
