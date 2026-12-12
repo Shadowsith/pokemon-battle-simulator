@@ -1,5 +1,5 @@
 @let e = entrant();
-<div class="sheet-overlay" (click)="closed.emit()">
+<div data-pad-scope="overlay" class="sheet-overlay" (click)="closed.emit()">
   <div class="sheet" (click)="$event.stopPropagation()">
     <div class="sheet-head">
       <img [appTrainerImage]="e.trainerId" [alt]="e.name" width="48" height="48" />

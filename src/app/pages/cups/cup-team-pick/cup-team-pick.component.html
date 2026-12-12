@@ -1,4 +1,4 @@
-<div class="sheet-overlay" (click)="closed.emit()">
+<div data-pad-scope="overlay" class="sheet-overlay" (click)="closed.emit()">
   <div class="sheet" role="dialog" (click)="$event.stopPropagation()">
     <div class="sheet-head">
       <strong>{{ 'cups.pick.title' | translate : { count: size() } }}</strong>

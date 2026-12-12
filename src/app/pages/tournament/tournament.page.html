@@ -26,6 +26,7 @@
             <p class="panel-line">{{ 'tournament.vs' | translate: { round: nextRoundLabel() } }}</p>
             <app-tournament-opponent [entrant]="o" />
             <ion-button
+              data-pad-autofocus
               expand="block"
               [disabled]="!teamService.activeReady()"
               (click)="startFight()"
@@ -95,6 +96,7 @@
 
     <div class="cb-actions">
       <ion-button
+        data-pad-autofocus
         expand="block"
         [disabled]="!teamService.activeReady() || creating()"
         (click)="start()"

@@ -1,0 +1,28 @@
+{
+  // Project-scope overrides for /team role routing. Roles not listed here keep
+  // the user-scope routing in ~/.config/claude-omc/config.jsonc.
+  "team": {
+    "roleRouting": {
+      // Orchestrator is pinned to Claude: only "model" is allowed here.
+      "orchestrator": { "model": "claude-opus-5-5" },
+      // Planning on Claude Opus 5.5.
+      "planner": { "provider": "claude", "model": "claude-opus-5-5" },
+      "architect": { "provider": "claude", "model": "claude-opus-5-5" },
+      // Analyst
+      "analyst": { "provider": "claude", "model": "claude-sonnet-5-5" },
+      "critic": { "provider": "vibe", "model": "mistral-large-4-0" },
+      "code-reviewer": { "provider": "vibe", "model": "mistral-large-4-0" },
+      "security-reviewer": { "provider": "vibe", "model": "zai-glm-5-3" },
+      "code-simplifier": { "provider": "claude", "model": "claude-sonnet-5-5" },
+      "designer": { "provider": "claude", "model": "claude-sonnet-5-5" },
+      "test-engineer": { "provider": "vibe", "model": "mistral-large-4-0" },
+      "document-specialist": { "provider": "vibe", "model": "mistral-large-4-0" },
+      // Implementation: GLM 5.3 through the Vibe CLI (built-in Vibe alias).
+      "executor": { "provider": "vibe", "model": "zai-glm-5-3" },
+      // Bug fixing / build errors: Mistral Large 4 through the Vibe CLI (alias from ~/.vibe/config.toml).
+      "debugger": { "provider": "vibe", "model": "mistral-large-4-0" },
+      "explore": { "provider": "claude", "model": "claude-haiku-5-5" },
+      "writer": { "provider": "claude", "model": "claude-haiku-5-5" }
+    }
+  }
+}

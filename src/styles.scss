@@ -34,3 +34,26 @@ img.trainer-artwork {
   image-rendering: auto !important;
   object-fit: contain;
 }
+
+/* ---- Controller / keyboard navigation (FocusNavService, docs/controller-support.md) ----
+   The ring only shows while the root carries `pad-nav` (after pad or key input). */
+.pad-nav .pad-focused {
+  outline: 3px solid var(--ion-color-primary, #3880ff);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.pad-nav .pad-focused:focus-visible {
+  outline-style: solid;
+}
+/* ion-button keeps its real button in the shadow DOM, so the ring goes on its native part. */
+.pad-nav ion-button.pad-focused {
+  outline: none;
+}
+.pad-nav ion-button.pad-focused::part(native) {
+  outline: 3px solid var(--ion-color-primary, #3880ff);
+  outline-offset: 2px;
+}
+html:not(.pad-nav) .pad-focused {
+  outline: none;
+}
+/* ---- end controller navigation ---- */

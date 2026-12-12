@@ -8,6 +8,7 @@
         [class.selected]="p === pocket()"
         [class.empty]="!pocketCount(p)"
         [attr.aria-selected]="p === pocket()"
+        [attr.data-pad-autofocus]="p === pocket() ? '' : null"
         (click)="choose(p)"
       >
         {{ 'bag.pocket.' + p | translate }}

@@ -183,7 +183,7 @@ Routes in `app.routes.ts`:
 Phases of the play page (one signal, like the tournament's config ↔ bracket switch):
 1. **Intro:** title, rules text, the button(s) explained, pick your Pokémon from the pool (NPCs get three others at random), "Start".
 2. **Countdown:** 3-2-1-Los, the four Pokémon visible.
-3. **Playing:** the game view component, a big on-screen button (touch) plus keyboard (`Space` / `Enter`) and later gamepad. Timer bar on top, scores per lane.
+3. **Playing:** the game view component, a big on-screen button (touch) plus keyboard (`Space` / `Enter`) and gamepad (A = game button, D-pad / stick = pad buttons; see `docs/controller-support.md`). Timer bar on top, scores per lane.
 4. **Result:** podium (1st–4th with sprites and scores), the winner's cry, "Nochmal" / "Anderes Spiel" / "Zurück". New highscore is highlighted.
 
 Component split so no file grows large:
@@ -247,7 +247,7 @@ New `minigames.*` block in `de.json` and `en.json`: `teamSelect.minigames`, `min
 1. **Framework + Dynamo:** done.
 2. **Steinschlag:** done (view with CSS background, sound recipes in `scripts/move-sounds/recipes/minigames.mjs`).
 3. **Multiplayer over sessions:** done (section 7; two devices, host-authoritative step streaming).
-4. **Polish (open):** minigame theme music via `scripts/free-music/build.py`, SVG backgrounds `geroellhang` / `kraftwerk`, gamepad input.
+4. **Polish (open):** minigame theme music via `scripts/free-music/build.py`, SVG backgrounds `geroellhang` / `kraftwerk`. (Gamepad input: done.)
 5. **Later (open):** hot-seat 2 players, more games from 1.3, a "Minispiel-Cup" (several games in a row, points per placement).
 
 ## 10. Decisions

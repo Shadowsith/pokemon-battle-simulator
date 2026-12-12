@@ -25,6 +25,7 @@
     <button
       type="button"
       class="cup-card"
+      [attr.data-pad-autofocus]="$first ? '' : null"
       [class.locked]="!hasEligible(r)"
       [attr.data-cup]="r.id"
       (click)="openCup(r)"

@@ -9,7 +9,11 @@
 
   <div class="game-grid">
     @for (g of games; track g.id) {
-      <a [class]="'game-card ' + g.id" [routerLink]="['/minigames', g.id]">
+      <a
+        [attr.data-pad-autofocus]="$first ? '' : null"
+        [class]="'game-card ' + g.id"
+        [routerLink]="['/minigames', g.id]"
+      >
         <div class="preview">
           @for (num of g.speciesPool.slice(0, 3); track num) {
             <img [src]="sprite(num)" alt="" />

@@ -199,6 +199,8 @@
           [class.active]="t.id === teamService.activeTeamId()"
           [class.selectable]="exportSelecting()"
           [class.selected]="exportSelecting() && exportSelected().has(t.id)"
+          [attr.data-pad-focusable]="exportSelecting() ? '' : null"
+          [attr.tabindex]="exportSelecting() ? 0 : null"
           (click)="exportSelecting() && toggleExport(t.id)"
         >
           <div class="saved-head">
@@ -269,7 +271,7 @@
   }
 
   @if (importRows(); as rows) {
-    <div class="picker-overlay" (click)="closeImport()">
+    <div data-pad-scope="overlay" class="picker-overlay" (click)="closeImport()">
       <div class="picker import-dialog" (click)="$event.stopPropagation()">
         <div class="picker-bar">
           <label class="check-all">
@@ -367,7 +369,7 @@
   }
 
   @if (picker(); as p) {
-    <div class="picker-overlay" (click)="closePicker()">
+    <div data-pad-scope="overlay" class="picker-overlay" (click)="closePicker()">
       <div class="picker" (click)="$event.stopPropagation()">
         <div class="picker-bar">
           <input

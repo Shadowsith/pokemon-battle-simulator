@@ -1,5 +1,18 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
+import { InputEvent } from '../../core/input/ui-action';
+import { FocusNavService } from '../../core/services/focus-nav.service';
 
 export interface SearchOption {
   id: string;
@@ -62,6 +75,49 @@ export class SearchSelectComponent {
   readonly selectedLabel = computed(
     () => this.options().find((o) => o.id === this.value())?.label ?? '',
   );
+
+  private readonly focusNav = inject(FocusNavService);
+  private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
+
+  constructor() {
+    // Gamepad: while the list is open, up / down / confirm / back drive it like the keyboard does.
+    let unregister: (() => void) | null = null;
+    effect(() => {
+      const isOpen = this.open();
+      if (isOpen && !unregister) {
+        unregister = this.focusNav.register({ onAction: (ev) => this.onPad(ev) });
+      } else if (!isOpen && unregister) {
+        unregister();
+        unregister = null;
+      }
+    });
+    inject(DestroyRef).onDestroy(() => unregister?.());
+  }
+
+  /** Pad / key navigation inside the open list; other actions pass through to the default. */
+  onPad(ev: InputEvent): boolean {
+    if (ev.kind === 'release') return ev.action !== 'left' && ev.action !== 'right';
+    const input = this.box()?.nativeElement;
+    switch (ev.action) {
+      case 'up':
+      case 'down': {
+        const n = this.matches().length;
+        if (n) this.highlight.update((i) => (i + (ev.action === 'down' ? 1 : n - 1)) % n);
+        return true;
+      }
+      case 'confirm': {
+        const opt = this.matches()[this.highlight()];
+        if (opt && input) this.pick(opt, input);
+        return true;
+      }
+      case 'back':
+        this.open.set(false);
+        input?.blur();
+        return true;
+      default:
+        return false;
+    }
+  }
 
   onFocus(): void {
     this.query.set('');

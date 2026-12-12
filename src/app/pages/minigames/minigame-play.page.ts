@@ -1,10 +1,13 @@
-import { Component, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonIcon } from '@ionic/angular/standalone';
 import { Subscription } from 'rxjs';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import '../../shared/icons';
 import { randomSeed } from '../../core/battle/engine/rng';
+import { InputEvent, isDirection } from '../../core/input/ui-action';
+import { FocusNavService } from '../../core/services/focus-nav.service';
+import { GamepadService } from '../../core/services/gamepad.service';
 import { CutView } from '../../core/minigames/cut/cut-game';
 import { DynamoView } from '../../core/minigames/dynamo/dynamo-game';
 import { GrabView } from '../../core/minigames/grab/grab-game';
@@ -106,6 +109,9 @@ export class MinigamePlayPage implements OnDestroy {
   private readonly translate = inject(TranslateService);
   readonly scores = inject(MinigameScoreService);
   private readonly session = inject(SessionService);
+  private readonly gamepad = inject(GamepadService);
+  private readonly focusNav = inject(FocusNavService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly def: MinigameDef | undefined = minigameById(this.route.snapshot.paramMap.get('id'));
 
@@ -159,6 +165,13 @@ export class MinigamePlayPage implements OnDestroy {
   readonly effects = computed(() => this.sink()?.effects() ?? []);
 
   constructor() {
+    // Gamepad: held pad buttons play the round; focus navigation stays out of the way meanwhile.
+    const unregister = this.focusNav.register({ onAction: () => this.phase() === 'playing' });
+    const padSub = this.gamepad.events$.subscribe((ev) => this.onPad(ev));
+    this.destroyRef.onDestroy(() => {
+      unregister();
+      padSub.unsubscribe();
+    });
     if (!this.def) {
       this.router.navigateByUrl('/minigames');
       return;
@@ -364,6 +377,20 @@ export class MinigamePlayPage implements OnDestroy {
     if (this.phase() === 'playing') ev.preventDefault();
     this.keysHeld.update((ks) => ks.filter((k) => k !== btn));
     this.release(btn);
+  }
+
+  private onPad(ev: InputEvent): void {
+    if (ev.source !== 'pad' || ev.kind === 'repeat' || this.phase() !== 'playing') return;
+    const btn = ev.action === 'confirm' && !this.padButtons() ? this.def?.button : undefined;
+    const padBtn = this.padButtons() && isDirection(ev.action) ? ev.action : btn;
+    if (!padBtn) return;
+    if (ev.kind === 'press') {
+      this.keysHeld.update((ks) => (ks.includes(padBtn) ? ks : [...ks, padBtn]));
+      this.press(padBtn);
+    } else {
+      this.keysHeld.update((ks) => ks.filter((k) => k !== padBtn));
+      this.release(padBtn);
+    }
   }
 
   again(): void {

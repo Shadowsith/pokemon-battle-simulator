@@ -157,7 +157,7 @@
   </ion-select>
   }
 
-  <ion-button expand="block" [disabled]="busy()" (click)="host()">{{
+  <ion-button data-pad-autofocus expand="block" [disabled]="busy()" (click)="host()">{{
     'multiplayer.host' | translate
   }}</ion-button>
 
@@ -311,7 +311,12 @@
   @if (showQr()) {
   <app-web-server-card />
   } } @if (session.isHost()) {
-  <ion-button expand="block" [disabled]="busy() || !session.canStart()" (click)="start()">{{
+  <ion-button
+    data-pad-autofocus
+    expand="block"
+    [disabled]="busy() || !session.canStart()"
+    (click)="start()"
+  >{{
     (lobby.mode === 'tournament'
       ? 'tournament.start'
       : lobby.mode === 'minigame'

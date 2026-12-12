@@ -1,6 +1,6 @@
 <ion-content>
   @if (phase() === 'intro') {
-    <div class="trainer-overlay intro" (click)="beginFight()">
+    <div class="trainer-overlay intro" data-pad-scope (click)="beginFight()">
       <div class="vs-row">
         <figure class="vs-trainer">
           <img class="flip" [appTrainerImage]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
@@ -13,14 +13,14 @@
         </figure>
       </div>
       <p class="trainer-text">{{ introText() }}</p>
-      <button type="button" class="trainer-cta" (click)="beginFight(); $event.stopPropagation()">
+      <button type="button" class="trainer-cta" data-pad-autofocus (click)="beginFight(); $event.stopPropagation()">
         {{ 'battle.go' | translate }}
       </button>
     </div>
   }
 
   @if (phase() === 'result') {
-    <div class="trainer-overlay result">
+    <div class="trainer-overlay result" data-pad-scope>
       <div class="vs-row">
         <figure class="vs-trainer" [class.dim]="outcome() === 'loss'">
           <img class="flip" [appTrainerImage]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
@@ -276,7 +276,7 @@
         }
       </div>
 
-      <div class="action-panel">
+      <div class="action-panel" [attr.data-pad-scope]="phase() === 'fight' ? '' : null">
         @if (debug) {
           <app-debug-panel
             [player]="player()"
@@ -310,6 +310,7 @@
                 <button
                   type="button"
                   class="menu-btn"
+                  [attr.data-pad-autofocus]="isActiveFainted() ? null : ''"
                   [disabled]="isAnimating() || isActiveFainted()"
                   (click)="openFightMenu()"
                 >
@@ -352,7 +353,7 @@
                   <button type="button" class="forfeit-btn" (click)="confirmForfeit()">
                     {{ 'common.yes' | translate }}
                   </button>
-                  <button type="button" class="forfeit-btn" (click)="backToMain()">
+                  <button type="button" class="forfeit-btn" data-pad-autofocus (click)="backToMain()">
                     {{ 'common.no' | translate }}
                   </button>
                 </div>
@@ -367,6 +368,7 @@
                       class="move-btn"
                       [class.depleted]="mv.cur === 0 || !!mv.locked"
                       [style.background]="moveGradient(mv.move.type)"
+                      [attr.data-pad-autofocus]="mv.move.id === lastMoveId() ? '' : null"
                       [disabled]="isAnimating() || mv.cur === 0 || !!mv.locked"
                       (click)="useMove(mv.move)"
                     >

@@ -228,7 +228,7 @@
   </section>
 
   <div class="cb-actions">
-    <ion-button expand="block" [disabled]="!canStart()" (click)="start()">{{
+    <ion-button data-pad-autofocus expand="block" [disabled]="!canStart()" (click)="start()">{{
       'customBattle.start' | translate
     }}</ion-button>
   </div>
@@ -243,7 +243,7 @@
   }
 
   @if (picker(); as p) {
-    <div class="picker-overlay" (click)="closePicker()">
+    <div data-pad-scope="overlay" class="picker-overlay" (click)="closePicker()">
       <div class="picker" (click)="$event.stopPropagation()">
         <div class="picker-bar">
           <input

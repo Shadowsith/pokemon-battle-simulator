@@ -79,6 +79,7 @@
 
     <div class="ef-actions">
       <ion-button
+        data-pad-autofocus
         expand="block"
         [disabled]="!teamService.activeReady() || !selectedRegion()?.available"
         (click)="startRun()"

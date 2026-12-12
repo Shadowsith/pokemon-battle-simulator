@@ -57,6 +57,7 @@ import { LanguageService } from '../../core/services/language.service';
 import { LogTextService } from '../../core/services/log-text.service';
 import { BATTLE_PRESENTER, DomPresenter } from './services/dom-presenter.service';
 import { LocalController } from './services/local-controller.service';
+import { BattlePad } from './services/battle-pad.service';
 import { MoveAnimationService } from '../../core/services/move-animation.service';
 import { SettingsService } from '../../core/services/settings.service';
 import { TeamService } from '../../core/services/team.service';
@@ -97,6 +98,7 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     DomPresenter,
     { provide: BATTLE_PRESENTER, useExisting: DomPresenter },
     LocalController,
+    BattlePad,
   ],
   templateUrl: './battle.page.html',
   styleUrls: ['./battle.page.scss', './battle-portrait.scss', './battle-backgrounds.scss'],
@@ -127,6 +129,9 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly gn = inject(GameNameService);
   private readonly logTexts = inject(LogTextService);
   private readonly local = inject(LocalController);
+  private readonly pad = inject(BattlePad);
+  /** Controller support: the fight menu focuses the last used move. */
+  readonly lastMoveId = this.pad.lastMoveId;
 
   readonly debug = this.state.debug;
   readonly inCustomBattle = this.setup.customBattle !== null;
@@ -358,6 +363,7 @@ export class BattlePage implements OnInit, OnDestroy {
       this.opponentPanelRef.nativeElement,
     ]);
     this.flow.startBattle();
+    this.pad.attach(this);
   }
 
   ngOnDestroy(): void {
@@ -544,6 +550,7 @@ export class BattlePage implements OnInit, OnDestroy {
       );
       return;
     }
+    this.pad.rememberMove(move.id);
     const user: Slot = { side: 'player', pos: this.actingPos() };
     if (needsTargetChoice(move, user, this.state.field())) {
       this.pendingMove.set(move);
