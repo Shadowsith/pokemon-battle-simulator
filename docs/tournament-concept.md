@@ -128,7 +128,7 @@ The spec (`tournament.service.spec.ts`) checks:
   - `continueRun()` handles both. For a tournament match it calls `tournament.recordOutcome(won)` and navigates to `tournament.route`.
 
 ## A7. Pages
-- Route `tournament` in `app.routes.ts`. The hub button "Turnier" (`team-select`) is disabled unless `teamService.activeReady()`.
+- Route `tournament` in `app.routes.ts`. The hub button "Turnier" (`start`) is disabled unless `teamService.activeReady()`.
 - `pages/tournament/tournament.page.*`:
   - **Config view:**
     - size chips (4/8/16)

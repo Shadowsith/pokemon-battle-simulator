@@ -116,6 +116,6 @@ export class TournamentPage {
   }
 
   toMenu(): void {
-    void this.router.navigateByUrl('/team-select');
+    void this.router.navigateByUrl('/start');
   }
 }

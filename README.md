@@ -58,7 +58,7 @@ the Capacitor CLI for this platform (e.g. `npx cap sync @capawesome/capacitor-el
 - `src/app/core/services/audio.service.ts` - sound hook points, no-op if the
   file is still missing
 - `src/app/pages/battle/` - the actual battle screen
-- `src/app/pages/team-select/` - placeholder for the later team builder
+- `src/app/pages/start/` - start screen / mode selection
 - `scripts/fetch-sprites.mjs` - downloads all Showdown sprites for Dex #1-721
   (Gen 1-6) from https://github.com/PokeAPI/sprites
 

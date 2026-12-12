@@ -197,7 +197,7 @@ export class EliteFourPage {
   }
 
   toMenu(): void {
-    void this.router.navigateByUrl('/team-select');
+    void this.router.navigateByUrl('/start');
   }
 }
 

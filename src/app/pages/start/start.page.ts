@@ -11,13 +11,13 @@ import { TeamService } from '../../core/services/team.service';
 import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
 @Component({
-  selector: 'app-team-select',
+  selector: 'app-start',
   standalone: true,
   imports: [TrainerImageDirective, IonContent, IonButton, TranslatePipe],
-  templateUrl: './team-select.page.html',
-  styleUrl: './team-select.page.scss',
+  templateUrl: './start.page.html',
+  styleUrl: './start.page.scss',
 })
-export class TeamSelectPage {
+export class StartPage {
   private readonly router = inject(Router);
   private readonly settings = inject(SettingsService);
   private readonly gn = inject(GameNameService);

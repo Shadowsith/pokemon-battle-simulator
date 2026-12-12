@@ -492,7 +492,7 @@ export class BattlePage implements OnInit, OnDestroy {
 
   /** Multiplayer result screen: leave the session and go to the main menu (the page's teardown leaves it). */
   toMainMenu(): void {
-    this.router.navigateByUrl('/team-select');
+    this.router.navigateByUrl('/start');
   }
 
   /** Tournament final over: back to the multiplayer hub, which shows the bracket's result. */
@@ -501,7 +501,7 @@ export class BattlePage implements OnInit, OnDestroy {
   }
 
   toTeamSelect(): void {
-    this.router.navigateByUrl('/team-select');
+    this.router.navigateByUrl('/start');
   }
 
   /** Run leg / tournament match over: report the outcome and hand back to that mode's page. */

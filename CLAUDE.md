@@ -8,7 +8,7 @@ Pkmn-Clash: a local Pokémon battle simulator app with animated battles against 
 
 ## Game modes (pages in `src/app/pages/`)
 
-- `team-select` – start screen / mode selection (default route).
+- `start` – start screen / mode selection (default route).
 - `multiplayer` – lobby (host / join over `core/multiplayer/`: transport, protocol, `HostSession` / `ClientSession`, `SessionService`, `coop-run`); modes PvP 1 vs 1, coop vs NPC, coop run (Top-Vier / Arenaleiter together; doubles, 3 Pokémon each) and tournament (up to 16 players spread over one bracket, NPCs in the free slots; NPC matches played locally and reported to the host's `TournamentRun`, human-vs-human matches in any round as PvP — on the host's page or headless in `BackgroundBattle` for two guests, parallel battles carry a battle id; hub in `multiplayer/tournament-hub`). On start both devices open the `battle` page, which takes the battle (`BattleLink`) from the session: the host runs the engine, the guest replays it.
 - `teams` – team builder; teams persisted in localStorage, import/export via file (`team-file.service`, `team-transfer.model`).
 - `battle` – the battle screen, also used as `debug-battle` (with `debug-panel`). Supports singles and doubles.

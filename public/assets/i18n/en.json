@@ -158,6 +158,7 @@
   },
   "settings": {
     "title": "Settings",
+    "scrollTop": "Back to top",
     "language": "Language",
     "languageHint": "Language of the app interface.",
     "theme": "Theme",

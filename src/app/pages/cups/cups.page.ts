@@ -300,7 +300,7 @@ export class CupsPage {
   }
 
   toMenu(): void {
-    void this.router.navigateByUrl('/team-select');
+    void this.router.navigateByUrl('/start');
   }
 
   private tooFewText(have: number, need: number): string {

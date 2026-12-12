@@ -1,6 +1,6 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonButton, IonContent, IonIcon, IonRange } from '@ionic/angular/standalone';
+import { IonButton, IonContent, IonFab, IonFabButton, IonIcon, IonRange } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
 import {
@@ -20,7 +20,17 @@ import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [TrainerImageDirective, IonContent, IonRange, IonButton, IonIcon, RouterLink, TranslatePipe],
+  imports: [
+    TrainerImageDirective,
+    IonContent,
+    IonRange,
+    IonButton,
+    IonIcon,
+    IonFab,
+    IonFabButton,
+    RouterLink,
+    TranslatePipe,
+  ],
   templateUrl: './settings.page.html',
   styleUrl: './settings.page.scss',
 })
@@ -29,6 +39,22 @@ export class SettingsPage {
   private readonly language = inject(LanguageService);
   private readonly theme = inject(ThemeService);
   private readonly buttonColor = inject(ButtonColorService);
+
+  /** Scroll distance (px) after which the "back to top" button appears. */
+  private static readonly SCROLL_TOP_THRESHOLD = 300;
+
+  private readonly content = viewChild.required(IonContent);
+
+  /** Whether the "back to top" fab is shown (the page has been scrolled down). */
+  readonly showScrollTop = signal(false);
+
+  onScroll(ev: CustomEvent<{ scrollTop: number }>): void {
+    this.showScrollTop.set(ev.detail.scrollTop > SettingsPage.SCROLL_TOP_THRESHOLD);
+  }
+
+  scrollToTop(): void {
+    void this.content().scrollToTop(400);
+  }
 
   readonly languages = this.language.languages;
   readonly currentLanguage = this.language.current;

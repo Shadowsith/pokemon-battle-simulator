@@ -3,13 +3,18 @@ import { Routes } from '@angular/router';
 export const routes: Routes = [
   {
     path: '',
-    redirectTo: 'team-select',
+    redirectTo: 'start',
     pathMatch: 'full'
   },
   {
+    path: 'start',
+    loadComponent: () => import('./pages/start/start.page').then((m) => m.StartPage)
+  },
+  {
+    // Old name of the start screen; keeps saved links / bookmarks working.
     path: 'team-select',
-    loadComponent: () =>
-      import('./pages/team-select/team-select.page').then((m) => m.TeamSelectPage)
+    redirectTo: 'start',
+    pathMatch: 'full'
   },
   {
     path: 'teams',

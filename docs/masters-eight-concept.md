@@ -246,7 +246,7 @@ Built on the run infrastructure of Top-Vier and Arenaleiter; no file over 1000 l
 ### 6.4 Page
 - Route `masters-eight` in `app.routes.ts` with `data: { challenge: 'masters' }`, using `EliteFourPage`.
 - `EliteFourPage`: a third `ChallengeKind` `'masters'`: picks `MastersEightRunService`, has a single region, so the region picker is hidden; shows rank instead of the region label. The kind switch is growing (gyms / elite-four / masters), so move the per-kind differences (service, regions, texts, badge display) into a small `ChallengeKindConfig` object per kind instead of more ternaries.
-- `team-select`: "Masters 8" button in the Herausforderungen submenu.
+- `start`: "Masters 8" button in the Herausforderungen submenu.
 - i18n: `eliteFour.modes.masters.*` in `public/assets/i18n/de.json` / `en.json`.
 
 ### 6.5 Tests

@@ -158,6 +158,7 @@
   },
   "settings": {
     "title": "Einstellungen",
+    "scrollTop": "Nach oben",
     "language": "Sprache",
     "languageHint": "Sprache der App-Oberfläche.",
     "theme": "Darstellung",

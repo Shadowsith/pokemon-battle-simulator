@@ -1,6 +1,6 @@
-<ion-content class="ion-padding">
+<ion-content class="ion-padding" [scrollEvents]="true" (ionScroll)="onScroll($event)">
   <header class="page-head">
-    <ion-button fill="clear" class="back-link" routerLink="/team-select">
+    <ion-button fill="clear" class="back-link" routerLink="/start">
       <ion-icon slot="start" name="arrow-back" />
       {{ 'common.back' | translate }}
     </ion-button>
@@ -217,4 +217,12 @@
       }
     </div>
   </section>
+
+  @if (showScrollTop()) {
+    <ion-fab slot="fixed" vertical="bottom" horizontal="end">
+      <ion-fab-button data-pad-focusable [attr.aria-label]="'settings.scrollTop' | translate" (click)="scrollToTop()">
+        <ion-icon name="arrow-up"></ion-icon>
+      </ion-fab-button>
+    </ion-fab>
+  }
 </ion-content>

@@ -278,7 +278,7 @@ export class MultiplayerPage implements OnInit {
    * delayed the transition by however long the transport took to close.
    */
   leave(): void {
-    void this.nav.navigateBack('/team-select');
+    void this.nav.navigateBack('/start');
     void this.session.leave();
   }
 
