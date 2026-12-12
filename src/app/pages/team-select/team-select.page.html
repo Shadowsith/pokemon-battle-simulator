@@ -1,6 +1,8 @@
 <ion-content class="ion-padding">
   <header class="hub-head">
-    <h1>{{ 'app.title' | translate }}</h1>
+    <h1 class="hub-logo">
+      <img src="assets/branding/clash-logo.svg" [alt]="'app.title' | translate" width="200" height="100" />
+    </h1>
     <button type="button" class="trainer-badge" (click)="goToSettings()">
       <img [appTrainerImage]="avatarId()" [alt]="avatarLabel()" width="64" height="64" />
       <span class="trainer-text"

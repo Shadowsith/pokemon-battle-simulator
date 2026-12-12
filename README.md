@@ -1,4 +1,4 @@
-# Pokémon Battle Simulator
+# Pkmn-Clash
 
 Local Ionic 8 / Angular 20 / Capacitor 8 app for testing animated
 Pokémon battles against NPCs (Gen 1-6 scope).

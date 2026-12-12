@@ -1,7 +1,7 @@
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId: 'com.pkm.battlesim',
-  productName: 'Pokemon Battle Simulator',
+  productName: 'Pkmn-Clash',
   directories: {
     output: 'dist',
     buildResources: 'assets',

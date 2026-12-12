@@ -1,6 +1,6 @@
 # Project overview
 
-A local Pokémon battle simulator app with animated battles against NPCs. Stack: Ionic 8 / Angular 20 (standalone components, lazy routes in `src/app/app.routes.ts`) / Capacitor 8 for Android/iOS. Tests: Karma + Jasmine (`ng test`; locally needs `CHROME_BIN=/usr/bin/chromium --browsers=ChromeHeadless`); E2E: Playwright in `e2e/` (`npm run e2e`, starts `ng serve`, uses `/usr/bin/chromium`).
+Pkmn-Clash: a local Pokémon battle simulator app with animated battles against NPCs. Stack: Ionic 8 / Angular 20 (standalone components, lazy routes in `src/app/app.routes.ts`) / Capacitor 8 for Android/iOS. Tests: Karma + Jasmine (`ng test`; locally needs `CHROME_BIN=/usr/bin/chromium --browsers=ChromeHeadless`); E2E: Playwright in `e2e/` (`npm run e2e`, starts `ng serve`, uses `/usr/bin/chromium`).
 
 - **UI language is German** (German Pokémon, move and item names, battle log lines, e.g. "Arenaleiter", "Top-Vier", "Glurak"). Code, comments and docs are English.
 - **Game data:** Gen 6 rules/dex (Fairy type exists, Gen 6+ item values), species scope roughly Gen 1–6. Every Pokémon fights at **level 100**; authored teams only keep species, moves, items and natures. Natures are modelled (25 natures, ×1.1/×0.9 on the finished level-100 stat, HP untouched; see `core/models/nature.model.ts` and `docs/pokemon-nature.md`); abilities are not modelled.

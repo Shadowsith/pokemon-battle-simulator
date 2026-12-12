@@ -173,6 +173,7 @@ test.describe('controller support', () => {
     await page.locator('.trainer-overlay.intro').waitFor();
     await tap(page, BTN.a);
     await beginFight(page);
+    await expectMainMenuFocused(page);
     await tap(page, BTN.a);
     await page.locator('.move-btn').first().waitFor();
     const before = await fieldHp(page);

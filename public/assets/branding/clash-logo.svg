@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 500" width="1000" height="500">
+  <title>Clash</title>
+  <!--
+    Original "Clash" wordmark: hand-drawn block letters (no font), yellow face with a
+    gold lower edge, blue outline, dark-blue 3D extrusion and a white sticker border.
+    Letters grow and rise towards the middle (A is the tallest), like a cartoon title.
+  -->
+  <defs>
+    <!-- Glyph outlines, 200 units tall, origin top left. -->
+    <path id="g-c" d="M130 0 H40 L0 40 V160 L40 200 H130 V150 H64 L54 140 V60 L64 50 H130 Z"/>
+    <path id="g-l" d="M0 0 H54 V148 H122 V200 H0 Z"/>
+    <path id="g-a" fill-rule="evenodd" d="M44 0 H108 L152 200 H98 L91 168 H61 L54 200 H0 Z M60 130 H92 L76 50 Z"/>
+    <path id="g-s" d="M132 0 H32 L0 32 V96 L28 122 H82 V154 H0 V200 H102 L132 170 V108 L106 82 H50 V46 H132 Z"/>
+    <path id="g-h" d="M0 0 H52 V76 H90 V0 H142 V200 H90 V126 H52 V200 H0 Z"/>
+
+    <!-- The word, placed once; every layer below reuses it with its own paint.
+         Each letter: translate to its spot, scale, tilt around its own centre. -->
+    <g id="word">
+      <use xlink:href="#g-c" transform="translate(66 166) scale(1.04) rotate(-9 65 100)"/>
+      <use xlink:href="#g-l" transform="translate(232 128) scale(1.1) rotate(-4 61 100)"/>
+      <use xlink:href="#g-a" transform="translate(398 88) scale(1.22)"/>
+      <use xlink:href="#g-s" transform="translate(614 128) scale(1.1) rotate(4 66 100)"/>
+      <use xlink:href="#g-h" transform="translate(790 166) scale(1.04) rotate(9 71 100)"/>
+    </g>
+
+    <!-- clipPath may only hold shapes (not groups), so the five letters are listed again. -->
+    <clipPath id="face-clip">
+      <use xlink:href="#g-c" transform="translate(66 166) scale(1.04) rotate(-9 65 100)"/>
+      <use xlink:href="#g-l" transform="translate(232 128) scale(1.1) rotate(-4 61 100)"/>
+      <use xlink:href="#g-a" clip-rule="evenodd" transform="translate(398 88) scale(1.22)"/>
+      <use xlink:href="#g-s" transform="translate(614 128) scale(1.1) rotate(4 66 100)"/>
+      <use xlink:href="#g-h" transform="translate(790 166) scale(1.04) rotate(9 71 100)"/>
+    </clipPath>
+  </defs>
+
+  <g stroke-linejoin="round" stroke-linecap="round" transform="translate(-12 0)">
+    <!-- 1. White sticker border around word + extrusion. -->
+    <g fill="#ffffff" stroke="#ffffff" stroke-width="44">
+      <use xlink:href="#word"/>
+      <use xlink:href="#word" transform="translate(12 12)"/>
+    </g>
+
+    <!-- 2. Dark-blue 3D extrusion towards the lower right. -->
+    <g fill="#14306e" stroke="#14306e" stroke-width="20">
+      <use xlink:href="#word" transform="translate(12 12)"/>
+      <use xlink:href="#word" transform="translate(9 9)"/>
+      <use xlink:href="#word" transform="translate(6 6)"/>
+      <use xlink:href="#word" transform="translate(3 3)"/>
+    </g>
+
+    <!-- 3. Blue outline. -->
+    <use xlink:href="#word" fill="#2b62c4" stroke="#2b62c4" stroke-width="20"/>
+
+    <!-- 4. Yellow face with a gold lower-right edge (yellow shifted up-left inside the clip). -->
+    <g clip-path="url(#face-clip)">
+      <use xlink:href="#word" fill="#d9a000"/>
+      <use xlink:href="#word" fill="#ffd21f" transform="translate(-6 -6)"/>
+    </g>
+
+    <!-- 5. Soft highlight along the upper-left inner edges. -->
+    <g clip-path="url(#face-clip)" opacity="0.6">
+      <use xlink:href="#word" fill="none" stroke="#fff4a8" stroke-width="5"/>
+    </g>
+  </g>
+</svg>

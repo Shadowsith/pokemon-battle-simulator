@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Pokemon Battle Simulator</string>
-    <string name="title_activity_main">Pokemon Battle Simulator</string>
+    <string name="app_name">Pkmn-Clash</string>
+    <string name="title_activity_main">Pkmn-Clash</string>
     <string name="package_name">com.pkm.battlesim</string>
     <string name="custom_url_scheme">com.pkm.battlesim</string>
 </resources>

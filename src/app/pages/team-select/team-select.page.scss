@@ -11,6 +11,22 @@
     font-weight: 700;
     margin: 0;
   }
+
+  // The "Clash" wordmark replaces the text title; the app name stays its alt text.
+  .hub-logo {
+    flex: 0 1 auto;
+    min-width: 0;
+    line-height: 0;
+
+    img {
+      display: block;
+      width: 200px;
+      max-width: 100%;
+      height: auto;
+      // The SVG has room around the letters for the sticker border; pull it in a bit.
+      margin: -12px 0 -12px -14px;
+    }
+  }
 }
 
 .trainer-badge {

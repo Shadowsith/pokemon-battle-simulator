@@ -1,9 +1,9 @@
 {
-  "name": "pokemon-battle-simulator-electron",
-  "productName": "Pokemon Battle Simulator",
+  "name": "pkmn-clash-electron",
+  "productName": "Pkmn-Clash",
   "private": true,
   "version": "0.0.0",
-  "description": "Electron platform project for Pokemon Battle Simulator.",
+  "description": "Electron platform project for Pkmn-Clash.",
   "main": "build/main.js",
   "scripts": {
     "build": "tsc",
