@@ -17,7 +17,7 @@ import { BattleFormat, Side, Slot } from '../../battle-format';
 import { LogLine } from '../../log-line';
 import { BattleEngine } from '../battle-engine';
 import { BattleState } from '../battle-state';
-import { Command, CommandRequest, SideController, usableMoves } from '../controller';
+import { Command, CommandRequest, STRUGGLE_MOVE, SideController, usableMoves } from '../controller';
 import { HeadlessPresenter } from '../presenter';
 import { ScriptedRng } from './scripted-rng';
 
@@ -109,7 +109,8 @@ export class ScriptedSide implements SideController {
     const turn = this.script.shift();
     const cmds: (Command | null)[] = [];
     for (const r of reqs) {
-      cmds[r.slot.pos] = turn ? turn(r) : { kind: 'move', move: usableMoves(r)[0].move, target: null };
+      // Default answer: the first usable move (Struggle when nothing is usable).
+      cmds[r.slot.pos] = turn ? turn(r) : { kind: 'move', move: usableMoves(r)[0]?.move ?? STRUGGLE_MOVE, target: null };
     }
     return cmds;
   }

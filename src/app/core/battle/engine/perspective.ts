@@ -84,6 +84,7 @@ export class Perspective {
     };
     swap('playerTeam', 'opponentTeam');
     swap('activePlayer', 'activeOpponent');
+    swap('playerConditions', 'opponentConditions');
     if (patch.outcome) out.outcome = patch.outcome === 'win' ? 'loss' : 'win';
     if (patch.log !== undefined) out.log = patch.log && this.line(patch.log);
     if (patch.substitutes) {

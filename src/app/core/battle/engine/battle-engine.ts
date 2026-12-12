@@ -15,6 +15,7 @@ import {
 } from '../battle-format';
 import { curseDamage } from '../curse';
 import { weatherChipDamage, weatherChipImmune } from '../weather';
+import { entryHazardDamage, toxicSpikesOnEntry } from '../side-conditions';
 import { BagItemContext, canUseOn } from '../bag-effects';
 import { bagItem } from '../../models/bag-item.model';
 import { abilityResidual, entryAbility } from '../ability-effects';
@@ -22,7 +23,7 @@ import { residualItem } from '../item-effects';
 import { L, abilityRef, monRef } from '../log-line';
 import { BattleState } from './battle-state';
 import { executeBagAction } from './bag-action';
-import { Command, CommandRequest, ItemOffer, SideController, isValidCommand } from './controller';
+import { Command, CommandRequest, ItemOffer, STRUGGLE_MOVE, SideController, isValidCommand } from './controller';
 import { NpcController } from './npc-controller';
 import { BattlePresenter } from './presenter';
 import { MoveResolver } from './resolver/move-resolver';
@@ -217,11 +218,16 @@ export class BattleEngine {
       if (!s.alive(slot) || s.chargeOf(slot)) continue;
       const idx = s.partyIdxAt(slot);
       const mon = s.monAt(slot)!;
-      const moves = s.movesFor(side, idx).map((move) => ({
+      let moves = s.movesFor(side, idx).map((move) => ({
         move,
         pp: s.ppSides[side] ? (s.movePp()[s.ppKey(side, idx, move.showdownId)] ?? this.damageCalc.maxPp(move)) : null,
         locked: s.moveLockReason(side, idx, mon, move),
       }));
+      // Gen 4+: a PP-tracked Pokémon with no usable move (every PP spent, or
+      // locked into a 0-PP move) is offered only Struggle.
+      if (s.ppSides[side] && !moves.some((o) => !o.locked && (o.pp === null || o.pp > 0))) {
+        moves = [{ move: STRUGGLE_MOVE, pp: null, locked: null }];
+      }
       requests.push({ slot, moves, switches: s.bench(side, pos), items: this.itemOffers(side, pos) });
     }
     return requests;
@@ -315,8 +321,9 @@ export class BattleEngine {
             speed: 0,
           });
         } else {
-          // PP is spent when the move is committed (the charge turn), not on release.
-          if (s.ppSides[side]) {
+          // PP is spent when the move is committed (the charge turn), not on
+          // release. Struggle does not use PP.
+          if (s.ppSides[side] && cmd.move.showdownId !== 'struggle') {
             const key = s.ppKey(side, s.partyIdxAt(slot), cmd.move.showdownId);
             const remaining = s.movePp()[key] ?? this.damageCalc.maxPp(cmd.move);
             s.movePp.update((m) => ({ ...m, [key]: remaining - 1 }));
@@ -401,6 +408,17 @@ export class BattleEngine {
     const endedWeather = s.tickWeather();
     if (endedWeather) {
       s.log.set(L(`battle.log.weather.end.${endedWeather}`));
+      await this.presenter.wait(800);
+    }
+    // Screens count down at the end of the round too; when their last turn is
+    // over, their protection ends.
+    for (const ended of s.tickScreens()) {
+      s.log.set(
+        L('battle.log.screen.end', {
+          screen: L(`battle.screenName.${ended.screen}`),
+          team: L(ended.side === 'player' ? 'battle.log.teamPlayer' : 'battle.log.teamOpponent'),
+        }),
+      );
       await this.presenter.wait(800);
     }
     await this.tickEncores();
@@ -589,7 +607,44 @@ export class BattleEngine {
     await this.presenter.wait(120);
     this.presenter.cry(mon.dexId);
     await this.presenter.wait(250);
+    await this.applyEntryHazards(slot);
     await this.runEntryAbilities(slot);
+  }
+
+  /**
+   * The hazards on `slot`'s own side hit a Pokémon as it enters (replacements,
+   * switches, Baton Pass and Whirlwind entries included): Spikes damage by
+   * layer count and Stealth Rock × Rock effectiveness only touch grounded
+   * Pokémon, Stealth Rock hits everything, and Toxic Spikes poison a grounded
+   * Pokémon - unless a grounded Poison-type soaks the layers up.
+   */
+  private async applyEntryHazards(slot: Slot): Promise<void> {
+    const s = this.state;
+    const mon = s.monAt(slot);
+    if (!mon || mon.currentHp <= 0) return;
+    const conditions = s.conditionsOf(slot.side);
+    for (const hit of entryHazardDamage(conditions, mon)) {
+      const now = s.monAt(slot)!;
+      s.applyHp(slot, -hit.damage);
+      s.log.set(
+        L(hit.kind === 'stealthrock' ? 'battle.log.hazard.stealthRock' : 'battle.log.hazard.spikes', {
+          name: monRef(now),
+        }),
+      );
+      await this.presenter.wait(700);
+    }
+    const toxic = toxicSpikesOnEntry(conditions, s.monAt(slot)!);
+    if (toxic.absorb) {
+      s.clearToxicSpikes(slot.side);
+      s.log.set(L('battle.log.hazard.toxicSpikesAbsorb', { name: monRef(s.monAt(slot)!) }));
+      await this.presenter.wait(700);
+    } else if (toxic.status) {
+      const now = s.monAt(slot)!;
+      s.patchSlot(slot, { status: this.status.applyInfliction(now, toxic.status) });
+      s.log.set(this.status.inflictionMessage(monRef(now), toxic.status));
+      await this.presenter.wait(700);
+    }
+    if (!s.alive(slot)) await this.settleFaints();
   }
 
   /**

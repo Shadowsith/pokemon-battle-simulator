@@ -10,11 +10,26 @@ import {
   Side,
   Slot,
   SlotPos,
+  otherSide,
   positions,
   slotKey,
 } from '../battle-format';
 import { FutureAttack } from '../future-sight';
 import { WEATHER_DURATION, WeatherKind } from '../weather';
+import {
+  HazardKind,
+  SCREEN_TURNS,
+  ScreenKind,
+  SideConditions,
+  addHazardLayer,
+  defogClear as defogConditions,
+  clearHazards as clearSideHazards,
+  freshSideConditions,
+  moveSetsHazard,
+  moveSetsScreen,
+  startScreen,
+  tickScreens as tickSideScreens,
+} from '../side-conditions';
 import { blocksStatusMoves, isChoiceItem } from '../item-effects';
 import { Bag } from '../bag';
 import { LogLine } from '../log-line';
@@ -128,6 +143,16 @@ export class BattleState {
   readonly weather = signal<{ kind: WeatherKind; turns: number } | null>(null);
 
   /**
+   * Per-side field conditions (Gen 8): entry hazards (Spikes, Toxic Spikes,
+   * Stealth Rock) and the screens (Reflect, Light Screen) with their
+   * remaining turns. Reset each battle; mirrored to guests via the view.
+   */
+  readonly sideConditions = signal<Record<Side, SideConditions>>({
+    player: freshSideConditions(),
+    opponent: freshSideConditions(),
+  });
+
+  /**
    * The battle's only random source for rule decisions (damage rolls,
    * accuracy, status chances, NPC choices …). Seeded per battle by
    * {@link reseed}, so a seed plus the same commands replays the battle.
@@ -218,6 +243,7 @@ export class BattleState {
     this.charge.set({});
     this.substitutes.set({});
     this.weather.set(null);
+    this.sideConditions.set({ player: freshSideConditions(), opponent: freshSideConditions() });
     this.cursed = new Set();
     this.futureAttacks = {};
     this.destinyBonds = new Set();
@@ -374,6 +400,87 @@ export class BattleState {
   /** Start `kind` of weather (replacing any other) with its full duration. */
   setWeather(kind: WeatherKind): void {
     this.weather.set({ kind, turns: WEATHER_DURATION });
+  }
+
+  // --- per-side field conditions (hazards, screens) ----------------------
+
+  /** The conditions of one side (a fresh record when the state was reset). */
+  conditionsOf(side: Side): SideConditions {
+    return this.sideConditions()[side];
+  }
+
+  /** Replace one side's conditions wholesale (the battle view applying a patch). */
+  setSideConditions(side: Side, conditions: SideConditions): void {
+    this.sideConditions.update((c) => ({ ...c, [side]: conditions }));
+  }
+
+  /**
+   * Lay one layer of `hazard` on `side` (the foe's side of the user). False
+   * when the hazard is already at its cap - the move fails then.
+   */
+  addHazard(side: Side, hazard: HazardKind): boolean {
+    const next = addHazardLayer(this.conditionsOf(side), hazard);
+    if (!next) return false;
+    this.setSideConditions(side, next);
+    return true;
+  }
+
+  /**
+   * Set up `screen` on `side` for {@link SCREEN_TURNS} turns (counting this
+   * one). False when the same screen is already up. Light Clay is not a
+   * modelled item, so screens always last 5 turns.
+   */
+  setScreen(side: Side, screen: ScreenKind): boolean {
+    const next = startScreen(this.conditionsOf(side), screen);
+    if (!next) return false;
+    this.setSideConditions(side, next);
+    return true;
+  }
+
+  /** Rapid Spin: every hazard on `side` vanishes. True when something was cleared. */
+  clearHazards(side: Side): boolean {
+    const cleared = clearSideHazards(this.conditionsOf(side));
+    if (cleared === this.conditionsOf(side)) return false;
+    this.setSideConditions(side, cleared);
+    return true;
+  }
+
+  /** Absorbed Toxic Spikes: their layers on `side` vanish. */
+  clearToxicSpikes(side: Side): void {
+    const conds = this.conditionsOf(side);
+    if (conds.toxicSpikes) this.setSideConditions(side, { ...conds, toxicSpikes: 0 });
+  }
+
+  /**
+   * Defog (Gen 8): the hazards on both sides and the `targetSide`'s screens
+   * vanish. True when anything was cleared.
+   */
+  defogField(targetSide: Side): boolean {
+    const userSide = otherSide(targetSide);
+    const next = defogConditions(this.conditionsOf(userSide), this.conditionsOf(targetSide));
+    let cleared = false;
+    if (next.user !== this.conditionsOf(userSide)) {
+      this.setSideConditions(userSide, next.user);
+      cleared = true;
+    }
+    if (next.target !== this.conditionsOf(targetSide)) {
+      this.setSideConditions(targetSide, next.target);
+      cleared = true;
+    }
+    return cleared;
+  }
+
+  /**
+   * Count both sides' screens one round down at the end of the turn.
+   * Returns the screens that just ended (for their log lines).
+   */
+  tickScreens(): { side: Side; screen: ScreenKind }[] {
+    const { player, opponent, ended } = tickSideScreens(
+      this.conditionsOf('player'),
+      this.conditionsOf('opponent'),
+    );
+    this.sideConditions.set({ player, opponent });
+    return ended;
   }
 
   /**

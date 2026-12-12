@@ -1,5 +1,12 @@
-import { Move } from '../../models/move.model';
+import { MOVE_LIBRARY, Move } from '../../models/move.model';
 import { Slot, FieldView, targetChoices } from '../battle-format';
+
+/**
+ * Struggle (Gen 4+): the only move a Pokémon with no usable move left gets
+ * offered. Typeless 50 BP, recoil ¼ of the user's max HP, no PP, ignores
+ * Choice lock - the engine resolves it like any other damaging move.
+ */
+export const STRUGGLE_MOVE: Move = MOVE_LIBRARY.find((m) => m.showdownId === 'struggle')!;
 
 /** A command for one battle position, chosen in the command phase. */
 export type Command =
@@ -70,7 +77,9 @@ export function isValidCommand(req: CommandRequest, cmd: Command | null, field: 
   }
   if (!usableMoves(req).some((o) => o.move.showdownId === cmd.move.showdownId)) return false;
   if (!cmd.target) return true;
-  return targetChoices(cmd.move, req.slot, field).some(
-    (t) => t.side === cmd.target!.side && t.pos === cmd.target!.pos,
-  );
+  const choices = targetChoices(cmd.move, req.slot, field);
+  // Target-agnostic moves (Struggle's randomNormal) offer no choices; the
+  // engine picks the foe itself, so any (or no) target is fine.
+  if (!choices.length) return true;
+  return choices.some((t) => t.side === cmd.target!.side && t.pos === cmd.target!.pos);
 }

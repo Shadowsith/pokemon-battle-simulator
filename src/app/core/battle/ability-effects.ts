@@ -74,7 +74,7 @@ export function entryAbility(mon: BattlePokemon): EntryAbility | null {
 
 // --- damage ---------------------------------------------------------------
 
-/** The pinch abilities: ×1.5 power of their type below ⅓ max HP (Blaze, Overgrow, Torrent, Swarm). */
+/** The pinch abilities: ×1.5 of their type below ⅓ max HP (Blaze, Overgrow, Torrent, Swarm). */
 const PINCH_TYPES: Record<string, string> = {
   blaze: 'Fire',
   overgrow: 'Grass',
@@ -82,10 +82,19 @@ const PINCH_TYPES: Record<string, string> = {
   swarm: 'Bug',
 };
 
+/**
+ * Exact 4096-based fractions of @pkmn/sim's chainModify values: Iron Fist
+ * boosts punching moves by 4915/4096, Tough Claws contact moves by 5325/4096.
+ * The damage calc consumes these as 4096 numerators, so they must stay exact
+ * multiples of 1/4096 (never the rounded 1.2 / 1.3).
+ */
+const IRON_FIST_MULT = 4915 / 4096;
+const TOUGH_CLAWS_MULT = 5325 / 4096;
+
 export interface AbilityOffenseMods {
-  /** Base power multiplier (Technician, Iron Fist, pinch abilities …). */
+  /** Base power multiplier (Technician, Iron Fist, Strong Jaw, Mega Launcher, Tough Claws). */
   powerMult: number;
-  /** Attacking stat multiplier (Huge Power, Guts). */
+  /** Attacking stat multiplier (Huge Power, Guts, pinch abilities). */
   atkStatMult: number;
   /** Final damage multiplier (Tinted Lens). */
   finalMult: number;
@@ -102,8 +111,10 @@ export function abilityOffenseMods(
   const md = moveData(move);
   if (!md.damaging) return mods;
 
+  // The pinch abilities boost the attacking STAT ×1.5 (not the base power),
+  // exactly where @pkmn/sim applies them (ModifyAtk / ModifySpA).
   const pinch = PINCH_TYPES[id];
-  if (pinch && md.type === pinch && attacker.currentHp <= attacker.maxHp / 3) mods.powerMult *= 1.5;
+  if (pinch && md.type === pinch && attacker.currentHp <= attacker.maxHp / 3) mods.atkStatMult *= 1.5;
 
   switch (id) {
     case 'hugepower':
@@ -117,7 +128,7 @@ export function abilityOffenseMods(
       if (md.basePower > 0 && md.basePower <= 60) mods.powerMult *= 1.5;
       break;
     case 'ironfist':
-      if (md.flags['punch']) mods.powerMult *= 1.2;
+      if (md.flags['punch']) mods.powerMult *= IRON_FIST_MULT;
       break;
     case 'strongjaw':
       if (md.flags['bite']) mods.powerMult *= 1.5;
@@ -126,7 +137,7 @@ export function abilityOffenseMods(
       if (md.flags['pulse']) mods.powerMult *= 1.5;
       break;
     case 'toughclaws':
-      if (md.contact) mods.powerMult *= 1.3;
+      if (md.contact) mods.powerMult *= TOUGH_CLAWS_MULT;
       break;
     case 'tintedlens':
       if (effectiveness < 1) mods.finalMult *= 2;

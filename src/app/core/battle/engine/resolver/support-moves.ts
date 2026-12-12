@@ -2,18 +2,26 @@ import { Move } from '../../../models/move.model';
 import {
   PROTECT_MOVES,
   SIDE_GUARD_MOVES,
+  Side,
   Slot,
   livingAlly,
   livingFoes,
   livingSlots,
+  otherSide,
   protectSuccessChance,
   slotKey,
 } from '../../battle-format';
 import { TEAM_CURE_MOVES, cureTeamStatus } from '../../heal-bell';
 import { moveSetsWeather } from '../../weather';
+import { moveSetsHazard, moveSetsScreen } from '../../side-conditions';
 import { statChangeMessage } from '../battle-messages';
 import { L, LogLine, joinLines, monRef, moveRef } from '../../log-line';
 import { SpecialMoveResolver } from './special-moves';
+
+/** The label of a side's team, as the log lines tell it (host's view). */
+function teamLine(side: Side): LogLine {
+  return L(side === 'player' ? 'battle.log.teamPlayer' : 'battle.log.teamOpponent');
+}
 
 
 /** Protection / support moves and moves that only affect the user or the field. */
@@ -112,6 +120,35 @@ export class SupportMoveResolver extends SpecialMoveResolver {
     this.presenter.moveSound(move);
     const foe = livingFoes(user, s.field())[0] ?? user;
     await this.presenter.playMove(move, user, foe, phase);
+
+    // Entry hazards (Spikes, Toxic Spikes, Stealth Rock) land on the foe's
+    // side; each fails when it is already at its cap (3 / 2 / 1).
+    const hazard = moveSetsHazard(move);
+    if (hazard) {
+      const laid = s.addHazard(otherSide(user.side), hazard);
+      await this.presenter.wait(500);
+      s.log.set(laid ? L(`battle.log.hazard.set.${hazard}`) : L('battle.log.failed'));
+      await this.presenter.wait(700);
+      return;
+    }
+
+    // Reflect / Light Screen shield the user's side for 5 turns (Gen 8);
+    // the same screen twice fails. (Light Clay is not a modelled item.)
+    const screen = moveSetsScreen(move);
+    if (screen) {
+      const up = s.setScreen(user.side, screen);
+      await this.presenter.wait(500);
+      s.log.set(
+        up
+          ? L('battle.log.screen.start', {
+              screen: L(`battle.screenName.${screen}`),
+              team: teamLine(user.side),
+            })
+          : L('battle.log.failed'),
+      );
+      await this.presenter.wait(700);
+      return;
+    }
 
     const recovery = this.damageCalc.calculateRecovery(move, me(), 0, s.weather()?.kind ?? null);
     if (recovery.amount > 0) s.applyHp(user, recovery.amount);

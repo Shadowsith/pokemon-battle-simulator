@@ -32,6 +32,7 @@ import { painSplitHp } from '../../pain-split';
 import { isFutureMove } from '../../future-sight';
 import { hitSubstitute } from '../../substitute';
 import { moveSetsWeather } from '../../weather';
+import { screenDamageMult } from '../../side-conditions';
 import { damageRoll } from '../../../services/damage-calc.service';
 import { chargeMessage } from '../battle-messages';
 import { L, LogLine, abilityRef, itemRef, joinLines, monRef, moveRef } from '../../log-line';
@@ -95,9 +96,10 @@ export class MoveResolver extends SupportMoveResolver {
     const movedBeforeThisTurn = !!s.lastMoves[slotKey(user)];
     s.lastMoves[slotKey(user)] = id; // the move Encore would lock in
 
-    // A Choice item locks its holder into the first move it uses.
+    // A Choice item locks its holder into the first move it uses - Struggle
+    // ignores (and does not set) the Choice lock.
     const lockKey = s.streakKey(user);
-    if (isChoiceItem(attacker) && !s.choiceLocks()[lockKey]) {
+    if (id !== 'struggle' && isChoiceItem(attacker) && !s.choiceLocks()[lockKey]) {
       s.choiceLocks.update((l) => ({ ...l, [lockKey]: id }));
     }
 
@@ -315,6 +317,16 @@ export class MoveResolver extends SupportMoveResolver {
     for (const t of hits.slice(1))
       await this.presenter.hitFlash(t, move);
 
+    // Defog (Gen 8): the hazards on both sides and the target side's screens
+    // vanish; its dex data carries no further effect.
+    if (id === 'defog') {
+      await this.presenter.wait(600);
+      const cleared = s.defogField(hits[0].side);
+      s.log.set(cleared ? L('battle.log.hazard.defog') : L('battle.log.noEffect', { move: moveRef(move) }));
+      await this.presenter.wait(800);
+      return;
+    }
+
     // --- damage, status and stat changes per target ---
     const ctx: HitContext = {
       spread,
@@ -399,14 +411,14 @@ export class MoveResolver extends SupportMoveResolver {
     }
 
     // --- one log line per target ---
+    // A target knocked out by the hit still logs its 'hit' line here; the
+    // faint itself is logged exactly once by BattleEngine.settleFaints.
     const lines = results.map((r) => {
       const foe = s.monAt(r.slot)!;
       const critLine = r.crit ? L('battle.log.crit') : null;
       let line: LogLine;
       if (r.sub) {
         return joinLines(critLine, L('battle.log.subTakes', { name: monRef(foe) }));
-      } else if (foe.currentHp <= 0) {
-        line = L('battle.log.monFainted', { name: monRef(foe) });
       } else if (recovery.kind === 'drain' && recovery.amount > 0) {
         line = L('battle.log.drain', {
           move: moveRef(move),
@@ -461,6 +473,13 @@ export class MoveResolver extends SupportMoveResolver {
     }
     // Let the last follow-up be read before a faint message replaces it.
     if (followUps.length) await this.presenter.wait(850);
+    // Rapid Spin (Gen 8): a successful hit clears every hazard from the
+    // user's own side (its +1 Speed comes from its dex secondary above).
+    if (id === 'rapidspin' && results.some((r) => r.dealt > 0) && s.clearHazards(side)) {
+      await this.presenter.wait(700);
+      s.log.set(L('battle.log.hazard.spin', { name: monRef(me()) }));
+      await this.presenter.wait(800);
+    }
     await this.runBerryChecks([...hits, user]);
     await this.checkDestinyBonds(user, results);
     if (forcesSwitch(move)) await this.dragOut(move, user, results);
@@ -506,6 +525,7 @@ export class MoveResolver extends SupportMoveResolver {
       finalMult: om.finalMult * dm.finalMult * adm.finalMult,
       crit,
       weather: s.weather()?.kind ?? null,
+      screen: screenDamageMult(s.conditionsOf(t.side), move, s.isDoubles(), crit),
     }, damageRoll(s.rng));
     // A Substitute takes the hit instead: no HP loss, items, status or stat drops on the target.
     if (this.behindSubstitute(move, user, t)) {

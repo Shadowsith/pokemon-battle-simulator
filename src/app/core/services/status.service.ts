@@ -23,7 +23,11 @@ const chip = (maxHp: number, num: number, den: number): number =>
   Math.max(1, Math.floor((maxHp * num) / den));
 
 function secondaries(md: ReturnType<typeof MOVEDEX.moves.get>) {
-  return [md.secondary, ...(md.secondaries ?? [])].filter((s): s is NonNullable<typeof s> => !!s);
+  // @pkmn's dex serves a single secondary both as `secondary` and
+  // (duplicated) in `secondaries` (Body Slam, Thunderbolt, Scald …), so
+  // iterating both would roll the same effect twice - same rule as
+  // StatChangeService.resolve.
+  return md.secondaries ?? (md.secondary ? [md.secondary] : []);
 }
 
 /**
@@ -201,8 +205,8 @@ export class StatusService {
 
   /**
    * The flinch chance (0-100) of a move's secondary effect, Gen 8 data.
-   * Checks both `secondary` and `secondaries` for `volatileStatus: 'flinch'`.
-   * Returns 0 for moves without a flinch secondary.
+   * Reads the deduplicated secondary list ({@link secondaries}) for
+   * `volatileStatus: 'flinch'`. Returns 0 for moves without a flinch secondary.
    */
   flinchChance(move: Move): number {
     const md = MOVEDEX.moves.get(move.showdownId);

@@ -817,6 +817,38 @@
         "absorb": "{{name}}s {{ability}} absorbiert {{move}} und regeneriert KP!",
         "heal": "{{name}}s {{ability}} stellt KP wieder her!",
         "hurt": "{{name}}s {{ability}} verliert KP!"
+      },
+      "hazard": {
+        "set": {
+          "spikes": "Stachler wurden auf dem Boden verteilt!",
+          "toxicspikes": "Giftspitzen wurden auf dem Boden verteilt!",
+          "stealthrock": "Scharfe Steine schweben über dem Boden!"
+        },
+        "spikes": "{{name}} wurde von Stachlern verletzt!",
+        "stealthRock": "{{name}} wurde von Tarnsteinen getroffen!",
+        "toxicSpikesAbsorb": "{{name}} hat die Giftspitzen vom Boden aufgesogen!",
+        "spin": "Die Hindernisse auf der Seite von {{name}} wurden entfernt!",
+        "defog": "Die Hindernisse wurden vom Boden entfernt!"
+      },
+      "screen": {
+        "start": "{{screen}} schützt {{team}}!",
+        "end": "{{screen}} schützt {{team}} nicht mehr!"
+      },
+      "weather": {
+        "start": {
+          "sun": "Die Sonne scheint jetzt stärker!",
+          "rain": "Es hat angefangen zu regnen!",
+          "sand": "Ein Sandsturm ist entstanden!",
+          "hail": "Es hat angefangen zu hageln!"
+        },
+        "end": {
+          "sun": "Der intensive Sonnenschein ist verklungen.",
+          "rain": "Der Regen hat aufgehört.",
+          "sand": "Der Sandsturm hat sich gelegt.",
+          "hail": "Der Hagel hat aufgehört."
+        },
+        "sandChip": "{{name}} wird vom Sandsturm verletzt!",
+        "hailChip": "{{name}} wird vom Hagel verletzt!"
       }
     },
     "weatherName": {
@@ -824,6 +856,10 @@
       "rain": "Regen",
       "sand": "Sandsturm",
       "hail": "Hagel"
+    },
+    "screenName": {
+      "reflect": "Reflektor",
+      "lightscreen": "Lichtschild"
     },
     "hpLine": "{{cur}} / {{max}} KP",
     "commandPrompt": "{{name}} ist am Zug",

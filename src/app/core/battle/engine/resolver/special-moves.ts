@@ -138,7 +138,7 @@ export class SpecialMoveResolver extends ResolverBase {
       s.consumeItem(t);
       itemLogs.push(L('battle.log.focusSash', { name: monRef(defender) }));
     }
-    if (!s.alive(t)) s.log.set(L('battle.log.monFainted', { name: monRef(defender) }));
+    // A KO here is logged once by BattleEngine.settleFaints, the single settle point.
     for (const msg of itemLogs) {
       await this.presenter.wait(850);
       s.log.set(msg);

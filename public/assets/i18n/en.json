@@ -817,6 +817,38 @@
         "absorb": "{{name}}'s {{ability}} absorbed {{move}} and restored HP!",
         "heal": "{{name}}'s {{ability}} restored HP!",
         "hurt": "{{name}}'s {{ability}} lost HP!"
+      },
+      "hazard": {
+        "set": {
+          "spikes": "Spikes were scattered on the ground!",
+          "toxicspikes": "Toxic spikes were scattered on the ground!",
+          "stealthrock": "Pointed stones float above the ground!"
+        },
+        "spikes": "{{name}} is hurt by the spikes!",
+        "stealthRock": "{{name}} was hit by the floating stones!",
+        "toxicSpikesAbsorb": "{{name}} absorbed the toxic spikes on the ground!",
+        "spin": "The hazards on {{name}}'s side of the field were removed!",
+        "defog": "The hazards were cleared from the field!"
+      },
+      "screen": {
+        "start": "{{screen}} protected {{team}}!",
+        "end": "{{screen}} stopped protecting {{team}}!"
+      },
+      "weather": {
+        "start": {
+          "sun": "The sunlight turned harsh!",
+          "rain": "It started to rain!",
+          "sand": "A sandstorm brewed!",
+          "hail": "It started to hail!"
+        },
+        "end": {
+          "sun": "The harsh sunlight faded.",
+          "rain": "The rain stopped.",
+          "sand": "The sandstorm subsided.",
+          "hail": "The hail stopped."
+        },
+        "sandChip": "{{name}} is buffeted by the sandstorm!",
+        "hailChip": "{{name}} is buffeted by the hail!"
       }
     },
     "weatherName": {
@@ -824,6 +856,10 @@
       "rain": "rain",
       "sand": "a sandstorm",
       "hail": "hail"
+    },
+    "screenName": {
+      "reflect": "Reflect",
+      "lightscreen": "Light Screen"
     },
     "hpLine": "{{cur}} / {{max}} HP",
     "commandPrompt": "{{name}}'s turn",

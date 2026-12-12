@@ -143,9 +143,15 @@ describe('weather (Gen 8) - damage, accuracy, healing hooks', () => {
     const clearFire = calc.calculateDamage(attacker, foe, fire, {}, 1);
     const sunFire = calc.calculateDamage(attacker, foe, fire, { weather: 'sun' }, 1);
     const rainFire = calc.calculateDamage(attacker, foe, fire, { weather: 'rain' }, 1);
-    expect(rainWater).toBe(Math.floor(clearWater * 1.5));
-    expect(sunFire).toBe(Math.floor(clearFire * 1.5));
-    expect(rainFire).toBe(Math.floor(clearFire * 0.5));
+    // Expected values equal @pkmn/sim Gen 8's damage with the roll forced to
+    // 100% (the weather modifier pokes into the integer base before STAB /
+    // effectiveness, so it is no longer floor(final × 1.5) of the unmodified
+    // hit): watergun 19 clear / 28 rain, ember 114 clear / 170 sun / 56 rain.
+    expect(clearWater).toBe(19);
+    expect(rainWater).toBe(28);
+    expect(clearFire).toBe(114);
+    expect(sunFire).toBe(170);
+    expect(rainFire).toBe(56);
   });
 
   it('sandstorm halves a Rock-type\'s taken special damage via ×1.5 SpD, and only for Rock', () => {

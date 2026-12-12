@@ -66,11 +66,12 @@ export class StatChangeService {
     if (md.self?.boosts && connected && (md.self.chance == null || roll(md.self.chance, rng)))
       merge(toUser, md.self.boosts);
 
-    // Chance-based secondary effects on a damaging hit.
+    // Chance-based secondary effects on a damaging hit. @pkmn's dex serves a
+    // single secondary both as `secondary` and (duplicated) in `secondaries` -
+    // iterating both would roll and apply it twice (Rapid Spin's +1 Speed
+    // twice, Icy Wind's -2 instead of -1).
     if (dealtDamage > 0) {
-      const secs = [md.secondary, ...(md.secondaries ?? [])].filter(
-        (s): s is NonNullable<typeof s> => !!s
-      );
+      const secs = md.secondaries ?? (md.secondary ? [md.secondary] : []);
       for (const sec of secs) {
         if (!roll(sec.chance ?? 100, rng)) continue;
         if (sec.boosts) merge(toTarget, sec.boosts);

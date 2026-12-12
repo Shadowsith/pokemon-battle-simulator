@@ -30,16 +30,53 @@ const WEATHER_HEAL_MOVES = new Set(['moonlight', 'synthesis', 'morningsun']);
 /** Two-turn moves whose user disappears and is (mostly) untargetable turn 1. */
 const SEMI_INVULN = new Set(['fly', 'dig', 'bounce', 'dive', 'skydrop', 'shadowforce', 'phantomforce']);
 
+/**
+ * The Gen 5+ damage chain works on integers, truncating at every step, exactly
+ * like @pkmn/sim (`battle.trunc` is `>>> 0`, a floor for our positive values).
+ */
+const tr = Math.floor;
+
+/**
+ * Snap a multiplier float to its 4096-based numerator (@pkmn/sim's modifier
+ * representation). Every multiplier this engine hands in - item, ability and
+ * weather multipliers, screens, spread - is an exact multiple of 1/4096, so
+ * this recovers the numerator without floating-point error; a product of two
+ * such fractions snaps to the sim's chained numerator ((a*b + 0x800) >> 12).
+ */
+const numerator4096 = (mult: number): number => tr(mult * 4096 + 0.5);
+
+/** @pkmn/sim's `chainModify` step: M'' = (M * M' + 0x800) >> 12. */
+const chainNumerator = (prev: number, next: number): number => tr((prev * next + 2048) / 4096);
+
+/**
+ * @pkmn/sim's `modify()`: the value times a 4096-based numerator, rounded the
+ * way the sim rounds it (its "pokeRound" - exact halves land on the lower
+ * neighbor, unlike Math.round).
+ */
+const pokeRound = (value: number, numerator: number): number =>
+  tr((tr(value * numerator) + 2047) / 4096);
+
+/** A stat after its stage multiplier, truncated the way @pkmn/sim truncates it. */
+function applyStage(stat: number, stage: number): number {
+  return stage >= 0 ? tr((stat * (2 + stage)) / 2) : tr((stat * 2) / (2 - stage));
+}
+
 export type Recovery = { amount: number; kind: 'drain' | 'selfHeal' | 'none' };
 export type SelfDamage = { amount: number; kind: 'recoil' | 'selfKo' | 'none' };
 
-/** Doubles damage modifiers for one hit. */
+/**
+ * Doubles damage modifiers for one hit. Every multiplier is consumed as a
+ * 4096-based fraction exactly like @pkmn/sim's modifiers: the values are
+ * (products of) exact multiples of 1/4096 (1.5 = 6144/4096, 0.5 = 2048/4096,
+ * Life Orb 5324/4096, ...), snapped to their numerator and chained with the
+ * sim's chainModify arithmetic at the right point of the damage chain.
+ */
 export interface DamageMods {
-  /** The move hits more than one target this turn (0.75×). */
+  /** The move hits more than one target this turn (0.75× = 3072/4096). */
   spread?: boolean;
   /** The user's partner used Helping Hand on it this turn (1.5× power). */
   helpingHand?: boolean;
-  /** Held-item multipliers (item-effects.ts); all default to 1. */
+  /** Held-item / ability multipliers (item-effects.ts, ability-effects.ts); all default to 1. */
   powerMult?: number;
   atkStatMult?: number;
   defStatMult?: number;
@@ -49,6 +86,12 @@ export interface DamageMods {
    * stage and the defender's positive defensive stage are ignored.
    */
   crit?: boolean;
+  /**
+   * Damage multiplier of the screen standing on the defender's side
+   * (Reflect / Light Screen: ½ singles, 2732/4096 doubles, Gen 8). The
+   * caller passes 1 for a critical hit - crits ignore screens.
+   */
+  screen?: number;
   /** The weather on the field (sun / rain boost or weaken Fire / Water; sandstorm gives Rock-types ×1.5 SpD). */
   weather?: WeatherKind | null;
 }
@@ -255,11 +298,13 @@ export class DamageCalcService {
 
   /**
    * Type-effectiveness multiplier of a damaging move against `defender`:
-   * 0 (immune), 0.25, 0.5, 1, 2 or 4. Status / no-power moves report 1.
+   * 0 (immune), 0.25, 0.5, 1, 2 or 4. Status / no-power moves report 1, and a
+   * typeless move ('???' - Struggle) is always neutral.
    */
   effectiveness(move: Move, defender: BattlePokemon): number {
     const moveData = MOVE_DEX.moves.get(move.showdownId);
     if (!moveData?.exists || moveData.category === 'Status' || !moveData.basePower) return 1;
+    if (this.moveType(move, moveData) === '???') return 1;
     const species = this.lookupSpecies(defender.dexId);
     if (!species) return 1;
     if (!Dex.getImmunity(moveData.type, species.types)) return 0;
@@ -307,6 +352,21 @@ export class DamageCalcService {
     return spe;
   }
 
+  /**
+   * A move's damage-relevant type: '???' for a typeless move (Struggle is
+   * typeless - neutral effectiveness, no STAB, hits Ghost-types), the @pkmn/sim
+   * type otherwise. The move model's own type wins when it is the typeless
+   * marker, because the raw dex entry still carries the old typed value;
+   * Struggle is also typeless per @pkmn/sim's own onModifyMove, which the
+   * engine resolves like any other move off its library entry.
+   */
+  private moveType(move: Move, moveData: { id?: string; type?: string }): string {
+    const modelType = (move as { type?: string }).type;
+    if (modelType === '???' || modelType === '??') return '???';
+    if (moveData.id === 'struggle') return '???';
+    return moveData.type ?? '???';
+  }
+
   calculateDamage(
     attacker: BattlePokemon,
     defender: BattlePokemon,
@@ -321,44 +381,80 @@ export class DamageCalcService {
     const defenderSpecies = this.lookupSpecies(defender.dexId);
     if (!attackerSpecies || !defenderSpecies) return 0;
 
-    if (!Dex.getImmunity(moveData.type, defenderSpecies.types)) return 0;
+    const moveType = this.moveType(move, moveData);
+    if (!Dex.getImmunity(moveType, defenderSpecies.types)) return 0;
 
     const isPhysical = moveData.category === 'Physical';
     const atkKey = isPhysical ? 'atk' : 'spa';
     const defKey = isPhysical ? 'def' : 'spd';
     // A critical hit ignores the attacker's negative offensive stage and the
-    // defender's positive defensive stage (Gen 8; screens don't exist yet).
+    // defender's positive defensive stage (Gen 8); screens are handled via
+    // mods.screen (the caller passes 1 on a crit - crits ignore screens).
     const atkStage = mods.crit ? Math.max(0, attacker.boosts[atkKey]) : attacker.boosts[atkKey];
     const defStage = mods.crit ? Math.min(0, defender.boosts[defKey]) : defender.boosts[defKey];
-    const attackStat =
-      calcStat(attackerSpecies.baseStats[atkKey], false, attacker.nature, atkKey) *
-      stageMultiplier(atkStage) *
-      (mods.atkStatMult ?? 1);
-    let defenseStat =
-      calcStat(defenderSpecies.baseStats[defKey], false, defender.nature, defKey) *
-      stageMultiplier(defStage) *
-      (mods.defStatMult ?? 1);
-    // Sandstorm raises a Rock-type's Special Defense ×1.5 (Gen 8).
-    if (defKey === 'spd') defenseStat *= rockSpdMult(mods.weather ?? null, defenderSpecies.types);
-
-    const stab = attackerSpecies.types.includes(moveData.type) ? 1.5 : 1;
-    const typeMod = Dex.getEffectiveness(moveData.type, defenderSpecies.types);
-    const effectiveness = Math.pow(2, typeMod);
-    // A burned attacker's physical moves deal half - burn still applies to crits.
-    const burn = attacker.status.major === 'brn' && isPhysical ? 0.5 : 1;
-    const power = Math.floor(moveData.basePower * (mods.helpingHand ? 1.5 : 1) * (mods.powerMult ?? 1));
-    const spread = mods.spread ? 0.75 : 1;
-    // Critical hits deal 1.5× (Gen 6+), applied right after the spread modifier like the reference.
-    const crit = mods.crit ? 1.5 : 1;
-    const itemFinal = mods.finalMult ?? 1;
-    // Weather: sun ×1.5 Fire / ×0.5 Water, rain the reverse (Gen 8).
-    const weather = weatherDamageMult(mods.weather ?? null, moveData.type);
-
-    const rawDamage = (((2 * LEVEL) / 5 + 2) * power * (attackStat / defenseStat)) / 50 + 2;
-    return Math.max(
-      1,
-      Math.floor(rawDamage * spread * crit * stab * effectiveness * randomFactor * burn * itemFinal * weather)
+    const stagedAtk = applyStage(
+      calcStat(attackerSpecies.baseStats[atkKey], false, attacker.nature, atkKey),
+      atkStage,
     );
+    const stagedDef = applyStage(
+      calcStat(defenderSpecies.baseStats[defKey], false, defender.nature, defKey),
+      defStage,
+    );
+    // Stat modifiers (Choice Band / Specs, Huge Power, Assault Vest, Eviolite,
+    // Marvel Scale, Fur Coat) chain into one 4096-based modifier applied to
+    // the stat with the sim's rounding, before the integer base damage.
+    const attackStat = pokeRound(stagedAtk, numerator4096(mods.atkStatMult ?? 1));
+    // Sandstorm raises a Rock-type's Special Defense ×1.5 (Gen 8) - @pkmn/sim
+    // applies that as its own pokeRound on the raw stat first (priority 10),
+    // then the other stat modifiers chain on top.
+    const rockSpd = defKey === 'spd' && rockSpdMult(mods.weather ?? null, defenderSpecies.types) !== 1;
+    const rawDefense = rockSpd ? pokeRound(stagedDef, 6144) : stagedDef;
+    const defenseStat = pokeRound(rawDefense, numerator4096(mods.defStatMult ?? 1));
+
+    // Base power modifiers (gems 5325/4096, type boosters / Muscle Band,
+    // Technician / Iron Fist, Helping Hand ×1.5) chain into one modifier and
+    // round into the integer base power (@pkmn/sim's BasePower event).
+    const powerNum = chainNumerator(mods.helpingHand ? 6144 : 4096, numerator4096(mods.powerMult ?? 1));
+    const power = pokeRound(Math.max(1, moveData.basePower), powerNum);
+
+    // Integer base damage, truncated after every step (Gen 5+):
+    // tr(tr(tr(tr(2*L/5+2) * bp * atk) / def) / 50)
+    let damage = tr(tr(tr(tr(2 * LEVEL / 5 + 2) * power * attackStat) / defenseStat) / 50) + 2;
+    // Spread (doubles): pokeRound ×3072/4096 into the integer base.
+    if (mods.spread) damage = pokeRound(damage, 3072);
+    // Weather: sun ×1.5 Fire / ×0.5 Water, rain the reverse (Gen 8), poked
+    // into the integer base before the crit and the roll.
+    const weatherNum = numerator4096(weatherDamageMult(mods.weather ?? null, moveType));
+    if (weatherNum !== 4096) damage = pokeRound(damage, weatherNum);
+    // Critical hits deal 1.5× (Gen 6+), truncated before the roll.
+    if (mods.crit) damage = tr(damage * 1.5);
+    // The random roll on the integer base: tr(tr(base*(100-r))/100), with the
+    // whole-percent factor our damageRoll / randomFactor carries.
+    damage = tr((damage * Math.round(randomFactor * 100)) / 100);
+    // STAB: pokeRound ×6144/4096 - never for a typeless move.
+    if (moveType !== '???' && attackerSpecies.types.includes(moveType)) {
+      damage = pokeRound(damage, 6144);
+    }
+    // Type effectiveness: ×2 per super-effective step, tr(÷2) per resist step.
+    const typeMod = moveType === '???' ? 0 : Dex.getEffectiveness(moveType, defenderSpecies.types);
+    for (let i = 0; i < typeMod; i++) damage *= 2;
+    for (let i = 0; i > typeMod; i--) damage = tr(damage / 2);
+    // A burned attacker's physical moves deal half (pokeRound ×2048/4096) -
+    // except with Guts or Facade (Gen 8). Burn still applies to crits.
+    const burn =
+      attacker.status.major === 'brn' &&
+      isPhysical &&
+      attacker.ability !== 'guts' &&
+      moveData.id !== 'facade';
+    if (burn) damage = pokeRound(damage, 2048);
+    // Final modifiers (screens 2048/4096 or 2732/4096, Life Orb 5324/4096,
+    // Expert Belt 4915/4096, resist berries 2048/4096, ability finals) chain
+    // into one 4096-based modifier like @pkmn/sim's chainModify, then the
+    // minimum-1 check and the 16-bit truncation end the chain.
+    const finalNum = chainNumerator(numerator4096(mods.finalMult ?? 1), numerator4096(mods.screen ?? 1));
+    damage = pokeRound(damage, finalNum);
+    if (!damage) return 1;
+    return damage % 65536;
   }
 
   /**

@@ -61,15 +61,18 @@ describe('ability-effects (pure)', () => {
     expect(entryAbility(mon(59, ['fire'], 300))).toBeNull();
   });
 
-  it('abilityOffenseMods: pinch abilities only below ⅓ HP and only of their type', () => {
+  it('abilityOffenseMods: pinch abilities boost the attacking stat, only below ⅓ HP and only of their type', () => {
     const blaze = mon(6, ['fire'], 300, 'blaze');
     const fire = moves('flamethrower')[0];
     const water = moves('surf')[0];
     blaze.currentHp = 100; // exactly ⅓
-    expect(abilityOffenseMods(blaze, fire, 2).powerMult).toBe(1.5);
-    expect(abilityOffenseMods(blaze, water, 1).powerMult).toBe(1);
-    blaze.currentHp = 101; // above ⅓
+    // @pkmn/sim applies the pinch abilities to the attacking STAT (ModifyAtk /
+    // ModifySpA chainModify(1.5)), not to the base power.
+    expect(abilityOffenseMods(blaze, fire, 2).atkStatMult).toBe(1.5);
     expect(abilityOffenseMods(blaze, fire, 2).powerMult).toBe(1);
+    expect(abilityOffenseMods(blaze, water, 1).atkStatMult).toBe(1);
+    blaze.currentHp = 101; // above ⅓
+    expect(abilityOffenseMods(blaze, fire, 2).atkStatMult).toBe(1);
     expect(abilityOffenseMods(mon(6, ['fire'], 300, 'hugepower'), fire, 1).atkStatMult).toBe(2);
     const burned = mon(6, ['fire'], 300, 'guts');
     burned.status.major = 'brn';
@@ -235,7 +238,7 @@ describe('BattleEngine abilities (headless)', () => {
     state.patchSlot(P0, { currentHp: 100 }); // exactly ⅓ → Blaze active
     await engine.resolver.performMove(fire, P0, O0);
     const boosted = 1000 - foe().currentHp;
-    const expectedBoosted = calc.calculateDamage(state.playerTeam()[0], foe(), fire, { powerMult: 1.5 }, damageRoll(() => 0.999));
+    const expectedBoosted = calc.calculateDamage(state.playerTeam()[0], foe(), fire, { atkStatMult: 1.5 }, damageRoll(() => 0.999));
     expect(boosted).toBe(expectedBoosted);
 
     state.patchSlot(O0, { currentHp: 1000 });

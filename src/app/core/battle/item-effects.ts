@@ -14,6 +14,24 @@ import { L, LogLine, itemRef, monRef } from './log-line';
 
 const DEX = Dex.forGen(6);
 
+/**
+ * Held-item damage multipliers as exact 4096-based fractions, the values
+ * @pkmn/sim feeds its chainModify: the gem boost is 5325/4096, Muscle Band /
+ * Wise Glasses 4505/4096, Expert Belt 4915/4096, Life Orb 5324/4096. The
+ * damage calc consumes them as 4096 numerators, so they must stay exact
+ * multiples of 1/4096 (never the rounded 1.3 / 1.1 / 1.2).
+ */
+const GEM_MULT = 5325 / 4096;
+const BAND_MULT = 4505 / 4096;
+const EXPERT_BELT_MULT = 4915 / 4096;
+const LIFE_ORB_MULT = 5324 / 4096;
+
+/**
+ * Snap a multiplier to its exact 4096-based fraction (4915/4096 for the 1.2×
+ * type boosters, 6144/4096 for 1.5×) - @pkmn/sim's modifier representation.
+ */
+const as4096 = (mult: number): number => Math.round(mult * 4096) / 4096;
+
 export function itemOf(mon: BattlePokemon): HeldItem | undefined {
   return heldItem(mon.item);
 }
@@ -77,19 +95,19 @@ export function offenseMods(
   const e = item.effect;
   const physical = md.category === 'Physical';
 
-  if (e.kind === 'typeBoost' && e.type === md.type) mods.powerMult *= e.mult;
+  if (e.kind === 'typeBoost' && e.type === md.type) mods.powerMult *= as4096(e.mult);
   if (e.kind === 'gem' && e.type === md.type) {
-    mods.powerMult *= 1.3;
+    mods.powerMult *= GEM_MULT;
     mods.gem = item;
   }
   if (e.kind === 'battle') {
-    if (e.id === 'muscleband' && physical) mods.powerMult *= 1.1;
-    if (e.id === 'wiseglasses' && !physical) mods.powerMult *= 1.1;
+    if (e.id === 'muscleband' && physical) mods.powerMult *= BAND_MULT;
+    if (e.id === 'wiseglasses' && !physical) mods.powerMult *= BAND_MULT;
     if (e.id === 'choiceband' && physical) mods.atkStatMult *= 1.5;
     if (e.id === 'choicespecs' && !physical) mods.atkStatMult *= 1.5;
-    if (e.id === 'expertbelt' && effectiveness > 1) mods.finalMult *= 1.2;
+    if (e.id === 'expertbelt' && effectiveness > 1) mods.finalMult *= EXPERT_BELT_MULT;
     if (e.id === 'lifeorb') {
-      mods.finalMult *= 1.3;
+      mods.finalMult *= LIFE_ORB_MULT;
       mods.lifeOrb = true;
     }
   }

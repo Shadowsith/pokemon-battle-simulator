@@ -90,8 +90,10 @@ describe('ScenarioBuilder (L2 test helpers)', () => {
     expect(scenario.logKeys).toContain('battle.log.hit');
     expect(scenario.logKeys).toContain('battle.log.monFainted');
     expect(scenario.logKeys).toContain('battle.log.npcFainted');
-    // Both turn-1 hits log 'hit' (one per side); the turn-2 KO logs 'monFainted' instead.
-    expect(scenario.logKeys.filter((k) => k === 'battle.log.hit').length).toBe(2);
+    // Turn 1 logs 'hit' once per side; the turn-2 KO logs its 'hit' here and
+    // 'monFainted' exactly once via settleFaints.
+    expect(scenario.logKeys.filter((k) => k === 'battle.log.hit').length).toBe(3);
+    expect(scenario.logKeys.filter((k) => k === 'battle.log.monFainted').length).toBe(1);
     expect(() => scenario.assertRngExhausted()).not.toThrow();
   });
 
@@ -139,9 +141,10 @@ describe('ScenarioBuilder (L2 test helpers)', () => {
     for (const mon of scenario.state.playerTeam()) {
       expect(mon.currentHp).toBe(mon.maxHp - expectedToPlayer); // hit once each, in turn 1
     }
-    // Turn 1 logs 4 hit lines; each turn-2 KO logs 'monFainted' twice (move result + faint drop).
-    expect(scenario.logKeys.filter((k) => k === 'battle.log.hit').length).toBe(4);
-    expect(scenario.logKeys.filter((k) => k === 'battle.log.monFainted').length).toBe(4);
+    // Turn 1 logs 4 hit lines plus the 2 turn-2 KO hits; each turn-2 KO logs
+    // 'monFainted' exactly once (the faint drop, not the move result).
+    expect(scenario.logKeys.filter((k) => k === 'battle.log.hit').length).toBe(6);
+    expect(scenario.logKeys.filter((k) => k === 'battle.log.monFainted').length).toBe(2);
     expect(() => scenario.assertRngExhausted()).not.toThrow();
   });
 

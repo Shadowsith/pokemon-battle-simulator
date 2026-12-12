@@ -2,6 +2,7 @@ import { BattleFormat, Side, Slot, SlotPos, slotKey } from '../battle-format';
 import { BattleBackground } from '../battle-background';
 import { LogLine } from '../log-line';
 import { WeatherKind } from '../weather';
+import { SideConditions } from '../side-conditions';
 import { BattlePokemon } from '../../models/pokemon.model';
 import { NatureId } from '../../models/nature.model';
 import { TeamPokemon } from '../../models/team.model';
@@ -74,6 +75,10 @@ export interface BattleView {
   substitutes: Record<string, number>;
   /** The weather on the field and its remaining turns; null under clear sky. */
   weather: { kind: WeatherKind; turns: number } | null;
+  /** The player side's field conditions (entry hazards, screens). */
+  playerConditions: SideConditions;
+  /** The opponent side's field conditions (entry hazards, screens). */
+  opponentConditions: SideConditions;
   /** Bag contents per owner position ("p0", "o1" …): item id → count. */
   bags: Record<string, Record<string, number>>;
 }
