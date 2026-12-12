@@ -1,5 +1,6 @@
 import { MOVE_DEX as MOVEDEX } from './move-dex';
 import type { Move } from '../models/move.model';
+import type { TerrainKind } from './field-effects';
 
 /**
  * Singles vs. doubles bookkeeping shared by the battle screen and the NPC AI:
@@ -45,6 +46,12 @@ export interface FieldView {
   format: BattleFormat;
   /** True when a non-fainted Pokémon stands in `slot`. */
   alive(slot: Slot): boolean;
+  /** The terrain on the field, or null (field effects, Gen 8). */
+  terrain?: TerrainKind | null;
+  /** Whether Trick Room reverses the Speed order (Gen 8). */
+  trickRoom?: boolean;
+  /** Whether Tailwind doubles a side's Speed (per side, Gen 8). */
+  tailwind?: Partial<Record<Side, boolean>>;
 }
 
 export function livingSlots(side: Side, field: FieldView): Slot[] {

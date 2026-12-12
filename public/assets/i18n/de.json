@@ -156,6 +156,10 @@
     "debugBattle": "Debug-Kampf",
     "settings": "Einstellungen"
   },
+  "intro": {
+    "skip": "Überspringen",
+    "dontShowAgain": "Intro nicht mehr anzeigen"
+  },
   "settings": {
     "title": "Einstellungen",
     "scrollTop": "Nach oben",
@@ -209,6 +213,8 @@
     "randomBattlesHint": "Ob der zufällige NPC-Gegner legendäre Pokémon einsetzen darf und ob ein Zufallskampf auch als Doppelkampf (2 gegen 2) starten kann.",
     "allowLegendaries": "Legendäre Pokémon erlauben",
     "allowDoubles": "Doppelkämpfe erlauben (50 % Chance)",
+    "intro": "Intro",
+    "showIntro": "Intro beim Start zeigen",
     "avatar": "Trainer-Avatar",
     "avatarHint": "Wähle das Bild, das deinen Trainer repräsentiert."
   },
@@ -834,6 +840,19 @@
         "start": "{{screen}} schützt {{team}}!",
         "end": "{{screen}} schützt {{team}} nicht mehr!"
       },
+      "terrain": {
+        "start": "{{terrain}} liegt auf dem Kampffeld!",
+        "end": "Das {{terrain}} auf dem Kampffeld hat sich verzogen!",
+        "grassyHeal": "{{name}} wurde von {{terrain}} geheilt!"
+      },
+      "trickRoom": {
+        "start": "Bizarroraum verzerrt die Dimensionen!",
+        "end": "Der Bizarroraum hat sich aufgelöst!"
+      },
+      "tailwind": {
+        "start": "Ein Rückenwind baut sich für {{team}} auf!",
+        "end": "Der Rückenwind von {{team}} hat sich gelegt!"
+      },
       "weather": {
         "start": {
           "sun": "Die Sonne scheint jetzt stärker!",
@@ -860,6 +879,11 @@
     "screenName": {
       "reflect": "Reflektor",
       "lightscreen": "Lichtschild"
+    },
+    "terrainName": {
+      "electricterrain": "Elektrofeld",
+      "grassyterrain": "Grasfeld",
+      "mistyterrain": "Nebelfeld"
     },
     "hpLine": "{{cur}} / {{max}} KP",
     "commandPrompt": "{{name}} ist am Zug",

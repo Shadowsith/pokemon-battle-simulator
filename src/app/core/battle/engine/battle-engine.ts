@@ -15,7 +15,12 @@ import {
 } from '../battle-format';
 import { curseDamage } from '../curse';
 import { weatherChipDamage, weatherChipImmune } from '../weather';
-import { entryHazardDamage, toxicSpikesOnEntry } from '../side-conditions';
+import { entryHazardDamage, isGrounded, toxicSpikesOnEntry } from '../side-conditions';
+import {
+  grassyTerrainHeal,
+  orderSpeed as fieldOrderSpeed,
+  terrainBlocksStatus,
+} from '../field-effects';
 import { BagItemContext, canUseOn } from '../bag-effects';
 import { bagItem } from '../../models/bag-item.model';
 import { abilityResidual, entryAbility } from '../ability-effects';
@@ -273,8 +278,39 @@ export class BattleEngine {
       move,
       target,
       priority: this.damageCalc.movePriority(move),
-      speed: this.damageCalc.effectiveSpeed(this.state.monAt(slot)!, this.state.weather()?.kind ?? null),
+      speed: this.orderSpeed(slot),
     };
+  }
+
+  /**
+   * The Speed value that orders actions and end-of-turn passes (Gen 8, like
+   * @pkmn/sim's `getActionSpeed`): the effective Speed, doubled under the
+   * side's Tailwind and inverted under Trick Room (`10000 - speed`), so a
+   * slower Pokémon moves first within its priority bracket and the
+   * end-of-turn residuals run in the same (inverted) Speed order.
+   */
+  private orderSpeed(slot: Slot): number {
+    const s = this.state;
+    const mon = s.monAt(slot);
+    if (!mon) return 0;
+    return fieldOrderSpeed(
+      this.damageCalc.effectiveSpeed(mon, s.weather()?.kind ?? null),
+      s.tailwind()[slot.side] > 0,
+      !!s.trickRoom(),
+    );
+  }
+
+  /**
+   * The living active slots in end-of-turn order: (Trick Room-inverted)
+   * Speed, fastest first - @pkmn/sim sorts its residual handlers the same
+   * way. Ties keep their player-first order (no rng draws), a documented
+   * deviation from the sim's tie shuffle.
+   */
+  private residualOrder(): Slot[] {
+    const s = this.state;
+    return [...livingSlots('player', s.field()), ...livingSlots('opponent', s.field())].sort(
+      (a, b) => this.orderSpeed(b) - this.orderSpeed(a),
+    );
   }
 
   /**
@@ -307,7 +343,7 @@ export class BattleEngine {
             kind: 'switch',
             switchTo: cmd.to,
             priority: 0,
-            speed: this.damageCalc.effectiveSpeed(s.monAt(slot)!, s.weather()?.kind ?? null),
+            speed: this.orderSpeed(slot),
           });
         } else if (cmd.kind === 'item') {
           actions.push({
@@ -380,10 +416,7 @@ export class BattleEngine {
         const mon = s.monAt(a.slot);
         return {
           ...a,
-          speed:
-            mon && mon.currentHp > 0
-              ? this.damageCalc.effectiveSpeed(mon, s.weather()?.kind ?? null)
-              : 0,
+          speed: mon && mon.currentHp > 0 ? this.orderSpeed(a.slot) : 0,
         };
       }),
       s.rng,
@@ -391,27 +424,24 @@ export class BattleEngine {
     );
   }
 
-  /** End-of-turn foreseen attacks, status damage, weather countdown and Encore; true when the battle is decided. */
+  /**
+   * The end of the round, following @pkmn/sim's Residual event order (Gen 8,
+   * `docs/battle-logic-check.md` §5.6): side-condition countdowns (screens)
+   * sort first (they carry no `onSideResidualOrder`), then the weather upkeep
+   * with its chip damage and the weather abilities (order 1), Future Sight /
+   * Doom Desire (3), Grassy Terrain's heal (5, sub-order 2), Leftovers /
+   * Black Sludge (5, sub-order 4), poison / toxic (9), burn (10), a Ghost's
+   * Curse (12), the Encore countdown (16), and the Tailwind (26), Trick Room
+   * (27, sub-order 1) and terrain (27, sub-order 7) countdowns. Within one
+   * step the Pokémon go in Speed order - inverted under Trick Room, like the
+   * sim's `speedSort` over the residual handlers.
+   */
   private async finishRound(): Promise<boolean> {
     const s = this.state;
     await this.settleFaints();
     if (await this.checkEnd()) return true;
 
-    await this.landFutureAttacks();
-    await this.settleFaints();
-    if (await this.checkEnd()) return true;
-
-    await this.applyResiduals();
-    await this.settleFaints();
-    if (await this.checkEnd()) return true;
-    // Weather counts down at the end of the round; when its last turn is over it ends.
-    const endedWeather = s.tickWeather();
-    if (endedWeather) {
-      s.log.set(L(`battle.log.weather.end.${endedWeather}`));
-      await this.presenter.wait(800);
-    }
-    // Screens count down at the end of the round too; when their last turn is
-    // over, their protection ends.
+    // Screens count down at the very front of the end-of-turn sequence.
     for (const ended of s.tickScreens()) {
       s.log.set(
         L('battle.log.screen.end', {
@@ -421,8 +451,179 @@ export class BattleEngine {
       );
       await this.presenter.wait(800);
     }
+
+    // Weather upkeep: chip damage and the weather abilities (Rain Dish, Ice
+    // Body, Dry Skin), then the weather's own countdown.
+    await this.weatherPass();
+    await this.settleFaints();
+    if (await this.checkEnd()) return true;
+
+    await this.landFutureAttacks();
+    await this.settleFaints();
+    if (await this.checkEnd()) return true;
+
+    // Grassy Terrain's 1/16 heal for grounded Pokémon (order 5.2)…
+    await this.grassyHealPass();
+    // …Leftovers / Black Sludge (order 5.4)…
+    await this.itemPass();
+    await this.settleFaints();
+    if (await this.checkEnd()) return true;
+    // …poison / toxic (9), burn (10)…
+    await this.statusPass();
+    // …a Ghost's Curse (12).
+    await this.cursePass();
+    await this.settleFaints();
+    if (await this.checkEnd()) return true;
+    // Encore countdown (16), then the field-effect countdowns: Tailwind (26)
+    // ends before Trick Room (27), which ends before a terrain (27).
     await this.tickEncores();
+    await this.fieldCountdownPass();
     return false;
+  }
+
+  /**
+   * The weather's end-of-turn pass (order 1 in the sim's residual order):
+   * Sandstorm / Hail chip every non-immune Pokémon, the weather abilities
+   * (Rain Dish, Ice Body, Dry Skin) fire in the same event in the reference,
+   * and when the weather's last turn is over it ends.
+   */
+  private async weatherPass(): Promise<void> {
+    const s = this.state;
+    const weather = s.weather()?.kind ?? null;
+    const touched: Slot[] = [];
+    for (const slot of this.residualOrder()) {
+      const mon = s.monAt(slot);
+      if (!mon || mon.currentHp <= 0) continue;
+      if ((weather === 'sand' || weather === 'hail') && !weatherChipImmune(weather, mon.types)) {
+        s.applyHp(slot, -weatherChipDamage(weather, mon.maxHp));
+        s.log.set(
+          L(weather === 'sand' ? 'battle.log.weather.sandChip' : 'battle.log.weather.hailChip', {
+            name: monRef(mon),
+          }),
+        );
+        await this.presenter.wait(800);
+        touched.push(slot);
+      }
+      const ability = abilityResidual(mon, weather);
+      if (ability && mon.ability) {
+        s.applyHp(slot, ability.delta);
+        s.patchSlot(slot, { abilityRevealed: true });
+        s.log.set(
+          L(`battle.log.ability.${ability.kind}`, { name: monRef(mon), ability: abilityRef(mon.ability) }),
+        );
+        await this.presenter.wait(800);
+        touched.push(slot);
+      }
+    }
+    await this.resolver.runBerryChecks(touched);
+    const endedWeather = s.tickWeather();
+    if (endedWeather) {
+      s.log.set(L(`battle.log.weather.end.${endedWeather}`));
+      await this.presenter.wait(800);
+    }
+  }
+
+  /** Grassy Terrain restores 1/16 max HP to every grounded Pokémon (order 5.2). */
+  private async grassyHealPass(): Promise<void> {
+    const s = this.state;
+    if (s.terrain()?.kind !== 'grassyterrain') return;
+    const touched: Slot[] = [];
+    for (const slot of this.residualOrder()) {
+      const mon = s.monAt(slot);
+      if (!mon || mon.currentHp <= 0 || !isGrounded(mon) || mon.currentHp >= mon.maxHp) continue;
+      s.applyHp(slot, grassyTerrainHeal(mon));
+      s.log.set(
+        L('battle.log.terrain.grassyHeal', {
+          name: monRef(mon),
+          terrain: L('battle.terrainName.grassyterrain'),
+        }),
+      );
+      await this.presenter.wait(800);
+      touched.push(slot);
+    }
+    await this.resolver.runBerryChecks(touched);
+  }
+
+  /** Leftovers heal and Black Sludge hurts (order 5.4 in the reference). */
+  private async itemPass(): Promise<void> {
+    const s = this.state;
+    const touched: Slot[] = [];
+    for (const slot of this.residualOrder()) {
+      const mon = s.monAt(slot);
+      if (!mon || mon.currentHp <= 0) continue;
+      const item = residualItem(mon);
+      if (!item) continue;
+      s.applyHp(slot, item.delta);
+      s.patchSlot(slot, { itemRevealed: true });
+      s.log.set(item.message);
+      await this.presenter.wait(800);
+      touched.push(slot);
+    }
+    await this.resolver.runBerryChecks(touched);
+  }
+
+  /** End-of-turn poison / toxic (order 9) and burn (order 10) damage. */
+  private async statusPass(): Promise<void> {
+    const s = this.state;
+    const touched: Slot[] = [];
+    for (const major of ['psn-tox', 'brn'] as const) {
+      for (const slot of this.residualOrder()) {
+        const mon = s.monAt(slot);
+        if (!mon || mon.currentHp <= 0 || !mon.status.major) continue;
+        const is = mon.status.major === 'brn' ? 'brn' : 'psn-tox';
+        if (is !== major) continue;
+        const r = this.status.residual(mon);
+        s.patchSlot(slot, { status: r.status });
+        if (r.damage > 0) {
+          s.applyHp(slot, -r.damage);
+          if (r.message) s.log.set(r.message);
+          await this.presenter.wait(800);
+          touched.push(slot);
+        }
+      }
+    }
+    await this.resolver.runBerryChecks(touched);
+  }
+
+  /** A Ghost's Curse drains ¼ max HP (order 12). */
+  private async cursePass(): Promise<void> {
+    const s = this.state;
+    const touched: Slot[] = [];
+    for (const slot of this.residualOrder()) {
+      const mon = s.monAt(slot);
+      if (!mon || mon.currentHp <= 0 || !s.cursed.has(slotKey(slot)) || !s.alive(slot)) continue;
+      s.applyHp(slot, -curseDamage(mon));
+      s.log.set(L('battle.log.cursed', { name: monRef(mon) }));
+      await this.presenter.wait(800);
+      touched.push(slot);
+    }
+    await this.resolver.runBerryChecks(touched);
+  }
+
+  /**
+   * The field effects count down at the end of the turn, in the reference's
+   * order: Tailwind (26) per side, then Trick Room (27, sub-order 1), then
+   * the terrain (27, sub-order 7).
+   */
+  private async fieldCountdownPass(): Promise<void> {
+    const s = this.state;
+    for (const side of s.tickTailwind()) {
+      s.log.set(
+        L('battle.log.tailwind.end', {
+          team: L(side === 'player' ? 'battle.log.teamPlayer' : 'battle.log.teamOpponent'),
+        }),
+      );
+      await this.presenter.wait(800);
+    }
+    if (s.tickTrickRoom()) {
+      s.log.set(L('battle.log.trickRoom.end'));
+      await this.presenter.wait(800);
+    }
+    const endedTerrain = s.tickTerrain();
+    if (endedTerrain) {
+      s.log.set(L('battle.log.terrain.end', { terrain: L(`battle.terrainName.${endedTerrain}`) }));
+      await this.presenter.wait(800);
+    }
   }
 
   private async checkEnd(): Promise<boolean> {
@@ -437,66 +638,6 @@ export class BattleEngine {
       return true;
     }
     return false;
-  }
-
-  /** End-of-turn burn / poison / toxic damage on every active Pokémon, fastest first. */
-  private async applyResiduals(): Promise<void> {
-    const s = this.state;
-    const slots = [...livingSlots('player', s.field()), ...livingSlots('opponent', s.field())].sort(
-      (a, b) =>
-        this.damageCalc.effectiveSpeed(s.monAt(b)!, s.weather()?.kind ?? null) -
-        this.damageCalc.effectiveSpeed(s.monAt(a)!, s.weather()?.kind ?? null),
-    );
-    for (const slot of slots) {
-      const mon = s.monAt(slot);
-      if (!mon || mon.currentHp <= 0) continue;
-      // Sandstorm / hail chip every Pokémon that isn't immune to it (1/16 max HP).
-      const weather = s.weather()?.kind ?? null;
-      if ((weather === 'sand' || weather === 'hail') && !weatherChipImmune(weather, mon.types)) {
-        s.applyHp(slot, -weatherChipDamage(weather, mon.maxHp));
-        s.log.set(
-          L(weather === 'sand' ? 'battle.log.weather.sandChip' : 'battle.log.weather.hailChip', {
-            name: monRef(mon),
-          }),
-        );
-        await this.presenter.wait(800);
-      }
-      if (mon.status.major) {
-        const r = this.status.residual(mon);
-        s.patchSlot(slot, { status: r.status });
-        if (r.damage > 0) {
-          s.applyHp(slot, -r.damage);
-          if (r.message) s.log.set(r.message);
-          await this.presenter.wait(800);
-        }
-      }
-      // A Ghost's Curse.
-      if (s.cursed.has(slotKey(slot)) && s.alive(slot)) {
-        s.applyHp(slot, -curseDamage(mon));
-        s.log.set(L('battle.log.cursed', { name: monRef(mon) }));
-        await this.presenter.wait(800);
-      }
-      // Leftovers / Black Sludge.
-      const now = s.monAt(slot);
-      const item = now ? residualItem(now) : null;
-      if (item) {
-        s.applyHp(slot, item.delta);
-        s.patchSlot(slot, { itemRevealed: true });
-        s.log.set(item.message);
-        await this.presenter.wait(800);
-      }
-      // Rain Dish / Dry Skin / Ice Body.
-      const ability = now ? abilityResidual(now, weather) : null;
-      if (ability && now?.ability) {
-        s.applyHp(slot, ability.delta);
-        s.patchSlot(slot, { abilityRevealed: true });
-        s.log.set(
-          L(`battle.log.ability.${ability.kind}`, { name: monRef(now), ability: abilityRef(now.ability) }),
-        );
-        await this.presenter.wait(800);
-      }
-      await this.resolver.runBerryChecks([slot]);
-    }
   }
 
   /** Foreseen attacks (Future Sight, Doom Desire) count down at the end of each round and land at 0. */
@@ -638,7 +779,10 @@ export class BattleEngine {
       s.clearToxicSpikes(slot.side);
       s.log.set(L('battle.log.hazard.toxicSpikesAbsorb', { name: monRef(s.monAt(slot)!) }));
       await this.presenter.wait(700);
-    } else if (toxic.status) {
+    } else if (
+      toxic.status &&
+      !terrainBlocksStatus(s.terrain()?.kind ?? null, s.monAt(slot)!, toxic.status)
+    ) {
       const now = s.monAt(slot)!;
       s.patchSlot(slot, { status: this.status.applyInfliction(now, toxic.status) });
       s.log.set(this.status.inflictionMessage(monRef(now), toxic.status));

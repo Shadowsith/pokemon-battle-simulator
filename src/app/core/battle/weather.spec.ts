@@ -205,7 +205,7 @@ describe('weather (Gen 8) - engine', () => {
     state.format.set('singles');
     state.playerTeam.set(Array.from({ length: partySize }, () => mon(6, ['Fire', 'Flying'])));
     state.opponentTeam.set(Array.from({ length: partySize }, () => mon(3, ['Grass', 'Poison'], opponentHp)));
-    state.playerMovesets.set(state.playerTeam().map(() => moves('sandstorm', 'splash', 'fireblast')));
+    state.playerMovesets.set(state.playerTeam().map(() => moves('sandstorm', 'splash', 'fireblast', 'swift')));
     state.opponentMovesets.set(state.opponentTeam().map(() => moves('vinewhip', 'sludgebomb')));
     state.activePlayer.set(state.initialActive(partySize));
     state.activeOpponent.set(state.initialActive(partySize));
@@ -288,16 +288,24 @@ describe('weather (Gen 8) - engine', () => {
   });
 
   it('a full battle: sandstorm chips both sides each turn and ends after 5 turns with a log line', async () => {
-    setup(1, 'weather-battle', 100); // the foe is frail: chip (6 × 5) leaves it alive until the KO
-    // bulky player, so the foe's super-effective Vine Whip can't end the battle early
-    state.playerTeam.update((t) => t.map((p) => ({ ...p, maxHp: 3000, currentHp: 3000 })));
+    // A frail foe (32 HP): the chip (2 per turn, ×5 turns) leaves it at 22 HP,
+    // and Swift's minimum roll (well above that) ends the battle on turn 6 -
+    // deterministic under any seed. The player is bulky and Poison-typed, so
+    // the foe's Sludge Bomb can neither poison it nor end the battle early
+    // (the rng stream legitimately shifted when status-only secondaries
+    // stopped drawing in StatChangeService).
+    setup(1, 'weather-battle', 32);
+    // bulky player, immune to the foe's poison
+    state.playerTeam.update((t) =>
+      t.map((p) => ({ ...p, maxHp: 3000, currentHp: 3000, types: ['poison', 'ghost'] })),
+    );
     player = new ScriptedPlayer([
       useMove('sandstorm'),
       useMove('splash'),
       useMove('splash'),
       useMove('splash'),
       useMove('splash'),
-      useMove('fireblast'),
+      useMove('swift'),
     ]);
     const lines: string[] = [];
     const set = state.log.set.bind(state.log);

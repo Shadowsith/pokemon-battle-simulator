@@ -11,6 +11,7 @@ import {
   hitSubstitute,
   substituteCost,
 } from '../../substitute';
+import { terrainPowerMult } from '../../field-effects';
 import { damageRoll } from '../../../services/damage-calc.service';
 import { statChangeMessage } from '../battle-messages';
 import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../log-line';
@@ -94,7 +95,10 @@ export class SpecialMoveResolver extends ResolverBase {
 
     const dm = defenseMods(defender, move, eff);
     const adm = abilityDefenseMods(defender, move, eff);
+    const terrain = terrainPowerMult(s.terrain()?.kind ?? null, move, attacker, defender);
     const raw = this.damageCalc.calculateDamage(attacker, defender, move, {
+      powerMult: terrain,
+      atkStatMult: adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
       finalMult: dm.finalMult * adm.finalMult,
       crit,

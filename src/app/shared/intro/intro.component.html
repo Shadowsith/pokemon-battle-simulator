@@ -1,0 +1,60 @@
+<div
+  class="intro"
+  [class]="'beat-' + beat()"
+  [class.reduced]="reduced"
+  [class.shaking]="shaking()"
+  [class.leaving]="leaving()"
+  data-pad-scope
+  (pointerdown)="skip()"
+>
+  <div class="scene" [style.background-image]="'url(' + backgroundUrl + ')'">
+    <!-- Bar 2: wide shot, both front sprites slide in -->
+    <div class="shot wide">
+      <img class="mon wide-a" [src]="front(pair.a)" [alt]="pair.a.name" (error)="onSpriteError()" />
+      <img class="mon wide-b" [src]="front(pair.b)" [alt]="pair.b.name" (error)="onSpriteError()" />
+    </div>
+
+    <!-- Bar 3: split close-up against the type colours -->
+    <div class="shot faceoff">
+      <div class="half half-a" [style.background]="band(pair.a)">
+        <img class="mon close-a" [src]="front(pair.a)" alt="" />
+      </div>
+      <div class="half half-b" [style.background]="band(pair.b)">
+        <img class="mon close-b" [src]="front(pair.b)" alt="" />
+      </div>
+    </div>
+
+    <!-- Bars 4-8: over the shoulder, the foe crouches and lunges -->
+    <div class="shot shoulder">
+      <div class="tufts">
+        <span class="tuft t1"></span>
+        <span class="tuft t2"></span>
+        <span class="tuft t3"></span>
+      </div>
+      <img class="mon foe" [src]="front(pair.b)" alt="" (error)="onSpriteError()" />
+      <span class="dust"></span>
+      <img class="mon own" [src]="back(pair.a)" alt="" (error)="onSpriteError()" />
+    </div>
+
+    <div class="iris"></div>
+  </div>
+
+  <div class="flash"></div>
+
+  <div class="logo-card">
+    <div class="logo-wrap">
+      <img class="logo" src="assets/branding/clash-logo.svg" alt="Clash" />
+      <span class="shine"></span>
+    </div>
+  </div>
+
+  <div class="controls" (pointerdown)="keep($event)">
+    <label class="dont-show">
+      <input type="checkbox" [checked]="dontShowAgain()" (change)="onDontShowAgain($event)" />
+      <span>{{ 'intro.dontShowAgain' | translate }}</span>
+    </label>
+    <button type="button" class="skip-btn" (click)="onSkipButton($event)">
+      {{ 'intro.skip' | translate }}
+    </button>
+  </div>
+</div>

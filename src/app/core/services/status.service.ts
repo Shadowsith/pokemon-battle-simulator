@@ -4,6 +4,13 @@ import { L, LogLine, LogRef, joinLines, monRef } from '../battle/log-line';
 import { BattlePokemon, MajorStatus, StatusState } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
 import { Rng } from '../battle/engine/rng';
+import { TerrainKind, terrainBlocksStatus } from '../battle/field-effects';
+
+/** What the field carries when a status is inflicted (terrains, Gen 8). */
+export interface StatusField {
+  /** The terrain on the field, or null. */
+  terrain?: TerrainKind | null;
+}
 
 
 export type Inflicted = MajorStatus | 'confusion';
@@ -108,9 +115,27 @@ export class StatusService {
   }
 
   /** What status (if any) `move` inflicts on `target` this time. Rolls RNG. */
-  rollInfliction(move: Move, target: BattlePokemon, damageDealt: number, rng: Rng = Math.random): Inflicted | null {
+  rollInfliction(
+    move: Move,
+    target: BattlePokemon,
+    damageDealt: number,
+    rng: Rng = Math.random,
+    field?: StatusField,
+  ): Inflicted | null {
     const md = MOVEDEX.moves.get(move.showdownId);
     if (!md?.exists) return null;
+    // Terrains (Gen 8): Electric Terrain keeps a grounded target awake, Misty
+    // Terrain shields a grounded target from every status and confusion. The
+    // block costs no RNG draw.
+    const terrain = field?.terrain ?? null;
+    const secs = secondaries(md);
+    if (
+      (md.volatileStatus === 'confusion' || secs.some((s) => s.volatileStatus === 'confusion')) &&
+      terrainBlocksStatus(terrain, target, 'confusion')
+    )
+      return null;
+    const pendingStatus = (md.status ?? secs.find((s) => !!s.status)?.status) as MajorStatus | undefined;
+    if (pendingStatus && terrainBlocksStatus(terrain, target, pendingStatus)) return null;
     const isStatusMove = md.category === 'Status';
     const connected = isStatusMove || damageDealt > 0;
     if (!connected) return null;

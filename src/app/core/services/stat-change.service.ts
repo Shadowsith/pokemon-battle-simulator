@@ -67,12 +67,18 @@ export class StatChangeService {
       merge(toUser, md.self.boosts);
 
     // Chance-based secondary effects on a damaging hit. @pkmn's dex serves a
-    // single secondary both as `secondary` and (duplicated) in `secondaries` -
-    // iterating both would roll and apply it twice (Rapid Spin's +1 Speed
-    // twice, Icy Wind's -2 instead of -1).
+    // single secondary both as `secondary` and (duplicated) in `secondaries`,
+    // and every Gen 8 secondary carries exactly one kind of effect (a boost,
+    // a status or a volatile like flinch - verified against the dex). Only
+    // the secondaries this service actually applies (stat changes) are rolled
+    // here, one draw each, exactly like @pkmn/sim's one roll per secondary;
+    // status-only and flinch-only secondaries draw nothing (their rolls live
+    // in StatusService / the flinch path), so a Body Slam hit spends one
+    // secondary draw in total, not two.
     if (dealtDamage > 0) {
       const secs = md.secondaries ?? (md.secondary ? [md.secondary] : []);
       for (const sec of secs) {
+        if (!sec.boosts && !sec.self?.boosts) continue; // not ours to roll
         if (!roll(sec.chance ?? 100, rng)) continue;
         if (sec.boosts) merge(toTarget, sec.boosts);
         if (sec.self?.boosts) merge(toUser, sec.self.boosts);

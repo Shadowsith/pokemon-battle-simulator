@@ -4,6 +4,8 @@ import { MOVE_LIBRARY, Move } from '../models/move.model';
 import { BattlePokemon, StatKey, freshBoosts, freshStatus } from '../models/pokemon.model';
 import { NatureId } from '../models/nature.model';
 import { defenseMods, offenseMods } from '../battle/item-effects';
+import { abilityDefenseMods } from '../battle/ability-effects';
+import { TerrainKind, terrainPowerMult } from '../battle/field-effects';
 
 /**
  * L1 damage comparison against the reference implementation (@pkmn/sim, Gen 8):
@@ -58,6 +60,8 @@ interface MonSpec {
   dexId: number;
   nature?: NatureId;
   item?: string;
+  /** The defender's ability (Thick Fat); default `No Ability`, like the sim harness sets everyone. */
+  ability?: string;
   burned?: boolean;
   boosts?: Partial<Record<StatKey, number>>;
 }
@@ -73,6 +77,8 @@ interface ReferenceCase {
   crit?: boolean;
   /** The weather the field carries (sun / rain / sand). */
   weather?: 'sun' | 'rain' | 'sand';
+  /** The terrain the field carries (Gen 8: Electric / Grassy / Misty). */
+  terrain?: TerrainKind;
 }
 
 const calc = new DamageCalcService();
@@ -90,6 +96,7 @@ function mon(spec: MonSpec): BattlePokemon {
     boosts: { ...freshBoosts(), ...spec.boosts },
     item: spec.item ?? null,
     nature: spec.nature,
+    ability: spec.ability as BattlePokemon['ability'],
   };
 }
 
@@ -105,11 +112,12 @@ function ourRolls(c: ReferenceCase): number[] {
   const eff = calc.effectiveness(move, defender);
   const om = offenseMods(attacker, move, eff);
   const dm = defenseMods(defender, move, eff);
+  const adm = abilityDefenseMods(defender, move, eff);
   const mods: DamageMods = {
     spread: c.spread,
     helpingHand: c.helpingHand,
-    powerMult: om.powerMult,
-    atkStatMult: om.atkStatMult,
+    powerMult: om.powerMult * terrainPowerMult(c.terrain ?? null, move, attacker, defender),
+    atkStatMult: om.atkStatMult * adm.atkStatMult,
     defStatMult: dm.defStatMult,
     finalMult: om.finalMult * dm.finalMult,
     crit: c.crit,
@@ -133,7 +141,7 @@ function referenceRolls(c: ReferenceCase): number[] {
     name: s.species,
     species: s.species,
     item: s.item ?? '',
-    ability: 'No Ability',
+    ability: s.ability ?? 'No Ability',
     moves: [moveId],
     nature: s.nature ?? 'Serious',
     gender: 'M',
@@ -160,6 +168,7 @@ function referenceRolls(c: ReferenceCase): number[] {
   if (c.weather === 'sun') battle.field.setWeather('sunnyday', source);
   if (c.weather === 'rain') battle.field.setWeather('raindance', source);
   if (c.weather === 'sand') battle.field.setWeather('sandstorm', source);
+  if (c.terrain) battle.field.setTerrain(c.terrain, source);
   const move = dex.getActiveMove(c.move);
   move.willCrit = !!c.crit;
   if (c.spread) move.spreadHit = true;
@@ -384,5 +393,48 @@ describe('DamageCalcService vs @pkmn/sim Gen 8 (L1 damage reference)', () => {
     attacker: BLASTOISE,
     defender: { species: 'Golem', dexId: 76 },
     weather: 'sand',
+  });
+
+  // Wave 3 (W3-A): the defender's Thick Fat halves the ATTACKER's stat
+  // (@pkmn/sim's onSourceModifyAtk / onSourceModifySpA, chainModify(0.5)) -
+  // our engine feeds it as atkStatMult 2048/4096 into the same chain.
+  assertMatches('Thick Fat halves the attacker\'s stat on all 16 rolls (Charizard Flamethrower → Mamoswine)', {
+    move: 'flamethrower',
+    attacker: CHARIZARD,
+    defender: { species: 'Mamoswine', dexId: 473, ability: 'thickfat' },
+  });
+
+  // The terrain modifiers are base-power changes (@pkmn/sim's onBasePower,
+  // priority 6): Electric / Grassy boost a grounded attacker's own-type moves
+  // by chainModify([5325, 4096]), Grassy halves Earthquake against a grounded
+  // defender and Misty halves Dragon moves against one - all exact 4096
+  // fractions consumed by the same chain.
+
+  assertMatches('Electric Terrain boosts a grounded attacker on all 16 rolls (Alakazam Thunderbolt → Mew)', {
+    move: 'thunderbolt',
+    attacker: { species: 'Alakazam', dexId: 65 },
+    defender: { species: 'Mew', dexId: 151 },
+    terrain: 'electricterrain',
+  });
+
+  assertMatches('Grassy Terrain boosts a grounded Grass attacker on all 16 rolls (Roserade Leaf Storm → Mew)', {
+    move: 'leafstorm',
+    attacker: { species: 'Roserade', dexId: 407 },
+    defender: { species: 'Mew', dexId: 151 },
+    terrain: 'grassyterrain',
+  });
+
+  assertMatches('Grassy Terrain halves Earthquake against a grounded defender on all 16 rolls (Charizard Earthquake → Garchomp)', {
+    move: 'earthquake',
+    attacker: CHARIZARD,
+    defender: { species: 'Garchomp', dexId: 445 },
+    terrain: 'grassyterrain',
+  });
+
+  assertMatches('Misty Terrain halves Dragon moves against a grounded defender on all 16 rolls (Charizard Dragon Claw → Blastoise)', {
+    move: 'dragonclaw',
+    attacker: CHARIZARD,
+    defender: BLASTOISE,
+    terrain: 'mistyterrain',
   });
 });

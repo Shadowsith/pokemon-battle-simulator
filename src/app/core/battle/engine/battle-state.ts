@@ -17,6 +17,12 @@ import {
 import { FutureAttack } from '../future-sight';
 import { WEATHER_DURATION, WeatherKind } from '../weather';
 import {
+  TAILWIND_TURNS,
+  TERRAIN_TURNS,
+  TRICK_ROOM_TURNS,
+  TerrainKind,
+} from '../field-effects';
+import {
   HazardKind,
   SCREEN_TURNS,
   ScreenKind,
@@ -153,6 +159,26 @@ export class BattleState {
   });
 
   /**
+   * The terrain on the field and its remaining turns (Gen 8: Electric, Grassy
+   * or Misty Terrain, 5 turns counting the turn it was set). Null without
+   * one; a new terrain replaces the old one. Mirrored to guests via the view.
+   */
+  readonly terrain = signal<{ kind: TerrainKind; turns: number } | null>(null);
+
+  /**
+   * Trick Room and its remaining turns (Gen 8: 5 counting the turn it was
+   * set). While it stands it reverses the Speed order within each priority
+   * bracket; using the move again ends it. Null when inactive.
+   */
+  readonly trickRoom = signal<{ turns: number } | null>(null);
+
+  /**
+   * Tailwind turns left per side (Gen 8: 4 counting the turn it was used,
+   * doubling that side's Speed). 0 = none. Mirrored to guests via the view.
+   */
+  readonly tailwind = signal<Record<Side, number>>({ player: 0, opponent: 0 });
+
+  /**
    * The battle's only random source for rule decisions (damage rolls,
    * accuracy, status chances, NPC choices …). Seeded per battle by
    * {@link reseed}, so a seed plus the same commands replays the battle.
@@ -243,6 +269,9 @@ export class BattleState {
     this.charge.set({});
     this.substitutes.set({});
     this.weather.set(null);
+    this.terrain.set(null);
+    this.trickRoom.set(null);
+    this.tailwind.set({ player: 0, opponent: 0 });
     this.sideConditions.set({ player: freshSideConditions(), opponent: freshSideConditions() });
     this.cursed = new Set();
     this.futureAttacks = {};
@@ -287,7 +316,16 @@ export class BattleState {
   }
 
   field(): FieldView {
-    return { format: this.format(), alive: (s) => this.alive(s) };
+    return {
+      format: this.format(),
+      alive: (s) => this.alive(s),
+      terrain: this.terrain()?.kind ?? null,
+      trickRoom: !!this.trickRoom(),
+      tailwind: {
+        player: this.tailwind().player > 0,
+        opponent: this.tailwind().opponent > 0,
+      },
+    };
   }
 
   setActive(side: Side, pos: SlotPos, partyIdx: number): void {
@@ -400,6 +438,75 @@ export class BattleState {
   /** Start `kind` of weather (replacing any other) with its full duration. */
   setWeather(kind: WeatherKind): void {
     this.weather.set({ kind, turns: WEATHER_DURATION });
+  }
+
+  // --- field effects (terrain, Trick Room, Tailwind) ----------------------
+
+  /** Set `kind` of terrain (replacing any other) for {@link TERRAIN_TURNS} turns. */
+  setTerrain(kind: TerrainKind): void {
+    this.terrain.set({ kind, turns: TERRAIN_TURNS });
+  }
+
+  /**
+   * Count the terrain one round down at the end of the turn. Returns the kind
+   * that just ended (null when none did).
+   */
+  tickTerrain(): TerrainKind | null {
+    const t = this.terrain();
+    if (!t) return null;
+    if (t.turns > 1) {
+      this.terrain.set({ ...t, turns: t.turns - 1 });
+      return null;
+    }
+    this.terrain.set(null);
+    return t.kind;
+  }
+
+  /** Start Trick Room for {@link TRICK_ROOM_TURNS} turns (5, counting this one). */
+  setTrickRoom(): void {
+    this.trickRoom.set({ turns: TRICK_ROOM_TURNS });
+  }
+
+  /** End Trick Room (using the move again, or its last turn). */
+  clearTrickRoom(): void {
+    this.trickRoom.set(null);
+  }
+
+  /**
+   * Count Trick Room one round down at the end of the turn. True when it just
+   * ended (for its log line).
+   */
+  tickTrickRoom(): boolean {
+    const tr = this.trickRoom();
+    if (!tr) return false;
+    if (tr.turns > 1) {
+      this.trickRoom.set({ ...tr, turns: tr.turns - 1 });
+      return false;
+    }
+    this.trickRoom.set(null);
+    return true;
+  }
+
+  /** Raise `side`'s Tailwind for {@link TAILWIND_TURNS} turns (4, counting this one). */
+  setTailwind(side: Side): void {
+    this.tailwind.update((t) => ({ ...t, [side]: TAILWIND_TURNS }));
+  }
+
+  /**
+   * Count both sides' Tailwind one round down at the end of the turn.
+   * Returns the sides whose Tailwind just ended (for their log lines).
+   */
+  tickTailwind(): Side[] {
+    const before = this.tailwind();
+    const after = { ...before };
+    const ended: Side[] = [];
+    for (const side of ['player', 'opponent'] as const) {
+      if (after[side] > 0 && --after[side] === 0) ended.push(side);
+    }
+    if (after.player !== before.player || after.opponent !== before.opponent) {
+      this.tailwind.set(after);
+    }
+    return ended;
   }
 
   // --- per-side field conditions (hazards, screens) ----------------------

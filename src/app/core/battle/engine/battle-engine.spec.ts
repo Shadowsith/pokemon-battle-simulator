@@ -301,7 +301,12 @@ describe('BattleEngine (headless)', () => {
 
     it('doubles: fainted positions are refilled from the bench, an invalid pick falls back to the first reserve', async () => {
       setup('doubles', 4, 'replace');
+      // The player's mons all stand at 1 HP, and the foe's are made bulky:
+      // the loss is then certain whatever the rng stream decides (it shifts
+      // legitimately when secondary rolls change), so the test pins the
+      // refill flow instead of a lucky battle outcome.
       state.playerTeam.update((t) => t.map((p) => ({ ...p, currentHp: 1 })));
+      state.opponentTeam.update((t) => t.map((p) => ({ ...p, maxHp: 3000, currentHp: 3000 })));
       const scripted = new ScriptedPlayer([], () => 99); // not on the bench
       player = scripted;
       const sentIn = spyOn(engine, 'sendIn').and.callThrough();

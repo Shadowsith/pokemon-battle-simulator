@@ -20,6 +20,9 @@ const AI_FILE_SUFFIX = '_ai_suno';
 /** Battle themes (one is picked at random per normal battle); resolved under the active music source's folder. */
 const BATTLE_TRACKS = MUSIC_GENS.map((g) => `battle_gen${g}`);
 
+/** The opening intro's one-shot theme (free-midi only, independent of the music source). */
+const INTRO_THEME_URL = 'assets/sounds/music/free/midi/intro_clash.mp3';
+
 /** Every track name; the browser can't list the music folders, so they are hardcoded here. */
 export const MUSIC_TRACKS: readonly string[] = [
   ...BATTLE_TRACKS,
@@ -46,6 +49,9 @@ export class AudioService {
 
   /** The track list the current music was started with, so a source switch can restart it. */
   private musicTracks: string[] = [];
+
+  /** The playing intro theme, if any (see {@link playIntroTheme}). */
+  private intro: HTMLAudioElement | null = null;
 
   /** Clip files that failed to load; skipped on later plays. */
   private readonly missing = new Set<string>();
@@ -129,6 +135,56 @@ export class AudioService {
     this.music = null;
     old.pause();
     old.src = '';
+  }
+
+  /**
+   * Play the opening intro's theme once from `startSec`, stopping any battle music first.
+   * Returns the element so the intro can follow its `currentTime`; when autoplay is
+   * blocked it stays `paused` and the intro runs on the wall clock instead.
+   */
+  playIntroTheme(startSec = 0): HTMLAudioElement | null {
+    this.stopBattleMusic();
+    this.stopIntro();
+    try {
+      const audio = new Audio(INTRO_THEME_URL);
+      audio.loop = false;
+      audio.volume = this.settings.musicVolume();
+      if (startSec > 0) audio.currentTime = startSec;
+      this.intro = audio;
+      audio.play().catch(() => {
+        /* autoplay blocked or file missing - the intro falls back to the wall clock */
+      });
+      return audio;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Fade the intro theme out over `ms` and release it. */
+  fadeOutIntroTheme(ms = 300): void {
+    const audio = this.intro;
+    if (!audio) return;
+    this.intro = null;
+    const start = audio.volume;
+    const t0 = performance.now();
+    const step = (): void => {
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      audio.volume = start * (1 - k);
+      if (k < 1) setTimeout(step, 30);
+      else this.release(audio);
+    };
+    if (ms > 0 && !audio.paused) step();
+    else this.release(audio);
+  }
+
+  private stopIntro(): void {
+    if (this.intro) this.release(this.intro);
+    this.intro = null;
+  }
+
+  private release(audio: HTMLAudioElement): void {
+    audio.pause();
+    audio.src = '';
   }
 
   playMove(showdownId?: string): void {

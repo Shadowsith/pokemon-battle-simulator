@@ -1,0 +1,499 @@
+// Opening intro overlay. Beat classes (`beat-<id>`) on the root switch the shots;
+// each shot's keyframes start when its class is set. Sprite rule (CLAUDE.md):
+// sprites only translate and scale - never mirror, rotateY or rotate them.
+
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: block;
+}
+
+.intro {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 300ms ease-out;
+
+  &.leaving {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center bottom;
+  transition: filter 300ms ease-out;
+}
+
+.shot {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+.mon {
+  position: absolute;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+// ---- Bar 1: iris opens on the forest ----
+
+.beat-iris .scene {
+  animation: iris-open 1500ms ease-out both;
+}
+
+@keyframes iris-open {
+  0% {
+    clip-path: circle(0% at 50% 55%);
+  }
+  85%,
+  100% {
+    clip-path: circle(75% at 50% 55%);
+  }
+}
+
+// ---- Bar 2: wide shot ----
+
+.beat-wide .wide {
+  display: block;
+}
+
+.wide-a,
+.wide-b {
+  bottom: 18%;
+  width: 18vmin;
+  animation:
+    slide-in-left 500ms ease-out both,
+    bob 750ms ease-in-out 500ms infinite alternate;
+}
+
+.wide-a {
+  left: 14%;
+}
+
+.wide-b {
+  right: 14%;
+  animation-name: slide-in-right, bob;
+}
+
+@keyframes slide-in-left {
+  from {
+    transform: translateX(-60vw);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    transform: translateX(60vw);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-1.2vmin);
+  }
+}
+
+// ---- Bar 3: split close-up against the type colours ----
+
+.beat-faceoff .faceoff {
+  display: flex;
+}
+
+.half {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.half-a {
+  animation: slide-in-left 200ms ease-out both;
+}
+
+.half-b {
+  animation: slide-in-right 200ms ease-out 750ms both;
+}
+
+.close-a,
+.close-b {
+  position: relative;
+  width: min(36vmin, 40vw);
+}
+
+// ---- Bars 4-8: over the shoulder ----
+
+.beat-shoulder,
+.beat-lunge,
+.beat-flash,
+.beat-logo {
+  .shoulder {
+    display: block;
+  }
+}
+
+.own {
+  left: 4%;
+  bottom: -4%;
+  width: min(44vmin, 46vw);
+}
+
+.foe {
+  right: 14%;
+  bottom: 40%;
+  width: min(24vmin, 28vw);
+  transform-origin: 50% 100%;
+}
+
+.tufts {
+  position: absolute;
+  right: 8%;
+  bottom: 36%;
+  width: 36vmin;
+  height: 8vmin;
+}
+
+.tuft {
+  position: absolute;
+  bottom: 0;
+  width: 7vmin;
+  height: 7vmin;
+  background: radial-gradient(ellipse at 50% 100%, #3f7a2a 0 45%, #2c5a1d 46% 60%, transparent 61%);
+  clip-path: polygon(0 100%, 15% 20%, 30% 80%, 50% 0, 70% 80%, 85% 20%, 100% 100%);
+  opacity: 0;
+  transform-origin: 50% 100%;
+}
+
+.t1 {
+  left: 0;
+}
+
+.t2 {
+  left: 40%;
+}
+
+.t3 {
+  right: 0;
+}
+
+// Bar 5 (1.5 s into the shot): the grass rustles and the foe crouches.
+.beat-shoulder {
+  .tuft {
+    animation: rustle 250ms ease-in-out 1500ms 6 alternate both;
+  }
+  .foe {
+    animation: crouch 400ms ease-out 1500ms both;
+  }
+}
+
+@keyframes rustle {
+  from {
+    opacity: 1;
+    transform: skewX(-12deg);
+  }
+  to {
+    opacity: 1;
+    transform: skewX(12deg);
+  }
+}
+
+@keyframes crouch {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(1.12, 0.82);
+  }
+}
+
+// Bar 6: the foe leaps at the camera and freezes mid-leap (bar 7 flash).
+.beat-lunge {
+  .tuft {
+    opacity: 1;
+  }
+  .foe {
+    animation: lunge 1500ms cubic-bezier(0.3, 0.1, 0.4, 1) both;
+  }
+  .dust {
+    animation: dust 600ms ease-out both;
+  }
+}
+
+.beat-flash,
+.beat-logo {
+  .tuft {
+    opacity: 1;
+  }
+  .foe {
+    transform: translate(-30vw, -6vh) scale(2.1);
+  }
+}
+
+@keyframes lunge {
+  0% {
+    transform: scale(1.12, 0.82);
+  }
+  15% {
+    transform: translate(-4vw, -14vh) scale(1.2);
+  }
+  60% {
+    transform: translate(-18vw, -12vh) scale(1.6);
+  }
+  100% {
+    transform: translate(-30vw, -6vh) scale(2.1);
+  }
+}
+
+.dust {
+  position: absolute;
+  right: 12%;
+  bottom: 38%;
+  width: 26vmin;
+  height: 8vmin;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(214, 196, 160, 0.9) 0 40%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes dust {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.4) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6) rotate(25deg);
+  }
+}
+
+// Shake on the lunge's beat 3.
+.shaking.beat-lunge .scene {
+  animation: shake 300ms linear both;
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-1.5vmin, 1vmin);
+  }
+  40% {
+    transform: translate(1.5vmin, -1vmin);
+  }
+  60% {
+    transform: translate(-1vmin, -1vmin);
+  }
+  80% {
+    transform: translate(1vmin, 1vmin);
+  }
+}
+
+// ---- Bar 7: white flash ----
+
+.flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.beat-flash .flash {
+  animation: flash 900ms ease-out both;
+}
+
+@keyframes flash {
+  0% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+// ---- Bar 8: the Clash logo ----
+
+.logo-card {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.beat-logo {
+  .scene {
+    filter: brightness(0.5);
+  }
+  .logo-card {
+    display: flex;
+  }
+  .logo-wrap {
+    animation:
+      logo-slam 250ms cubic-bezier(0.2, 0.8, 0.3, 1.2) both,
+      logo-bob 600ms ease-in-out 300ms infinite alternate;
+  }
+  .shine {
+    animation: shine 700ms ease-in-out 400ms both;
+  }
+}
+
+.logo-wrap {
+  position: relative;
+  width: min(80vw, 80vh);
+  max-height: 40vh;
+  aspect-ratio: 2 / 1;
+}
+
+.logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.shine {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask: url('/assets/branding/clash-logo.svg') center / contain no-repeat;
+  -webkit-mask: url('/assets/branding/clash-logo.svg') center / contain no-repeat;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -40%;
+    width: 25%;
+    height: 200%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+    transform: translateX(var(--shine-x, 0)) rotate(20deg);
+  }
+}
+
+@keyframes logo-slam {
+  0% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes logo-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-0.8vmin);
+  }
+}
+
+@property --shine-x {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
+
+@keyframes shine {
+  from {
+    --shine-x: 0%;
+  }
+  to {
+    --shine-x: 700%;
+  }
+}
+
+// ---- Controls ----
+
+.controls {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  cursor: default;
+  font-size: 0.9rem;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.dont-show {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.skip-btn {
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+// ---- Reduced motion: a static face-off picture, then the logo fades in ----
+
+.reduced {
+  * {
+    animation: none !important;
+  }
+
+  &.beat-flash,
+  &.beat-logo {
+    .shoulder {
+      display: none;
+    }
+    .faceoff {
+      display: flex;
+    }
+  }
+
+  .logo-card {
+    display: flex;
+    opacity: 0;
+    transition: opacity 400ms ease-out;
+  }
+
+  &.beat-logo .logo-card {
+    opacity: 1;
+  }
+}

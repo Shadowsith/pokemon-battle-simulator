@@ -16,6 +16,12 @@ import { itemScoreMult } from './item-effects';
 import { canAffordSubstitute } from './substitute';
 import { isFutureMove } from './future-sight';
 import { canBellyDrum } from './belly-drum';
+import {
+  isTailwindMove,
+  isTrickRoomMove,
+  moveSetsTerrain,
+  terrainPowerMult,
+} from './field-effects';
 
 /** The slice of DamageCalcService the AI scores with (kept small so it can be stubbed). */
 export interface AiCalc {
@@ -28,17 +34,26 @@ export interface AiCalc {
 
 /**
  * Rough "how useful is this move against `target`" for the NPC. Damaging moves
- * score as base power × STAB × type effectiveness × hit chance × held-item boost;
- * status moves score low so they stay situational rather than spammed.
+ * score as base power × STAB × type effectiveness × hit chance × held-item boost,
+ * scaled by the terrain on the field (Electric / Grassy boost a grounded
+ * attacker's own-type moves, Grassy / Misty halve moves against a grounded
+ * defender); status moves score low so they stay situational rather than spammed.
  */
-export function scoreMove(calc: AiCalc, move: Move, user: BattlePokemon, target: BattlePokemon): number {
+export function scoreMove(
+  calc: AiCalc,
+  move: Move,
+  user: BattlePokemon,
+  target: BattlePokemon,
+  field?: FieldView,
+): number {
   if (calc.isStatusMove(move)) return 12 * calc.accuracy(move);
   const bp = calc.basePower(move);
   if (bp <= 0) return 25; // fixed / variable damage (Seismic Toss, Night Shade, …)
   const eff = calc.effectiveness(move, target); // 0, .25, .5, 1, 2, 4
   if (eff === 0) return 0;
   const stab = user.types.includes(move.type.toLowerCase()) ? 1.5 : 1;
-  return bp * stab * eff * calc.hitChance(move, user, target) * itemScoreMult(user, move);
+  const terrain = terrainPowerMult(field?.terrain ?? null, move, user, target);
+  return bp * stab * eff * calc.hitChance(move, user, target) * itemScoreMult(user, move) * terrain;
 }
 
 export interface NpcContext {
@@ -116,11 +131,26 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
     if (id === 'batonpass' && ctx.ownReserves === 0) return { move, target: null, score: 0 };
     if (id === 'bellydrum' && !canBellyDrum(user)) return { move, target: null, score: 0 };
 
+    // Field setup (Gen 8): never re-cast an effect that's already up (it would
+    // fail - or, for Trick Room, end it); when it's down, the setup scores like
+    // a situational status move.
+    if (isTailwindMove(move)) {
+      const up = !!ctx.field.tailwind?.[slot.side];
+      return { move, target: null, score: up ? 0 : 16 };
+    }
+    if (isTrickRoomMove(move)) {
+      return { move, target: null, score: ctx.field.trickRoom ? 0 : 14 };
+    }
+    const terrain = moveSetsTerrain(move);
+    if (terrain) {
+      return { move, target: null, score: ctx.field.terrain === terrain ? 0 : 15 };
+    }
+
     if (id === 'helpinghand') {
       if (!ally) return { move, target: null, score: 0 };
       const allyBest = Math.max(
         0,
-        ...ctx.allyMoves.flatMap((am) => foes.map((f) => scoreMove(calc, am, ally, f.mon)))
+        ...ctx.allyMoves.flatMap((am) => foes.map((f) => scoreMove(calc, am, ally, f.mon, ctx.field)))
       );
       return { move, target: null, score: 0.5 * allyBest };
     }
@@ -128,9 +158,9 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
     if (isSpreadMove(move)) {
       if (!foes.length) return { move, target: null, score: 0 };
       const mod = foes.length > 1 || (ally && moveTarget(move) === 'allAdjacent') ? 0.75 : 1;
-      let score = foes.reduce((sum, f) => sum + scoreMove(calc, move, user, f.mon) * mod, 0);
+      let score = foes.reduce((sum, f) => sum + scoreMove(calc, move, user, f.mon, ctx.field) * mod, 0);
       if (ally && moveTarget(move) === 'allAdjacent' && !calc.isStatusMove(move)) {
-        score -= scoreMove(calc, move, user, ally) * mod; // friendly fire (0 if the partner is immune)
+        score -= scoreMove(calc, move, user, ally, ctx.field) * mod; // friendly fire (0 if the partner is immune)
       }
       return { move, target: null, score };
     }
@@ -141,14 +171,14 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
       const future = isFutureMove(move);
       for (const f of foes) {
         if (future && ctx.foreseen?.has(slotKey(f.slot))) continue; // would fail
-        const s = scoreMove(calc, move, user, f.mon);
+        const s = scoreMove(calc, move, user, f.mon, ctx.field);
         if (!bestFoe || s > bestFoe.score) bestFoe = { slot: f.slot, score: s };
       }
       return { move, target: bestFoe?.slot ?? null, score: bestFoe?.score ?? 0 };
     }
 
     // Self / field moves.
-    return { move, target: null, score: scoreMove(calc, move, user, foes[0]?.mon ?? user) };
+    return { move, target: null, score: scoreMove(calc, move, user, foes[0]?.mon ?? user, ctx.field) };
   }
 }
 

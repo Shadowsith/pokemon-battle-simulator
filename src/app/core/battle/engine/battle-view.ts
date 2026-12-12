@@ -13,6 +13,9 @@ const VIEW_KEYS: (keyof BattleView)[] = [
   'activeOpponent',
   'substitutes',
   'weather',
+  'terrain',
+  'trickRoom',
+  'tailwind',
   'playerConditions',
   'opponentConditions',
   'bags',
@@ -40,6 +43,9 @@ export function viewOf(state: BattleState): BattleView {
     activeOpponent: state.activeOpponent(),
     substitutes: state.substitutes(),
     weather: state.weather(),
+    terrain: state.terrain(),
+    trickRoom: state.trickRoom(),
+    tailwind: state.tailwind(),
     playerConditions: state.conditionsOf('player'),
     opponentConditions: state.conditionsOf('opponent'),
     bags: state.bagView(),
@@ -58,6 +64,9 @@ export function applyView(state: BattleState, patch: ViewPatch): void {
   if (patch.activeOpponent !== undefined) state.activeOpponent.set(patch.activeOpponent);
   if (patch.substitutes !== undefined) state.substitutes.set(patch.substitutes);
   if (patch.weather !== undefined) state.weather.set(patch.weather);
+  if (patch.terrain !== undefined) state.terrain.set(patch.terrain);
+  if (patch.trickRoom !== undefined) state.trickRoom.set(patch.trickRoom);
+  if (patch.tailwind !== undefined) state.tailwind.set(patch.tailwind);
   if (patch.playerConditions !== undefined) state.setSideConditions('player', patch.playerConditions);
   if (patch.opponentConditions !== undefined)
     state.setSideConditions('opponent', patch.opponentConditions);

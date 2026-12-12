@@ -175,6 +175,14 @@
   </section>
 
   <section class="setting">
+    <h2>{{ 'settings.intro' | translate }}</h2>
+    <label class="check-row">
+      <input type="checkbox" [checked]="showIntro()" (change)="onShowIntro($event)" />
+      <span>{{ 'settings.showIntro' | translate }}</span>
+    </label>
+  </section>
+
+  <section class="setting">
     <h2>{{ 'settings.randomBattles' | translate }}</h2>
     <p class="hint">{{ 'settings.randomBattlesHint' | translate }}</p>
     <label class="check-row">

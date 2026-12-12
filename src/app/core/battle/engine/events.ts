@@ -3,6 +3,7 @@ import { BattleBackground } from '../battle-background';
 import { LogLine } from '../log-line';
 import { WeatherKind } from '../weather';
 import { SideConditions } from '../side-conditions';
+import { TerrainKind } from '../field-effects';
 import { BattlePokemon } from '../../models/pokemon.model';
 import { NatureId } from '../../models/nature.model';
 import { TeamPokemon } from '../../models/team.model';
@@ -75,6 +76,12 @@ export interface BattleView {
   substitutes: Record<string, number>;
   /** The weather on the field and its remaining turns; null under clear sky. */
   weather: { kind: WeatherKind; turns: number } | null;
+  /** The terrain on the field and its remaining turns; null without one. */
+  terrain: { kind: TerrainKind; turns: number } | null;
+  /** Trick Room and its remaining turns; null while inactive. */
+  trickRoom: { turns: number } | null;
+  /** Tailwind turns left per side (0 = none). */
+  tailwind: Record<Side, number>;
   /** The player side's field conditions (entry hazards, screens). */
   playerConditions: SideConditions;
   /** The opponent side's field conditions (entry hazards, screens). */

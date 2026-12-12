@@ -33,6 +33,7 @@ import { isFutureMove } from '../../future-sight';
 import { hitSubstitute } from '../../substitute';
 import { moveSetsWeather } from '../../weather';
 import { screenDamageMult } from '../../side-conditions';
+import { terrainPowerMult } from '../../field-effects';
 import { damageRoll } from '../../../services/damage-calc.service';
 import { chargeMessage } from '../battle-messages';
 import { L, LogLine, abilityRef, itemRef, joinLines, monRef, moveRef } from '../../log-line';
@@ -516,11 +517,16 @@ export class MoveResolver extends SupportMoveResolver {
     const crit = damaging && eff > 0 ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
     // Drain and recoil scale with HP actually lost, so cap the roll at the
     // defender's current HP (overkilling a weak target costs less recoil).
+    // Terrain power modifiers (Gen 8): Electric / Grassy Terrain boost a
+    // grounded attacker's own-type moves (5325/4096), Grassy halves Earthquake
+    // / Bulldoze / Magnitude and Misty halves Dragon moves against a grounded
+    // defender (all exact 4096 fractions, like @pkmn/sim's chainModify).
+    const terrain = terrainPowerMult(s.terrain()?.kind ?? null, move, me(), defender);
     const raw = this.damageCalc.calculateDamage(me(), defender, move, {
       spread: ctx.spread,
       helpingHand: ctx.helped,
-      powerMult: om.powerMult * am.powerMult,
-      atkStatMult: om.atkStatMult * am.atkStatMult,
+      powerMult: om.powerMult * am.powerMult * terrain,
+      atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
       finalMult: om.finalMult * dm.finalMult * adm.finalMult,
       crit,
@@ -582,7 +588,9 @@ export class MoveResolver extends SupportMoveResolver {
         s.patchSlot(t, { status: { ...now.status, major: null } });
         statusMsg = L('battle.log.status.thawed', { name: monRef(now) });
       } else {
-        const inflicted = this.status.rollInfliction(move, now, dealt, s.rng);
+        const inflicted = this.status.rollInfliction(move, now, dealt, s.rng, {
+          terrain: s.terrain()?.kind ?? null,
+        });
         if (inflicted) {
           s.patchSlot(t, { status: this.status.applyInfliction(now, inflicted, s.rng) });
           statusMsg = this.status.inflictionMessage(monRef(now), inflicted);

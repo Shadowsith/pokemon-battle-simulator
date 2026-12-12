@@ -19,6 +19,7 @@ const TRAINER_ARTWORK_KEY = 'pbs.settings.trainerArtwork';
 const LANGUAGE_KEY = 'pbs.settings.language';
 const THEME_KEY = 'pbs.settings.theme';
 const BUTTON_COLOR_KEY = 'pbs.settings.buttonColor';
+const SHOW_INTRO_KEY = 'pbs.settings.showIntro';
 const DEFAULT_VOLUME = 0.5;
 
 /**
@@ -38,6 +39,7 @@ export class SettingsService {
   private readonly _language = signal<Language>(this.loadLanguage());
   private readonly _theme = signal<Theme>(this.loadTheme());
   private readonly _buttonColor = signal<ButtonColor>(this.loadButtonColor());
+  private readonly _showIntro = signal<boolean>(this.loadFlag(SHOW_INTRO_KEY, true));
 
   /** Showdown sprite id of the player's chosen trainer avatar. */
   readonly trainerAvatar = this._trainerAvatar.asReadonly();
@@ -68,6 +70,9 @@ export class SettingsService {
 
   /** Accent color for the colored buttons and "back" buttons. */
   readonly buttonColor = this._buttonColor.asReadonly();
+
+  /** Whether the opening intro plays on a cold start of the start screen. */
+  readonly showIntro = this._showIntro.asReadonly();
 
   setLanguage(value: Language): void {
     if (!isLanguage(value)) return;
@@ -142,6 +147,11 @@ export class SettingsService {
   setTrainerArtwork(value: boolean): void {
     this._trainerArtwork.set(value);
     this.persistFlag(TRAINER_ARTWORK_KEY, value);
+  }
+
+  setShowIntro(value: boolean): void {
+    this._showIntro.set(value);
+    this.persistFlag(SHOW_INTRO_KEY, value);
   }
 
   private persistFlag(key: string, value: boolean): void {

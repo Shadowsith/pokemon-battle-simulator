@@ -159,8 +159,15 @@ const ABILITY_IMMUNITIES: Record<string, { type: string; absorb: boolean }> = {
 };
 
 export interface AbilityDefenseMods {
-  /** Defending stat multiplier (Thick Fat, Marvel Scale, Fur Coat). */
+  /** Defending stat multiplier (Marvel Scale, Fur Coat). */
   defStatMult: number;
+  /**
+   * The attacker's attacking-stat multiplier granted by the *defender's*
+   * ability (Thick Fat: ×0.5 on Fire / Ice moves) - exactly where @pkmn/sim
+   * applies it (`onSourceModifyAtk` / `onSourceModifySpA`, chainModify(0.5)
+   * on the attacker's stat, not ×2 on the defender's).
+   */
+  atkStatMult: number;
   /** Final damage multiplier (Filter / Solid Rock, Multiscale). */
   finalMult: number;
   /** The move's type is immunized by the ability (Levitate …): the hit lands nowhere. */
@@ -174,7 +181,7 @@ export function abilityDefenseMods(
   move: Move,
   effectiveness: number,
 ): AbilityDefenseMods {
-  const mods: AbilityDefenseMods = { defStatMult: 1, finalMult: 1, immune: false, absorb: false };
+  const mods: AbilityDefenseMods = { defStatMult: 1, atkStatMult: 1, finalMult: 1, immune: false, absorb: false };
   const id = abilityOf(defender);
   if (!id) return mods;
   const md = moveData(move);
@@ -188,7 +195,10 @@ export function abilityDefenseMods(
 
   switch (id) {
     case 'thickfat':
-      if (md.type === 'Fire' || md.type === 'Ice') mods.defStatMult *= 2;
+      // Halve the attacker's Attack / Sp.Atk against Fire / Ice moves
+      // (@pkmn/sim's onSourceModifyAtk / onSourceModifySpA), not double the
+      // defender's stat.
+      if (md.type === 'Fire' || md.type === 'Ice') mods.atkStatMult *= 0.5;
       break;
     case 'filter':
     case 'solidrock':

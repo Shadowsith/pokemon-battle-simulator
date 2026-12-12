@@ -156,6 +156,10 @@
     "debugBattle": "Debug battle",
     "settings": "Settings"
   },
+  "intro": {
+    "skip": "Skip",
+    "dontShowAgain": "Don't show intro again"
+  },
   "settings": {
     "title": "Settings",
     "scrollTop": "Back to top",
@@ -209,6 +213,8 @@
     "randomBattlesHint": "Whether the random NPC opponent may use legendary Pokémon and whether a random battle can also start as a double battle (2 vs 2).",
     "allowLegendaries": "Allow legendary Pokémon",
     "allowDoubles": "Allow double battles (50% chance)",
+    "intro": "Intro",
+    "showIntro": "Show intro on start",
     "avatar": "Trainer avatar",
     "avatarHint": "Choose the picture that represents your trainer."
   },
@@ -834,6 +840,19 @@
         "start": "{{screen}} protected {{team}}!",
         "end": "{{screen}} stopped protecting {{team}}!"
       },
+      "terrain": {
+        "start": "{{terrain}} covers the battlefield!",
+        "end": "The {{terrain}} on the battlefield dispersed!",
+        "grassyHeal": "{{name}} was healed by {{terrain}}!"
+      },
+      "trickRoom": {
+        "start": "Trick Room twisted the dimensions!",
+        "end": "Trick Room wore off!"
+      },
+      "tailwind": {
+        "start": "A tailwind started blowing for {{team}}!",
+        "end": "{{team}}'s tailwind died down!"
+      },
       "weather": {
         "start": {
           "sun": "The sunlight turned harsh!",
@@ -860,6 +879,11 @@
     "screenName": {
       "reflect": "Reflect",
       "lightscreen": "Light Screen"
+    },
+    "terrainName": {
+      "electricterrain": "Electric Terrain",
+      "grassyterrain": "Grassy Terrain",
+      "mistyterrain": "Misty Terrain"
     },
     "hpLine": "{{cur}} / {{max}} HP",
     "commandPrompt": "{{name}}'s turn",

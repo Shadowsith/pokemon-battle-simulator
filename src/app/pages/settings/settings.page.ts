@@ -128,6 +128,7 @@ export class SettingsPage {
 
   readonly allowLegendaries = this.settings.allowLegendaries;
   readonly allowDoubleBattles = this.settings.allowDoubleBattles;
+  readonly showIntro = this.settings.showIntro;
 
   choose(id: string): void {
     this.settings.setTrainerAvatar(id);
@@ -149,6 +150,10 @@ export class SettingsPage {
 
   onAllowDoubleBattles(ev: Event): void {
     this.settings.setAllowDoubleBattles((ev.target as HTMLInputElement).checked);
+  }
+
+  onShowIntro(ev: Event): void {
+    this.settings.setShowIntro((ev.target as HTMLInputElement).checked);
   }
 
   private rangeValue(ev: Event): number | null {
