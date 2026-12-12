@@ -89,6 +89,29 @@
   border-radius: 4px;
 }
 
+.random-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-text);
+  border: 1px solid var(--app-border-strong);
+  padding: 1px 6px;
+  border-radius: 4px;
+
+  ion-icon {
+    font-size: 12px;
+  }
+}
+
+.random-hint ion-icon {
+  vertical-align: -2px;
+  margin-right: 2px;
+}
+
 .saved-mons {
   display: flex;
   gap: 6px;
@@ -709,4 +732,17 @@
 .ability-slot {
   margin-top: 6px;
   font-size: 12px;
+}
+
+/* Single-ability species: static label, not a picker (no focus stop, no pointer). */
+.ability-fixed {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.7);
+  cursor: default;
+  user-select: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

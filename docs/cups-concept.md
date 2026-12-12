@@ -378,3 +378,7 @@ Still open (the plan uses the stated default until answered):
 - Shared run-track / panel styles moved to `shared/styles/_run-track.scss` (used by the Arenaleiter / Top-Vier page and the cups page).
 - No ruleset declares options yet; the schema, its sanitizer and the generic renderer (`cup-option-field`) are in place for future cups.
 
+
+## 12. Zufallsteam entry (2026-12-12)
+
+While the active team is the rolled default **Zufallsteam** (`SavedTeam.random`, see `core/services/random-team.service.ts`), a cup does not check the active team: like the Random Cup it rolls the player's entry. `CupRuleset.randomEntrySpec(cfg)` returns `entrySpec()` if the ruleset has one, else its `opponentSpec` for a non-champion stage, so the entry obeys the same pool (evolution stage, region, legendary cap, natural learnset, Mono type). `CupRollerService.rollRandomEntry` rolls it with natures, abilities and useful items, validates it with `teamIssues` and retries up to 5 times before failing with `CupRollError`. The run stores `rolledEntry: true`, and "Nochmal antreten" rolls a new entry. The Random Cup goes through the same path, so its entry now carries natures and abilities too.

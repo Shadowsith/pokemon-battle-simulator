@@ -14,6 +14,22 @@ import { WeatherKind } from './weather';
 
 const DEX = Dex.forGen(6);
 
+/** Every ability this file gives an effect; any other ability is inert in battle. */
+export const MODELLED_ABILITIES: ReadonlySet<AbilityId> = new Set<AbilityId>([
+  // switch-in
+  'drizzle', 'drought', 'sandstream', 'snowwarning', 'intimidate',
+  // offense
+  'blaze', 'overgrow', 'torrent', 'swarm', 'hugepower', 'purepower', 'guts', 'technician',
+  'ironfist', 'strongjaw', 'megalauncher', 'toughclaws', 'tintedlens',
+  // defense / immunities
+  'levitate', 'flashfire', 'voltabsorb', 'waterabsorb', 'stormdrain', 'lightningrod', 'motordrive',
+  'sapsipper', 'thickfat', 'filter', 'solidrock', 'multiscale', 'marvelscale', 'furcoat',
+  // speed
+  'chlorophyll', 'swiftswim', 'sandrush', 'slushrush', 'quickfeet',
+  // end of turn
+  'raindish', 'icebody', 'dryskin',
+]);
+
 /** The Pokémon's active ability id, or null. */
 export function abilityOf(mon: BattlePokemon): AbilityId | null {
   return mon.ability ?? null;

@@ -21,6 +21,8 @@ export interface RunMon {
    * ability slots is rolled with the battle rng when the fight starts.
    */
   ability?: import('./ability.model').AbilityId;
+  /** Nature id (nature.model.ts); missing = the neutral default. */
+  nature?: import('./nature.model').NatureId;
 }
 
 /** One trainer of a run, fought in list order. */

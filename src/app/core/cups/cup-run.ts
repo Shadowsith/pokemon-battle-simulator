@@ -1,4 +1,6 @@
 import { knownItemId } from '../models/item.model';
+import { knownNatureId } from '../models/nature.model';
+import { knownAbilityId } from '../models/ability.model';
 import { knownBagItemId } from '../models/bag-item.model';
 import type { RunMember, RunMon } from '../models/trainer-run.model';
 import { sanitizeMon, type TeamPokemon } from '../models/team.model';
@@ -25,6 +27,8 @@ export interface CupRun extends RunProgress {
   stages: CupStage[];
   /** The player's chosen Pokémon, fixed for the whole run (docs/cups-concept.md, 2.11). */
   entry: TeamPokemon[];
+  /** The entry was rolled (Random Cup or the Zufallsteam); a rematch rolls a new one. */
+  rolledEntry?: true;
 }
 
 /** Reads the cup fields of a stored run; null when anything structural is broken. */
@@ -48,6 +52,7 @@ export function sanitizeCupRun(
     rulesetVersion: ruleset.version,
     stages: stages as CupStage[],
     entry: entry as TeamPokemon[],
+    ...(raw['rolledEntry'] === true ? { rolledEntry: true as const } : {}),
   };
 }
 
@@ -87,12 +92,17 @@ function sanitizeRunMon(v: unknown): RunMon | null {
   if (typeof m['speciesNum'] !== 'number' || typeof m['name'] !== 'string') return null;
   const strings = (x: unknown) =>
     Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : [];
+  const speciesId = typeof m['speciesId'] === 'string' ? m['speciesId'] : '';
+  const nature = knownNatureId(m['nature']);
+  const ability = knownAbilityId(m['ability'], speciesId);
   return {
     speciesNum: m['speciesNum'],
-    speciesId: typeof m['speciesId'] === 'string' ? m['speciesId'] : '',
+    speciesId,
     name: m['name'],
     types: strings(m['types']),
     moves: strings(m['moves']),
     item: knownItemId(m['item']),
+    ...(nature ? { nature } : {}),
+    ...(ability ? { ability } : {}),
   };
 }

@@ -1,6 +1,6 @@
 import { Dex, StatsTable } from '@pkmn/sim';
 import type { Move } from '../models/move.model';
-import { HeldItem, ITEMS } from '../models/item.model';
+import { HeldItem, ITEMS, heldItem } from '../models/item.model';
 
 /**
  * Picks a fitting held item for a randomly rolled NPC Pokémon from a simple
@@ -49,23 +49,155 @@ export interface NpcItemInput {
   /** Level-100 stat line (DamageCalcService.statLine). */
   stats: StatsTable | null;
   moves: Move[];
+  /** false = can still evolve (Eviolite becomes the top pick); undefined = derived from `speciesId`. */
+  fullyEvolved?: boolean;
+  /** @pkmn/sim species id ("pikachu"); only needed when `fullyEvolved` is not given. */
+  speciesId?: string;
+}
+
+/** What an item check needs to know about the set, computed once per Pokémon. */
+interface SetFacts {
+  types: string[];
+  /** Types of the damaging moves. */
+  attackTypes: Set<string>;
+  physical: number;
+  special: number;
+  allAttacks: boolean;
+  physicalLeaning: boolean;
+  charge: boolean;
+  selfDrop: boolean;
+  fullyEvolved: boolean;
+}
+
+function capitalise(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+}
+
+function setFacts(mon: NpcItemInput): SetFacts {
+  const types = mon.types.map(capitalise);
+  const attackTypes = new Set<string>();
+  let physical = 0;
+  let special = 0;
+  let charge = false;
+  let selfDrop = false;
+  let allAttacks = mon.moves.length > 0;
+  for (const m of mon.moves) {
+    const md = DEX.moves.get(m.showdownId);
+    if (!md?.exists) continue;
+    const drops = (b: Partial<Record<string, number>> | undefined) => Object.values(b ?? {}).some((v) => (v ?? 0) < 0);
+    if (drops(md.self?.boosts) || (md.target === 'self' && drops(md.boosts))) selfDrop = true;
+    if (md.category === 'Status') {
+      allAttacks = false;
+      continue;
+    }
+    if (md.flags?.['charge']) charge = true;
+    if (!md.basePower) continue;
+    attackTypes.add(md.type);
+    if (md.category === 'Physical') physical++;
+    else special++;
+  }
+  const statsPhysical = mon.stats ? mon.stats.atk >= mon.stats.spa : true;
+  const fullyEvolved =
+    mon.fullyEvolved ?? (mon.speciesId ? !DEX.species.get(mon.speciesId)?.nfe : true);
+  return {
+    types,
+    attackTypes,
+    physical,
+    special,
+    allAttacks,
+    physicalLeaning: physical > special || (physical === special && statsPhysical),
+    charge,
+    selfDrop,
+    fullyEvolved,
+  };
+}
+
+function effectiveness(type: string, defender: string[]): number {
+  if (!DEX.getImmunity(type, defender)) return 0;
+  return Math.pow(2, DEX.getEffectiveness(type, defender));
+}
+
+function usefulFor(itemId: string, f: SetFacts): boolean {
+  const item = heldItem(itemId);
+  if (!item) return false;
+  const e = item.effect;
+  const attacks = f.attackTypes.size > 0;
+  switch (e.kind) {
+    case 'typeBoost':
+    case 'gem':
+      return f.attackTypes.has(e.type);
+    case 'resistBerry':
+      return effectiveness(e.type, f.types) >= 2;
+    case 'healBerry':
+    case 'cureBerry':
+    case 'pinchBerry':
+    case 'retaliateBerry':
+      return true;
+    case 'battle':
+      switch (e.id) {
+        case 'choiceband':
+          return f.allAttacks && f.physicalLeaning;
+        case 'choicespecs':
+          return f.allAttacks && !f.physicalLeaning;
+        case 'choicescarf':
+        case 'assaultvest':
+          return f.allAttacks;
+        case 'expertbelt':
+          return f.attackTypes.size >= 2;
+        case 'eviolite':
+          return !f.fullyEvolved;
+        case 'blacksludge':
+          return f.types.includes('Poison');
+        case 'muscleband':
+          return f.physical > 0;
+        case 'wiseglasses':
+          return f.special > 0;
+        case 'powerherb':
+          return f.charge;
+        case 'whiteherb':
+          return f.selfDrop;
+        case 'airballoon':
+          return !f.types.includes('Flying') && effectiveness('Ground', f.types) >= 1;
+        case 'lifeorb':
+        case 'shellbell':
+        case 'widelens':
+        case 'scopelens':
+        case 'razorclaw':
+          return attacks;
+        default:
+          return true;
+      }
+  }
 }
 
 /**
- * A held item id for one NPC Pokémon, or null when every candidate is taken.
- * Candidates by role: fast & frail → Focus Sash / Choice Scarf; strong
- * attacker → Choice Band / Specs (only with an all-attack set) or Life Orb;
- * bulky → Leftovers / Sitrus Berry; always its main attack type's booster or
- * gem, and the resist berry for its worst weakness.
+ * Whether `itemId` does something for this Pokémon: a booster / gem needs a
+ * damaging move of its type, Choice items an all-attack set of the matching
+ * category, Expert Belt attacks of ≥2 types, a resist berry a real (×2+)
+ * weakness, Eviolite a Pokémon that can still evolve. Unknown items → false.
+ */
+export function isUsefulItem(itemId: string, mon: NpcItemInput): boolean {
+  return usefulFor(itemId, setFacts(mon));
+}
+
+/**
+ * A held item id for one NPC Pokémon, or null when no useful candidate is free.
+ * Candidates by role: not fully evolved → Eviolite first; fast & frail →
+ * Focus Sash / Choice Scarf; strong attacker → Choice Band / Specs (only with
+ * an all-attack set) or Life Orb; bulky → Leftovers / Sitrus Berry; always its
+ * main attack type's booster or gem, and the resist berry for its worst
+ * weakness. Every candidate must pass {@link isUsefulItem}.
  */
 export function pickNpcItem(mon: NpcItemInput, used: ReadonlySet<string>, rng: () => number = Math.random): string | null {
   const s = mon.stats;
-  const types = mon.types.map((t) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
+  const facts = setFacts(mon);
+  const types = facts.types;
   const candidates: string[] = [];
-  const allAttacks = mon.moves.every((m) => DEX.moves.get(m.showdownId)?.category !== 'Status');
+  const allAttacks = facts.allAttacks;
 
+  if (!facts.fullyEvolved) candidates.push('eviolite');
   if (s) {
-    const physical = s.atk >= s.spa;
+    const physical = facts.physicalLeaning;
     const offense = Math.max(s.atk, s.spa);
     const frail = s.hp + s.def + s.spd < 720;
     if (s.spe >= 250 && frail) candidates.push('focussash', allAttacks ? 'choicescarf' : 'lifeorb');
@@ -84,7 +216,7 @@ export function pickNpcItem(mon: NpcItemInput, used: ReadonlySet<string>, rng: (
   if (berry) candidates.push(berry.id);
   candidates.push('sitrusberry', 'leftovers', 'expertbelt', 'lumberry');
 
-  const open = [...new Set(candidates)].filter((id) => !used.has(id));
+  const open = [...new Set(candidates)].filter((id) => !used.has(id) && usefulFor(id, facts));
   if (!open.length) return null;
   // Usually one of the best-fitting three, so teams vary between rolls.
   const top = open.slice(0, 3);

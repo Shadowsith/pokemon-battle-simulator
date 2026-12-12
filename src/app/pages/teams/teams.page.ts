@@ -17,7 +17,7 @@ import { ItemPickerComponent } from '../../shared/item-picker/item-picker.compon
 import { NatureSelectComponent } from '../../shared/nature-select/nature-select.component';
 import { heldItem } from '../../core/models/item.model';
 import type { NatureId } from '../../core/models/nature.model';
-import { AbilityId, speciesAbilities } from '../../core/models/ability.model';
+import { AbilityId, defaultAbility, speciesAbilities } from '../../core/models/ability.model';
 import { frontSpritePath, typeColor } from '../../core/models/pokemon.model';
 import {
   ImportedTeam,
@@ -35,6 +35,7 @@ import {
 import { DexDataService } from '../../core/services/dex-data.service';
 import { GameNameService } from '../../core/services/game-name.service';
 import { LanguageService } from '../../core/services/language.service';
+import { RandomTeamService } from '../../core/services/random-team.service';
 import { TeamFileService } from '../../core/services/team-file.service';
 import { TeamService } from '../../core/services/team.service';
 
@@ -74,6 +75,7 @@ export class TeamsPage implements OnDestroy {
   private readonly lang = inject(LanguageService);
   private readonly gn = inject(GameNameService);
   readonly teamService = inject(TeamService);
+  readonly randomTeam = inject(RandomTeamService);
 
   readonly maxTeam = MAX_TEAM_SIZE;
   readonly slotIndexes = Array.from({ length: MAX_TEAM_SIZE }, (_, i) => i);
@@ -161,6 +163,7 @@ export class TeamsPage implements OnDestroy {
 
   ngOnDestroy(): void {
     if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.discardEditedIfEmpty();
   }
 
   // --- team list ---------------------------------------------------
@@ -171,12 +174,20 @@ export class TeamsPage implements OnDestroy {
 
   editTeam(id: string): void {
     this.picker.set(null);
+    if (this.editingId() !== id) this.discardEditedIfEmpty();
     this.editingId.set(id);
   }
 
   backToList(): void {
     this.picker.set(null);
+    this.discardEditedIfEmpty();
     this.editingId.set(null);
+  }
+
+  /** Leaving the editor: a team without Pokémon is not kept. */
+  private discardEditedIfEmpty(): void {
+    const id = this.editingId();
+    if (id) this.teamService.discardIfEmpty(id);
   }
 
   useTeam(id: string): void {
@@ -392,6 +403,13 @@ export class TeamsPage implements OnDestroy {
   /** True when the species has more than one selectable ability (then the picker is shown). */
   hasAbilityChoice(mon: { speciesId: string }): boolean {
     return speciesAbilities(mon.speciesId).length > 1;
+  }
+
+  /** The ability name shown for a Pokémon (explicit choice, else the slot-1 default). */
+  abilityName(mon: { speciesId: string; ability?: AbilityId }): string {
+    this.lang.current();
+    const id = mon.ability ?? defaultAbility(mon.speciesId);
+    return id ? this.gn.ability(id) : '';
   }
 
   removePokemon(index: number): void {

@@ -8,11 +8,12 @@ import {
   TeamPokemon,
   isBattleReady,
   sanitizeMon,
-  sanitizeTeam
+  sanitizeTeam,
+  withDefaults
 } from '../models/team.model';
 import { knownItemId } from '../models/item.model';
-import { NatureId, knownNatureId } from '../models/nature.model';
-import { AbilityId, knownAbilityId } from '../models/ability.model';
+import { DEFAULT_NATURE, NatureId, knownNatureId } from '../models/nature.model';
+import { AbilityId, defaultAbility, knownAbilityId } from '../models/ability.model';
 import { germanSpeciesName } from '../models/species-names.de';
 
 const TEAMS_KEY = 'pbs.teams';
@@ -61,6 +62,9 @@ export class TeamService {
     return !!t && isBattleReady(t.pokemon);
   });
 
+  /** True when the active team is an unedited rolled default team. */
+  readonly activeIsRandom = computed(() => this.activeTeam()?.random === true);
+
   constructor() {
     this.load();
   }
@@ -71,6 +75,10 @@ export class TeamService {
 
   isFull(id: string): boolean {
     return (this.team(id)?.pokemon.length ?? 0) >= MAX_TEAM_SIZE;
+  }
+
+  isRandom(id: string): boolean {
+    return this.team(id)?.random === true;
   }
 
   isReady(id: string): boolean {
@@ -89,6 +97,29 @@ export class TeamService {
     return id;
   }
 
+  /** New rolled team flagged `random` (name made unique if taken); active if none is. Returns its id. */
+  createRandomTeam(pokemon: TeamPokemon[], name = 'Zufallsteam'): string {
+    const id = uid();
+    const finalName = uniqueName(name.trim() || 'Zufallsteam', new Set(this._teams().map((t) => t.name)));
+    this._teams.update((ts) => [
+      ...ts,
+      { id, name: finalName, pokemon: this.copyMons(pokemon), random: true }
+    ]);
+    if (this._activeId() === null) this._activeId.set(id);
+    this.persist();
+    return id;
+  }
+
+  /** Replace a team's Pokémon with a fresh roll; keeps the `random` flag. */
+  rerollTeam(id: string, pokemon: TeamPokemon[]): void {
+    if (!pokemon.length) return; // a team is never stored empty
+    this._teams.update((ts) =>
+      ts.map((t) => (t.id === id ? { ...t, pokemon: this.copyMons(pokemon) } : t))
+    );
+    this.persist();
+  }
+
+  /** Renaming keeps the `random` flag: the Pokémon are untouched. */
   renameTeam(id: string, name: string): void {
     const n = name.trim();
     if (!n) return;
@@ -102,16 +133,24 @@ export class TeamService {
     this.persist();
   }
 
+  /** Delete the team iff it exists and has no Pokémon. Returns true when deleted. */
+  discardIfEmpty(id: string): boolean {
+    const t = this.team(id);
+    if (!t || t.pokemon.length) return false;
+    this.deleteTeam(id);
+    return true;
+  }
+
   duplicateTeam(id: string): string {
     const src = this.team(id);
-    if (!src) return '';
+    if (!src || !src.pokemon.length) return '';
     const newId = uid();
     this._teams.update((ts) => [
       ...ts,
       {
         id: newId,
         name: `${src.name} (Kopie)`,
-        pokemon: src.pokemon.map((p) => ({ ...p, types: [...p.types], moves: [...p.moves] }))
+        pokemon: this.copyMons(src.pokemon)
       }
     ]);
     this.persist();
@@ -135,15 +174,13 @@ export class TeamService {
     const used = new Set(next.map((t) => t.name));
 
     for (const e of entries) {
-      const pokemon = e.team.pokemon.map((p) => ({
-        ...p,
-        types: [...p.types],
-        moves: [...p.moves]
-      }));
+      const pokemon = this.copyMons(e.team.pokemon);
+      if (!pokemon.length) continue;
       if (e.mode === 'replace') {
         const idx = next.findIndex((t) => t.id === e.replaceId);
         if (idx < 0) continue;
-        next[idx] = { ...next[idx], name: e.team.name, pokemon };
+        const { random: _random, ...rest } = next[idx];
+        next[idx] = { ...rest, name: e.team.name, pokemon };
       } else {
         const id = uid();
         const name = uniqueName(e.team.name, used);
@@ -174,13 +211,13 @@ export class TeamService {
         ? pk
         : [
             ...pk,
-            {
+            withDefaults({
               speciesNum: species.num,
               speciesId: species.id,
               name: germanSpeciesName(species.num, species.name),
               types: species.types,
               moves: []
-            }
+            })
           ]
     );
   }
@@ -230,11 +267,7 @@ export class TeamService {
     this.updatePokemon(teamId, (pk) =>
       pk.map((p, i) => {
         if (i !== pokeIndex) return p;
-        const next = { ...p };
-        const n = knownNatureId(nature);
-        if (n) next.nature = n;
-        else delete next.nature;
-        return next;
+        return { ...p, nature: knownNatureId(nature) ?? DEFAULT_NATURE };
       })
     );
   }
@@ -244,11 +277,7 @@ export class TeamService {
     this.updatePokemon(teamId, (pk) =>
       pk.map((p, i) => {
         if (i !== pokeIndex) return p;
-        const next = { ...p };
-        const a = knownAbilityId(ability, p.speciesId);
-        if (a) next.ability = a;
-        else delete next.ability;
-        return next;
+        return withDefaults({ ...p, ability: knownAbilityId(ability, p.speciesId) });
       })
     );
   }
@@ -259,9 +288,17 @@ export class TeamService {
 
   private updatePokemon(teamId: string, fn: (pk: TeamPokemon[]) => TeamPokemon[]): void {
     this._teams.update((ts) =>
-      ts.map((t) => (t.id === teamId ? { ...t, pokemon: fn(t.pokemon) } : t))
+      ts.map((t) => {
+        if (t.id !== teamId) return t;
+        const { random: _random, ...rest } = t;
+        return { ...rest, pokemon: fn(t.pokemon) };
+      })
     );
     this.persist();
+  }
+
+  private copyMons(pokemon: TeamPokemon[]): TeamPokemon[] {
+    return pokemon.map((p) => withDefaults({ ...p, types: [...p.types], moves: [...p.moves] }));
   }
 
   // --- persistence ---------------------------------------------
@@ -286,13 +323,18 @@ export class TeamService {
   }
 
   private load(): void {
+    let repaired = false;
     try {
       const rawTeams = localStorage.getItem(TEAMS_KEY);
       if (rawTeams) {
         const parsed = JSON.parse(rawTeams);
-        this._teams.set(
-          Array.isArray(parsed) ? parsed.map(sanitizeTeam).filter((t): t is SavedTeam => !!t) : []
-        );
+        const raw: unknown[] = Array.isArray(parsed) ? parsed : [];
+        const teams = raw
+          .map(sanitizeTeam)
+          .filter((t): t is SavedTeam => !!t && t.pokemon.length > 0)
+          .map((t) => ({ ...t, pokemon: t.pokemon.map(withDefaults) }));
+        this._teams.set(teams);
+        repaired = JSON.stringify(teams) !== rawTeams;
       } else {
         this.migrateLegacy();
       }
@@ -302,6 +344,8 @@ export class TeamService {
           ? active
           : (this._teams()[0]?.id ?? null)
       );
+      // Persist only after the active id is restored: persist() writes it too.
+      if (repaired) this.persist();
     } catch {
       this._teams.set([]);
       this._activeId.set(null);
@@ -318,7 +362,7 @@ export class TeamService {
         ? parsed.map(sanitizeMon).filter((p): p is TeamPokemon => !!p)
         : [];
       if (pokemon.length) {
-        this._teams.set([{ id: uid(), name: 'Team 1', pokemon }]);
+        this._teams.set([{ id: uid(), name: 'Team 1', pokemon: pokemon.map(withDefaults) }]);
         this.persist();
       }
       localStorage.removeItem(LEGACY_TEAM_KEY);

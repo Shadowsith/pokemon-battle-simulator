@@ -17,6 +17,13 @@
     <p class="tb-hint">
       {{ 'teams.editHint' | translate: { max: maxTeam } }}
     </p>
+    @if (teamService.isRandom(team.id)) {
+      <p class="tb-hint random-hint">
+        <ion-icon name="dice-outline" aria-hidden="true" />
+        {{ 'teams.random.editHint' | translate }}
+        {{ 'teams.random.cupHint' | translate }}
+      </p>
+    }
 
     <div class="team-grid">
       @for (mon of team.pokemon; track $index; let i = $index; let count = $count) {
@@ -112,6 +119,10 @@
               [value]="mon.ability"
               (selected)="setAbility(i, $event)"
             />
+          } @else {
+            <div class="ability-slot ability-fixed" [attr.title]="'abilities.label' | translate">
+              {{ abilityName(mon) }}
+            </div>
           }
         </article>
       }
@@ -179,6 +190,13 @@
           {{ 'teams.export' | translate }}
         </button>
         <button type="button" (click)="pickImportFile()">{{ 'teams.import' | translate }}</button>
+        <button
+          type="button"
+          [disabled]="randomTeam.rolling()"
+          (click)="randomTeam.createRandomTeam()"
+        >
+          {{ (randomTeam.rolling() ? 'teams.random.rolling' : 'teams.random.create') | translate }}
+        </button>
       }
       <input
         #importInput
@@ -218,6 +236,12 @@
             @if (t.id === teamService.activeTeamId()) {
               <span class="active-badge">{{ 'teams.activeBadge' | translate }}</span>
             }
+            @if (teamService.isRandom(t.id)) {
+              <span class="random-badge">
+                <ion-icon name="dice-outline" aria-hidden="true" />
+                {{ 'teams.random.badge' | translate }}
+              </span>
+            }
           </div>
           <div class="saved-mons">
             @for (slot of slotIndexes; track slot) {
@@ -241,6 +265,15 @@
                   (t.id === teamService.activeTeamId() ? 'teams.active' : 'teams.use') | translate
                 }}
               </button>
+              @if (teamService.isRandom(t.id)) {
+                <button
+                  type="button"
+                  [disabled]="randomTeam.rolling()"
+                  (click)="randomTeam.reroll(t.id)"
+                >
+                  {{ (randomTeam.rolling() ? 'teams.random.rolling' : 'teams.random.reroll') | translate }}
+                </button>
+              }
               <button type="button" (click)="editTeam(t.id)">{{ 'teams.edit' | translate }}</button>
               <button type="button" (click)="duplicateTeam(t.id)">
                 {{ 'teams.duplicate' | translate }}
@@ -258,7 +291,9 @@
           }
         </article>
       } @empty {
-        <p class="picker-empty">{{ 'teams.empty' | translate }}</p>
+        <p class="picker-empty">
+          {{ (randomTeam.rolling() ? 'teams.random.emptyRolling' : 'teams.empty') | translate }}
+        </p>
       }
 
       @if (!exportSelecting()) {

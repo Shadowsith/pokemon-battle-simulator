@@ -1,6 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import {
   ApplicationConfig,
+  Injector,
+  inject,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection,
 } from '@angular/core';
@@ -24,5 +27,13 @@ export const appConfig: ApplicationConfig = {
       loader: provideTranslateHttpLoader({ prefix: 'assets/i18n/', suffix: '.json' }),
     }),
     provideRouter(routes),
+    // Fresh install: seed the "Zufallsteam". Fire and forget, so bootstrap never waits for the
+    // roll; imported lazily so the dex / @pkmn/sim stay out of the initial bundle.
+    provideAppInitializer(() => {
+      const injector = inject(Injector);
+      void import('./core/services/random-team.service')
+        .then((m) => injector.get(m.RandomTeamService).ensureDefault())
+        .catch((err) => console.error(err));
+    }),
   ],
 };

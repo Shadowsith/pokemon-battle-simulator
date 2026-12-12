@@ -61,7 +61,7 @@ export function parseImportFile(text: string): ImportResult {
     return { teams: [], error: 'Unbekanntes Dateiformat.' };
   }
 
-  const teams = rawTeams.map(sanitizeTeamBody).filter((t): t is ImportedTeam => !!t);
+  const teams = rawTeams.map(sanitizeTeamBody).filter((t): t is ImportedTeam => !!t && t.pokemon.length > 0);
   if (!teams.length) return { teams: [], error: 'Die Datei enthält keine gültigen Teams.' };
   return { teams };
 }

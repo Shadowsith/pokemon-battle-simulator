@@ -232,4 +232,13 @@ describe('cup rulesets', () => {
       'cups.issue.tooManyLegendaries'
     );
   });
+
+  it('randomEntrySpec: the entry roll if the cup has one, else a regular stage roll', () => {
+    const cfg = { stageCount: 3, champion: true } as never;
+    const random = rulesetById('random')!;
+    expect(random.randomEntrySpec(cfg)).toEqual(random.entrySpec()!);
+    expect(rulesetById('experts')!.randomEntrySpec(cfg).maxLegendaries).toBe(1);
+    expect(rulesetById('natural')!.randomEntrySpec(cfg).learnset).toBe('natural');
+    expect(rulesetById('mono')!.randomEntrySpec(cfg).speciesFilter).toBeDefined();
+  });
 });

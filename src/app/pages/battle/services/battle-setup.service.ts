@@ -344,7 +344,7 @@ export class BattleSetupService {
               types: r.types,
               item: r.item,
               nature: r.nature,
-              ability: this.rollNpcAbility(r.dexId)
+              ability: r.ability ?? this.rollNpcAbility(r.dexId)
             },
             (d) => s.hp(d),
             this.nameFor

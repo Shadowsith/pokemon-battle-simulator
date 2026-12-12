@@ -6,6 +6,7 @@ import {
 } from '@ngx-translate/core';
 import type { MoveInfo, SpeciesInfo } from '../models/team.model';
 import { NATURE_IDS } from '../models/nature.model';
+import { speciesAbilities } from '../models/ability.model';
 import { DexDataService } from './dex-data.service';
 import { NpcTeamService } from './npc-team.service';
 
@@ -159,5 +160,33 @@ describe('NpcTeamService cup options', () => {
     const rolled = await svc.generate(6, { randomNatures: true });
     expect(rolled.length).toBeGreaterThan(0);
     for (const m of rolled) expect(NATURE_IDS).toContain(m.nature);
+  });
+
+  it('leaves the ability unset unless rollAbilities is on', async () => {
+    const plain = await svc.generate(4);
+    expect(plain.every((m) => m.ability === undefined)).toBe(true);
+
+    const rolled = await svc.generate(4, { rollAbilities: true });
+    expect(rolled.length).toBeGreaterThan(0);
+    for (const m of rolled) {
+      const id = SPECIES.find((s) => s.num === m.dexId)!.id;
+      expect(speciesAbilities(id)).withContext(id).toContain(m.ability!);
+    }
+  });
+
+  it('gives Swift Swim once the team has a rain setter', async () => {
+    const dex = TestBed.inject(DexDataService) as unknown as FakeDex;
+    const kingdra = sp(230, 'kingdra', { types: ['Water', 'Dragon'] });
+    dex.species = async () => [kingdra];
+    for (let i = 0; i < 10; i++) {
+      const [alone] = await svc.generate(1, { rollAbilities: true });
+      expect(alone.ability).not.toBe('swiftswim');
+    }
+    dex.species = async () => [kingdra, sp(186, 'politoed', { types: ['Water'] })];
+    for (let i = 0; i < 10; i++) {
+      const team = await svc.generate(2, { rollAbilities: true });
+      expect(team.find((m) => m.dexId === 186)?.ability).toBe('drizzle');
+      expect(team.find((m) => m.dexId === 230)?.ability).toBe('swiftswim');
+    }
   });
 });

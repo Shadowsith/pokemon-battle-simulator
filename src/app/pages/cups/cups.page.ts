@@ -98,8 +98,14 @@ export class CupsPage {
   });
 
   readonly team = computed<TeamPokemon[]>(() => this.teamService.activeTeam()?.pokemon ?? []);
-  /** The configured cup hands out a rolled team instead of using the active one (Random Cup). */
-  readonly rollsEntry = computed(() => !!this.ruleset()?.rollsEntry);
+  /**
+   * The player's entry is rolled under the cup's rules instead of picked from
+   * the active team: the cup hands out teams (Random Cup) or the active team
+   * is an unedited Zufallsteam.
+   */
+  readonly rollsEntry = computed(
+    () => !!this.ruleset()?.rollsEntry || this.teamService.activeIsRandom()
+  );
   readonly canDouble = computed(() => this.rollsEntry() || this.team().length >= 2);
 
   /** The part of the config the shared opponent-rules controls edit. */
@@ -119,7 +125,7 @@ export class CupsPage {
     const r = this.ruleset();
     const dex = this.dex();
     const team = this.team();
-    if (!c || !r || !dex || r.rollsEntry || !this.teamService.activeReady()) return [];
+    if (!c || !r || !dex || this.rollsEntry() || !this.teamService.activeReady()) return [];
     if (team.length < c.teamSize) return [this.tooFewText(team.length, c.teamSize)];
     if (r.hasValidSelection(team, c.teamSize, dex)) return [];
     const lines = this.issueText.lines(team.flatMap((m) => r.monIssues(m, dex)));
@@ -142,7 +148,7 @@ export class CupsPage {
   /** Whether any member of the active team may enter (lock hint on the cup card). */
   hasEligible(r: CupRuleset): boolean {
     const dex = this.dex();
-    return !dex || r.hasValidSelection(this.team(), 1, dex);
+    return !dex || this.teamService.activeIsRandom() || r.hasValidSelection(this.team(), 1, dex);
   }
 
   // --- list / config ------------------------------------------------
@@ -150,8 +156,9 @@ export class CupsPage {
   openCup(r: CupRuleset): void {
     const keep = this.config();
     // First cup looked at: as many Pokémon as the active team has (at most 6).
-    // A rolled team (Random Cup) is not bound to the active team's size.
-    const size = r.rollsEntry ? 6 : Math.max(1, Math.min(6, this.team().length));
+    // A rolled team (Random Cup, Zufallsteam) is not bound to the active team's size.
+    const rolled = r.rollsEntry || this.teamService.activeIsRandom();
+    const size = rolled ? 6 : Math.max(1, Math.min(6, this.team().length));
     const base = { ...defaultCupConfig(r), teamSize: size };
     // Common settings carry over from the last cup looked at.
     this.config.set(
@@ -207,17 +214,18 @@ export class CupsPage {
     void this.begin(entry);
   }
 
-  /** `entry` null: the cup rolls the player's team too (Random Cup). */
+  /** `entry` null: the player's team is rolled under the cup's rules (Random Cup, Zufallsteam). */
   private async begin(entry: TeamPokemon[] | null): Promise<void> {
     const c = this.config();
     if (!c) return;
     this.starting.set(true);
     this.rollFailed.set(false);
     try {
-      const [stages, rolled] = await Promise.all([this.roller.roll(c), this.roller.rollEntry(c)]);
-      const team = entry ?? rolled;
-      if (!team) throw new CupRollError();
-      this.cupRun.startRun(c, stages, team, this.runOptions());
+      const [stages, team] = await Promise.all([
+        this.roller.roll(c),
+        entry ?? this.roller.rollRandomEntry(c),
+      ]);
+      this.cupRun.startRun(c, stages, team, this.runOptions(), !entry);
       this.view.set('run');
     } catch (e) {
       if (!(e instanceof CupRollError)) throw e;
@@ -269,7 +277,7 @@ export class CupsPage {
 
   /**
    * Same cup, same settings and the same team again, with freshly rolled
-   * trainers. A cup that rolls the player's team (Random Cup) rolls it anew.
+   * trainers. A rolled entry (Random Cup, Zufallsteam) is rolled anew.
    */
   async again(): Promise<void> {
     const r = this.cupRun.run();
@@ -277,11 +285,12 @@ export class CupsPage {
     this.config.set(r.config);
     this.starting.set(true);
     try {
-      const [stages, rolled] = await Promise.all([
+      const rolled = !!r.rolledEntry || !!rulesetById(r.config.rulesetId)?.rollsEntry;
+      const [stages, entry] = await Promise.all([
         this.roller.roll(r.config),
-        this.roller.rollEntry(r.config),
+        rolled ? this.roller.rollRandomEntry(r.config) : r.entry,
       ]);
-      this.cupRun.startRun(r.config, stages, rolled ?? r.entry, r.options);
+      this.cupRun.startRun(r.config, stages, entry, r.options, rolled);
     } catch (e) {
       if (!(e instanceof CupRollError)) throw e;
     } finally {

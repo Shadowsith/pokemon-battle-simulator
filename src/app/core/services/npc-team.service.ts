@@ -7,6 +7,8 @@ import { DexDataService } from './dex-data.service';
 import { GameNameService } from './game-name.service';
 import { SettingsService } from './settings.service';
 import { pickNpcItem } from '../battle/npc-items';
+import { pickAbility, teamWeather } from '../battle/npc-abilities';
+import type { AbilityId } from '../models/ability.model';
 import { isIgnoredWeakMove, rollRandomMoveset } from '../battle/random-moveset';
 
 /** One rolled NPC Pokémon: species identity plus a ready-to-use moveset. */
@@ -20,6 +22,8 @@ export interface NpcPokemon {
   item: string | null;
   /** Nature id; the neutral default unless rolled with {@link NpcTeamOptions.randomNatures}. */
   nature: NatureId;
+  /** Ability id, only set when rolled with {@link NpcTeamOptions.rollAbilities}. */
+  ability?: AbilityId;
 }
 
 /** Primary-type constraints for a constrained roll (Custom Battle mode). */
@@ -60,6 +64,11 @@ export interface NpcTeamOptions {
   moveRoll?: 'strong' | 'random';
   /** Moves per Pokémon (default 5). */
   movesPerMon?: number;
+  /**
+   * Pick a fitting ability per Pokémon (npc-abilities.ts), aware of the team's
+   * weather setters. Default false: no ability, the battle rolls one at the start.
+   */
+  rollAbilities?: boolean;
 }
 
 const MOVES_PER_NPC = 5;
@@ -141,6 +150,7 @@ export class NpcTeamService {
       count: opts.minDamaging ?? MIN_DAMAGING
     };
     let legendaryCount = 0;
+    const speciesIds = new Map<number, string>();
 
     const tryAdd = async (s: SpeciesInfo): Promise<boolean> => {
       if (team.some((m) => m.dexId === s.num)) return false;
@@ -158,10 +168,14 @@ export class NpcTeamService {
       const item =
         opts.preferEviolite && !s.fullyEvolved && !taken.has('eviolite')
           ? 'eviolite'
-          : pickNpcItem({ types: s.types, stats: this.damageCalc.statLine(s.num), moves }, taken);
+          : pickNpcItem(
+              { types: s.types, stats: this.damageCalc.statLine(s.num), moves, fullyEvolved: s.fullyEvolved, speciesId: s.id },
+              taken
+            );
       if (s.legendary) legendaryCount++;
       const nature = opts.randomNatures ? randomNature() : DEFAULT_NATURE;
       team.push({ dexId: s.num, name: this.gn.species(s.num, s.name), types: s.types, moves, item, nature });
+      if (opts.rollAbilities) speciesIds.set(s.num, s.id);
       usedTypes.add(primaryType(s));
       return true;
     };
@@ -184,7 +198,30 @@ export class NpcTeamService {
       await tryAdd(s);
     }
 
+    if (opts.rollAbilities) this.rollAbilities(team, speciesIds);
     return team;
+  }
+
+  /**
+   * Two passes: first every Pokémon picks on its own, then (with the weather
+   * setters the team now has) the ones without a setter ability pick again,
+   * so Swift Swim & co. can see the team's rain.
+   */
+  private rollAbilities(team: NpcPokemon[], speciesIds: ReadonlyMap<number, string>): void {
+    const pick = (m: NpcPokemon, teamWeatherSetters?: ReturnType<typeof teamWeather>) =>
+      pickAbility({
+        speciesId: speciesIds.get(m.dexId) ?? '',
+        moves: m.moves,
+        stats: this.damageCalc.statLine(m.dexId),
+        teamWeatherSetters,
+      });
+    for (const m of team) m.ability = pick(m);
+    const setters = teamWeather(team.map((m) => ({ moves: m.moves, ability: m.ability })));
+    if (!setters.size) return;
+    for (const m of team) {
+      const ownSetter = teamWeather([{ moves: [], ability: m.ability }]).size > 0;
+      if (!ownSetter) m.ability = pick(m, setters);
+    }
   }
 
   /** A five-move set, or null when the species can't back three real attacks. */

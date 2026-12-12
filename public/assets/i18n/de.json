@@ -213,6 +213,15 @@
     "avatarHint": "Wähle das Bild, das deinen Trainer repräsentiert."
   },
   "teams": {
+    "random": {
+      "badge": "Zufall",
+      "reroll": "Neu würfeln",
+      "create": "Zufallsteam erstellen",
+      "rolling": "Würfle …",
+      "emptyRolling": "Zufallsteam wird gewürfelt …",
+      "editHint": "Änderungen machen daraus ein eigenes Team.",
+      "cupHint": "In Cups wird ein Zufallsteam nach den Regeln des Cups neu gewürfelt."
+    },
     "title": "Team-Builder",
     "backToList": "Teams",
     "teamNameAria": "Teamname",

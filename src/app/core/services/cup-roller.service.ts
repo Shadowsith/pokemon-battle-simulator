@@ -11,8 +11,12 @@ import { trainerLabel } from '../models/trainer.model';
 import { DamageCalcService } from './damage-calc.service';
 import { DexDataService } from './dex-data.service';
 import { NpcTeamOptions, NpcTeamService } from './npc-team.service';
+import { RandomTeamService } from './random-team.service';
 import { SettingsService } from './settings.service';
 import { TrainerRosterService } from './trainer-roster.service';
+
+/** How often a rolled entry is re-rolled before the cup gives up. */
+const ENTRY_ATTEMPTS = 5;
 
 /** The ruleset leaves too few Pokémon to build full NPC teams. */
 export class CupRollError extends Error {
@@ -31,6 +35,7 @@ export class CupRollError extends Error {
 export class CupRollerService {
   private readonly dexData = inject(DexDataService);
   private readonly npcTeam = inject(NpcTeamService);
+  private readonly randomTeam = inject(RandomTeamService);
   private readonly roster = inject(TrainerRosterService);
   private readonly settings = inject(SettingsService);
   private readonly damageCalc = inject(DamageCalcService);
@@ -80,6 +85,22 @@ export class CupRollerService {
     return this.rollMons(config.teamSize, spec);
   }
 
+  /**
+   * A rolled player entry that is legal under the cup's rules (Random Cup, or
+   * any cup while the Zufallsteam is active). Re-rolls a team the ruleset
+   * rejects; throws CupRollError when none passes.
+   */
+  async rollRandomEntry(config: CupConfig): Promise<TeamPokemon[]> {
+    const ruleset = rulesetById(config.rulesetId);
+    if (!ruleset) throw new CupRollError();
+    const dex = await this.dex();
+    for (let attempt = 0; attempt < ENTRY_ATTEMPTS; attempt++) {
+      const team = await this.randomTeam.roll(ruleset.randomEntrySpec(config), config.teamSize);
+      if (team.length === config.teamSize && !ruleset.teamIssues(team, dex).length) return team;
+    }
+    throw new CupRollError();
+  }
+
   /** One stage's team; the champion keeps the strongest of several rolls. */
   private async rollStageTeam(
     stage: CupStageInfo,
@@ -104,6 +125,8 @@ export class CupRollerService {
       types: p.types,
       moves: p.moves.map((m) => m.showdownId),
       item: p.item,
+      nature: p.nature,
+      ...(p.ability ? { ability: p.ability } : {}),
     }));
   }
 

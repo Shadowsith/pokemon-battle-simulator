@@ -213,6 +213,15 @@
     "avatarHint": "Choose the picture that represents your trainer."
   },
   "teams": {
+    "random": {
+      "badge": "Random",
+      "reroll": "Reroll",
+      "create": "Create random team",
+      "rolling": "Rolling …",
+      "emptyRolling": "Rolling a random team …",
+      "editHint": "Changing it turns it into a team of your own.",
+      "cupHint": "In Cups a random team is rolled anew under the cup's rules."
+    },
     "title": "Team Builder",
     "backToList": "Teams",
     "teamNameAria": "Team name",

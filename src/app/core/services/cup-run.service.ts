@@ -32,6 +32,7 @@ export class CupRunService extends RunProgressService<CupStage, CupRun> {
     stages: CupStage[],
     entry: TeamPokemon[],
     options: RunOptions = DEFAULT_RUN_OPTIONS,
+    rolledEntry = false,
   ): void {
     const ruleset = rulesetById(config.rulesetId);
     if (!ruleset || !stages.length || !entry.length) return;
@@ -49,6 +50,7 @@ export class CupRunService extends RunProgressService<CupStage, CupRun> {
         rulesetVersion: ruleset.version,
         stages,
         entry: entry.map((m) => ({ ...m, moves: [...m.moves], types: [...m.types] })),
+        ...(rolledEntry ? { rolledEntry: true as const } : {}),
       });
     } finally {
       this.pendingRuleset = undefined;

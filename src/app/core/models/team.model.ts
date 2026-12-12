@@ -1,7 +1,7 @@
 import { germanSpeciesName } from './species-names.de';
 import { knownItemId } from './item.model';
-import { NatureId, knownNatureId } from './nature.model';
-import { AbilityId, knownAbilityId } from './ability.model';
+import { DEFAULT_NATURE, NatureId, knownNatureId } from './nature.model';
+import { AbilityId, defaultAbility, knownAbilityId } from './ability.model';
 
 export const MAX_TEAM_SIZE = 6;
 export const MOVES_PER_POKEMON = 4;
@@ -15,9 +15,9 @@ export interface TeamPokemon {
   moves: string[];
   /** Held item id (item.model.ts), or null / missing for none. */
   item?: string | null;
-  /** Nature id (nature.model.ts); missing = the neutral default. */
+  /** Nature id (nature.model.ts). The team builder always stores one; missing (other modes, old data) = the neutral default. */
   nature?: NatureId;
-  /** Ability id (ability.model.ts); missing = the species' slot-1 default. */
+  /** Ability id (ability.model.ts). The team builder always stores one; missing (other modes, old data) = the species' slot-1 default. */
   ability?: AbilityId;
 }
 
@@ -26,6 +26,8 @@ export interface SavedTeam {
   id: string;
   name: string;
   pokemon: TeamPokemon[];
+  /** A rolled default team that has not been edited yet; any edit clears it (the Pokémon stay). */
+  random?: true;
 }
 
 export interface SpeciesInfo {
@@ -49,6 +51,16 @@ export interface MoveInfo {
   category: 'phys' | 'spec' | 'status';
   bp: number;
   pp: number;
+}
+
+/** The mon with an explicit nature and ability filled in (neutral nature, slot-1 ability) where missing or invalid. */
+export function withDefaults(p: TeamPokemon): TeamPokemon {
+  const ability = knownAbilityId(p.ability, p.speciesId) ?? defaultAbility(p.speciesId);
+  return {
+    ...p,
+    nature: knownNatureId(p.nature) ?? DEFAULT_NATURE,
+    ...(ability ? { ability } : {})
+  };
 }
 
 /** A team can be taken into battle once at least one Pokémon knows a move. */
@@ -85,7 +97,7 @@ export function sanitizeMon(p: unknown): TeamPokemon | null {
 }
 
 /** A team without its local id: the shape that travels in export files. */
-export type ImportedTeam = Omit<SavedTeam, 'id'>;
+export type ImportedTeam = Omit<SavedTeam, 'id' | 'random'>;
 
 /** Coerce an untrusted team's name + Pokémon (id is ignored). */
 export function sanitizeTeamBody(t: unknown): ImportedTeam | null {
@@ -108,5 +120,6 @@ export function sanitizeTeam(t: unknown): SavedTeam | null {
   const id = (t as Record<string, unknown>)['id'];
   if (typeof id !== 'string') return null;
   const body = sanitizeTeamBody(t);
-  return body && { id, ...body };
+  const random = (t as Record<string, unknown>)['random'] === true;
+  return body && { id, ...body, ...(random ? { random: true as const } : {}) };
 }

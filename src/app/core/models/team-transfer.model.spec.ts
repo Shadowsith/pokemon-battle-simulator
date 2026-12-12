@@ -22,6 +22,14 @@ const teams = (): SavedTeam[] => [
 ];
 
 describe('team transfer', () => {
+  it('never exports or imports the random flag', () => {
+    const t: SavedTeam = { ...teams()[0], random: true };
+    const file = buildExportFile([t]);
+    expect(JSON.stringify(file)).not.toContain('random');
+    const withFlag = JSON.stringify({ ...file, teams: [{ ...file.teams[0], random: true }] });
+    expect('random' in parseImportFile(withFlag).teams[0]).toBeFalse();
+  });
+
   it('round-trips teams through an export file, dropping local ids', () => {
     const file = buildExportFile(teams());
     expect(file.format).toBe(TEAM_EXPORT_FORMAT);
@@ -86,6 +94,14 @@ describe('team transfer', () => {
     expect(t.pokemon[2].nature).toBeUndefined();
   });
 
+  it('drops teams without Pokemon and rejects a file of only empty teams', () => {
+    const file = buildExportFile([{ id: 'x', name: 'Leer', pokemon: [] }, ...teams()]);
+    expect(parseImportFile(JSON.stringify(file)).teams.map((t) => t.name)).toEqual(['Regen', 'Sonne']);
+    const onlyEmpty = parseImportFile(JSON.stringify(buildExportFile([{ id: 'x', name: 'Leer', pokemon: [] }])));
+    expect(onlyEmpty.teams).toEqual([]);
+    expect(onlyEmpty.error).toBe('Die Datei enthält keine gültigen Teams.');
+  });
+
   it('sanitizes oversized teams and movesets and drops garbage entries', () => {
     const big = {
       name: 'Zu groß',
@@ -120,7 +136,7 @@ describe('TeamService.importTeams', () => {
     svc.createTeam('Regen');
     const count = svc.importTeams([
       { team: { name: 'Regen', pokemon: [mon(186, 'politoed')] }, mode: 'new' },
-      { team: { name: 'Regen', pokemon: [] }, mode: 'new' }
+      { team: { name: 'Regen', pokemon: [mon(3, 'venusaur')] }, mode: 'new' }
     ]);
     expect(count).toBe(2);
     expect(svc.teams().map((t) => t.name)).toEqual(['Regen', 'Regen (Import)', 'Regen (Import 2)']);
@@ -139,7 +155,7 @@ describe('TeamService.importTeams', () => {
   });
 
   it('makes the first imported team active when none was, and persists', () => {
-    svc.importTeams([{ team: { name: 'Neu', pokemon: [] }, mode: 'new' }]);
+    svc.importTeams([{ team: { name: 'Neu', pokemon: [mon(3, 'venusaur')] }, mode: 'new' }]);
     expect(svc.activeTeam()?.name).toBe('Neu');
     expect(localStorage.getItem('pbs.teams')).toContain('Neu');
   });

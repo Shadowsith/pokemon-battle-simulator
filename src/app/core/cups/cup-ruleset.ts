@@ -122,6 +122,18 @@ export abstract class CupRuleset {
     return this.entrySpec() !== null;
   }
 
+  /**
+   * How the player's entry is rolled while a random team (Zufallsteam) is
+   * active: the cup's own entry roll if it has one, else a regular stage's
+   * NPC roll. Every NPC spec stays within the player's rules (e.g. a Region
+   * Cup's regional finals are in the region; the legendary cap is shared).
+   */
+  randomEntrySpec(cfg: CupConfig): NpcTeamOptions {
+    return (
+      this.entrySpec() ?? this.opponentSpec({ index: 0, count: cfg.stageCount, champion: false }, cfg)
+    );
+  }
+
   /** The NPC roll for one stage. Team size comes from the config. */
   abstract opponentSpec(stage: CupStageInfo, cfg: CupConfig): NpcTeamOptions;
 
