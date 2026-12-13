@@ -354,6 +354,30 @@ describe('S13 item disruption: Knock Off, Trick, Switcheroo (Gen 8 scenarios)', 
     expect(behindSub.state.opponentTeam()[0].item).toBe('leftovers');
   });
 
+  it('Trick fails when the item would land on its own species line (the sim\'s receiver-side TakeItem check, probed live)', async () => {
+    const scenario = buildWithForfeit(
+      [useMove('trick')],
+      (script) =>
+        new ScenarioBuilder()
+          .singles()
+          .rng(...ties(), 0.5) // Trick connects: one accuracy draw
+          .player({ mons: [{ dexId: 143, moves: ['trick', 'splash'], item: 'charizarditex' }], script })
+          .opponent({
+            mons: [{ dexId: 6, moves: ['splash'], item: 'leftovers' }],
+            script: [useMove('splash'), useMove('splash')],
+          })
+          .calc(calc),
+    );
+    await expectAsync(scenario.run()).toBeResolvedTo('loss');
+    scenario.assertRngExhausted();
+    // Snorlax Tricked its Charizardite X at Charizard: the receiver check fails the
+    // move (probed live against @pkmn/sim), so both items stay put
+    expect(scenario.logKeys).toContain('battle.log.failed');
+    expect(scenario.logKeys).not.toContain('battle.log.item.trickSwap');
+    expect(scenario.state.playerTeam()[0].item).toBe('charizarditex');
+    expect(scenario.state.opponentTeam()[0].item).toBe('leftovers');
+  });
+
   it('doubles: Trick swaps the items with the aimed-at foe', async () => {
     const scenario = buildWithForfeit(
       [trickAt(O0)],

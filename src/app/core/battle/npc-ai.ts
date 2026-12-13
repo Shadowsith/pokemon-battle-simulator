@@ -13,7 +13,7 @@ import {
   slotKey
 } from './battle-format';
 import { itemScoreMult, isChoiceItem } from './item-effects';
-import { isItemSwapMove, isKnockOffMove, isRemovableItem, knockOffPowerMult } from './item-disruption';
+import { isItemSwapMove, isKnockOffMove, itemSwap, knockOffPowerMult } from './item-disruption';
 import { canAffordSubstitute } from './substitute';
 import { isFutureMove } from './future-sight';
 import { canBellyDrum } from './belly-drum';
@@ -147,7 +147,7 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
     // rule). Otherwise barely above nothing, so it stays situational.
     if (isItemSwapMove(move)) {
       const worthIt = (f: { slot: Slot; mon: BattlePokemon }) =>
-        isChoiceItem(user) && !!f.mon.item && !isChoiceItem(f.mon) && isRemovableItem(f.mon, user);
+        isChoiceItem(user) && !!f.mon.item && !isChoiceItem(f.mon) && itemSwap(user, f.mon) !== null;
       const pick = foes.find(worthIt);
       return { move, target: pick?.slot ?? null, score: pick ? 20 : 2 };
     }

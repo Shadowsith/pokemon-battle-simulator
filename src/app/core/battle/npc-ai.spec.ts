@@ -142,5 +142,10 @@ describe('NPC AI', () => {
     expect(chooseNpcMove(ctx({ o0: banded, p0: stoned }, 'singles', O0, trick)).move.showdownId).toBe('growl');
     // without a Choice item the user has no reason to Trick
     expect(chooseNpcMove(ctx({ o0: mon(65, ['psychic']), p0: foe }, 'singles', O0, trick)).move.showdownId).toBe('growl');
+    // the swap would fail (review finding 1/3): the foe's Charizardite X cannot land
+    // on the user's own species, so the AI must not pick the Trick (probed live)
+    const selfStone = { ...mon(6, ['fire', 'flying']), item: 'choiceband' }; // Charizard
+    const stoneFoe = { ...mon(143, ['normal']), item: 'charizarditex' }; // Snorlax holding Charizardite X
+    expect(chooseNpcMove(ctx({ o0: selfStone, p0: stoneFoe }, 'singles', O0, trick)).move.showdownId).toBe('growl');
   });
 });

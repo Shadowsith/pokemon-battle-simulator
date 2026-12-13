@@ -94,10 +94,30 @@ export function isRemovableItem(
   byMove: string | null = null,
 ): boolean {
   if (!mon.item) return false;
-  const rule = ITEM_DEX.items.get(mon.item) as unknown as ItemTakeRule;
+  return takeItemAllowed(mon.item, mon, taker, byMove);
+}
+
+/**
+ * Whether `item` passes the sim's `TakeItem` event for a given event target and
+ * source - the same rule `isRemovableItem` runs, but with the event target
+ * and source chosen freely (the sim's Trick / Switcheroo receiver-side check
+ * evaluates the item against the Pokémon that would receive it).
+ */
+function takeItemAllowed(
+  item: string,
+  eventTarget: BattlePokemon,
+  source: BattlePokemon,
+  byMove: string | null = null,
+): boolean {
+  const rule = ITEM_DEX.items.get(item) as unknown as ItemTakeRule;
   if (rule.onTakeItem === false) return false;
   if (typeof rule.onTakeItem !== 'function') return true;
-  const verdict = rule.onTakeItem.call(handlerThis(byMove), rule, speciesViewOf(mon.dexId), speciesViewOf(taker.dexId));
+  const verdict = rule.onTakeItem.call(
+    handlerThis(byMove),
+    rule,
+    speciesViewOf(eventTarget.dexId),
+    speciesViewOf(source.dexId),
+  );
   // The sim's singleEvent treats an undefined return as the relay var (true):
   // Mail's rule returns nothing once the taking move is Knock Off.
   return verdict === undefined ? true : !!verdict;
@@ -123,15 +143,25 @@ export interface ItemSwap {
 
 /**
  * Trick / Switcheroo: the user's and the target's items trade places, like
- * the sim's `onHit`. Fails (null) when both hold nothing, or when either item
- * cannot leave its holder (its own Mega Stone, a Z-crystal, …). One side
- * holding nothing is fine - the other's item simply moves over.
+ * the sim's `onHit`. Fails (null) when both hold nothing, or when any of the
+ * sim's four `TakeItem` events rejects:
+ *
+ * 1. the target's item leaving the target (eventTarget = target, source = user);
+ * 2. the user's item leaving the user (eventTarget = source = user);
+ * 3. the user's item being received by the target (eventTarget = target, source = user);
+ * 4. the target's item being received by the user (eventTarget = user, source = target).
+ *
+ * Checks 3 and 4 are the receiver-side rule: a Mega Stone, Blue / Red Orb, …
+ * cannot be swapped onto the species line it belongs to. One side holding
+ * nothing is fine - the other's item simply moves over.
  */
 export function itemSwap(user: BattlePokemon, target: BattlePokemon): ItemSwap | null {
   const userItem = user.item ?? null;
   const targetItem = target.item ?? null;
   if (!userItem && !targetItem) return null;
-  if (userItem && !isRemovableItem(user, target)) return null;
-  if (targetItem && !isRemovableItem(target, user)) return null;
+  if (targetItem && !takeItemAllowed(targetItem, target, user)) return null;
+  if (userItem && !takeItemAllowed(userItem, user, user)) return null;
+  if (userItem && !takeItemAllowed(userItem, target, user)) return null;
+  if (targetItem && !takeItemAllowed(targetItem, user, target)) return null;
   return { userItem: targetItem, targetItem: userItem };
 }
