@@ -1,3 +1,4 @@
+import { MOVE_LIBRARY } from '../models/move.model';
 import {
   INTRO_BARS,
   INTRO_BPM,
@@ -55,7 +56,7 @@ describe('intro timeline', () => {
     expect(at).toEqual({
       cryA: 3000,
       cryB: 3750,
-      move: 8250,
+      move: 7500,
       shake: 8250,
       flash: 9000,
       logo: 10_500,
@@ -96,6 +97,31 @@ describe('intro timeline', () => {
         const res = await fetch(url, { method: 'HEAD' });
         expect(res.ok).withContext(url).toBeTrue();
       }
+    }
+  });
+
+  it('lets every Pokémon attack with a strong move of its primary type that it can learn', async () => {
+    const [speciesRes, movesRes, learnsetsRes] = await Promise.all([
+      fetch('assets/data/species-gen6.json'),
+      fetch('assets/data/moves-gen6.json'),
+      fetch('assets/data/learnsets-gen6.json'),
+    ]);
+    const species = (await speciesRes.json()) as { num: number; id: string; types: string[] }[];
+    const moves = (await movesRes.json()) as Record<string, { type: string; bp: number }>;
+    const learnsets = (await learnsetsRes.json()) as Record<string, string[]>;
+    const byNumber = new Map(species.map((s) => [s.num, s]));
+
+    for (const pokemon of INTRO_PAIRS.flatMap((p) => [p.a, p.b])) {
+      const where = `${pokemon.name} (${pokemon.id}) attacks with ${pokemon.attack}`;
+      const entry = byNumber.get(pokemon.id);
+      expect(entry).withContext(where).toBeDefined();
+      expect(entry!.types[0]).withContext(where).toBe(pokemon.types[0]);
+
+      const move = MOVE_LIBRARY.find((m) => m.showdownId === pokemon.attack);
+      expect(move).withContext(where).toBeDefined();
+      expect(move!.type).withContext(where).toBe(pokemon.types[0]);
+      expect(learnsets[entry!.id] ?? []).withContext(where).toContain(pokemon.attack);
+      expect(moves[pokemon.attack]?.bp ?? 0).withContext(where).toBeGreaterThanOrEqual(80);
     }
   });
 });

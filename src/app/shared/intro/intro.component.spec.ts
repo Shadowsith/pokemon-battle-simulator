@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, tick } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { PadHandler } from '../../core/input/ui-action';
+import { typeColor } from '../../core/models/pokemon.model';
 import { AudioService } from '../../core/services/audio.service';
 import { FocusNavService } from '../../core/services/focus-nav.service';
 import { SettingsService } from '../../core/services/settings.service';
@@ -66,6 +67,9 @@ describe('IntroComponent', () => {
     const intro = create();
     expect(audio.playIntroTheme).toHaveBeenCalledWith(0);
     expect(root().classList).toContain('beat-iris');
+    // the attack is tinted with the opponent's primary type
+    const layer = fixture.nativeElement.querySelector('.attack') as HTMLElement;
+    expect(layer.style.getPropertyValue('--attack-color')).toBe(typeColor(intro.pair.b.types[0]));
 
     tick(1600);
     expect(intro.beat()).toBe('wide');
@@ -76,12 +80,15 @@ describe('IntroComponent', () => {
     expect(audio.playCry).toHaveBeenCalledTimes(2);
     expect(audio.playCry.calls.mostRecent().args).toEqual([intro.pair.b.id]);
 
-    tick(4500); // 8.4 s
+    tick(4500); // 8.4 s: the opponent has attacked with its move
     expect(intro.beat()).toBe('lunge');
-    expect(audio.playMove).toHaveBeenCalledTimes(1);
+    expect(audio.playMove).toHaveBeenCalledOnceWith(intro.pair.b.attack);
     expect(intro.shaking()).toBeTrue();
 
-    tick(2200); // 10.6 s
+    tick(700); // 9.1 s
+    expect(intro.beat()).toBe('flash');
+
+    tick(1500); // 10.6 s
     expect(root().classList).toContain('beat-logo');
     expect(fixture.nativeElement.querySelector('.logo')).not.toBeNull();
     expect(done).toBe(0);

@@ -37,11 +37,11 @@ export const INTRO_TIMELINE: readonly { beat: IntroBeat; bar: number }[] = [
 /** One-shot events of the intro. */
 export type IntroCueId = 'cryA' | 'cryB' | 'move' | 'shake' | 'flash' | 'logo' | 'end';
 
-/** Every cue with its time in ms, in order. */
+/** Every cue with its time in ms, in order. `move` is the opponent's attack. */
 export const INTRO_CUES: readonly { id: IntroCueId; at: number }[] = [
   { id: 'cryA', at: barMs(2) },
   { id: 'cryB', at: barMs(2, 2) },
-  { id: 'move', at: barMs(5, 2) },
+  { id: 'move', at: barMs(5) },
   { id: 'shake', at: barMs(5, 2) },
   { id: 'flash', at: barMs(6) },
   { id: 'logo', at: barMs(7) },
@@ -63,11 +63,17 @@ export function beatAt(ms: number): IntroBeat {
   return current;
 }
 
-/** A Pokémon of an intro pair: dex number, German name and types (@pkmn/sim type names). */
+/** A Pokémon of an intro pair: dex number, German name, types (@pkmn/sim type names) and the move it attacks with. */
 export interface IntroMon {
   readonly id: number;
   readonly name: string;
   readonly types: readonly string[];
+  /**
+   * Showdown id of the move this Pokémon attacks with in the intro: a strong
+   * (base power >= 80) damaging move of its primary type (`types[0]`) that it
+   * can learn. `intro-timeline.spec.ts` checks every entry against the dex.
+   */
+  readonly attack: string;
 }
 
 /** Two rivals facing off; `a` is the one seen from behind (over the shoulder). */
@@ -76,24 +82,62 @@ export interface IntroPair {
   readonly b: IntroMon;
 }
 
-const mon = (id: number, name: string, ...types: string[]): IntroMon => ({ id, name, types });
+const mon = (id: number, name: string, attack: string, ...types: string[]): IntroMon => ({
+  id,
+  name,
+  types,
+  attack,
+});
 
 /** Rival pairs (Gen 1-6). Each id has a front and a back Showdown sprite. */
 export const INTRO_PAIRS: readonly IntroPair[] = [
-  { a: mon(335, 'Sengo', 'Normal'), b: mon(336, 'Vipitis', 'Poison') },
-  { a: mon(6, 'Glurak', 'Fire', 'Flying'), b: mon(9, 'Turtok', 'Water') },
-  { a: mon(382, 'Kyogre', 'Water'), b: mon(383, 'Groudon', 'Ground') },
-  { a: mon(483, 'Dialga', 'Steel', 'Dragon'), b: mon(484, 'Palkia', 'Water', 'Dragon') },
-  { a: mon(643, 'Reshiram', 'Dragon', 'Fire'), b: mon(644, 'Zekrom', 'Dragon', 'Electric') },
-  { a: mon(716, 'Xerneas', 'Fairy'), b: mon(717, 'Yveltal', 'Dark', 'Flying') },
-  { a: mon(631, 'Furnifraß', 'Fire'), b: mon(632, 'Fermicula', 'Bug', 'Steel') },
-  { a: mon(448, 'Lucario', 'Fighting', 'Steel'), b: mon(571, 'Zoroark', 'Dark') },
-  { a: mon(106, 'Kicklee', 'Fighting'), b: mon(107, 'Nockchan', 'Fighting') },
-  { a: mon(150, 'Mewtu', 'Psychic'), b: mon(151, 'Mew', 'Psychic') },
-  { a: mon(249, 'Lugia', 'Psychic', 'Flying'), b: mon(250, 'Ho-Oh', 'Fire', 'Flying') },
-  { a: mon(212, 'Scherox', 'Bug', 'Steel'), b: mon(214, 'Skaraborn', 'Bug', 'Fighting') },
-  { a: mon(248, 'Despotar', 'Rock', 'Dark'), b: mon(373, 'Brutalanda', 'Dragon', 'Flying') },
-  { a: mon(254, 'Gewaldro', 'Grass'), b: mon(257, 'Lohgock', 'Fire', 'Fighting') },
+  { a: mon(335, 'Sengo', 'hyperbeam', 'Normal'), b: mon(336, 'Vipitis', 'gunkshot', 'Poison') },
+  { a: mon(6, 'Glurak', 'fireblast', 'Fire', 'Flying'), b: mon(9, 'Turtok', 'hydropump', 'Water') },
+  {
+    a: mon(382, 'Kyogre', 'originpulse', 'Water'),
+    b: mon(383, 'Groudon', 'precipiceblades', 'Ground'),
+  },
+  {
+    a: mon(483, 'Dialga', 'flashcannon', 'Steel', 'Dragon'),
+    b: mon(484, 'Palkia', 'hydropump', 'Water', 'Dragon'),
+  },
+  {
+    a: mon(643, 'Reshiram', 'dracometeor', 'Dragon', 'Fire'),
+    b: mon(644, 'Zekrom', 'dragonpulse', 'Dragon', 'Electric'),
+  },
+  {
+    a: mon(716, 'Xerneas', 'moonblast', 'Fairy'),
+    b: mon(717, 'Yveltal', 'darkpulse', 'Dark', 'Flying'),
+  },
+  {
+    a: mon(631, 'Furnifraß', 'inferno', 'Fire'),
+    b: mon(632, 'Fermicula', 'xscissor', 'Bug', 'Steel'),
+  },
+  {
+    a: mon(448, 'Lucario', 'focusblast', 'Fighting', 'Steel'),
+    b: mon(571, 'Zoroark', 'nightdaze', 'Dark'),
+  },
+  {
+    a: mon(106, 'Kicklee', 'highjumpkick', 'Fighting'),
+    b: mon(107, 'Nockchan', 'focusblast', 'Fighting'),
+  },
+  { a: mon(150, 'Mewtu', 'psystrike', 'Psychic'), b: mon(151, 'Mew', 'psychic', 'Psychic') },
+  {
+    a: mon(249, 'Lugia', 'psychoboost', 'Psychic', 'Flying'),
+    b: mon(250, 'Ho-Oh', 'sacredfire', 'Fire', 'Flying'),
+  },
+  {
+    a: mon(212, 'Scherox', 'bugbuzz', 'Bug', 'Steel'),
+    b: mon(214, 'Skaraborn', 'megahorn', 'Bug', 'Fighting'),
+  },
+  {
+    a: mon(248, 'Despotar', 'stoneedge', 'Rock', 'Dark'),
+    b: mon(373, 'Brutalanda', 'dracometeor', 'Dragon', 'Flying'),
+  },
+  {
+    a: mon(254, 'Gewaldro', 'leafstorm', 'Grass'),
+    b: mon(257, 'Lohgock', 'overheat', 'Fire', 'Fighting'),
+  },
 ];
 
 /** A random pair, randomly swapped, so either rival can be the one seen from behind. */

@@ -27,14 +27,12 @@ import { SettingsService } from '../../core/services/settings.service';
 /** Length of the closing fade (and of the music fade-out). */
 export const INTRO_FADE_MS = 300;
 
-/** The move sound of the lunge. */
-const LUNGE_MOVE = 'tackle';
-
 /**
  * The opening intro overlay (see .omc/plans/opening-intro.md): two rival
- * Pokémon face off in a forest, then the Clash logo slams in. The picture
- * follows the intro theme's clock (`currentTime` while it plays, the wall
- * clock when autoplay is blocked). Any tap, key or pad press skips to the end.
+ * Pokémon face off in a forest; the opponent attacks with a strong move of its
+ * primary type, then the Clash logo slams in. The picture follows the intro
+ * theme's clock (`currentTime` while it plays, the wall clock when autoplay is
+ * blocked). Any tap, key or pad press skips to the end.
  */
 @Component({
   selector: 'app-intro',
@@ -54,6 +52,8 @@ export class IntroComponent implements OnInit {
 
   readonly pair = pickIntroPair();
   readonly backgroundUrl = backgroundUrl(background('forest', timeOfDay(new Date())));
+  /** Colour of the opponent's attack: the type of the move it was given. */
+  readonly attackColor = typeColor(this.pair.b.types[0]);
   readonly reduced =
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -171,7 +171,7 @@ export class IntroComponent implements OnInit {
         this.audio.playCry(this.pair.b.id);
         break;
       case 'move':
-        this.audio.playMove(LUNGE_MOVE);
+        this.audio.playMove(this.pair.b.attack);
         break;
       case 'shake':
         if (!this.reduced) this.shaking.set(true);
@@ -180,7 +180,7 @@ export class IntroComponent implements OnInit {
         this.finish();
         break;
       default:
-        // flash and logo are drawn by the beat classes
+        // the flash and the logo are drawn by the beat classes
         break;
     }
   }

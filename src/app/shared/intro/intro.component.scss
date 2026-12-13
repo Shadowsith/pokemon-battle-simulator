@@ -29,7 +29,9 @@
   inset: 0;
   background-size: cover;
   background-position: center bottom;
-  transition: filter 300ms ease-out;
+  transition:
+    filter 300ms ease-out,
+    transform 500ms ease-out;
 }
 
 .shot {
@@ -151,9 +153,11 @@
   }
 }
 
+// Kept clear of the bottom edge: a full-screen 16:9 viewport (and the frozen
+// frame's zoom) would cut the feet.
 .own {
   left: 4%;
-  bottom: -4%;
+  bottom: 6%;
   width: min(44vmin, 46vw);
 }
 
@@ -195,13 +199,10 @@
   right: 0;
 }
 
-// Bar 5 (1.5 s into the shot): the grass rustles and the foe crouches.
+// Bar 5 (1.5 s into the shot): the grass rustles.
 .beat-shoulder {
   .tuft {
     animation: rustle 250ms ease-in-out 1500ms 6 alternate both;
-  }
-  .foe {
-    animation: crouch 400ms ease-out 1500ms both;
   }
 }
 
@@ -216,50 +217,157 @@
   }
 }
 
-@keyframes crouch {
-  from {
-    transform: scale(1, 1);
-  }
-  to {
-    transform: scale(1.12, 0.82);
-  }
-}
-
-// Bar 6: the foe leaps at the camera and freezes mid-leap (bar 7 flash).
+// Bar 6: the foe attacks with a strong move of its primary type. The effects
+// are tinted with that type's colour (`--attack-color`); the move itself only
+// shows through its sound, so the forest stays on screen.
 .beat-lunge {
   .tuft {
     opacity: 1;
   }
   .foe {
-    animation: lunge 1500ms cubic-bezier(0.3, 0.1, 0.4, 1) both;
+    animation: attack-windup 700ms ease-in both;
+  }
+  .charge {
+    animation: charge 700ms ease-in both;
+  }
+  .blast {
+    animation: blast 450ms ease-out 620ms both;
+  }
+  .impact {
+    animation: impact 480ms ease-out 760ms both;
   }
   .dust {
     animation: dust 600ms ease-out both;
   }
 }
 
+.attack {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/** The energy gathering in front of the foe while it rears back. */
+.charge {
+  position: absolute;
+  right: 16%;
+  bottom: 42%;
+  width: 24vmin;
+  height: 24vmin;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    #fff 0 12%,
+    color-mix(in srgb, var(--attack-color) 65%, #fff) 30%,
+    color-mix(in srgb, var(--attack-color) 30%, transparent) 58%,
+    transparent 74%
+  );
+  filter: drop-shadow(0 0 2.5vmin var(--attack-color));
+  opacity: 0;
+}
+
+/** The bolt from the foe toward the Pokémon in front of the camera. */
+.blast {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 72% 50%,
+    #fff 0 4%,
+    color-mix(in srgb, var(--attack-color) 30%, #fff) 10%,
+    var(--attack-color) 20%,
+    color-mix(in srgb, var(--attack-color) 45%, transparent) 38%,
+    transparent 62%
+  );
+  clip-path: polygon(72% 50%, 14% 88%, 34% 60%);
+  transform-origin: 72% 50%;
+  filter: saturate(1.5) brightness(1.35) blur(0.6px) drop-shadow(0 0 2vmin var(--attack-color));
+  opacity: 0;
+}
+
+/** The burst where the attack lands. */
+.impact {
+  position: absolute;
+  left: 0;
+  bottom: 8%;
+  width: 42vmin;
+  height: 42vmin;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    #fff 0 8%,
+    color-mix(in srgb, var(--attack-color) 60%, #fff) 28%,
+    color-mix(in srgb, var(--attack-color) 35%, transparent) 56%,
+    transparent 76%
+  );
+  transform-origin: 50% 50%;
+  filter: blur(1px);
+  opacity: 0;
+}
+
+@keyframes attack-windup {
+  from {
+    transform: scale(1, 1);
+  }
+  70% {
+    transform: scale(0.96, 1.06);
+  }
+  to {
+    transform: scale(1.02, 0.98);
+  }
+}
+
+@keyframes charge {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  70% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes blast {
+  0% {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes impact {
+  0% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+// Bars 7-8: the flash and the logo freeze the shot.
 .beat-flash,
 .beat-logo {
   .tuft {
     opacity: 1;
   }
-  .foe {
-    transform: translate(-30vw, -6vh) scale(2.1);
-  }
-}
-
-@keyframes lunge {
-  0% {
-    transform: scale(1.12, 0.82);
-  }
-  15% {
-    transform: translate(-4vw, -14vh) scale(1.2);
-  }
-  60% {
-    transform: translate(-18vw, -12vh) scale(1.6);
-  }
-  100% {
-    transform: translate(-30vw, -6vh) scale(2.1);
+  .scene {
+    transform: scale(1.06);
   }
 }
 
@@ -440,8 +548,8 @@
 
 .controls {
   position: absolute;
+  top: max(12px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
   left: max(12px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
@@ -453,10 +561,15 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
+// The controls sit on the sky in the day background, so both get a dark pill.
 .dont-show {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
   cursor: pointer;
 }
 
@@ -464,7 +577,7 @@
   padding: 8px 16px;
   border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.55);
   color: #fff;
   font: inherit;
   cursor: pointer;
