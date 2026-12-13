@@ -37,6 +37,8 @@ export function sessionToTxt(info: SessionInfo): Record<string, string> {
     fmt: info.format,
     seats: String(info.maxSeats),
     at: String(info.advertisedAt),
+    ...(info.spectatable !== undefined ? { sp: info.spectatable ? '1' : '0' } : {}),
+    ...(info.spectators !== undefined ? { sc: String(info.spectators) } : {}),
     ...(info.game ? { game: info.game } : {})
   };
 }
@@ -55,6 +57,9 @@ export function sessionFromTxt(txt: Record<string, string>): SessionInfo | null 
     format,
     maxSeats,
     advertisedAt: Number(txt['at']) || 0,
+    // Older hosts do not advertise spectators: the fields stay absent (false / 0).
+    ...(txt['sp'] !== undefined ? { spectatable: txt['sp'] === '1' } : {}),
+    ...(txt['sc'] !== undefined ? { spectators: Number(txt['sc']) || 0 } : {}),
     ...(txt['game'] ? { game: txt['game'] } : {})
   };
 }

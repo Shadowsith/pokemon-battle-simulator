@@ -48,6 +48,11 @@ export class RemoteController implements SideController {
     return answer.kind === 'pick' ? answer.partyIdx : -1;
   }
 
+  async choosePivotTaker(slot: Slot, options: number[]): Promise<number> {
+    const answer = await this.ask({ kind: 'pivot', slot: refOf(slot), options });
+    return answer.kind === 'pick' ? answer.partyIdx : -1;
+  }
+
   /** True while the engine waits for the guest's answer ("Warte auf …"). */
   get waiting(): boolean {
     return this.pending !== null;
@@ -167,6 +172,8 @@ export async function answerRequest(
   const partyIdx =
     request.kind === 'replacement'
       ? await controller.chooseReplacement(slot, request.options)
-      : await controller.chooseBatonTaker(slot, request.options);
+      : request.kind === 'pivot'
+        ? await controller.choosePivotTaker(slot, request.options)
+        : await controller.chooseBatonTaker(slot, request.options);
   return { kind: 'pick', partyIdx };
 }

@@ -1,4 +1,4 @@
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX } from './move-dex';
 import { TestBed } from '@angular/core/testing';
 import { MOVE_LIBRARY, Move } from '../models/move.model';
 import { ITEMS, heldItem } from '../models/item.model';
@@ -107,7 +107,7 @@ describe('NPC item picks', () => {
         const e = heldItem(id)!.effect;
         if (e.kind === 'typeBoost' || e.kind === 'gem') {
           const has = moves.some((m) => {
-            const md = Dex.forGen(6).moves.get(m.showdownId);
+            const md = MOVE_DEX.moves.get(m.showdownId);
             return md.type === e.type && md.category !== 'Status' && md.basePower > 0;
           });
           expect(has).withContext(`${id} without a ${e.type} attack`).toBe(true);

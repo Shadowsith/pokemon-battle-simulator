@@ -1,7 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { NO_INTRO_INIT } from './helpers';
 
 /** Minigames (docs/minigames-concept.md): reachable from the main menu without a team, a round reaches the podium. */
 test.describe('minigames', () => {
+  test.beforeEach(async ({ context }) => {
+    await context.addInitScript(NO_INTRO_INIT);
+  });
+
   test('Dynamo: start page → Minigames → full round → podium', async ({ page }) => {
     test.setTimeout(150_000);
     await page.goto('/');

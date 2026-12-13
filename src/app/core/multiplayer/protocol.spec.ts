@@ -25,6 +25,17 @@ describe('protocol codec', () => {
   it('round-trips every client message', () => {
     const msgs: Message[] = [
       { v: PROTOCOL_VERSION, t: 'hello', protocol: 1, appVersion: '1.0.0', name: 'Ash', avatarId: 'red' },
+      { v: PROTOCOL_VERSION, t: 'hello', protocol: 1, appVersion: '1.0.0', name: 'Ash', avatarId: 'red', role: 'player' },
+      {
+        v: PROTOCOL_VERSION,
+        t: 'hello',
+        protocol: 1,
+        appVersion: '1.0.0',
+        name: 'Zuschauer',
+        avatarId: 'blue',
+        clientId: 'cl-1',
+        role: 'spectator'
+      },
       { v: PROTOCOL_VERSION, t: 'setTeam', team: [{ speciesId: 'charizard', speciesNum: 6 }] },
       { v: PROTOCOL_VERSION, t: 'ready', on: true },
       {
@@ -43,7 +54,9 @@ describe('protocol codec', () => {
       { v: PROTOCOL_VERSION, t: 'tournamentFight', round: 2, index: 0 },
       { v: PROTOCOL_VERSION, t: 'tournamentReport', round: 0, index: 3, won: false },
       { v: PROTOCOL_VERSION, t: 'mgPick', species: 25 },
-      { v: PROTOCOL_VERSION, t: 'mgInput', inputs: [{ button: 'main', kind: 'down' }, { button: 'main', kind: 'up' }] }
+      { v: PROTOCOL_VERSION, t: 'mgInput', inputs: [{ button: 'main', kind: 'down' }, { button: 'main', kind: 'up' }] },
+      { v: PROTOCOL_VERSION, t: 'resync' },
+      { v: PROTOCOL_VERSION, t: 'resync', battle: 'main' }
     ];
     for (const m of msgs) expect(roundTrip(m)).toEqual(m);
   });
@@ -51,12 +64,14 @@ describe('protocol codec', () => {
   it('round-trips every host message', () => {
     const msgs: Message[] = [
       { v: PROTOCOL_VERSION, t: 'welcome', sessionId: 's1', seat: 1 },
+      { v: PROTOCOL_VERSION, t: 'welcome', sessionId: 's1', seat: -1, spectator: true },
       { v: PROTOCOL_VERSION, t: 'reject', reason: 'Session ist voll.' },
       {
         v: PROTOCOL_VERSION,
         t: 'lobby',
         mode: 'pvp-1v1',
         format: 'singles',
+        spectators: [{ name: 'Zuschauer', avatarId: 'blue', connected: true }],
         seats: [
           {
             seat: 0,
@@ -99,6 +114,11 @@ describe('protocol codec', () => {
         t: 'request',
         request: { requestId: 'r2', afterSeq: 9, kind: 'replacement', slot: 'o1', options: [2] }
       },
+      {
+        v: PROTOCOL_VERSION,
+        t: 'request',
+        request: { requestId: 'r3', afterSeq: 11, kind: 'pivot', slot: 'p0', options: [1] }
+      },
       { v: PROTOCOL_VERSION, t: 'snapshot', seq: 30, view: { hp: [] } },
       { v: PROTOCOL_VERSION, t: 'snapshot', battle: '2:1', seq: 30, view: { hp: [] } },
       { v: PROTOCOL_VERSION, t: 'ping', seq: 3 },
@@ -134,6 +154,7 @@ describe('protocol codec', () => {
     expect(decodeMessage(new TextEncoder().encode('{"v":1,"t":"explode"}'))).toBeNull();
     expect(decodeMessage(new TextEncoder().encode('{"v":1,"t":"ping","seq":1}'))).toBeNull(); // protocol v1 apps
     expect(decodeMessage(new TextEncoder().encode('{"v":2,"t":"ping","seq":1}'))).toBeNull(); // protocol v2 apps
+    expect(decodeMessage(new TextEncoder().encode('{"v":5,"t":"ping","seq":1}'))).toBeNull(); // protocol v5 apps (pre-spectator)
     expect(decodeMessage(new TextEncoder().encode('[]'))).toBeNull();
   });
 
@@ -159,6 +180,27 @@ describe('protocol codec', () => {
     expect(bad('mgStart', { config: { game: 'dynamo', seed: 's', difficulty: 'impossible', seats: [] } })).toBeNull();
     expect(bad('mgFrame', { step: 1, events: [] })).toBeNull(); // no view
     expect(bad('mgEnd', {})).toBeNull();
+    expect(bad('hello', { protocol: 1, appVersion: '1', name: 'A', avatarId: 'red', role: 'x' })).toBeNull();
+    expect(bad('welcome', { sessionId: 's', seat: -1, spectator: 'yes' })).toBeNull();
+    expect(bad('resync', { battle: 7 })).toBeNull();
+  });
+
+  it('rejects a lobby with malformed spectators', () => {
+    const bad = (spectators: unknown) =>
+      decodeMessage(
+        new TextEncoder().encode(
+          JSON.stringify({ v: PROTOCOL_VERSION, t: 'lobby', mode: 'pvp-1v1', format: 'singles', seats: [], spectators })
+        )
+      );
+    expect(bad([{ name: 'Z', avatarId: 'blue', connected: true }])).not.toBeNull();
+    expect(bad([1])).toBeNull();
+    expect(bad([{ name: 'Z', avatarId: 'blue' }])).toBeNull(); // no connected flag
+    expect(bad([{ name: 'Z', avatarId: 'blue', connected: 'true' }])).toBeNull();
+    expect(bad('Zuschauer')).toBeNull();
+    // An absent list is fine (a session without spectators).
+    expect(
+      decodeMessage(new TextEncoder().encode(JSON.stringify({ v: PROTOCOL_VERSION, t: 'lobby', mode: 'pvp-1v1', format: 'singles', seats: [] })))
+    ).not.toBeNull();
   });
 
   it('round-trips a coop start config with an NPC whose mons carry a nature', () => {

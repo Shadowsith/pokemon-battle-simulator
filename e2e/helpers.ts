@@ -20,12 +20,16 @@ const E2E_TEAM = [
   }
 ];
 
-/** addInitScript payload: every page in the context starts with an active, battle-ready team. */
+/** addInitScript payload: the start intro overlay stays off (e2e/intro.spec.ts covers it). */
+export const NO_INTRO_INIT = `localStorage.setItem('pbs.settings.showIntro', 'false');`;
+
+/** addInitScript payload: every page in the context starts with an active, battle-ready team (and no start intro). */
 export const SEED_TEAM_INIT = `
   localStorage.setItem('pbs.teams', JSON.stringify([{ id: 'e2e', name: 'E2E', pokemon: ${JSON.stringify(
     E2E_TEAM
   )} }]));
   localStorage.setItem('pbs.activeTeamId', 'e2e');
+  ${NO_INTRO_INIT}
 `;
 
 /** Team-select → random battle → on the battle page (VS intro still up). */

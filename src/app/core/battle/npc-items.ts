@@ -1,6 +1,7 @@
 import { Dex, StatsTable } from '@pkmn/sim';
 import type { Move } from '../models/move.model';
 import { HeldItem, ITEMS, heldItem } from '../models/item.model';
+import { MOVE_DEX } from './move-dex';
 
 /**
  * Picks a fitting held item for a randomly rolled NPC Pokémon from a simple
@@ -21,7 +22,7 @@ function itemFor(kind: 'typeBoost' | 'gem' | 'resistBerry', type: string): HeldI
 function mainAttackType(types: string[], moves: Move[]): string | null {
   const count = new Map<string, number>();
   for (const m of moves) {
-    const md = DEX.moves.get(m.showdownId);
+    const md = MOVE_DEX.moves.get(m.showdownId);
     if (!md?.exists || md.category === 'Status' || !md.basePower) continue;
     count.set(md.type, (count.get(md.type) ?? 0) + (types.includes(md.type) ? 2 : 1));
   }
@@ -82,7 +83,7 @@ function setFacts(mon: NpcItemInput): SetFacts {
   let selfDrop = false;
   let allAttacks = mon.moves.length > 0;
   for (const m of mon.moves) {
-    const md = DEX.moves.get(m.showdownId);
+    const md = MOVE_DEX.moves.get(m.showdownId);
     if (!md?.exists) continue;
     const drops = (b: Partial<Record<string, number>> | undefined) => Object.values(b ?? {}).some((v) => (v ?? 0) < 0);
     if (drops(md.self?.boosts) || (md.target === 'self' && drops(md.boosts))) selfDrop = true;

@@ -71,7 +71,8 @@ class Section:
 
 
 class Song:
-    def __init__(self, song_id, title, bpm, key, seed, tracks, mix):
+    def __init__(self, song_id, title, bpm, key, seed, tracks, mix, loop=True):
+        self.loop = loop
         self.id, self.title, self.bpm, self.key, self.seed = song_id, title, bpm, key, seed
         self.tracks, self.mix = tracks, mix   # tracks: role -> {channel, instrument, set?}
         self.sections = []
@@ -108,7 +109,7 @@ class Song:
                 if spec.get('set'):
                     track['set'] = spec['set']
                 tracks.append(track)
-        return {'title': self.title, 'bpm': self.bpm, 'loop': True, 'mix': self.mix,
+        return {'title': self.title, 'bpm': self.bpm, 'loop': self.loop, 'mix': self.mix,
                 'patterns': patterns, 'tracks': tracks}
 
 

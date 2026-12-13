@@ -2,6 +2,9 @@ import { Side, Slot, otherSide, slotKey } from '../battle-format';
 import { L, LogLine, LogParam } from '../log-line';
 import { SlotRef, ViewPatch, refOf, slotFromRef } from './events';
 
+/** A single keyed log line, as the seat rewrites see it (never a join). */
+export type SeatedLine = Extract<LogLine, { key: string }>;
+
 /**
  * Log lines told from one side's point of view, and their counterpart for
  * the other side (the engine always writes from the host's side).
@@ -84,6 +87,10 @@ export class Perspective {
     };
     swap('playerTeam', 'opponentTeam');
     swap('activePlayer', 'activeOpponent');
+    swap('playerConditions', 'opponentConditions');
+    if (patch.tailwind !== undefined) {
+      out.tailwind = { player: patch.tailwind.opponent, opponent: patch.tailwind.player };
+    }
     if (patch.outcome) out.outcome = patch.outcome === 'win' ? 'loss' : 'win';
     if (patch.log !== undefined) out.log = patch.log && this.line(patch.log);
     if (patch.substitutes) {
@@ -93,6 +100,23 @@ export class Perspective {
           return [slot ? slotKey(this.slot(slot)) : key, hp];
         }),
       );
+    }
+    // Per-slot volatiles mirror by slot key; the trapper map also swaps the
+    // side inside each value.
+    if (patch.taunts) {
+      out.taunts = this.mirrorKeyedMap(patch.taunts, (v) => v);
+    }
+    if (patch.leechSeed) {
+      out.leechSeed = this.mirrorKeyedMap(patch.leechSeed, (v) => (slotFromRef(v) ? slotKey(this.slot(slotFromRef(v)!)) : v));
+    }
+    if (patch.perishSong) {
+      out.perishSong = this.mirrorKeyedMap(patch.perishSong, (v) => v);
+    }
+    if (patch.trappers) {
+      out.trappers = this.mirrorKeyedMap(patch.trappers, (v) => ({
+        ...v,
+        side: this.side(v.side),
+      }));
     }
     if (patch.bags) {
       out.bags = Object.fromEntries(
@@ -106,17 +130,36 @@ export class Perspective {
   }
 
   line(line: LogLine): LogLine {
-    if (!this.mirrored && !this.partnerName) return line;
     if ('join' in line) return { join: line.join.map((l) => this.line(l)) };
+    // The seat never produces a join, so the rewrites see a keyed line.
+    const seated = this.seat(line) as SeatedLine;
+    return this.walk(this.reline(seated));
+  }
+
+  /** One log line with a key (a join never reaches the seat rewrites). */
+  private seat(line: SeatedLine): LogLine {
+    if (!this.mirrored && !this.partnerName) return line;
     const params = line.params ?? {};
     if (!this.mirrored) {
       const partner = PARTNER_LINES[line.key];
       return partner ? partner(params, this.partnerName!()) : line;
     }
     const mirror = MIRRORED_LINES[line.key];
-    if (mirror) return mirror(params, this.opponentName());
-    if (!line.params) return line;
-    return { key: line.key, params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, this.param(v)])) };
+    return mirror ? mirror(params, this.opponentName()) : line;
+  }
+
+  /** A subclass's rewrite of a line already told from this seat. */
+  protected reline(line: SeatedLine): LogLine {
+    return line;
+  }
+
+  /** Nested lines inside the params are told from this seat too. */
+  private walk(line: LogLine): LogLine {
+    if ('join' in line || !line.params) return line;
+    return {
+      key: line.key,
+      params: Object.fromEntries(Object.entries(line.params).map(([k, v]) => [k, this.param(v)])),
+    };
   }
 
   private param(p: LogParam): LogParam {
@@ -124,5 +167,15 @@ export class Perspective {
     if ('list' in p) return { list: p.list.map((x) => this.param(x)) };
     if ('key' in p || 'join' in p) return this.line(p);
     return p;
+  }
+
+  /** A per-slot map mirrored to this viewer's side (keys, and values via `value`). */
+  private mirrorKeyedMap<V>(map: Record<string, V>, value: (v: V) => V): Record<string, V> {
+    return Object.fromEntries(
+      Object.entries(map).map(([key, v]) => {
+        const slot = slotFromRef(key);
+        return [slot ? slotKey(this.slot(slot)) : key, value(v)];
+      }),
+    );
   }
 }

@@ -1,0 +1,22 @@
+.spectator-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #2b2f38;
+  color: #fff;
+}
+
+.spectator-label {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.spectator-actions {
+  display: flex;
+  gap: 8px;
+}

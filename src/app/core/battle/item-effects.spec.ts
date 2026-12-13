@@ -34,16 +34,16 @@ function mon(dexId: number, types: string[], item: string | null, patch: Partial
 }
 
 describe('held item effects', () => {
-  it('Magnet boosts Electric moves by 1.2× and nothing else', () => {
+  it('Magnet boosts Electric moves by 4915/4096 (1.2×) and nothing else', () => {
     const pika = mon(25, ['electric'], 'magnet');
-    expect(offenseMods(pika, move('thunderbolt'), 1).powerMult).toBeCloseTo(1.2, 5);
+    expect(offenseMods(pika, move('thunderbolt'), 1).powerMult).toBe(4915 / 4096);
     expect(offenseMods(pika, move('surf'), 1).powerMult).toBe(1);
   });
 
-  it('a gem boosts its type by 1.3× and reports itself for consumption', () => {
+  it('a gem boosts its type by 5325/4096 (1.3×) and reports itself for consumption', () => {
     const turtok = mon(9, ['water'], 'watergem');
     const m = offenseMods(turtok, move('surf'), 1);
-    expect(m.powerMult).toBeCloseTo(1.3, 5);
+    expect(m.powerMult).toBe(5325 / 4096);
     expect(m.gem?.id).toBe('watergem');
     expect(offenseMods(turtok, move('icebeam'), 1).gem).toBeNull();
   });
@@ -52,14 +52,14 @@ describe('held item effects', () => {
     expect(offenseMods(mon(6, ['fire'], 'choiceband'), move('earthquake'), 1).atkStatMult).toBe(1.5);
     expect(offenseMods(mon(6, ['fire'], 'choiceband'), move('flamethrower'), 1).atkStatMult).toBe(1);
     expect(offenseMods(mon(6, ['fire'], 'choicespecs'), move('flamethrower'), 1).atkStatMult).toBe(1.5);
-    expect(offenseMods(mon(6, ['fire'], 'expertbelt'), move('flamethrower'), 2).finalMult).toBeCloseTo(1.2, 5);
+    expect(offenseMods(mon(6, ['fire'], 'expertbelt'), move('flamethrower'), 2).finalMult).toBe(4915 / 4096);
     expect(offenseMods(mon(6, ['fire'], 'expertbelt'), move('flamethrower'), 1).finalMult).toBe(1);
   });
 
-  it('Life Orb: ×1.3 damage and 1/10 max HP recoil', () => {
+  it('Life Orb: 5324/4096 (×1.3) damage and 1/10 max HP recoil', () => {
     const user = mon(6, ['fire'], 'lifeorb');
     const m = offenseMods(user, move('flamethrower'), 1);
-    expect(m.finalMult).toBeCloseTo(1.3, 5);
+    expect(m.finalMult).toBe(5324 / 4096);
     expect(m.lifeOrb).toBe(true);
     expect(lifeOrbRecoil(user)).toBe(32);
   });

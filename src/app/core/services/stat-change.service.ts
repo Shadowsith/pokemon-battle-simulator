@@ -1,11 +1,9 @@
 import { Injectable } from '@angular/core';
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX as MOVEDEX } from '../battle/move-dex';
 import { Boosts, StatKey } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
 import { Rng } from '../battle/engine/rng';
 
-/** Move data (boosts, secondary effects, type immunities) at Gen 6. */
-const MOVEDEX = Dex.forGen(6);
 const STAT_KEYS: StatKey[] = ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion'];
 
 export interface StatChange {
@@ -62,15 +60,25 @@ export class StatChangeService {
       else if (hitsTarget) merge(toTarget, md.boosts);
     }
 
-    // Guaranteed self-drawback (Overheat, Draco Meteor, Superpower, Close Combat, Hammer Arm…)
-    if (md.self?.boosts && connected) merge(toUser, md.self.boosts);
+    // Self-drawback (Overheat, Draco Meteor, Superpower…) or chance-based self
+    // boost (Diamond Storm's 50 % +2 Def). No roll when no chance is attached,
+    // so the rng sequence stays unchanged for unconditional drops.
+    if (md.self?.boosts && connected && (md.self.chance == null || roll(md.self.chance, rng)))
+      merge(toUser, md.self.boosts);
 
-    // Chance-based secondary effects on a damaging hit.
+    // Chance-based secondary effects on a damaging hit. @pkmn's dex serves a
+    // single secondary both as `secondary` and (duplicated) in `secondaries`,
+    // and every Gen 8 secondary carries exactly one kind of effect (a boost,
+    // a status or a volatile like flinch - verified against the dex). Only
+    // the secondaries this service actually applies (stat changes) are rolled
+    // here, one draw each, exactly like @pkmn/sim's one roll per secondary;
+    // status-only and flinch-only secondaries draw nothing (their rolls live
+    // in StatusService / the flinch path), so a Body Slam hit spends one
+    // secondary draw in total, not two.
     if (dealtDamage > 0) {
-      const secs = [md.secondary, ...(md.secondaries ?? [])].filter(
-        (s): s is NonNullable<typeof s> => !!s
-      );
+      const secs = md.secondaries ?? (md.secondary ? [md.secondary] : []);
       for (const sec of secs) {
+        if (!sec.boosts && !sec.self?.boosts) continue; // not ours to roll
         if (!roll(sec.chance ?? 100, rng)) continue;
         if (sec.boosts) merge(toTarget, sec.boosts);
         if (sec.self?.boosts) merge(toUser, sec.self.boosts);

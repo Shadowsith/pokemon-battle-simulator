@@ -37,6 +37,9 @@ class ScriptedPlayer implements SideController {
   async chooseBatonTaker(_slot: Slot, options: number[]): Promise<number> {
     return this.pick(options);
   }
+  async choosePivotTaker(_slot: Slot, options: number[]): Promise<number> {
+    return this.pick(options);
+  }
 }
 
 const useMove = (id: string) => (): Command => ({ kind: 'move', move: moves(id)[0], target: null });
@@ -75,6 +78,7 @@ describe('Multi-hit moves and flinch (Gen 8)', () => {
         chooseCommands: (r: CommandRequest[], a: boolean) => player.chooseCommands(r, a),
         chooseReplacement: (s: Slot, o: number[]) => player.chooseReplacement(s, o),
         chooseBatonTaker: (s: Slot, o: number[]) => player.chooseBatonTaker(s, o),
+        choosePivotTaker: (s: Slot, o: number[]) => player.choosePivotTaker(s, o),
       },
       opponent: ai('opponent'),
     };

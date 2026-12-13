@@ -2,18 +2,32 @@ import { Move } from '../../../models/move.model';
 import {
   PROTECT_MOVES,
   SIDE_GUARD_MOVES,
+  Side,
   Slot,
   livingAlly,
   livingFoes,
   livingSlots,
+  otherSide,
   protectSuccessChance,
   slotKey,
 } from '../../battle-format';
 import { TEAM_CURE_MOVES, cureTeamStatus } from '../../heal-bell';
 import { moveSetsWeather } from '../../weather';
+import { moveSetsHazard, moveSetsScreen } from '../../side-conditions';
+import {
+  isTailwindMove,
+  isTrickRoomMove,
+  moveSetsTerrain,
+  terrainBlocksStatus,
+} from '../../field-effects';
 import { statChangeMessage } from '../battle-messages';
 import { L, LogLine, joinLines, monRef, moveRef } from '../../log-line';
 import { SpecialMoveResolver } from './special-moves';
+
+/** The label of a side's team, as the log lines tell it (host's view). */
+function teamLine(side: Side): LogLine {
+  return L(side === 'player' ? 'battle.log.teamPlayer' : 'battle.log.teamOpponent');
+}
 
 
 /** Protection / support moves and moves that only affect the user or the field. */
@@ -113,7 +127,98 @@ export class SupportMoveResolver extends SpecialMoveResolver {
     const foe = livingFoes(user, s.field())[0] ?? user;
     await this.presenter.playMove(move, user, foe, phase);
 
+    // Perish Song (Gen 8, a sound heard across the field): every Pokémon on
+    // the field that is not counting yet gets the counter 3; the count ticks
+    // at the end of each turn and the Pokémon faints at 0. With nobody left
+    // to sing to, the move fails.
+    if (move.showdownId === 'perishsong') {
+      const all = [...livingSlots(user.side, s.field()), ...livingFoes(user, s.field())];
+      const fresh = all.filter((slot) => s.perishOf(slot) <= 0);
+      await this.presenter.wait(500);
+      if (!fresh.length) {
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        return;
+      }
+      for (const slot of fresh) s.startPerish(slot);
+      s.log.set(L('battle.log.perishSong.start'));
+      await this.presenter.wait(800);
+      return;
+    }
+
+    // Entry hazards (Spikes, Toxic Spikes, Stealth Rock) land on the foe's
+    // side; each fails when it is already at its cap (3 / 2 / 1).
+    const hazard = moveSetsHazard(move);
+    if (hazard) {
+      const laid = s.addHazard(otherSide(user.side), hazard);
+      await this.presenter.wait(500);
+      s.log.set(laid ? L(`battle.log.hazard.set.${hazard}`) : L('battle.log.failed'));
+      await this.presenter.wait(700);
+      return;
+    }
+
+    // Reflect / Light Screen shield the user's side for 5 turns (Gen 8);
+    // the same screen twice fails. (Light Clay is not a modelled item.)
+    const screen = moveSetsScreen(move);
+    if (screen) {
+      const up = s.setScreen(user.side, screen);
+      await this.presenter.wait(500);
+      s.log.set(
+        up
+          ? L('battle.log.screen.start', {
+              screen: L(`battle.screenName.${screen}`),
+              team: teamLine(user.side),
+            })
+          : L('battle.log.failed'),
+      );
+      await this.presenter.wait(700);
+      return;
+    }
+
+    // Electric / Grassy / Misty Terrain (Gen 8): 5 turns counting this one.
+    // The same terrain again fails; a different terrain replaces the old one.
+    const terrain = moveSetsTerrain(move);
+    if (terrain) {
+      const up = s.terrain()?.kind !== terrain;
+      if (up) s.setTerrain(terrain);
+      await this.presenter.wait(500);
+      s.log.set(up ? L('battle.log.terrain.start', { terrain: L(`battle.terrainName.${terrain}`) }) : L('battle.log.failed'));
+      await this.presenter.wait(700);
+      return;
+    }
+
+    // Tailwind (Gen 8): 4 turns counting this one, doubling the user's side's
+    // Speed; fails while the side's own Tailwind still blows.
+    if (isTailwindMove(move)) {
+      const up = s.tailwind()[user.side] <= 0;
+      if (up) s.setTailwind(user.side);
+      await this.presenter.wait(500);
+      s.log.set(up ? L('battle.log.tailwind.start', { team: teamLine(user.side) }) : L('battle.log.failed'));
+      await this.presenter.wait(700);
+      return;
+    }
+
+    // Trick Room (Gen 8): 5 turns counting this one, reversing the Speed
+    // order within each priority bracket. Using it again ends it.
+    if (isTrickRoomMove(move)) {
+      const ends = !!s.trickRoom();
+      if (ends) s.clearTrickRoom();
+      else s.setTrickRoom();
+      await this.presenter.wait(500);
+      s.log.set(L(ends ? 'battle.log.trickRoom.end' : 'battle.log.trickRoom.start'));
+      await this.presenter.wait(700);
+      return;
+    }
+
     const recovery = this.damageCalc.calculateRecovery(move, me(), 0, s.weather()?.kind ?? null);
+    // Electric Terrain keeps a grounded Pokémon from falling asleep, so Rest
+    // fails on it entirely - no sleep, no heal (@pkmn/sim Gen 8).
+    if (move.showdownId === 'rest' && terrainBlocksStatus(s.terrain()?.kind ?? null, me(), 'slp')) {
+      await this.presenter.wait(500);
+      s.log.set(L('battle.log.failed'));
+      await this.presenter.wait(700);
+      return;
+    }
     if (recovery.amount > 0) s.applyHp(user, recovery.amount);
 
     // Rest also puts the user to sleep for two turns.

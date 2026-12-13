@@ -3,8 +3,8 @@
     <div class="trainer-overlay intro" data-pad-scope (click)="beginFight()">
       <div class="vs-row">
         <figure class="vs-trainer">
-          <img class="flip" [appTrainerImage]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
-          <figcaption>{{ 'battle.you' | translate }}</figcaption>
+          <img class="flip" [appTrainerImage]="playerAvatar()" [alt]="playerLabel()" />
+          <figcaption>{{ playerLabel() }}</figcaption>
         </figure>
         <span class="vs-badge">VS</span>
         <figure class="vs-trainer">
@@ -23,8 +23,8 @@
     <div class="trainer-overlay result" data-pad-scope>
       <div class="vs-row">
         <figure class="vs-trainer" [class.dim]="outcome() === 'loss'">
-          <img class="flip" [appTrainerImage]="playerAvatar()" [attr.alt]="'battle.you' | translate" />
-          <figcaption>{{ 'battle.you' | translate }}</figcaption>
+          <img class="flip" [appTrainerImage]="playerAvatar()" [alt]="playerLabel()" />
+          <figcaption>{{ playerLabel() }}</figcaption>
         </figure>
         <figure class="vs-trainer" [class.dim]="outcome() === 'win'">
           <img [appTrainerImage]="npcAvatar()" [alt]="npcName()" />
@@ -36,17 +36,27 @@
         [class.win]="outcome() === 'win'"
         [class.loss]="outcome() === 'loss'"
       >
-        {{
-          (outcome() === 'win'
-            ? 'battle.result.win'
-            : outcome() === 'loss'
-              ? 'battle.result.loss'
-              : 'battle.result.disconnected'
-          ) | translate
-        }}
+        @if (spectating && outcome() !== null) {
+          {{ spectatorResultText() }}
+        } @else {
+          {{
+            (outcome() === 'win'
+              ? 'battle.result.win'
+              : outcome() === 'loss'
+                ? 'battle.result.loss'
+                : 'battle.result.disconnected'
+            ) | translate
+          }}
+        }
       </h2>
       <div class="trainer-actions" [class.mp-actions]="inMultiplayer && !inTournamentFinal">
-        @if (inRunBattle) {
+        @if (spectating) {
+          @if (outcome() !== null) {
+            <p class="trainer-text">{{ 'battle.spectator.waitingRematch' | translate }}</p>
+          }
+          <ion-button fill="outline" (click)="toMainMenu()">{{
+            'battle.spectator.leave' | translate
+          }}</ion-button>        } @else if (inRunBattle) {
           @if (outcome() === 'win' && runPrize() > 0) {
             <p class="trainer-text run-prize">{{ 'battle.result.prize' | translate: { amount: runPrize() } }}</p>
           }
@@ -101,7 +111,7 @@
       <app-trainer-panel
         #playerPanel
         side="player"
-        [name]="'battle.you' | translate"
+        [name]="playerLabel()"
         [trainerId]="playerAvatar()"
         [emblems]="playerEmblems()"
       />
@@ -290,6 +300,13 @@
             (setBackground)="debugSetBackground($event)"
             (reset)="debugReset()"
             (leave)="toTeamSelect()"
+          />
+        } @else if (spectating) {
+          <app-spectator-bar
+            [watched]="spectatorWatched()"
+            [other]="spectatorOther()"
+            [canSwitch]="spectatorCanSwitch()"
+            (switchSide)="switchSpectatorSide()"
           />
         } @else {
           @switch (menuState()) {

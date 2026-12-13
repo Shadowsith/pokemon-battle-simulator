@@ -9,12 +9,13 @@ import { SettingsService } from './settings.service';
 const CLASS_PREFIX = 'button-color-';
 
 /**
- * Applies the chosen button accent color to the document. Each supported color
+ * Applies the chosen UI element color to the document. Each supported color
  * has a `button-color-<id>` class on <html> whose rules (in
- * `theme/_button-colors.scss`) override the `--ion-color-primary*` variables,
- * so every solid primary `ion-button` (the mode buttons) and every clear
- * "back" button picks up the color in both light and dark mode. The choice is
- * persisted via {@link SettingsService}.
+ * `theme/_button-colors.scss`) override the `--ion-color-primary*` and
+ * `--app-accent*` variables, so every solid primary `ion-button`, every clear
+ * "back" button and every custom UI element (segmented switches, tab groups,
+ * selected cards, checkboxes) picks up the color in both light and dark mode.
+ * The choice is persisted via {@link SettingsService}.
  */
 @Injectable({ providedIn: 'root' })
 export class ButtonColorService {

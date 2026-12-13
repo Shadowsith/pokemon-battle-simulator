@@ -1,12 +1,22 @@
 import { Injectable } from '@angular/core';
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX as MOVEDEX } from '../battle/move-dex';
 import { L, LogLine, LogRef, joinLines, monRef } from '../battle/log-line';
 import { BattlePokemon, MajorStatus, StatusState } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
 import { Rng } from '../battle/engine/rng';
+import { TerrainKind, terrainBlocksStatus } from '../battle/field-effects';
 
-/** Move data (types, effect chances, immunities) at Gen 6 - Fairy exists. */
-const MOVEDEX = Dex.forGen(6);
+/** What the field carries when a status is inflicted (terrains, Gen 8). */
+export interface StatusField {
+  /** The terrain on the field, or null. */
+  terrain?: TerrainKind | null;
+  /**
+   * The target is semi-invulnerable right now (mid Fly / Dig / …): the sim's
+   * terrain handlers skip such a target, so the terrain does not block it.
+   */
+  targetSemiInvuln?: boolean;
+}
+
 
 export type Inflicted = MajorStatus | 'confusion';
 
@@ -25,7 +35,11 @@ const chip = (maxHp: number, num: number, den: number): number =>
   Math.max(1, Math.floor((maxHp * num) / den));
 
 function secondaries(md: ReturnType<typeof MOVEDEX.moves.get>) {
-  return [md.secondary, ...(md.secondaries ?? [])].filter((s): s is NonNullable<typeof s> => !!s);
+  // @pkmn's dex serves a single secondary both as `secondary` and
+  // (duplicated) in `secondaries` (Body Slam, Thunderbolt, Scald …), so
+  // iterating both would roll the same effect twice - same rule as
+  // StatChangeService.resolve.
+  return md.secondaries ?? (md.secondary ? [md.secondary] : []);
 }
 
 /**
@@ -34,9 +48,9 @@ function secondaries(md: ReturnType<typeof MOVEDEX.moves.get>) {
  * infliction from moves (with type immunities), and end-of-turn burn / poison
  * / toxic damage. Burned physical attackers deal half; burn chips 1/16 max HP,
  * confusion self-hits 33 %, and paralysis halves Speed (see DamageCalcService) -
- * all Gen 7+ / Gen 8 values. Move DATA (types, effect chances) is read from the
- * Gen 6 dex via {@link MOVEDEX} so Fairy-typed moves resolve like the rest of
- * the app.
+ * all Gen 7+ / Gen 8 values. Move DATA (types, effect chances) comes from the
+ * shared Gen 8 move dex ({@link MOVE_DEX}) — Fairy-typed moves resolve like
+ * the rest of the app.
  */
 @Injectable({ providedIn: 'root' })
 export class StatusService {
@@ -106,9 +120,29 @@ export class StatusService {
   }
 
   /** What status (if any) `move` inflicts on `target` this time. Rolls RNG. */
-  rollInfliction(move: Move, target: BattlePokemon, damageDealt: number, rng: Rng = Math.random): Inflicted | null {
+  rollInfliction(
+    move: Move,
+    target: BattlePokemon,
+    damageDealt: number,
+    rng: Rng = Math.random,
+    field?: StatusField,
+  ): Inflicted | null {
     const md = MOVEDEX.moves.get(move.showdownId);
     if (!md?.exists) return null;
+    // Terrains (Gen 8): Electric Terrain keeps a grounded target awake, Misty
+    // Terrain shields a grounded target from every status and confusion - but
+    // neither reaches a semi-invulnerable target (mid Fly / Dig / …). The
+    // block costs no RNG draw.
+    const terrain = field?.terrain ?? null;
+    const semiInvuln = field?.targetSemiInvuln ?? false;
+    const secs = secondaries(md);
+    if (
+      (md.volatileStatus === 'confusion' || secs.some((s) => s.volatileStatus === 'confusion')) &&
+      terrainBlocksStatus(terrain, target, 'confusion', semiInvuln)
+    )
+      return null;
+    const pendingStatus = (md.status ?? secs.find((s) => !!s.status)?.status) as MajorStatus | undefined;
+    if (pendingStatus && terrainBlocksStatus(terrain, target, pendingStatus, semiInvuln)) return null;
     const isStatusMove = md.category === 'Status';
     const connected = isStatusMove || damageDealt > 0;
     if (!connected) return null;
@@ -203,8 +237,8 @@ export class StatusService {
 
   /**
    * The flinch chance (0-100) of a move's secondary effect, Gen 8 data.
-   * Checks both `secondary` and `secondaries` for `volatileStatus: 'flinch'`.
-   * Returns 0 for moves without a flinch secondary.
+   * Reads the deduplicated secondary list ({@link secondaries}) for
+   * `volatileStatus: 'flinch'`. Returns 0 for moves without a flinch secondary.
    */
   flinchChance(move: Move): number {
     const md = MOVEDEX.moves.get(move.showdownId);

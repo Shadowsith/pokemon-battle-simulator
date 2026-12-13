@@ -61,15 +61,18 @@ describe('ability-effects (pure)', () => {
     expect(entryAbility(mon(59, ['fire'], 300))).toBeNull();
   });
 
-  it('abilityOffenseMods: pinch abilities only below ⅓ HP and only of their type', () => {
+  it('abilityOffenseMods: pinch abilities boost the attacking stat, only below ⅓ HP and only of their type', () => {
     const blaze = mon(6, ['fire'], 300, 'blaze');
     const fire = moves('flamethrower')[0];
     const water = moves('surf')[0];
     blaze.currentHp = 100; // exactly ⅓
-    expect(abilityOffenseMods(blaze, fire, 2).powerMult).toBe(1.5);
-    expect(abilityOffenseMods(blaze, water, 1).powerMult).toBe(1);
-    blaze.currentHp = 101; // above ⅓
+    // @pkmn/sim applies the pinch abilities to the attacking STAT (ModifyAtk /
+    // ModifySpA chainModify(1.5)), not to the base power.
+    expect(abilityOffenseMods(blaze, fire, 2).atkStatMult).toBe(1.5);
     expect(abilityOffenseMods(blaze, fire, 2).powerMult).toBe(1);
+    expect(abilityOffenseMods(blaze, water, 1).atkStatMult).toBe(1);
+    blaze.currentHp = 101; // above ⅓
+    expect(abilityOffenseMods(blaze, fire, 2).atkStatMult).toBe(1);
     expect(abilityOffenseMods(mon(6, ['fire'], 300, 'hugepower'), fire, 1).atkStatMult).toBe(2);
     const burned = mon(6, ['fire'], 300, 'guts');
     burned.status.major = 'brn';
@@ -84,6 +87,7 @@ describe('ability-effects (pure)', () => {
     const lev = mon(6, ['fire'], 300, 'levitate');
     expect(abilityDefenseMods(lev, eq, 2)).toEqual({
       defStatMult: 1,
+      atkStatMult: 1,
       finalMult: 1,
       immune: true,
       absorb: false,
@@ -95,9 +99,13 @@ describe('ability-effects (pure)', () => {
     expect(v.absorb).toBeTrue();
     // type-based immunity is not duplicated by the ability
     expect(abilityDefenseMods(mon(6, ['fire'], 300, 'blaze'), eq, 2).immune).toBeFalse();
+    // Thick Fat halves the ATTACKER's Attack / Sp.Atk on Fire / Ice moves
+    // (@pkmn/sim's onSourceModifyAtk / onSourceModifySpA), not the defender's stat.
     const thick = mon(6, ['fire'], 300, 'thickfat');
-    expect(abilityDefenseMods(thick, moves('flamethrower')[0], 2).defStatMult).toBe(2);
-    expect(abilityDefenseMods(thick, moves('surf')[0], 1).defStatMult).toBe(1);
+    expect(abilityDefenseMods(thick, moves('flamethrower')[0], 2).atkStatMult).toBe(0.5);
+    expect(abilityDefenseMods(thick, moves('icebeam')[0], 2).atkStatMult).toBe(0.5);
+    expect(abilityDefenseMods(thick, moves('flamethrower')[0], 2).defStatMult).toBe(1);
+    expect(abilityDefenseMods(thick, moves('surf')[0], 1).atkStatMult).toBe(1);
     const multi = mon(6, ['fire'], 300, 'multiscale');
     expect(abilityDefenseMods(multi, moves('tackle')[0], 2).finalMult).toBe(0.5);
     multi.currentHp = 299;
@@ -156,6 +164,9 @@ describe('BattleEngine abilities (headless)', () => {
     async chooseBatonTaker(_s: Slot, o: number[]): Promise<number> {
       return o[0];
     }
+    async choosePivotTaker(_s: Slot, o: number[]): Promise<number> {
+      return o[0];
+    }
   }
 
   function setup(playerMon: BattlePokemon, oppMon: BattlePokemon, seed = 'abilities'): void {
@@ -168,6 +179,7 @@ describe('BattleEngine abilities (headless)', () => {
         chooseCommands: (r: CommandRequest[]) => player.chooseCommands(r),
         chooseReplacement: (s: Slot, o: number[]) => player.chooseReplacement(s, o),
         chooseBatonTaker: (s: Slot, o: number[]) => player.chooseBatonTaker(s, o),
+        choosePivotTaker: (s: Slot, o: number[]) => player.choosePivotTaker(s, o),
       },
       opponent: ai('opponent'),
     };
@@ -235,7 +247,7 @@ describe('BattleEngine abilities (headless)', () => {
     state.patchSlot(P0, { currentHp: 100 }); // exactly ⅓ → Blaze active
     await engine.resolver.performMove(fire, P0, O0);
     const boosted = 1000 - foe().currentHp;
-    const expectedBoosted = calc.calculateDamage(state.playerTeam()[0], foe(), fire, { powerMult: 1.5 }, damageRoll(() => 0.999));
+    const expectedBoosted = calc.calculateDamage(state.playerTeam()[0], foe(), fire, { atkStatMult: 1.5 }, damageRoll(() => 0.999));
     expect(boosted).toBe(expectedBoosted);
 
     state.patchSlot(O0, { currentHp: 1000 });

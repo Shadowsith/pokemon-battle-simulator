@@ -5,8 +5,9 @@ import { StatusCure } from './item.model';
  * Consumable bag items (potions, status cures, revives, PP restorers, X items)
  * a trainer uses as their turn – see docs/consumable-items-concept.md.
  *
- * @pkmn/sim doesn't know these items, so the catalogue is hand-written (Gen 6
- * values). Names and descriptions are i18n keys (`bag.item.<id>.name / .desc`);
+ * @pkmn/sim doesn't know these items, so the catalogue is hand-written (Gen 8
+ * battle values: X items raise two stages since Gen 7; prices are Gen 6).
+ * Names and descriptions are i18n keys (`bag.item.<id>.name / .desc`);
  * the icons are original SVGs drawn by scripts/build-bag-icons.mjs.
  */
 
@@ -59,12 +60,12 @@ const pp = (id: string, amount: number | 'full', allMoves: boolean, price: numbe
   price,
   effect: { kind: 'restorePp', amount, allMoves },
 });
-/** Gen 6: X items raise the stat by one stage (Gen 7 made it two). */
+/** Gen 7+: X items raise the stat by two stages (Gen 6 raised one). */
 const boost = (id: string, stat: StatKey, price: number): BagItem => ({
   id,
   pocket: 'battle',
   price,
-  effect: { kind: 'boost', stat, stages: 1 },
+  effect: { kind: 'boost', stat, stages: 2 },
 });
 
 /** The catalogue in menu order (ids follow the Showdown naming style). */

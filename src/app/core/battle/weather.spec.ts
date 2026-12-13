@@ -44,6 +44,9 @@ class ScriptedPlayer implements SideController {
   async chooseBatonTaker(_s: Slot, o: number[]): Promise<number> {
     return o[0];
   }
+  async choosePivotTaker(_s: Slot, o: number[]): Promise<number> {
+    return o[0];
+  }
 }
 
 const useMove = (id: string) => (): Command => ({ kind: 'move', move: moves(id)[0], target: null });
@@ -143,9 +146,15 @@ describe('weather (Gen 8) - damage, accuracy, healing hooks', () => {
     const clearFire = calc.calculateDamage(attacker, foe, fire, {}, 1);
     const sunFire = calc.calculateDamage(attacker, foe, fire, { weather: 'sun' }, 1);
     const rainFire = calc.calculateDamage(attacker, foe, fire, { weather: 'rain' }, 1);
-    expect(rainWater).toBe(Math.floor(clearWater * 1.5));
-    expect(sunFire).toBe(Math.floor(clearFire * 1.5));
-    expect(rainFire).toBe(Math.floor(clearFire * 0.5));
+    // Expected values equal @pkmn/sim Gen 8's damage with the roll forced to
+    // 100% (the weather modifier pokes into the integer base before STAB /
+    // effectiveness, so it is no longer floor(final × 1.5) of the unmodified
+    // hit): watergun 19 clear / 28 rain, ember 114 clear / 170 sun / 56 rain.
+    expect(clearWater).toBe(19);
+    expect(rainWater).toBe(28);
+    expect(clearFire).toBe(114);
+    expect(sunFire).toBe(170);
+    expect(rainFire).toBe(56);
   });
 
   it('sandstorm halves a Rock-type\'s taken special damage via ×1.5 SpD, and only for Rock', () => {
@@ -192,6 +201,7 @@ describe('weather (Gen 8) - engine', () => {
         chooseCommands: (r: CommandRequest[], a: boolean) => player.chooseCommands(r, a),
         chooseReplacement: (s: Slot, o: number[]) => player.chooseReplacement(s, o),
         chooseBatonTaker: (s: Slot, o: number[]) => player.chooseBatonTaker(s, o),
+        choosePivotTaker: (s: Slot, o: number[]) => player.choosePivotTaker(s, o),
       },
       opponent: ai('opponent'),
     };
@@ -199,7 +209,7 @@ describe('weather (Gen 8) - engine', () => {
     state.format.set('singles');
     state.playerTeam.set(Array.from({ length: partySize }, () => mon(6, ['Fire', 'Flying'])));
     state.opponentTeam.set(Array.from({ length: partySize }, () => mon(3, ['Grass', 'Poison'], opponentHp)));
-    state.playerMovesets.set(state.playerTeam().map(() => moves('sandstorm', 'splash', 'fireblast')));
+    state.playerMovesets.set(state.playerTeam().map(() => moves('sandstorm', 'splash', 'fireblast', 'swift')));
     state.opponentMovesets.set(state.opponentTeam().map(() => moves('vinewhip', 'sludgebomb')));
     state.activePlayer.set(state.initialActive(partySize));
     state.activeOpponent.set(state.initialActive(partySize));
@@ -282,16 +292,24 @@ describe('weather (Gen 8) - engine', () => {
   });
 
   it('a full battle: sandstorm chips both sides each turn and ends after 5 turns with a log line', async () => {
-    setup(1, 'weather-battle', 100); // the foe is frail: chip (6 × 5) leaves it alive until the KO
-    // bulky player, so the foe's super-effective Vine Whip can't end the battle early
-    state.playerTeam.update((t) => t.map((p) => ({ ...p, maxHp: 3000, currentHp: 3000 })));
+    // A frail foe (32 HP): the chip (2 per turn, ×5 turns) leaves it at 22 HP,
+    // and Swift's minimum roll (well above that) ends the battle on turn 6 -
+    // deterministic under any seed. The player is bulky and Poison-typed, so
+    // the foe's Sludge Bomb can neither poison it nor end the battle early
+    // (the rng stream legitimately shifted when status-only secondaries
+    // stopped drawing in StatChangeService).
+    setup(1, 'weather-battle', 32);
+    // bulky player, immune to the foe's poison
+    state.playerTeam.update((t) =>
+      t.map((p) => ({ ...p, maxHp: 3000, currentHp: 3000, types: ['poison', 'ghost'] })),
+    );
     player = new ScriptedPlayer([
       useMove('sandstorm'),
       useMove('splash'),
       useMove('splash'),
       useMove('splash'),
       useMove('splash'),
-      useMove('fireblast'),
+      useMove('swift'),
     ]);
     const lines: string[] = [];
     const set = state.log.set.bind(state.log);

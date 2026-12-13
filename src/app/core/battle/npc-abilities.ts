@@ -1,7 +1,8 @@
-import { Dex, StatsTable } from '@pkmn/sim';
+import { StatsTable } from '@pkmn/sim';
 import type { Move } from '../models/move.model';
 import { AbilityId, speciesAbilities } from '../models/ability.model';
 import { MODELLED_ABILITIES } from './ability-effects';
+import { MOVE_DEX } from './move-dex';
 import { WeatherKind, moveSetsWeather } from './weather';
 
 /**
@@ -10,8 +11,6 @@ import { WeatherKind, moveSetsWeather } from './weather';
  * moveset and stats, never a harmful one while there is another option.
  * Pure and Angular-free; the caller passes the rng.
  */
-
-const DEX = Dex.forGen(6);
 
 /** Abilities that hurt their holder; only chosen when the species has nothing else. */
 const HARMFUL = new Set<AbilityId>(['truant', 'slowstart', 'defeatist', 'klutz', 'stall']);
@@ -78,7 +77,7 @@ interface MoveFacts {
 }
 
 function moveFacts(m: Move | string): MoveFacts {
-  const md = DEX.moves.get(typeof m === 'string' ? m : m.showdownId);
+  const md = MOVE_DEX.moves.get(typeof m === 'string' ? m : m.showdownId);
   const damaging = !!md?.exists && md.category !== 'Status' && md.basePower > 0;
   return {
     damaging,

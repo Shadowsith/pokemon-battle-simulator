@@ -12,10 +12,17 @@ import {
   moveTarget,
   slotKey
 } from './battle-format';
-import { itemScoreMult } from './item-effects';
+import { itemScoreMult, isChoiceItem } from './item-effects';
+import { isItemSwapMove, isKnockOffMove, isRemovableItem, knockOffPowerMult } from './item-disruption';
 import { canAffordSubstitute } from './substitute';
 import { isFutureMove } from './future-sight';
 import { canBellyDrum } from './belly-drum';
+import {
+  isTailwindMove,
+  isTrickRoomMove,
+  moveSetsTerrain,
+  terrainPowerMult,
+} from './field-effects';
 
 /** The slice of DamageCalcService the AI scores with (kept small so it can be stubbed). */
 export interface AiCalc {
@@ -28,17 +35,28 @@ export interface AiCalc {
 
 /**
  * Rough "how useful is this move against `target`" for the NPC. Damaging moves
- * score as base power × STAB × type effectiveness × hit chance × held-item boost;
- * status moves score low so they stay situational rather than spammed.
+ * score as base power × STAB × type effectiveness × hit chance × held-item boost,
+ * scaled by the terrain on the field (Electric / Grassy boost a grounded
+ * attacker's own-type moves, Grassy / Misty halve moves against a grounded
+ * defender); status moves score low so they stay situational rather than spammed.
  */
-export function scoreMove(calc: AiCalc, move: Move, user: BattlePokemon, target: BattlePokemon): number {
+export function scoreMove(
+  calc: AiCalc,
+  move: Move,
+  user: BattlePokemon,
+  target: BattlePokemon,
+  field?: FieldView,
+): number {
   if (calc.isStatusMove(move)) return 12 * calc.accuracy(move);
   const bp = calc.basePower(move);
   if (bp <= 0) return 25; // fixed / variable damage (Seismic Toss, Night Shade, …)
   const eff = calc.effectiveness(move, target); // 0, .25, .5, 1, 2, 4
   if (eff === 0) return 0;
   const stab = user.types.includes(move.type.toLowerCase()) ? 1.5 : 1;
-  return bp * stab * eff * calc.hitChance(move, user, target) * itemScoreMult(user, move);
+  const terrain = terrainPowerMult(field?.terrain ?? null, move, user, target);
+  // Knock Off's ×1.5 lands through the damage calc, so the score scales too.
+  const knockOff = isKnockOffMove(move) ? knockOffPowerMult(target) : 1;
+  return bp * stab * eff * calc.hitChance(move, user, target) * itemScoreMult(user, move) * terrain * knockOff;
 }
 
 export interface NpcContext {
@@ -61,6 +79,12 @@ export interface NpcContext {
   foeReserves?: number;
   /** Healthy reserves on the NPC's own bench (Baton Pass fails without any). */
   ownReserves?: number;
+  /** Slot keys ("p0" …) of foes that are taunted already (Taunt would fail). */
+  foeTaunted?: ReadonlySet<string>;
+  /** Slot keys of foes that carry a Leech Seed already (it would fail). */
+  foeSeeded?: ReadonlySet<string>;
+  /** Slot keys of foes that are trapped already (Mean Look / Block would fail). */
+  foeTrapped?: ReadonlySet<string>;
   rng?: () => number;
 }
 
@@ -116,11 +140,38 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
     if (id === 'batonpass' && ctx.ownReserves === 0) return { move, target: null, score: 0 };
     if (id === 'bellydrum' && !canBellyDrum(user)) return { move, target: null, score: 0 };
 
+    // Trick / Switcheroo: only worth a top pick when the user wants rid of
+    // its Choice item and a foe holds a removable item that is not the same
+    // kind (the harmful orbs, Iron Ball, Lagging Tail, Sticky Barb and Ring
+    // Target do not exist in our item data, so Choice items are the whole
+    // rule). Otherwise barely above nothing, so it stays situational.
+    if (isItemSwapMove(move)) {
+      const worthIt = (f: { slot: Slot; mon: BattlePokemon }) =>
+        isChoiceItem(user) && !!f.mon.item && !isChoiceItem(f.mon) && isRemovableItem(f.mon, user);
+      const pick = foes.find(worthIt);
+      return { move, target: pick?.slot ?? null, score: pick ? 20 : 2 };
+    }
+
+    // Field setup (Gen 8): never re-cast an effect that's already up (it would
+    // fail - or, for Trick Room, end it); when it's down, the setup scores like
+    // a situational status move.
+    if (isTailwindMove(move)) {
+      const up = !!ctx.field.tailwind?.[slot.side];
+      return { move, target: null, score: up ? 0 : 16 };
+    }
+    if (isTrickRoomMove(move)) {
+      return { move, target: null, score: ctx.field.trickRoom ? 0 : 14 };
+    }
+    const terrain = moveSetsTerrain(move);
+    if (terrain) {
+      return { move, target: null, score: ctx.field.terrain === terrain ? 0 : 15 };
+    }
+
     if (id === 'helpinghand') {
       if (!ally) return { move, target: null, score: 0 };
       const allyBest = Math.max(
         0,
-        ...ctx.allyMoves.flatMap((am) => foes.map((f) => scoreMove(calc, am, ally, f.mon)))
+        ...ctx.allyMoves.flatMap((am) => foes.map((f) => scoreMove(calc, am, ally, f.mon, ctx.field)))
       );
       return { move, target: null, score: 0.5 * allyBest };
     }
@@ -128,9 +179,9 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
     if (isSpreadMove(move)) {
       if (!foes.length) return { move, target: null, score: 0 };
       const mod = foes.length > 1 || (ally && moveTarget(move) === 'allAdjacent') ? 0.75 : 1;
-      let score = foes.reduce((sum, f) => sum + scoreMove(calc, move, user, f.mon) * mod, 0);
+      let score = foes.reduce((sum, f) => sum + scoreMove(calc, move, user, f.mon, ctx.field) * mod, 0);
       if (ally && moveTarget(move) === 'allAdjacent' && !calc.isStatusMove(move)) {
-        score -= scoreMove(calc, move, user, ally) * mod; // friendly fire (0 if the partner is immune)
+        score -= scoreMove(calc, move, user, ally, ctx.field) * mod; // friendly fire (0 if the partner is immune)
       }
       return { move, target: null, score };
     }
@@ -141,14 +192,25 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
       const future = isFutureMove(move);
       for (const f of foes) {
         if (future && ctx.foreseen?.has(slotKey(f.slot))) continue; // would fail
-        const s = scoreMove(calc, move, user, f.mon);
+        // The new volatile moves only score on a foe they would actually
+        // work on (otherwise they'd be re-cast into a wall every turn).
+        if (id === 'taunt' && ctx.foeTaunted?.has(slotKey(f.slot))) continue;
+        if (id === 'leechseed' && (ctx.foeSeeded?.has(slotKey(f.slot)) || f.mon.types.some((x) => x.toLowerCase() === 'grass'))) continue;
+        if ((id === 'meanlook' || id === 'block') && (ctx.foeTrapped?.has(slotKey(f.slot)) || f.mon.types.some((x) => x.toLowerCase() === 'ghost'))) continue;
+        const s = scoreMove(calc, move, user, f.mon, ctx.field);
         if (!bestFoe || s > bestFoe.score) bestFoe = { slot: f.slot, score: s };
       }
       return { move, target: bestFoe?.slot ?? null, score: bestFoe?.score ?? 0 };
     }
 
+    // Self / field moves. Perish Song sings against both sides, so it only
+    // tempts while the AI has more healthy team members left than the foe.
+    if (id === 'perishsong') {
+      return { move, target: null, score: (ctx.ownReserves ?? 0) > (ctx.foeReserves ?? 0) ? 8 : 0 };
+    }
+
     // Self / field moves.
-    return { move, target: null, score: scoreMove(calc, move, user, foes[0]?.mon ?? user) };
+    return { move, target: null, score: scoreMove(calc, move, user, foes[0]?.mon ?? user, ctx.field) };
   }
 }
 

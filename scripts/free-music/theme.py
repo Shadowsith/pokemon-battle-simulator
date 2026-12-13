@@ -51,8 +51,9 @@ CENTER = {'stabs': 66, 'harmony': 66, 'pad': 62, 'brass': 64, 'choir': 64, 'stri
 
 
 class Theme(Song):
-    def __init__(self, song_id, title, bpm, key, seed, palette, mix, lead_range=(64, 84)):
-        super().__init__(song_id, title, bpm, key, seed, dict(palette), dict(mix))
+    def __init__(self, song_id, title, bpm, key, seed, palette, mix, lead_range=(64, 84),
+                 loop=True):
+        super().__init__(song_id, title, bpm, key, seed, dict(palette), dict(mix), loop)
         self.rng = random.Random(seed)
         self.lead_range = lead_range
 

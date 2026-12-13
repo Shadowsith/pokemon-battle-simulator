@@ -145,6 +145,14 @@ describe('LanTransport', () => {
       advertisedAt: 123
     };
     expect(sessionFromTxt(sessionToTxt(info))).toEqual(info);
+    expect(
+      sessionFromTxt(
+        sessionToTxt({ ...info, spectatable: true, spectators: 3 })
+      )
+    ).toEqual({ ...info, spectatable: true, spectators: 3 });
+    // An older host without the spectator fields: absent stays absent (consumers fall back to false / 0).
+    expect(sessionFromTxt({ id: 'sess-1', name: 'Rot', mode: 'coop', fmt: 'doubles', seats: '2', at: '123' })?.spectatable).toBeUndefined();
+    expect(sessionFromTxt({ id: 'sess-1', name: 'Rot', mode: 'coop', fmt: 'doubles', seats: '2', at: '123' })?.spectators).toBeUndefined();
     expect(sessionFromTxt({ id: 'x', mode: 'chess', fmt: 'singles', seats: '2' })).toBeNull();
   });
 

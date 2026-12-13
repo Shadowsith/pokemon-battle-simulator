@@ -3,7 +3,7 @@ import { DamageCalcService } from '../services/damage-calc.service';
 import { MOVE_LIBRARY, Move } from '../models/move.model';
 import { BattlePokemon, freshBoosts, freshStatus } from '../models/pokemon.model';
 import { FieldView, Slot, slotKey } from './battle-format';
-import { chooseNpcMove, pickSwitchIn } from './npc-ai';
+import { chooseNpcMove, pickSwitchIn, scoreMove } from './npc-ai';
 
 const move = (id: string): Move => MOVE_LIBRARY.find((m) => m.showdownId === id)!;
 
@@ -114,5 +114,33 @@ describe('NPC AI', () => {
       Array.from({ length: 10 }, () => chooseNpcMove(ctx(mons, 'singles', O0, ['thunderbolt', 'icebeam'])).move.showdownId)
     );
     expect([...picks]).toEqual(['thunderbolt']);
+  });
+
+  it('scores Knock Off x1.5 against a foe holding a removable item, x1 without one', () => {
+    const user = mon(68, ['fighting']); // Machamp
+    const withItem = { ...mon(143, ['normal']), item: 'leftovers' };
+    const bare = mon(143, ['normal']);
+    const knockOff = move('knockoff');
+    expect(scoreMove(calc, knockOff, user, withItem)).toBe(1.5 * scoreMove(calc, knockOff, user, bare));
+    // a Mega Stone on its own species line gets no boost either
+    const charizard = { ...mon(6, ['fire', 'flying']), item: 'charizarditex' };
+    expect(scoreMove(calc, knockOff, user, charizard)).toBe(scoreMove(calc, knockOff, user, mon(6, ['fire', 'flying'])));
+  });
+
+  it('picks Trick only to get rid of its Choice item onto a foe with a different one', () => {
+    const trick = ['trick', 'growl'];
+    // the user holds a Choice Band and the foe a removable, non-Choice item: worth it
+    const banded = { ...mon(65, ['psychic']), item: 'choiceband' }; // Alakazam
+    const foe = { ...mon(143, ['normal']), item: 'leftovers' };
+    expect(chooseNpcMove(ctx({ o0: banded, p0: foe }, 'singles', O0, trick)).move.showdownId).toBe('trick');
+    // the foe's item is the same kind (a Choice item): swapping is pointless
+    const scarfed = { ...mon(143, ['normal']), item: 'choicescarf' };
+    expect(chooseNpcMove(ctx({ o0: banded, p0: scarfed }, 'singles', O0, trick)).move.showdownId).toBe('growl');
+    // the foe holds nothing / an unremovable item: not worth a pick
+    expect(chooseNpcMove(ctx({ o0: banded, p0: mon(143, ['normal']) }, 'singles', O0, trick)).move.showdownId).toBe('growl');
+    const stoned = { ...mon(6, ['fire', 'flying']), item: 'charizarditex' };
+    expect(chooseNpcMove(ctx({ o0: banded, p0: stoned }, 'singles', O0, trick)).move.showdownId).toBe('growl');
+    // without a Choice item the user has no reason to Trick
+    expect(chooseNpcMove(ctx({ o0: mon(65, ['psychic']), p0: foe }, 'singles', O0, trick)).move.showdownId).toBe('growl');
   });
 });

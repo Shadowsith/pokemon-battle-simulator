@@ -24,6 +24,7 @@ import { BattleSetupService } from './battle-setup.service';
 import { BATTLE_PRESENTER } from './dom-presenter.service';
 import { BattleStateService } from './battle-state.service';
 import { LocalController } from './local-controller.service';
+import { SpectatorFlow } from './spectator-flow';
 
 /**
  * The battle page's side of a battle: sets it up, shows the VS intro, then
@@ -44,6 +45,7 @@ export class BattleFlowService {
   private readonly dom = inject(BATTLE_PRESENTER);
   private readonly setup = inject(BattleSetupService);
   private readonly local = inject(LocalController);
+  private readonly spectator = inject(SpectatorFlow);
   private readonly session = inject(SessionService);
   private readonly gn = inject(GameNameService);
 
@@ -160,14 +162,17 @@ export class BattleFlowService {
     if (this.introTimer) clearTimeout(this.introTimer);
     const introMs = await this.setup.prepare();
     this.introTimer = setTimeout(() => this.beginFight(), introMs);
-    // A guest starts replaying right away, so it catches up with the host during the intro.
-    if (this.link && !this.link.host && !this.mirroring) void this.mirror(this.link);
+    // A spectator replays the battle too, minus the questions; a guest starts
+    // right away, so it catches up with the host during the intro.
+    if (this.link?.spectator) this.spectator.start(this.link, () => this.hostLost());
+    else if (this.link && !this.link.host && !this.mirroring) void this.mirror(this.link);
   }
 
   /** Stop the intro timer and the music when the page goes away; a multiplayer session ends with it. */
   dispose(): void {
     if (this.introTimer) clearTimeout(this.introTimer);
     this.dom.stopMusic();
+    this.spectator.dispose();
     this.subs.unsubscribe();
     this.battleSubs.unsubscribe();
     // A tournament final hands back to the hub, which keeps the session (and the bracket) alive;
@@ -188,7 +193,8 @@ export class BattleFlowService {
     s.phase.set('fight');
     if (this.link) this.local.waitingPrompt = L('battle.log.waitingFor', { npc: this.link.other.name });
     if (this.link && !this.link.host) {
-      if (!this.mirroring) void this.mirror(this.link); // playback normally already runs since startBattle
+      if (this.link.spectator) this.spectator.start(this.link, () => this.hostLost()); // idempotent
+      else if (!this.mirroring) void this.mirror(this.link); // playback normally already runs since startBattle
     } else {
       if (this.setup.opponentRoll) await this.setup.opponentRoll; // the NPC party must be rolled before send-out
       await this.engine.run();
@@ -204,6 +210,7 @@ export class BattleFlowService {
 
   /** The player gives up: the battle is lost on the spot (a guest asks the host to end it). */
   forfeit(): void {
+    if (this.link?.spectator) return; // a spectator never decides anything
     if (this.link && !this.link.host) {
       if (this.openRequest) this.link.answer(this.openRequest, { kind: 'forfeit' });
       else this.forfeitPending = true;
@@ -280,9 +287,11 @@ export class BattleFlowService {
       (id) => this.moveFor(id),
       (dexId, name) => this.gn.species(dexId, name),
     );
+    // The buffered snapshot must arrive before the buffered events, so the
+    // reset comes first and the newer buffered events replay after it.
+    this.battleSubs.add(link.snapshots$.subscribe((m) => player.reset(m.view as BattleView, m.seq)));
     this.battleSubs.add(link.events$.subscribe((e) => player.push(e)));
     this.battleSubs.add(link.requests$.subscribe((r) => void this.answer(link, player, view, r)));
-    this.battleSubs.add(link.snapshots$.subscribe((m) => player.reset(m.view as BattleView, m.seq)));
     this.battleSubs.add(link.lost$.subscribe(() => this.hostLost()));
     await player.ended;
   }

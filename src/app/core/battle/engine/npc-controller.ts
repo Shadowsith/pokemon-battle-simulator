@@ -1,5 +1,5 @@
-import { Side, Slot, livingAlly, livingFoes, livingSlots, otherSide } from '../battle-format';
-import { Command, CommandRequest, SideController, usableMoves } from './controller';
+import { Side, Slot, livingAlly, livingFoes, livingSlots, otherSide, positions, slotKey } from '../battle-format';
+import { Command, CommandRequest, STRUGGLE_MOVE, SideController, usableMoves } from './controller';
 import { chooseNpcMove, pickSwitchIn } from '../npc-ai';
 import { chooseNpcBagItem } from '../npc-bag';
 import { DamageCalcService } from '../../services/damage-calc.service';
@@ -36,7 +36,11 @@ export class NpcController implements SideController {
     return this.bestMatchup(options);
   }
 
-  /** The AI's action for the request's slot: a bag item when sensible, else a move (any move when everything is locked). */
+  async choosePivotTaker(_slot: Slot, options: number[]): Promise<number> {
+    return this.bestMatchup(options);
+  }
+
+  /** The AI's action for the request's slot: a bag item when sensible, else a move (Struggle when nothing is usable). */
   chooseMove(req: CommandRequest): Command {
     const s = this.state;
     const slot = req.slot;
@@ -51,7 +55,9 @@ export class NpcController implements SideController {
       field: s.field(),
       slot,
       user: s.monAt(slot)!,
-      moves: usable.length ? usable : req.moves.map((o) => o.move),
+      // Never commit a 0-PP or locked move: with nothing usable, the only
+      // legal action is Struggle (the request offers it in that case).
+      moves: usable.length ? usable : [STRUGGLE_MOVE],
       monAt: (x) => s.monAt(x),
       allyMoves: ally ? s.movesFor(this.side, s.partyIdxAt(ally)) : [],
       protectStreak: s.protectStreak[s.streakKey(slot)] ?? 0,
@@ -59,6 +65,21 @@ export class NpcController implements SideController {
       foreseen: new Set(Object.keys(s.futureAttacks)),
       foeReserves: s.bench(otherSide(this.side)).length,
       ownReserves: s.bench(this.side, slot.pos).length,
+      foeTaunted: new Set(
+        positions(s.format())
+          .filter((p) => s.tauntOf({ side: otherSide(this.side), pos: p }) > 0)
+          .map((p) => slotKey({ side: otherSide(this.side), pos: p })),
+      ),
+      foeSeeded: new Set(
+        positions(s.format())
+          .filter((p) => s.seededBy({ side: otherSide(this.side), pos: p }))
+          .map((p) => slotKey({ side: otherSide(this.side), pos: p })),
+      ),
+      foeTrapped: new Set(
+        positions(s.format())
+          .filter((p) => s.isTrapped({ side: otherSide(this.side), pos: p }))
+          .map((p) => slotKey({ side: otherSide(this.side), pos: p })),
+      ),
       rng: s.rng,
     });
     return { kind: 'move', move: choice.move, target: choice.target };

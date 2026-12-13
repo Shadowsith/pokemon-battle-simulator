@@ -156,6 +156,10 @@
     "debugBattle": "Debug-Kampf",
     "settings": "Einstellungen"
   },
+  "intro": {
+    "skip": "Überspringen",
+    "dontShowAgain": "Intro nicht mehr anzeigen"
+  },
   "settings": {
     "title": "Einstellungen",
     "scrollTop": "Nach oben",
@@ -168,8 +172,8 @@
       "dark": "Dunkel",
       "system": "System"
     },
-    "buttonColor": "Button-Farbe",
-    "buttonColorHint": "Farbe der farbigen Aktions-Buttons und der „Zurück“-Buttons.",
+    "buttonColor": "Farbe der Bedienelemente",
+    "buttonColorHint": "Farbe der farbigen Buttons, Umschalter, Tab-Gruppen und Auswahlfelder.",
     "buttonColorName": {
       "green": "Grün",
       "blue": "Blau",
@@ -209,6 +213,8 @@
     "randomBattlesHint": "Ob der zufällige NPC-Gegner legendäre Pokémon einsetzen darf und ob ein Zufallskampf auch als Doppelkampf (2 gegen 2) starten kann.",
     "allowLegendaries": "Legendäre Pokémon erlauben",
     "allowDoubles": "Doppelkämpfe erlauben (50 % Chance)",
+    "intro": "Intro",
+    "showIntro": "Intro beim Start zeigen",
     "avatar": "Trainer-Avatar",
     "avatarHint": "Wähle das Bild, das deinen Trainer repräsentiert."
   },
@@ -590,6 +596,16 @@
       "nicknameInvalid": "Bitte einen gültigen Nickname eingeben (3–16 Zeichen) oder das Feld leer lassen.",
       "nicknameOptional": "Optional. Ohne Nickname erscheinst du als „{{name}}“.",
       "showQr": "QR-Code zeigen"
+    },
+    "spectator": {
+      "watch": "Zuschauen",
+      "count": "Zuschauer {{n}}/{{max}}",
+      "section": "Zuschauer",
+      "you": "Du schaust zu – Team und Start bleiben beim Host.",
+      "error": {
+        "full": "Keine Zuschauerplätze mehr frei.",
+        "mode": "Zuschauen ist in diesem Modus nicht möglich."
+      }
     }
   },
   "transfer": {
@@ -619,7 +635,14 @@
       "toMainMenu": "Zum Hauptmenü",
       "toSelect": "Zur Auswahl",
       "disconnected": "Verbindung verloren",
-      "prize": "Du erhältst {{amount}} ₽."
+      "prize": "Du erhältst {{amount}} ₽.",
+      "spectator": "{{name}} hat gewonnen!"
+    },
+    "spectator": {
+      "label": "Zuschauer · {{watched}} vs {{other}}",
+      "switchSide": "Seite wechseln",
+      "leave": "Verlassen",
+      "waitingRematch": "Warten auf Revanche…"
     },
     "menu": {
       "fight": "KAMPF",
@@ -652,13 +675,17 @@
     "lock": {
       "encore": "Zugabe",
       "choiceItem": "Wahl-Item",
-      "assaultVest": "Offensivweste"
+      "assaultVest": "Offensivweste",
+      "taunt": "Verhöhner"
     },
     "item": {
       "now": "{{name}} trägt jetzt {{item}}.",
       "none": "{{name}} trägt kein Item."
     },
     "log": {
+      "spectator": {
+        "teamOf": "das Team von {{name}}"
+      },
       "sendOutNpc": "{{npc}} schickt {{names}} in den Kampf!",
       "goPlayer": "Los, {{names}}!",
       "forfeit": "Du hast den Kampf aufgegeben.",
@@ -674,6 +701,8 @@
       "recall": "{{name}}, komm zurück!",
       "batonPass": "{{name}} übernimmt die Stafette!",
       "batonPassAsk": "Wer soll die Stafette übernehmen?",
+      "pivotAsk": "Wer kommt nach dem Treffer in den Kampf?",
+      "pursuit": "{{name}} verfolgt {{target}}!",
       "bothReset": "Beide Pokémon wurden zurückgesetzt.",
       "usesMove": "{{name}} setzt {{move}} ein...",
       "failed": "Aber es misslang!",
@@ -784,7 +813,10 @@
         "whiteHerb": "{{name}} stellt mit dem Schlohkraut seine Statuswerte wieder her!",
         "leftovers": "{{name}} füllt mit Überreste etwas KP auf.",
         "blackSludgeHeal": "{{name}} füllt mit Giftschleim etwas KP auf.",
-        "blackSludgeHurt": "{{name}} wird durch den Giftschleim verletzt!"
+        "blackSludgeHurt": "{{name}} wird durch den Giftschleim verletzt!",
+        "knockedOff": "{{name}} schlägt {{target}} das Item {{item}} aus der Hand!",
+        "trickSwap": "{{name}} tauscht die Items mit {{target}}!",
+        "receiveItem": "{{name}} erhält {{item}}!"
       },
       "lockedUse": "{{name}} kann {{move}} wegen {{reason}} nicht einsetzen!",
       "targetAsk": "Welches Ziel soll {{name}} angreifen?",
@@ -817,6 +849,70 @@
         "absorb": "{{name}}s {{ability}} absorbiert {{move}} und regeneriert KP!",
         "heal": "{{name}}s {{ability}} stellt KP wieder her!",
         "hurt": "{{name}}s {{ability}} verliert KP!"
+      },
+      "hazard": {
+        "set": {
+          "spikes": "Stachler wurden auf dem Boden verteilt!",
+          "toxicspikes": "Giftspitzen wurden auf dem Boden verteilt!",
+          "stealthrock": "Scharfe Steine schweben über dem Boden!"
+        },
+        "spikes": "{{name}} wurde von Stachlern verletzt!",
+        "stealthRock": "{{name}} wurde von Tarnsteinen getroffen!",
+        "toxicSpikesAbsorb": "{{name}} hat die Giftspitzen vom Boden aufgesogen!",
+        "spin": "Die Hindernisse auf der Seite von {{name}} wurden entfernt!",
+        "defog": "Die Hindernisse wurden vom Boden entfernt!"
+      },
+      "screen": {
+        "start": "{{screen}} schützt {{team}}!",
+        "end": "{{screen}} schützt {{team}} nicht mehr!"
+      },
+      "terrain": {
+        "start": "{{terrain}} liegt auf dem Kampffeld!",
+        "end": "Das {{terrain}} auf dem Kampffeld hat sich verzogen!",
+        "grassyHeal": "{{name}} wurde von {{terrain}} geheilt!"
+      },
+      "trickRoom": {
+        "start": "Bizarroraum verzerrt die Dimensionen!",
+        "end": "Der Bizarroraum hat sich aufgelöst!"
+      },
+      "tailwind": {
+        "start": "Ein Rückenwind baut sich für {{team}} auf!",
+        "end": "Der Rückenwind von {{team}} hat sich gelegt!"
+      },
+      "taunt": {
+        "start": "{{name}} wurde provoziert!",
+        "blocked": "{{name}} kann {{move}} wegen Verhöhner nicht einsetzen!",
+        "end": "Die Provokation von {{name}} ist vorbei!"
+      },
+      "leechSeed": {
+        "start": "{{name}} wurde mit Egelsamen befallen!",
+        "drain": "Der Egelsamen entzieht {{name}} KP!",
+        "heal": "{{name}} wird durch Egelsamen aufgepäppelt!",
+        "spin": "{{name}} hat den Egelsamen abgeschüttelt!"
+      },
+      "perishSong": {
+        "start": "Alle Pokémon hören den Abgesang!",
+        "count": "{{name}} hört den Abgesang: noch {{count}}!",
+        "faint": "Der Abgesang ereilt {{name}}!"
+      },
+      "trap": {
+        "start": "{{name}} kann nicht mehr fliehen!"
+      },
+      "weather": {
+        "start": {
+          "sun": "Die Sonne scheint jetzt stärker!",
+          "rain": "Es hat angefangen zu regnen!",
+          "sand": "Ein Sandsturm ist entstanden!",
+          "hail": "Es hat angefangen zu hageln!"
+        },
+        "end": {
+          "sun": "Der intensive Sonnenschein ist verklungen.",
+          "rain": "Der Regen hat aufgehört.",
+          "sand": "Der Sandsturm hat sich gelegt.",
+          "hail": "Der Hagel hat aufgehört."
+        },
+        "sandChip": "{{name}} wird vom Sandsturm verletzt!",
+        "hailChip": "{{name}} wird vom Hagel verletzt!"
       }
     },
     "weatherName": {
@@ -824,6 +920,15 @@
       "rain": "Regen",
       "sand": "Sandsturm",
       "hail": "Hagel"
+    },
+    "screenName": {
+      "reflect": "Reflektor",
+      "lightscreen": "Lichtschild"
+    },
+    "terrainName": {
+      "electricterrain": "Elektrofeld",
+      "grassyterrain": "Grasfeld",
+      "mistyterrain": "Nebelfeld"
     },
     "hpLine": "{{cur}} / {{max}} KP",
     "commandPrompt": "{{name}} ist am Zug",

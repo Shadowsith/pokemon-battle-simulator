@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { SEED_TEAM_INIT, beginFight, fieldHp, waitSettled } from './helpers';
+import { NO_INTRO_INIT, SEED_TEAM_INIT, beginFight, fieldHp, waitSettled } from './helpers';
 
 /**
  * Controller support (docs/controller-support.md): keyboard keys and a pad
@@ -120,6 +120,7 @@ test.describe('controller support', () => {
   });
 
   test('fake gamepad: A / D-pad / B drive the same path', async ({ page, context }) => {
+    await context.addInitScript(NO_INTRO_INIT);
     await context.addInitScript(FAKE_PAD_INIT);
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Start random battle' })).toBeVisible();
@@ -162,6 +163,7 @@ test.describe('controller support', () => {
   });
 
   test('fake gamepad: input during animations does not open a menu', async ({ page, context }) => {
+    await context.addInitScript(NO_INTRO_INIT);
     await context.addInitScript(FAKE_PAD_INIT);
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Start random battle' })).toBeVisible();

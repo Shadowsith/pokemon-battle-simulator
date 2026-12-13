@@ -28,6 +28,13 @@ export interface SessionInfo {
   format: BattleFormat;
   maxSeats: number;
   advertisedAt: number;
+  /**
+   * Spectators may join (PvP 1 vs 1, coop, coop run). Older payloads do not
+   * carry it: consumers fall back to false.
+   */
+  spectatable?: boolean;
+  /** Spectators currently watching. Older payloads do not carry it: fall back to 0. */
+  spectators?: number;
   /** Minigame mode: the game id the host chose. */
   game?: string;
 }

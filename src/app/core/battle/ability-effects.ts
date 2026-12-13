@@ -1,7 +1,7 @@
-import { Dex } from '@pkmn/sim';
 import type { Move } from '../models/move.model';
 import { BattlePokemon, StatKey } from '../models/pokemon.model';
 import type { AbilityId } from '../models/ability.model';
+import { MOVE_DEX } from './move-dex';
 import { WeatherKind } from './weather';
 
 /**
@@ -11,8 +11,6 @@ import { WeatherKind } from './weather';
  * applies them and writes the log lines. A curated subset of the Gen 6
  * ability set - an ability not listed here is inert (its name still shows).
  */
-
-const DEX = Dex.forGen(6);
 
 /** Every ability this file gives an effect; any other ability is inert in battle. */
 export const MODELLED_ABILITIES: ReadonlySet<AbilityId> = new Set<AbilityId>([
@@ -36,7 +34,7 @@ export function abilityOf(mon: BattlePokemon): AbilityId | null {
 }
 
 function moveData(move: Move) {
-  const md = DEX.moves.get(move.showdownId);
+  const md = MOVE_DEX.moves.get(move.showdownId);
   return {
     type: md?.type ?? move.type,
     category: md?.category ?? 'Status',
@@ -76,7 +74,7 @@ export function entryAbility(mon: BattlePokemon): EntryAbility | null {
 
 // --- damage ---------------------------------------------------------------
 
-/** The pinch abilities: ×1.5 power of their type below ⅓ max HP (Blaze, Overgrow, Torrent, Swarm). */
+/** The pinch abilities: ×1.5 of their type below ⅓ max HP (Blaze, Overgrow, Torrent, Swarm). */
 const PINCH_TYPES: Record<string, string> = {
   blaze: 'Fire',
   overgrow: 'Grass',
@@ -84,10 +82,19 @@ const PINCH_TYPES: Record<string, string> = {
   swarm: 'Bug',
 };
 
+/**
+ * Exact 4096-based fractions of @pkmn/sim's chainModify values: Iron Fist
+ * boosts punching moves by 4915/4096, Tough Claws contact moves by 5325/4096.
+ * The damage calc consumes these as 4096 numerators, so they must stay exact
+ * multiples of 1/4096 (never the rounded 1.2 / 1.3).
+ */
+const IRON_FIST_MULT = 4915 / 4096;
+const TOUGH_CLAWS_MULT = 5325 / 4096;
+
 export interface AbilityOffenseMods {
-  /** Base power multiplier (Technician, Iron Fist, pinch abilities …). */
+  /** Base power multiplier (Technician, Iron Fist, Strong Jaw, Mega Launcher, Tough Claws). */
   powerMult: number;
-  /** Attacking stat multiplier (Huge Power, Guts). */
+  /** Attacking stat multiplier (Huge Power, Guts, pinch abilities). */
   atkStatMult: number;
   /** Final damage multiplier (Tinted Lens). */
   finalMult: number;
@@ -104,8 +111,10 @@ export function abilityOffenseMods(
   const md = moveData(move);
   if (!md.damaging) return mods;
 
+  // The pinch abilities boost the attacking STAT ×1.5 (not the base power),
+  // exactly where @pkmn/sim applies them (ModifyAtk / ModifySpA).
   const pinch = PINCH_TYPES[id];
-  if (pinch && md.type === pinch && attacker.currentHp <= attacker.maxHp / 3) mods.powerMult *= 1.5;
+  if (pinch && md.type === pinch && attacker.currentHp <= attacker.maxHp / 3) mods.atkStatMult *= 1.5;
 
   switch (id) {
     case 'hugepower':
@@ -119,7 +128,7 @@ export function abilityOffenseMods(
       if (md.basePower > 0 && md.basePower <= 60) mods.powerMult *= 1.5;
       break;
     case 'ironfist':
-      if (md.flags['punch']) mods.powerMult *= 1.2;
+      if (md.flags['punch']) mods.powerMult *= IRON_FIST_MULT;
       break;
     case 'strongjaw':
       if (md.flags['bite']) mods.powerMult *= 1.5;
@@ -128,7 +137,7 @@ export function abilityOffenseMods(
       if (md.flags['pulse']) mods.powerMult *= 1.5;
       break;
     case 'toughclaws':
-      if (md.contact) mods.powerMult *= 1.3;
+      if (md.contact) mods.powerMult *= TOUGH_CLAWS_MULT;
       break;
     case 'tintedlens':
       if (effectiveness < 1) mods.finalMult *= 2;
@@ -150,8 +159,15 @@ const ABILITY_IMMUNITIES: Record<string, { type: string; absorb: boolean }> = {
 };
 
 export interface AbilityDefenseMods {
-  /** Defending stat multiplier (Thick Fat, Marvel Scale, Fur Coat). */
+  /** Defending stat multiplier (Marvel Scale, Fur Coat). */
   defStatMult: number;
+  /**
+   * The attacker's attacking-stat multiplier granted by the *defender's*
+   * ability (Thick Fat: ×0.5 on Fire / Ice moves) - exactly where @pkmn/sim
+   * applies it (`onSourceModifyAtk` / `onSourceModifySpA`, chainModify(0.5)
+   * on the attacker's stat, not ×2 on the defender's).
+   */
+  atkStatMult: number;
   /** Final damage multiplier (Filter / Solid Rock, Multiscale). */
   finalMult: number;
   /** The move's type is immunized by the ability (Levitate …): the hit lands nowhere. */
@@ -165,7 +181,7 @@ export function abilityDefenseMods(
   move: Move,
   effectiveness: number,
 ): AbilityDefenseMods {
-  const mods: AbilityDefenseMods = { defStatMult: 1, finalMult: 1, immune: false, absorb: false };
+  const mods: AbilityDefenseMods = { defStatMult: 1, atkStatMult: 1, finalMult: 1, immune: false, absorb: false };
   const id = abilityOf(defender);
   if (!id) return mods;
   const md = moveData(move);
@@ -179,7 +195,10 @@ export function abilityDefenseMods(
 
   switch (id) {
     case 'thickfat':
-      if (md.type === 'Fire' || md.type === 'Ice') mods.defStatMult *= 2;
+      // Halve the attacker's Attack / Sp.Atk against Fire / Ice moves
+      // (@pkmn/sim's onSourceModifyAtk / onSourceModifySpA), not double the
+      // defender's stat.
+      if (md.type === 'Fire' || md.type === 'Ice') mods.atkStatMult *= 0.5;
       break;
     case 'filter':
     case 'solidrock':

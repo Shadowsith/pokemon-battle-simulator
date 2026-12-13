@@ -1,4 +1,4 @@
-import { Dex } from '@pkmn/sim';
+import { MOVE_DEX } from '../../battle/move-dex';
 import { Move } from '../../models/move.model';
 import { MoveVisual, Fleck, Weather, Delivery, MeleeStyle } from './animation.types';
 import { Fx } from './fx';
@@ -6,7 +6,7 @@ import { Fx } from './fx';
 /** Derives a {@link MoveVisual} - everything the renderer needs to draw one move - from its @pkmn/sim data. */
 export class MoveVisualBuilder {
   static build(move: Move): MoveVisual {
-    const d = Dex.moves.get(move.showdownId);
+    const d = MOVE_DEX.moves.get(move.showdownId);
     const flags = (d?.flags ?? {}) as Record<string, unknown>;
     const name = move.name + ' ' + move.showdownId;
     const bp = d?.basePower ?? 0;
@@ -74,7 +74,7 @@ export class MoveVisualBuilder {
   }
 
   private static deriveFleck(
-    d: ReturnType<typeof Dex.moves.get> | undefined,
+    d: ReturnType<typeof MOVE_DEX.moves.get> | undefined,
     selfBoost: number,
     delivery: Delivery
   ): Fleck {

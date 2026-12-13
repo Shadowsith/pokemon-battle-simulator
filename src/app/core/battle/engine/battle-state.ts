@@ -10,12 +10,34 @@ import {
   Side,
   Slot,
   SlotPos,
+  otherSide,
   positions,
   slotKey,
 } from '../battle-format';
 import { FutureAttack } from '../future-sight';
 import { WEATHER_DURATION, WeatherKind } from '../weather';
+import {
+  TAILWIND_TURNS,
+  TERRAIN_TURNS,
+  TRICK_ROOM_TURNS,
+  TerrainKind,
+} from '../field-effects';
+import {
+  HazardKind,
+  SCREEN_TURNS,
+  ScreenKind,
+  SideConditions,
+  addHazardLayer,
+  defogClear as defogConditions,
+  clearHazards as clearSideHazards,
+  freshSideConditions,
+  moveSetsHazard,
+  moveSetsScreen,
+  startScreen,
+  tickScreens as tickSideScreens,
+} from '../side-conditions';
 import { blocksStatusMoves, isChoiceItem } from '../item-effects';
+import { PERISH_TURNS } from '../volatiles';
 import { Bag } from '../bag';
 import { LogLine } from '../log-line';
 import { Rng, randomSeed, seededRng } from './rng';
@@ -128,6 +150,74 @@ export class BattleState {
   readonly weather = signal<{ kind: WeatherKind; turns: number } | null>(null);
 
   /**
+   * Per-side field conditions (Gen 8): entry hazards (Spikes, Toxic Spikes,
+   * Stealth Rock) and the screens (Reflect, Light Screen) with their
+   * remaining turns. Reset each battle; mirrored to guests via the view.
+   */
+  readonly sideConditions = signal<Record<Side, SideConditions>>({
+    player: freshSideConditions(),
+    opponent: freshSideConditions(),
+  });
+
+  /**
+   * The terrain on the field and its remaining turns (Gen 8: Electric, Grassy
+   * or Misty Terrain, 5 turns counting the turn it was set). Null without
+   * one; a new terrain replaces the old one. Mirrored to guests via the view.
+   */
+  readonly terrain = signal<{ kind: TerrainKind; turns: number } | null>(null);
+
+  /**
+   * Trick Room and its remaining turns (Gen 8: 5 counting the turn it was
+   * set). While it stands it reverses the Speed order within each priority
+   * bracket; using the move again ends it. Null when inactive.
+   */
+  readonly trickRoom = signal<{ turns: number } | null>(null);
+
+  /**
+   * Tailwind turns left per side (Gen 8: 4 counting the turn it was used,
+   * doubling that side's Speed). 0 = none. Mirrored to guests via the view.
+   */
+  readonly tailwind = signal<Record<Side, number>>({ player: 0, opponent: 0 });
+
+  /**
+   * Taunted slots with the turns left, keyed "p0", "o1" … (Gen 8: 3 turns
+   * counting the turn it landed, 4 against a target that had already acted
+   * that turn). While it stands, the Pokémon cannot use status moves.
+   * Cleared when the Pokémon leaves the field; not passed by Baton Pass.
+   */
+  readonly taunts = signal<Record<string, { turns: number }>>({});
+
+  /**
+   * Slots seeded by Leech Seed → the seeder's slot key. The end-of-turn drain
+   * heals whatever Pokémon stands at the seeder's position (not the seeder
+   * itself). Cleared when the seeded Pokémon leaves the field; passed on by
+   * Baton Pass (the taker inherits the slot); Rapid Spin shakes it off.
+   */
+  readonly leechSeededBy = signal<Record<string, string>>({});
+
+  /**
+   * Slots counting down to a Perish Song faint (3 … 0), keyed by slot. The
+   * counter ticks at the end of every turn; at 0 the Pokémon faints.
+   * Switching out clears it; Baton Pass passes it on.
+   */
+  readonly perishCounters = signal<Record<string, number>>({});
+
+  /**
+   * Trapped slots (Mean Look, Block) → the party member that trapped them.
+   * The trap holds while the trapper stands on the field and ends as soon as
+   * it leaves; the trapped Pokémon can still use Baton Pass or a pivot.
+   * Not passed by Baton Pass; Ghost types are immune (Gen 6+).
+   */
+  readonly trappers = signal<Record<string, { side: Side; partyIdx: number }>>({});
+
+  /**
+   * The round a slot's Pokémon entered the field (for Taunt's "+1 turn when
+   * the target had already acted" rule). Engine bookkeeping, not a view field.
+   */
+  fieldSince: Record<string, number> = {};
+
+
+  /**
    * The battle's only random source for rule decisions (damage rolls,
    * accuracy, status chances, NPC choices …). Seeded per battle by
    * {@link reseed}, so a seed plus the same commands replays the battle.
@@ -170,6 +260,19 @@ export class BattleState {
   dragOuts: Slot[] = [];
   /** Slots whose Pokémon just used Baton Pass; the flow switches it for a chosen reserve. */
   batonPasses: Slot[] = [];
+  /** Slots whose Pokémon just used a pivot (U-turn, Volt Switch); the flow switches it for a chosen reserve. */
+  pivotOuts: Slot[] = [];
+
+  /**
+   * The slots whose Pokémon fainted, in the order their HP actually hit 0
+   * (the sim's faint queue): `applyHp` appends one entry per knock-out, no
+   * matter which faint path dealt it - damage, recoil / Life Orb, Destiny
+   * Bond, Perish Song, residual chip. When the last Pokémon on both sides
+   * faint in the same exchange, the side of the LAST entry wins (Gen 5+,
+   * @pkmn/sim's `checkWin` passes the last faint's side to `win`); there is
+   * no tie. Engine bookkeeping, not a view field.
+   */
+  faintOrder: string[] = [];
 
   /** Which slot's active sprite has already played its faint animation. */
   faintDone: Record<string, boolean> = {};
@@ -180,6 +283,12 @@ export class BattleState {
   helpingHand = new Set<string>();
   redirector: Partial<Record<Side, Redirector>> = {};
   moved = new Set<string>();
+  /**
+   * The kind of action each slot chose this round (Sucker Punch's condition):
+   * 'damaging' when it committed to a damaging move it has not used yet,
+   * 'status' for a status move, 'other' for a switch or a bag item.
+   */
+  chosenActions: Record<string, 'damaging' | 'status' | 'other'> = {};
   /**
    * Slots whose Pokémon flinched this turn (volatile, Gen 8: cleared at end
    * of turn). A flinched Pokémon that hasn't moved yet can't act.
@@ -205,6 +314,9 @@ export class BattleState {
    */
   moveLockReason(side: Side, partyIdx: number, mon: BattlePokemon, move: Move): string | null {
     const pos = this.activeOf(side).indexOf(partyIdx);
+    if (pos >= 0 && this.tauntOf({ side, pos: pos as SlotPos }) > 0 && this.calc.isStatusMove(move)) {
+      return 'battle.lock.taunt';
+    }
     const encore = pos >= 0 ? this.encores[slotKey({ side, pos: pos as SlotPos })] : undefined;
     if (encore && encore.move !== move.showdownId) return 'battle.lock.encore';
     const lock = this.choiceLocks()[`${side}:${partyIdx}`];
@@ -218,6 +330,15 @@ export class BattleState {
     this.charge.set({});
     this.substitutes.set({});
     this.weather.set(null);
+    this.terrain.set(null);
+    this.trickRoom.set(null);
+    this.tailwind.set({ player: 0, opponent: 0 });
+    this.sideConditions.set({ player: freshSideConditions(), opponent: freshSideConditions() });
+    this.taunts.set({});
+    this.leechSeededBy.set({});
+    this.perishCounters.set({});
+    this.trappers.set({});
+    this.fieldSince = {};
     this.cursed = new Set();
     this.futureAttacks = {};
     this.destinyBonds = new Set();
@@ -228,11 +349,13 @@ export class BattleState {
     this.choiceLocks.set({});
     this.dragOuts = [];
     this.batonPasses = [];
+    this.pivotOuts = [];
     this.itemUses = { player: [], opponent: [] };
     this.turnCount = 0;
     this.flinches = new Set();
     this.clearTurnVolatiles();
     this.isAnimating.set(false);
+    this.faintOrder = [];
     this.faintDone = {};
   }
 
@@ -261,7 +384,16 @@ export class BattleState {
   }
 
   field(): FieldView {
-    return { format: this.format(), alive: (s) => this.alive(s) };
+    return {
+      format: this.format(),
+      alive: (s) => this.alive(s),
+      terrain: this.terrain()?.kind ?? null,
+      trickRoom: !!this.trickRoom(),
+      tailwind: {
+        player: this.tailwind().player > 0,
+        opponent: this.tailwind().opponent > 0,
+      },
+    };
   }
 
   setActive(side: Side, pos: SlotPos, partyIdx: number): void {
@@ -343,6 +475,9 @@ export class BattleState {
     const mon = this.monAt(slot);
     if (!mon) return;
     const hp = Math.max(0, Math.min(mon.maxHp, mon.currentHp + delta));
+    // The knock-out moment (the sim's faint queue pushes here): the first
+    // time this Pokémon's HP drops to 0 decides its place in the faint order.
+    if (!this.debug && mon.currentHp > 0 && hp <= 0) this.faintOrder.push(slotKey(slot));
     // Debug-Kampf: nobody faints - a knock-out restores full HP instead.
     this.patchSlot(slot, { currentHp: this.debug && hp === 0 ? mon.maxHp : hp });
   }
@@ -374,6 +509,273 @@ export class BattleState {
   /** Start `kind` of weather (replacing any other) with its full duration. */
   setWeather(kind: WeatherKind): void {
     this.weather.set({ kind, turns: WEATHER_DURATION });
+  }
+
+  // --- field effects (terrain, Trick Room, Tailwind) ----------------------
+
+  /** Set `kind` of terrain (replacing any other) for {@link TERRAIN_TURNS} turns. */
+  setTerrain(kind: TerrainKind): void {
+    this.terrain.set({ kind, turns: TERRAIN_TURNS });
+  }
+
+  /**
+   * Count the terrain one round down at the end of the turn. Returns the kind
+   * that just ended (null when none did).
+   */
+  tickTerrain(): TerrainKind | null {
+    const t = this.terrain();
+    if (!t) return null;
+    if (t.turns > 1) {
+      this.terrain.set({ ...t, turns: t.turns - 1 });
+      return null;
+    }
+    this.terrain.set(null);
+    return t.kind;
+  }
+
+  /** Start Trick Room for {@link TRICK_ROOM_TURNS} turns (5, counting this one). */
+  setTrickRoom(): void {
+    this.trickRoom.set({ turns: TRICK_ROOM_TURNS });
+  }
+
+  /** End Trick Room (using the move again, or its last turn). */
+  clearTrickRoom(): void {
+    this.trickRoom.set(null);
+  }
+
+  /**
+   * Count Trick Room one round down at the end of the turn. True when it just
+   * ended (for its log line).
+   */
+  tickTrickRoom(): boolean {
+    const tr = this.trickRoom();
+    if (!tr) return false;
+    if (tr.turns > 1) {
+      this.trickRoom.set({ ...tr, turns: tr.turns - 1 });
+      return false;
+    }
+    this.trickRoom.set(null);
+    return true;
+  }
+
+  /** Raise `side`'s Tailwind for {@link TAILWIND_TURNS} turns (4, counting this one). */
+  setTailwind(side: Side): void {
+    this.tailwind.update((t) => ({ ...t, [side]: TAILWIND_TURNS }));
+  }
+
+  /**
+   * Count both sides' Tailwind one round down at the end of the turn.
+   * Returns the sides whose Tailwind just ended (for their log lines).
+   */
+  tickTailwind(): Side[] {
+    const before = this.tailwind();
+    const after = { ...before };
+    const ended: Side[] = [];
+    for (const side of ['player', 'opponent'] as const) {
+      if (after[side] > 0 && --after[side] === 0) ended.push(side);
+    }
+    if (after.player !== before.player || after.opponent !== before.opponent) {
+      this.tailwind.set(after);
+    }
+    return ended;
+  }
+
+  // --- volatiles (Taunt, Leech Seed, Perish Song, trapping) -------------
+
+  /** The turns of Taunt left on `slot` (0 = none). */
+  tauntOf(slot: Slot): number {
+    return this.taunts()[slotKey(slot)]?.turns ?? 0;
+  }
+
+  /** Start a Taunt on `slot` for `turns` turns (counting this one). */
+  startTaunt(slot: Slot, turns: number): void {
+    this.taunts.update((t) => ({ ...t, [slotKey(slot)]: { turns } }));
+  }
+
+  /** End the Taunt on `slot` (leaving the field, or its last turn over). */
+  clearTaunt(slot: Slot): void {
+    this.taunts.update(({ [slotKey(slot)]: _gone, ...rest }) => rest);
+  }
+
+  /**
+   * Count every Taunt one round down at the end of the turn (residual order
+   * 15). Returns the slots whose Taunt just ended (for their log lines).
+   */
+  tickTaunts(): Slot[] {
+    const before = this.taunts();
+    const after: Record<string, { turns: number }> = {};
+    const ended: Slot[] = [];
+    for (const [key, t] of Object.entries(before)) {
+      if (t.turns > 1) after[key] = { turns: t.turns - 1 };
+      else ended.push({ side: key.startsWith('p') ? 'player' : 'opponent', pos: Number(key.slice(1)) as SlotPos });
+    }
+    if (Object.keys(before).length) this.taunts.set(after);
+    return ended;
+  }
+
+  /** The seeder's slot key a Leech Seed on `slot` points at (null = unseeded). */
+  seededBy(slot: Slot): string | null {
+    return this.leechSeededBy()[slotKey(slot)] ?? null;
+  }
+
+  /** Seed `slot`: the end-of-turn drain heals the Pokémon at the seeder's position. */
+  leechSeed(slot: Slot, seeder: Slot): void {
+    this.leechSeededBy.update((m) => ({ ...m, [slotKey(slot)]: slotKey(seeder) }));
+  }
+
+  /** End the Leech Seed on `slot` (leaving the field, Rapid Spin). */
+  clearLeechSeed(slot: Slot): void {
+    this.leechSeededBy.update(({ [slotKey(slot)]: _gone, ...rest }) => rest);
+  }
+
+  /** The Perish Song counter on `slot` (0 = none). */
+  perishOf(slot: Slot): number {
+    return this.perishCounters()[slotKey(slot)] ?? 0;
+  }
+
+  /** Start a Perish Song count on `slot` (3 → 0, fainting at 0). */
+  startPerish(slot: Slot): void {
+    this.perishCounters.update((c) => ({ ...c, [slotKey(slot)]: PERISH_TURNS }));
+  }
+
+  /** End the Perish Song count on `slot` (leaving the field, or the faint). */
+  clearPerish(slot: Slot): void {
+    this.perishCounters.update(({ [slotKey(slot)]: _gone, ...rest }) => rest);
+  }
+
+  /**
+   * Count `slot`'s Perish Song one round down at the end of the turn
+   * (residual order 24). Returns the count to log (3 … 1), `0` when the
+   * count has just run out (the caller plays the faint), or null when the
+   * Pokémon does not count at all.
+   */
+  tickPerish(slot: Slot): number | null {
+    const key = slotKey(slot);
+    if (!(key in this.perishCounters())) return null;
+    const counter = this.perishOf(slot);
+    if (counter > 0) {
+      this.perishCounters.update((c) => ({ ...c, [key]: counter - 1 }));
+      return counter;
+    }
+    this.clearPerish(slot);
+    return 0;
+  }
+
+  /** Whether the Pokémon in `slot` may switch out (trapped by Mean Look / Block). */
+  isTrapped(slot: Slot): boolean {
+    const trapper = this.trappers()[slotKey(slot)];
+    if (!trapper) return false;
+    return this.activeOf(trapper.side).includes(trapper.partyIdx);
+  }
+
+  /**
+   * Trap `slot`: the party member standing in `trapper` holds it until that
+   * Pokémon leaves the field.
+   */
+  trap(slot: Slot, trapper: Slot): void {
+    this.trappers.update((m) => ({
+      ...m,
+      [slotKey(slot)]: { side: trapper.side, partyIdx: this.partyIdxAt(trapper) },
+    }));
+  }
+
+  /** End the trap on `slot` (the trapped Pokémon leaves the field). */
+  clearTrap(slot: Slot): void {
+    this.trappers.update(({ [slotKey(slot)]: _gone, ...rest }) => rest);
+  }
+
+  /**
+   * End every trap the party member leaving `slot` had laid: a trapper that
+   * leaves the field (switch, pivot, drag or faint) releases its target.
+   */
+  clearTrapsOf(slot: Slot): void {
+    const side = slot.side;
+    const partyIdx = this.partyIdxAt(slot);
+    this.trappers.update((m) =>
+      Object.fromEntries(Object.entries(m).filter(([, t]) => !(t.side === side && t.partyIdx === partyIdx))),
+    );
+  }
+
+
+  // --- per-side field conditions (hazards, screens) ----------------------
+
+  /** The conditions of one side (a fresh record when the state was reset). */
+  conditionsOf(side: Side): SideConditions {
+    return this.sideConditions()[side];
+  }
+
+  /** Replace one side's conditions wholesale (the battle view applying a patch). */
+  setSideConditions(side: Side, conditions: SideConditions): void {
+    this.sideConditions.update((c) => ({ ...c, [side]: conditions }));
+  }
+
+  /**
+   * Lay one layer of `hazard` on `side` (the foe's side of the user). False
+   * when the hazard is already at its cap - the move fails then.
+   */
+  addHazard(side: Side, hazard: HazardKind): boolean {
+    const next = addHazardLayer(this.conditionsOf(side), hazard);
+    if (!next) return false;
+    this.setSideConditions(side, next);
+    return true;
+  }
+
+  /**
+   * Set up `screen` on `side` for {@link SCREEN_TURNS} turns (counting this
+   * one). False when the same screen is already up. Light Clay is not a
+   * modelled item, so screens always last 5 turns.
+   */
+  setScreen(side: Side, screen: ScreenKind): boolean {
+    const next = startScreen(this.conditionsOf(side), screen);
+    if (!next) return false;
+    this.setSideConditions(side, next);
+    return true;
+  }
+
+  /** Rapid Spin: every hazard on `side` vanishes. True when something was cleared. */
+  clearHazards(side: Side): boolean {
+    const cleared = clearSideHazards(this.conditionsOf(side));
+    if (cleared === this.conditionsOf(side)) return false;
+    this.setSideConditions(side, cleared);
+    return true;
+  }
+
+  /** Absorbed Toxic Spikes: their layers on `side` vanish. */
+  clearToxicSpikes(side: Side): void {
+    const conds = this.conditionsOf(side);
+    if (conds.toxicSpikes) this.setSideConditions(side, { ...conds, toxicSpikes: 0 });
+  }
+
+  /**
+   * Defog (Gen 8): the hazards on both sides and the `targetSide`'s screens
+   * vanish. True when anything was cleared.
+   */
+  defogField(targetSide: Side): boolean {
+    const userSide = otherSide(targetSide);
+    const next = defogConditions(this.conditionsOf(userSide), this.conditionsOf(targetSide));
+    let cleared = false;
+    if (next.user !== this.conditionsOf(userSide)) {
+      this.setSideConditions(userSide, next.user);
+      cleared = true;
+    }
+    if (next.target !== this.conditionsOf(targetSide)) {
+      this.setSideConditions(targetSide, next.target);
+      cleared = true;
+    }
+    return cleared;
+  }
+
+  /**
+   * Count both sides' screens one round down at the end of the turn.
+   * Returns the screens that just ended (for their log lines).
+   */
+  tickScreens(): { side: Side; screen: ScreenKind }[] {
+    const { player, opponent, ended } = tickSideScreens(
+      this.conditionsOf('player'),
+      this.conditionsOf('opponent'),
+    );
+    this.sideConditions.set({ player, opponent });
+    return ended;
   }
 
   /**
@@ -429,5 +831,6 @@ export class BattleState {
     this.redirector = {};
     this.moved = new Set();
     this.flinches = new Set();
+    this.chosenActions = {};
   }
 }

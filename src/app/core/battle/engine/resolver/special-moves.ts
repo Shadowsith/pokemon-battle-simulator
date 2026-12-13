@@ -11,6 +11,7 @@ import {
   hitSubstitute,
   substituteCost,
 } from '../../substitute';
+import { terrainPowerMult } from '../../field-effects';
 import { damageRoll } from '../../../services/damage-calc.service';
 import { statChangeMessage } from '../battle-messages';
 import { L, LogLine, itemRef, joinLines, monRef, moveRef } from '../../log-line';
@@ -94,7 +95,20 @@ export class SpecialMoveResolver extends ResolverBase {
 
     const dm = defenseMods(defender, move, eff);
     const adm = abilityDefenseMods(defender, move, eff);
+    // A semi-invulnerable Pokémon (mid Fly / Dig / …) sits the terrain
+    // modifiers out, like @pkmn/sim's onBasePower handlers.
+    const attackerSlot = userPos !== undefined ? { side: attack.side, pos: userPos } : null;
+    const terrain = terrainPowerMult(
+      s.terrain()?.kind ?? null,
+      move,
+      attacker,
+      defender,
+      !!(attackerSlot && s.chargeOf(attackerSlot)?.semiInvuln),
+      !!s.chargeOf(t)?.semiInvuln,
+    );
     const raw = this.damageCalc.calculateDamage(attacker, defender, move, {
+      powerMult: terrain,
+      atkStatMult: adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
       finalMult: dm.finalMult * adm.finalMult,
       crit,
@@ -138,7 +152,7 @@ export class SpecialMoveResolver extends ResolverBase {
       s.consumeItem(t);
       itemLogs.push(L('battle.log.focusSash', { name: monRef(defender) }));
     }
-    if (!s.alive(t)) s.log.set(L('battle.log.monFainted', { name: monRef(defender) }));
+    // A KO here is logged once by BattleEngine.settleFaints, the single settle point.
     for (const msg of itemLogs) {
       await this.presenter.wait(850);
       s.log.set(msg);

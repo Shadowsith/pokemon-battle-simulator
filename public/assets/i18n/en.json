@@ -156,6 +156,10 @@
     "debugBattle": "Debug battle",
     "settings": "Settings"
   },
+  "intro": {
+    "skip": "Skip",
+    "dontShowAgain": "Don't show intro again"
+  },
   "settings": {
     "title": "Settings",
     "scrollTop": "Back to top",
@@ -168,8 +172,8 @@
       "dark": "Dark",
       "system": "System"
     },
-    "buttonColor": "Button color",
-    "buttonColorHint": "Color of the colored action buttons and the \"back\" buttons.",
+    "buttonColor": "UI element color",
+    "buttonColorHint": "Color of the colored buttons, switches, tab groups and selection controls.",
     "buttonColorName": {
       "green": "Green",
       "blue": "Blue",
@@ -209,6 +213,8 @@
     "randomBattlesHint": "Whether the random NPC opponent may use legendary Pokémon and whether a random battle can also start as a double battle (2 vs 2).",
     "allowLegendaries": "Allow legendary Pokémon",
     "allowDoubles": "Allow double battles (50% chance)",
+    "intro": "Intro",
+    "showIntro": "Show intro on start",
     "avatar": "Trainer avatar",
     "avatarHint": "Choose the picture that represents your trainer."
   },
@@ -590,6 +596,16 @@
       "nicknameInvalid": "Please enter a valid nickname (3–16 characters) or leave the field empty.",
       "nicknameOptional": "Optional. Without a nickname you appear as \"{{name}}\".",
       "showQr": "Show QR code"
+    },
+    "spectator": {
+      "watch": "Watch",
+      "count": "Spectators {{n}}/{{max}}",
+      "section": "Spectators",
+      "you": "You are watching – team and start stay with the host.",
+      "error": {
+        "full": "No spectator slots left.",
+        "mode": "Watching is not possible in this mode."
+      }
     }
   },
   "transfer": {
@@ -619,7 +635,14 @@
       "toMainMenu": "Main menu",
       "toSelect": "To selection",
       "disconnected": "Connection lost",
-      "prize": "You receive ₽{{amount}}."
+      "prize": "You receive ₽{{amount}}.",
+      "spectator": "{{name}} won the battle!"
+    },
+    "spectator": {
+      "label": "Spectator · {{watched}} vs {{other}}",
+      "switchSide": "Switch side",
+      "leave": "Leave",
+      "waitingRematch": "Waiting for a rematch…"
     },
     "menu": {
       "fight": "FIGHT",
@@ -652,13 +675,17 @@
     "lock": {
       "encore": "Encore",
       "choiceItem": "Choice item",
-      "assaultVest": "Assault Vest"
+      "assaultVest": "Assault Vest",
+      "taunt": "Taunt"
     },
     "item": {
       "now": "{{name}} is now holding {{item}}.",
       "none": "{{name}} is holding no item."
     },
     "log": {
+      "spectator": {
+        "teamOf": "{{name}}'s team"
+      },
       "sendOutNpc": "{{npc}} sent out {{names}}!",
       "goPlayer": "Go, {{names}}!",
       "forfeit": "You forfeited the battle.",
@@ -674,6 +701,8 @@
       "recall": "{{name}}, come back!",
       "batonPass": "{{name}} took over the baton!",
       "batonPassAsk": "Who should take over the baton?",
+      "pivotAsk": "Who comes in after the hit?",
+      "pursuit": "{{name}} chases {{target}}!",
       "bothReset": "Both Pokémon were reset.",
       "usesMove": "{{name}} used {{move}}...",
       "failed": "But it failed!",
@@ -784,7 +813,10 @@
         "whiteHerb": "{{name}} restored its lowered stats with the White Herb!",
         "leftovers": "{{name}} regained some HP with its Leftovers.",
         "blackSludgeHeal": "{{name}} regained some HP with its Black Sludge.",
-        "blackSludgeHurt": "{{name}} was hurt by its Black Sludge!"
+        "blackSludgeHurt": "{{name}} was hurt by its Black Sludge!",
+        "knockedOff": "{{name}} knocked {{target}}'s {{item}} out of its hands!",
+        "trickSwap": "{{name}} swaps its item with {{target}}!",
+        "receiveItem": "{{name}} received {{item}}!"
       },
       "lockedUse": "{{name}} can't use {{move}} because of {{reason}}!",
       "targetAsk": "Which target should {{name}} attack?",
@@ -817,6 +849,70 @@
         "absorb": "{{name}}'s {{ability}} absorbed {{move}} and restored HP!",
         "heal": "{{name}}'s {{ability}} restored HP!",
         "hurt": "{{name}}'s {{ability}} lost HP!"
+      },
+      "hazard": {
+        "set": {
+          "spikes": "Spikes were scattered on the ground!",
+          "toxicspikes": "Toxic spikes were scattered on the ground!",
+          "stealthrock": "Pointed stones float above the ground!"
+        },
+        "spikes": "{{name}} is hurt by the spikes!",
+        "stealthRock": "{{name}} was hit by the floating stones!",
+        "toxicSpikesAbsorb": "{{name}} absorbed the toxic spikes on the ground!",
+        "spin": "The hazards on {{name}}'s side of the field were removed!",
+        "defog": "The hazards were cleared from the field!"
+      },
+      "screen": {
+        "start": "{{screen}} protected {{team}}!",
+        "end": "{{screen}} stopped protecting {{team}}!"
+      },
+      "terrain": {
+        "start": "{{terrain}} covers the battlefield!",
+        "end": "The {{terrain}} on the battlefield dispersed!",
+        "grassyHeal": "{{name}} was healed by {{terrain}}!"
+      },
+      "trickRoom": {
+        "start": "Trick Room twisted the dimensions!",
+        "end": "Trick Room wore off!"
+      },
+      "tailwind": {
+        "start": "A tailwind started blowing for {{team}}!",
+        "end": "{{team}}'s tailwind died down!"
+      },
+      "taunt": {
+        "start": "{{name}} was taunted!",
+        "blocked": "{{name}} can't use {{move}} because of Taunt!",
+        "end": "{{name}}'s taunt wore off!"
+      },
+      "leechSeed": {
+        "start": "{{name}} was seeded by Leech Seed!",
+        "drain": "Leech Seed drains {{name}}!",
+        "heal": "{{name}} is healed by Leech Seed!",
+        "spin": "{{name}} shook off the Leech Seed!"
+      },
+      "perishSong": {
+        "start": "Every Pokémon heard the Perish Song!",
+        "count": "{{name}} hears the Perish Song: {{count}} left!",
+        "faint": "Perish Song claims {{name}}!"
+      },
+      "trap": {
+        "start": "{{name}} can no longer escape!"
+      },
+      "weather": {
+        "start": {
+          "sun": "The sunlight turned harsh!",
+          "rain": "It started to rain!",
+          "sand": "A sandstorm brewed!",
+          "hail": "It started to hail!"
+        },
+        "end": {
+          "sun": "The harsh sunlight faded.",
+          "rain": "The rain stopped.",
+          "sand": "The sandstorm subsided.",
+          "hail": "The hail stopped."
+        },
+        "sandChip": "{{name}} is buffeted by the sandstorm!",
+        "hailChip": "{{name}} is buffeted by the hail!"
       }
     },
     "weatherName": {
@@ -824,6 +920,15 @@
       "rain": "rain",
       "sand": "a sandstorm",
       "hail": "hail"
+    },
+    "screenName": {
+      "reflect": "Reflect",
+      "lightscreen": "Light Screen"
+    },
+    "terrainName": {
+      "electricterrain": "Electric Terrain",
+      "grassyterrain": "Grassy Terrain",
+      "mistyterrain": "Misty Terrain"
     },
     "hpLine": "{{cur}} / {{max}} HP",
     "commandPrompt": "{{name}}'s turn",
