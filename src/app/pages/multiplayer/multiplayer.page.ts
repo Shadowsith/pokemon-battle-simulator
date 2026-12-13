@@ -35,6 +35,7 @@ import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { WebServerCardComponent } from './web-server-card.component';
 import { SessionService } from '../../core/multiplayer/session.service';
 import { SessionInfo } from '../../core/multiplayer/transport';
+import { MAX_SPECTATORS } from '../../core/multiplayer/spectator-roster';
 import { WebHostContext, isAcceptableNickname, loadNickname } from '../../core/multiplayer/web-host';
 import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.directive';
 
@@ -110,6 +111,8 @@ export class MultiplayerPage implements OnInit {
   readonly showQr = signal(false);
   /** "Webserver öffnen" exists on Electron (Android gets its host in phase 2). */
   readonly webServerAvailable = SessionService.webServerAvailable();
+  /** Spectator cap of a session, shown in the join list ("Zuschauer n/8"). */
+  readonly maxSpectators = MAX_SPECTATORS;
 
   constructor() {
     effect(() => {
@@ -169,6 +172,18 @@ export class MultiplayerPage implements OnInit {
     try {
       if (this.isWebGuest) this.session.setWebNickname(this.nickname());
       await this.session.join(info);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Join a discovered session as a spectator: no seat, a read-only lobby and battle. */
+  async spectate(info: SessionInfo): Promise<void> {
+    this.busy.set(true);
+    this.mgSpecies.set(null);
+    try {
+      if (this.isWebGuest) this.session.setWebNickname(this.nickname());
+      await this.session.spectate(info);
     } finally {
       this.busy.set(false);
     }

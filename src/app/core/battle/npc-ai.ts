@@ -12,7 +12,8 @@ import {
   moveTarget,
   slotKey
 } from './battle-format';
-import { itemScoreMult } from './item-effects';
+import { itemScoreMult, isChoiceItem } from './item-effects';
+import { isItemSwapMove, isKnockOffMove, isRemovableItem, knockOffPowerMult } from './item-disruption';
 import { canAffordSubstitute } from './substitute';
 import { isFutureMove } from './future-sight';
 import { canBellyDrum } from './belly-drum';
@@ -53,7 +54,9 @@ export function scoreMove(
   if (eff === 0) return 0;
   const stab = user.types.includes(move.type.toLowerCase()) ? 1.5 : 1;
   const terrain = terrainPowerMult(field?.terrain ?? null, move, user, target);
-  return bp * stab * eff * calc.hitChance(move, user, target) * itemScoreMult(user, move) * terrain;
+  // Knock Off's ×1.5 lands through the damage calc, so the score scales too.
+  const knockOff = isKnockOffMove(move) ? knockOffPowerMult(target) : 1;
+  return bp * stab * eff * calc.hitChance(move, user, target) * itemScoreMult(user, move) * terrain * knockOff;
 }
 
 export interface NpcContext {
@@ -136,6 +139,18 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
     if (forcesSwitch(move) && calc.isStatusMove(move) && ctx.foeReserves === 0) return { move, target: null, score: 0 };
     if (id === 'batonpass' && ctx.ownReserves === 0) return { move, target: null, score: 0 };
     if (id === 'bellydrum' && !canBellyDrum(user)) return { move, target: null, score: 0 };
+
+    // Trick / Switcheroo: only worth a top pick when the user wants rid of
+    // its Choice item and a foe holds a removable item that is not the same
+    // kind (the harmful orbs, Iron Ball, Lagging Tail, Sticky Barb and Ring
+    // Target do not exist in our item data, so Choice items are the whole
+    // rule). Otherwise barely above nothing, so it stays situational.
+    if (isItemSwapMove(move)) {
+      const worthIt = (f: { slot: Slot; mon: BattlePokemon }) =>
+        isChoiceItem(user) && !!f.mon.item && !isChoiceItem(f.mon) && isRemovableItem(f.mon, user);
+      const pick = foes.find(worthIt);
+      return { move, target: pick?.slot ?? null, score: pick ? 20 : 2 };
+    }
 
     // Field setup (Gen 8): never re-cast an effect that's already up (it would
     // fail - or, for Trick Room, end it); when it's down, the setup scores like

@@ -9,6 +9,9 @@ import { WebHostContext } from './web-host';
 export class ClientSession extends MultiplayerSession {
   /** Assigned by the host's welcome message. */
   seat = -1;
+  /** The role this device joins with; sent in every hello, also on a reconnect. */
+  private joinRole: 'player' | 'spectator' = 'player';
+  private spectator_ = false;
   private peerId: PeerId | null = null;
   private welcomeSub = new Subject<WelcomeMessage>();
   private joinResolve: ((w: WelcomeMessage) => void) | null = null;
@@ -33,6 +36,11 @@ export class ClientSession extends MultiplayerSession {
   private readonly mgEndSub = new Subject<MinigameResult[]>();
   /** Minigame mode: the round is over; the host's final ranking. */
   readonly mgEnd$: Observable<MinigameResult[]> = this.mgEndSub.asObservable();
+
+  /** True when the host welcomed this device as a spectator (seat -1). */
+  get spectator(): boolean {
+    return this.spectator_;
+  }
 
   constructor(opts: SessionOptions) {
     super({ ...opts, role: 'client' });
@@ -71,10 +79,15 @@ export class ClientSession extends MultiplayerSession {
     return this.peerId;
   }
 
-  /** Connect to the target session and say hello; resolves on welcome, rejects on reject/timeout. */
-  async join(): Promise<WelcomeMessage> {
+  /**
+   * Connect to the target session and say hello; resolves on welcome, rejects
+   * on reject/timeout. `role` 'spectator' joins without a seat (lobby
+   * spectators; the host may reject it, e.g. when the mode is not watchable).
+   */
+  async join(role: 'player' | 'spectator' = 'player'): Promise<WelcomeMessage> {
     const target = this.opts.target;
     if (!target) throw new Error('Kein Ziel-Session angegeben.');
+    this.joinRole = role;
     this.peerId = await this.transport.connect(target.sessionId);
     // Subscribe before the hello goes out: transports may deliver synchronously.
     return new Promise<WelcomeMessage>((resolve, reject) => {
@@ -100,13 +113,15 @@ export class ClientSession extends MultiplayerSession {
       appVersion: this.opts.appVersion,
       name: this.opts.name,
       avatarId: this.opts.avatarId,
-      clientId: this.clientId
+      clientId: this.clientId,
+      ...(this.joinRole === 'spectator' ? { role: 'spectator' } : {})
     });
   }
 
   /** The connection to the host dropped: show it as interrupted and reconnect. */
   protected onConnectionDropped(peer: PeerId): void {
-    if (peer !== this.peerId || this.seat < 0 || this.reconnecting || this.isLost(peer)) return;
+    // A spectator holds no seat (seat -1), but it reconnects just the same.
+    if (peer !== this.peerId || (this.seat < 0 && !this.spectator_) || this.reconnecting || this.isLost(peer)) return;
     this.dropped = true;
     this.peerEventsSub.next({ peer, state: 'interrupted' });
     void this.reconnect();
@@ -160,6 +175,7 @@ export class ClientSession extends MultiplayerSession {
     switch (msg.t) {
       case 'welcome':
         this.seat = msg.seat;
+        this.spectator_ = msg.spectator === true;
         this.welcomeSub.next(msg);
         this.joinResolve?.(msg);
         break;
@@ -233,6 +249,11 @@ export class ClientSession extends MultiplayerSession {
       requestId,
       answer
     });
+  }
+
+  /** Spectator: ask the host for a fresh snapshot of `battle` (default 'main'). */
+  sendResync(battle?: string): void {
+    this.sendMsg(this.hostPeerId()!, { v: PROTOCOL_VERSION, t: 'resync', ...(battle ? { battle } : {}) });
   }
 
   sendAck(seq: number, battle?: string): void {

@@ -65,6 +65,8 @@ import { MoveHint, PartyEmblem, SlotView } from './battle.types';
 import { SessionService } from '../../core/multiplayer/session.service';
 import { CoopRunLeg } from '../../core/battle/engine/events';
 import { BattleFlowService } from './services/battle-flow.service';
+import { SpectatorFlow } from './services/spectator-flow';
+import { SpectatorBarComponent } from './spectator-bar/spectator-bar.component';
 import { BattleSetupService } from './services/battle-setup.service';
 import { BattleStageService } from './services/battle-stage.service';
 import { BattleStateService } from './services/battle-state.service';
@@ -88,6 +90,7 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     PartyBallsComponent,
     TrainerPanelComponent,
     TrainerImageDirective,
+    SpectatorBarComponent,
     TranslatePipe,
   ],
   providers: [
@@ -95,6 +98,7 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     BattleStageService,
     BattleSetupService,
     BattleFlowService,
+    SpectatorFlow,
     DomPresenter,
     { provide: BATTLE_PRESENTER, useExisting: DomPresenter },
     LocalController,
@@ -141,6 +145,18 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly inTournamentFinal = !!this.setup.multiplayer?.config.tournament;
   /** A multiplayer battle: no rematch, the result screen leads back out. */
   readonly inMultiplayer = this.setup.multiplayer !== null;
+  /** A spectator watches this battle: the bar replaces the move menu. */
+  readonly spectating = !!this.setup.multiplayer?.spectator;
+  private readonly spectator = inject(SpectatorFlow);
+  /** The watched trainer's name and the trainer facing them. */
+  readonly spectatorWatched = this.spectator.watched;
+  readonly spectatorOther = this.spectator.other;
+  readonly spectatorCanSwitch = this.spectator.canSwitch;
+  /** The bottom trainer's name: the watched trainer for a spectator, else "Du". */
+  readonly playerLabel = computed(() => {
+    this.lang.current();
+    return this.spectating ? this.spectator.watched() : this.lang.t('battle.you');
+  });
   /** Multiplayer: false once the peer crossed the grace period (banner during the wait). */
   readonly connected = this.session.connected;
   /** Coop host: the AI plays the partner who left. */
@@ -189,6 +205,10 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly menuState = this.state.menuState;
   readonly phase = this.state.phase;
   readonly outcome = this.state.outcome;
+  /** Spectator result screen: "X hat gewonnen!" instead of win / lose. */
+  readonly spectatorResultText = computed(() =>
+    this.logTexts.render(this.spectator.result(this.outcome())),
+  );
   /** Prize money (₽) paid for a won run fight, shown on the result screen (phase B). */
   readonly runPrize = signal(0);
   readonly format = this.state.format;
@@ -280,7 +300,9 @@ export class BattlePage implements OnInit, OnDestroy {
   );
 
   /** Trainer avatars shown on the intro and result screens. */
-  readonly playerAvatar = computed(() => this.settings.trainerAvatar());
+  readonly playerAvatar = computed(() =>
+    this.spectating ? this.spectator.watchedAvatar() : this.settings.trainerAvatar(),
+  );
   readonly npcAvatar = computed(() => this.state.npcAvatarId());
 
   /** The prompt the target question replaced, restored when the menu closes. */
@@ -488,6 +510,11 @@ export class BattlePage implements OnInit, OnDestroy {
   toLobby(): void {
     this.lobbyRequested.set(true);
     this.session.toLobby();
+  }
+
+  /** Spectator bar: watch the battle from the other side. */
+  switchSpectatorSide(): void {
+    this.spectator.switchSide();
   }
 
   /** Multiplayer result screen: leave the session and go to the main menu (the page's teardown leaves it). */

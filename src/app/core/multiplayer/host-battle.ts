@@ -69,6 +69,15 @@ export class HostBattle {
   }
 
   /**
+   * A spectator joins mid-battle: only the snapshot at the current `seq`, no
+   * event replay (unlike {@link catchUp}, there is no ack to catch up from).
+   * The events after it arrive live.
+   */
+  watch(peer: PeerId): void {
+    if (this.snapshotProvider) this.sendSnapshot(peer, this.snapshotProvider(this.seq));
+  }
+
+  /**
    * A reconnecting guest gets the full view, the events it missed, and (via
    * reattach$) the open request again.
    */

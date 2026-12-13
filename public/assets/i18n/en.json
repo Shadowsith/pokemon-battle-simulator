@@ -596,6 +596,16 @@
       "nicknameInvalid": "Please enter a valid nickname (3–16 characters) or leave the field empty.",
       "nicknameOptional": "Optional. Without a nickname you appear as \"{{name}}\".",
       "showQr": "Show QR code"
+    },
+    "spectator": {
+      "watch": "Watch",
+      "count": "Spectators {{n}}/{{max}}",
+      "section": "Spectators",
+      "you": "You are watching – team and start stay with the host.",
+      "error": {
+        "full": "No spectator slots left.",
+        "mode": "Watching is not possible in this mode."
+      }
     }
   },
   "transfer": {
@@ -625,7 +635,14 @@
       "toMainMenu": "Main menu",
       "toSelect": "To selection",
       "disconnected": "Connection lost",
-      "prize": "You receive ₽{{amount}}."
+      "prize": "You receive ₽{{amount}}.",
+      "spectator": "{{name}} won the battle!"
+    },
+    "spectator": {
+      "label": "Spectator · {{watched}} vs {{other}}",
+      "switchSide": "Switch side",
+      "leave": "Leave",
+      "waitingRematch": "Waiting for a rematch…"
     },
     "menu": {
       "fight": "FIGHT",
@@ -666,6 +683,9 @@
       "none": "{{name}} is holding no item."
     },
     "log": {
+      "spectator": {
+        "teamOf": "{{name}}'s team"
+      },
       "sendOutNpc": "{{npc}} sent out {{names}}!",
       "goPlayer": "Go, {{names}}!",
       "forfeit": "You forfeited the battle.",
@@ -793,7 +813,10 @@
         "whiteHerb": "{{name}} restored its lowered stats with the White Herb!",
         "leftovers": "{{name}} regained some HP with its Leftovers.",
         "blackSludgeHeal": "{{name}} regained some HP with its Black Sludge.",
-        "blackSludgeHurt": "{{name}} was hurt by its Black Sludge!"
+        "blackSludgeHurt": "{{name}} was hurt by its Black Sludge!",
+        "knockedOff": "{{name}} knocked {{target}}'s {{item}} out of its hands!",
+        "trickSwap": "{{name}} swaps its item with {{target}}!",
+        "receiveItem": "{{name}} received {{item}}!"
       },
       "lockedUse": "{{name}} can't use {{move}} because of {{reason}}!",
       "targetAsk": "Which target should {{name}} attack?",

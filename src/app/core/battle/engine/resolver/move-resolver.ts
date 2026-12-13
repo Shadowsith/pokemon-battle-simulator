@@ -36,6 +36,7 @@ import { hitSubstitute } from '../../substitute';
 import { moveSetsWeather } from '../../weather';
 import { screenDamageMult } from '../../side-conditions';
 import { terrainPowerMult } from '../../field-effects';
+import { isItemSwapMove, isKnockOffMove, isRemovableItem, itemSwap, knockOffPowerMult } from '../../item-disruption';
 import { damageRoll } from '../../../services/damage-calc.service';
 import { chargeMessage } from '../battle-messages';
 import { L, LogLine, abilityRef, itemRef, joinLines, monRef, moveRef } from '../../log-line';
@@ -400,6 +401,14 @@ export class MoveResolver extends SupportMoveResolver {
       return;
     }
 
+    // Trick / Switcheroo (Gen 8): the user's and the target's items trade
+    // places. The gates above already failed the move on a Substitute, a
+    // protected or a hidden target; the swap itself decides the rest.
+    if (isItemSwapMove(move)) {
+      await this.performItemSwap(move, user, hits);
+      return;
+    }
+
     // --- damage, status and stat changes per target ---
     const ctx: HitContext = {
       spread,
@@ -635,10 +644,14 @@ export class MoveResolver extends SupportMoveResolver {
       !!s.chargeOf(user)?.semiInvuln,
       !!s.chargeOf(t)?.semiInvuln,
     );
+    // Knock Off (Gen 8): ×1.5 base power while the target still holds an item
+    // that can be taken - also behind a Substitute, which only stops the
+    // removal below, not the boost.
+    const knockOff = isKnockOffMove(move) ? knockOffPowerMult(defender) : 1;
     const raw = this.damageCalc.calculateDamage(me(), defender, move, {
       spread: ctx.spread,
       helpingHand: ctx.helped,
-      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult,
+      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff,
       atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
       finalMult: om.finalMult * dm.finalMult * adm.finalMult,
@@ -721,8 +734,68 @@ export class MoveResolver extends SupportMoveResolver {
       }
     }
 
+    // --- Knock Off (Gen 8): after a hit that connected (not into a
+    // Substitute), the target's removable item is knocked away - but only if
+    // the user is still conscious (Rocky Helmet / Jaboca Berry can KO it
+    // first). A berry eaten by the hit leaves nothing to knock. The removal
+    // is not a consumption (no Unburden / Recycle semantics are modelled).
+    const hitMon = s.monAt(t)!;
+    if (isKnockOffMove(move) && me().currentHp > 0 && hitMon.item && isRemovableItem(hitMon, hitMon, 'knockoff')) {
+      s.patchSlot(t, { item: null, itemRevealed: true });
+      s.clearChoiceLock(t); // a stale Choice lock must not outlive the item
+      ctx.itemLogs.push(
+        L('battle.log.item.knockedOff', {
+          name: monRef(me()),
+          target: monRef(hitMon),
+          item: itemRef(hitMon.item),
+        }),
+      );
+    }
+
     this.applyStatChanges(move, user, t, dealt, ctx, true);
     return { dealt, statusMsg, lifeOrb: om.lifeOrb, crit };
+  }
+
+  /**
+   * Trick / Switcheroo (Gen 8): the user's and the target's held items trade
+   * places, like the sim's `onHit`. The swap fails per target when both hold
+   * nothing or either item cannot leave its holder (its own Mega Stone, a
+   * Z-crystal, a species-bound item); one side holding nothing is fine - the
+   * other's item simply moves over, with no "received" line for the side that
+   * ends up empty (the sim logs that silently). Receiving any item clears a
+   * stale Choice lock on both sides: like the sim's `choicelock` volatile,
+   * the lock is gone with the item change and only re-set by the next move
+   * its holder uses while holding a Choice item.
+   */
+  protected async performItemSwap(move: Move, user: Slot, targets: Slot[]): Promise<void> {
+    const s = this.state;
+    const me = () => s.monAt(user)!;
+    for (const t of targets) {
+      const foe = s.monAt(t)!;
+      const swap = itemSwap(me(), foe);
+      await this.presenter.wait(600);
+      if (!swap) {
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        continue;
+      }
+      s.patchSlot(user, { item: swap.userItem, itemRevealed: true });
+      s.patchSlot(t, { item: swap.targetItem, itemRevealed: true });
+      s.clearChoiceLock(user);
+      s.clearChoiceLock(t);
+      s.log.set(
+        joinLines(
+          L('battle.log.item.trickSwap', { name: monRef(me()), target: monRef(foe) }),
+          swap.targetItem
+            ? L('battle.log.item.receiveItem', { name: monRef(foe), item: itemRef(swap.targetItem) })
+            : null,
+          swap.userItem
+            ? L('battle.log.item.receiveItem', { name: monRef(me()), item: itemRef(swap.userItem) })
+            : null,
+        ),
+      );
+      await this.presenter.wait(850);
+    }
   }
 
   /**

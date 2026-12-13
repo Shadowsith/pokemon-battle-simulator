@@ -131,15 +131,35 @@ export class Perspective {
 
   line(line: LogLine): LogLine {
     if ('join' in line) return { join: line.join.map((l) => this.line(l)) };
+    // The seat never produces a join, so the rewrites see a keyed line.
+    const seated = this.seat(line) as SeatedLine;
+    return this.walk(this.reline(seated));
+  }
+
+  /** One log line with a key (a join never reaches the seat rewrites). */
+  private seat(line: SeatedLine): LogLine {
+    if (!this.mirrored && !this.partnerName) return line;
     const params = line.params ?? {};
     if (!this.mirrored) {
       const partner = PARTNER_LINES[line.key];
       return partner ? partner(params, this.partnerName!()) : line;
     }
     const mirror = MIRRORED_LINES[line.key];
-    if (mirror) return mirror(params, this.opponentName());
-    if (!line.params) return line;
-    return { key: line.key, params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, this.param(v)])) };
+    return mirror ? mirror(params, this.opponentName()) : line;
+  }
+
+  /** A subclass's rewrite of a line already told from this seat. */
+  protected reline(line: SeatedLine): LogLine {
+    return line;
+  }
+
+  /** Nested lines inside the params are told from this seat too. */
+  private walk(line: LogLine): LogLine {
+    if ('join' in line || !line.params) return line;
+    return {
+      key: line.key,
+      params: Object.fromEntries(Object.entries(line.params).map(([k, v]) => [k, this.param(v)])),
+    };
   }
 
   private param(p: LogParam): LogParam {

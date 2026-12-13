@@ -44,16 +44,23 @@ export class EventPlayer {
   /**
    * Reset to a host snapshot after a reconnect: apply the full view and treat
    * `seq` as played, so only newer events are replayed. Queued events up to
-   * `seq` are dropped.
+   * `seq` are dropped; newer queued events are not part of the snapshot and
+   * still play after it.
    */
   reset(view: BattleView, seq: number): void {
+    const kept = this.queue.filter((e) => e.seq > seq);
     this.queue.length = 0;
+    this.queue.push(...kept);
     this.apply(view);
-    this.queuedSeq = seq;
+    // The dedup guard must cover the kept events too: a kept event re-sent
+    // after the reset (a catch-up re-sends past the peer's last ack) would
+    // otherwise pass `event.seq <= queuedSeq` and play twice.
+    this.queuedSeq = kept.reduce((max, e) => Math.max(max, e.seq), seq);
     this.playedSeq = seq;
     const done = this.waiters.filter((w) => w.seq <= seq);
     this.waiters = this.waiters.filter((w) => w.seq > seq);
     done.forEach((w) => w.resolve());
+    void this.pump();
   }
 
   /** Resolves once every event up to `seq` has played. */
@@ -68,7 +75,9 @@ export class EventPlayer {
     while (this.queue.length) {
       const event = this.queue.shift()!;
       await this.play(event);
-      this.playedSeq = event.seq;
+      // A reset to a newer snapshot while this event played may already be
+      // past its seq; the played mark never goes back behind it.
+      if (event.seq > this.playedSeq) this.playedSeq = event.seq;
       const done = this.waiters.filter((w) => w.seq <= event.seq);
       this.waiters = this.waiters.filter((w) => w.seq > event.seq);
       done.forEach((w) => w.resolve());
@@ -96,7 +105,9 @@ export class EventPlayer {
     const slot = (ref: SlotRef): Slot => this.view.ref(ref) ?? { side: 'player', pos: 0 };
     const move = (id: string): Move | undefined => this.moveFor(id);
     const swap = () => {
-      if (event.swap) this.apply(event.swap);
+      // A reset to a newer snapshot while the animation ran made this swap
+      // stale: the snapshot already carries the change it would apply.
+      if (event.swap && event.seq > this.playedSeq) this.apply(event.swap);
     };
     switch (c.m) {
       case 'wait':

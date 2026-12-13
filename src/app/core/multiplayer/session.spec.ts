@@ -1,74 +1,19 @@
 import { trainerLabel } from '../models/trainer.model';
 import { BehaviorSubject, Subject, filter, firstValueFrom } from 'rxjs';
 import { BattleEvent, EngineConfig } from '../battle/engine/events';
-import { TeamPokemon } from '../models/team.model';
-import { LobbyMessage, PROTOCOL_VERSION, decodeMessage, encodeMessage } from './protocol';
+import { LobbyMessage, EventsMessage, PROTOCOL_VERSION, decodeMessage, encodeMessage } from './protocol';
 import { PeerEvent, PeerMessage, SessionInfo } from './transport';
 import { LoopbackNetwork, LoopbackTransport } from './loopback-transport';
 import { CoopRun } from './coop-run';
 import { HostSession } from './session';
 import { ClientSession } from './client-session';
+import { BattleLink } from './battle-link';
 import { defaultTournamentConfig } from '../models/tournament.model';
-
-const APP = '1.0.0';
-const legalMoves = async (speciesId: string) =>
-  speciesId === 'charizard' ? ['tackle', 'flamethrower'] : ['tackle'];
-
-const team: TeamPokemon[] = [
-  {
-    speciesNum: 6,
-    speciesId: 'charizard',
-    name: 'Glurak',
-    types: ['Fire', 'Flying'],
-    moves: ['flamethrower', 'tackle'],
-    item: 'leftovers'
-  }
-];
+import { APP, legalMoves, makeClient, setup, sleep, team } from './session-spec-util';
 
 const badTeam = [
   { speciesNum: 6, speciesId: 'charizard', name: 'Glurak', types: [], moves: ['surf'], item: null }
 ];
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function setup(hostOpts: Partial<ConstructorParameters<typeof HostSession>[0]> = {}) {
-  const network = new LoopbackNetwork();
-  const hostTransport = new LoopbackTransport(network);
-  const host = new HostSession({
-    transport: hostTransport,
-    role: 'host',
-    name: 'Host',
-    avatarId: 'red',
-    appVersion: APP,
-    legalMoves,
-    format: 'singles',
-    maxSeats: 2,
-    ...hostOpts
-  });
-  const info = await host.open();
-  const clientTransport = new LoopbackTransport(network);
-  const client = new ClientSession({
-    transport: clientTransport,
-    role: 'client',
-    name: 'Gast',
-    avatarId: 'blue',
-    appVersion: APP,
-    target: info
-  });
-  return { network, host, client, clientTransport, info };
-}
-
-function makeClient(network: LoopbackNetwork, info: { sessionId: string } & object, over: Partial<ConstructorParameters<typeof ClientSession>[0]> = {}) {
-  return new ClientSession({
-    transport: new LoopbackTransport(network),
-    role: 'client',
-    name: 'Gast',
-    avatarId: 'blue',
-    appVersion: APP,
-    target: info as never,
-    ...over
-  });
-}
 
 describe('multiplayer session over loopback', () => {
   it('handshake: client discovers, joins and gets seat 1; both sides see the lobby', async () => {

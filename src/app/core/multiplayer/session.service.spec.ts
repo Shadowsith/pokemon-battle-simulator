@@ -148,4 +148,42 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
     // known protocol errors are translated (NoOp loader in tests returns the key)
     expect(c.error()).toBe('multiplayer.error.sessionFull');
   });
+
+  it('spectate: joins without a seat or a team and watches the battle as a spectator', async () => {
+    await a.host('pvp-1v1', 'singles');
+    b.startDiscovery();
+    c.startDiscovery();
+    await sleep(1200);
+    const found = b.discovered()[0];
+    expect(found.spectatable).toBeTrue();
+    expect(found.spectators).toBe(0);
+
+    await b.join(found);
+    await c.spectate(found);
+    expect(c.spectating()).toBeTrue();
+    expect(c.seat()).toBe(-1);
+    expect(c.phase()).toBe('lobby');
+    await sleep(100);
+    // The spectator brings no team but appears in every lobby, the host's too.
+    expect(c.lobby()?.seats.length).toBe(2);
+    expect(c.lobby()?.spectators?.length).toBe(1);
+    expect(a.lobby()?.spectators?.length).toBe(1);
+    expect(b.lobby()?.spectators?.length).toBe(1);
+
+    b.setReady(true);
+    await sleep(100);
+    expect(a.canStart()).toBeTrue();
+    await a.start();
+    await sleep(100);
+    expect(c.phase()).toBe('battle');
+    expect(c.hasPendingBattle()).toBeTrue();
+    const link = c.takeBattle();
+    expect(link).not.toBeNull();
+    expect(link!.spectator).toBeTrue();
+    expect(link!.watchSide).toBe('player'); // the host seat's side by default
+    expect(link!.me.seat).toBe(0);
+    expect(link!.other.seat).toBe(1);
+    expect(() => link!.answer('r1', { kind: 'forfeit' })).toThrow();
+    link!.dispose();
+  });
 });
