@@ -4,6 +4,7 @@ import {
   OnDestroy,
   ViewChild,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -30,13 +31,14 @@ import {
 import {
   buildExportFile,
   exportFileName,
-  parseImportFile,
+  parseImportFileChecked,
 } from '../../core/models/team-transfer.model';
 import { DexDataService } from '../../core/services/dex-data.service';
 import { GameNameService } from '../../core/services/game-name.service';
 import { LanguageService } from '../../core/services/language.service';
 import { RandomTeamService } from '../../core/services/random-team.service';
 import { TeamFileService } from '../../core/services/team-file.service';
+import { TeamLegalityService } from '../../core/services/team-legality.service';
 import { TeamService } from '../../core/services/team.service';
 
 type Picker = { kind: 'species' } | { kind: 'move'; pokeIndex: number; slot: number };
@@ -48,6 +50,8 @@ interface ImportRow {
   /** Existing team with the same name, if any. */
   conflictId: string | null;
   choice: ImportChoice;
+  /** German strict-validation reasons the team cannot go online (empty = legal). */
+  problems: string[];
 }
 
 @Component({
@@ -72,6 +76,7 @@ export class TeamsPage implements OnDestroy {
 
   private readonly dex = inject(DexDataService);
   private readonly teamFile = inject(TeamFileService);
+  private readonly legality = inject(TeamLegalityService);
   private readonly lang = inject(LanguageService);
   private readonly gn = inject(GameNameService);
   readonly teamService = inject(TeamService);
@@ -152,6 +157,15 @@ export class TeamsPage implements OnDestroy {
     return rows.length > 0 && rows.every((r) => r.choice !== 'skip');
   });
 
+  /**
+   * Strict online-legality problems per saved team (id → German reasons;
+   * no entry = legal). Kept next to the list (W4-B): local play stays
+   * possible, the marker only says the team cannot go online.
+   */
+  readonly illegal = signal<ReadonlyMap<string, string[]>>(new Map());
+  /** Counts legality runs so a stale async result cannot overwrite a newer one. */
+  private legalityRun = 0;
+
   /** Short confirmation under the toolbar ("3 Teams importiert"). */
   readonly notice = signal<string | null>(null);
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -159,6 +173,25 @@ export class TeamsPage implements OnDestroy {
   constructor() {
     this.dex.species().then((s) => this.species.set(s));
     this.dex.moves().then((m) => this.movesById.set(m));
+    // (Re)check the saved teams whenever the list changes.
+    effect(() => {
+      this.teamService.teams();
+      void this.refreshLegality();
+    });
+  }
+
+  /** Runs the strict validator over every saved team (W4-B). */
+  private async refreshLegality(): Promise<void> {
+    const run = ++this.legalityRun;
+    const teams = this.teamService.teams();
+    const entries = await Promise.all(
+      teams.map(
+        async (t) =>
+          [t.id, (await this.legality.problems(t.pokemon)).map((p) => p.reason)] as const,
+      ),
+    );
+    if (run !== this.legalityRun) return;
+    this.illegal.set(new Map(entries));
   }
 
   ngOnDestroy(): void {
@@ -281,15 +314,18 @@ export class TeamsPage implements OnDestroy {
       alert(this.lang.t('teams.readFailed'));
       return;
     }
-    const { teams, error } = parseImportFile(text);
+    const { teams, error, problems } = await parseImportFileChecked(
+      text,
+      await this.legality.dexSource(),
+    );
     if (error) {
       alert(this.translateTransferError(error));
       return;
     }
     this.importRows.set(
-      teams.map((team) => {
+      teams.map((team, i) => {
         const conflictId = this.teamService.findByName(team.name)?.id ?? null;
-        return { team, conflictId, choice: 'new' as const };
+        return { team, conflictId, choice: 'new' as const, problems: problems[i].map((p) => p.reason) };
       }),
     );
   }

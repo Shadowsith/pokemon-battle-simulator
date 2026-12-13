@@ -113,21 +113,43 @@ describe('queue joins and validations', () => {
     mm.dispose();
   });
 
-  it('never matches a player with itself (same connection or same clientId)', async () => {
+  it('never matches a player with itself (same connection); hard limits key on the connection, not the clientId', async () => {
     const { scheduler, rooms, mm } = setup();
     const tab1 = new FakeConnection({ name: 'Ash', clientId: 'device-1' });
     const tab2 = new FakeConnection({ name: 'Ash2', clientId: 'device-1' });
 
     await mm.join(tab1, joinRequest());
     assert.equal(tab1.lastOfType<QueueStatusMessage>('queueStatus').state, 'searching');
-    // A second tab of the same player is busy, never a self-match.
-    await mm.join(tab2, joinRequest());
-    assert.equal(tab2.lastOfType<QueueErrorMessage>('queueError').reason, 'busy');
-    // The same connection cannot queue twice either.
+    // The same connection cannot queue twice.
     await mm.join(tab1, joinRequest());
     assert.equal(tab1.lastOfType<QueueErrorMessage>('queueError').reason, 'busy');
+    // A second connection presenting the same clientId is a separate player:
+    // not busy because of the first, and it must not block the first either.
+    await mm.join(tab2, joinRequest());
+    assert.equal(tab2.lastOfType<QueueStatusMessage>('queueStatus').state, 'searching');
     await scheduler.advance(10_000);
-    assert.equal(rooms.createdMatches.length, 0);
+    // identity is per connection, so the two tabs are two players and may match
+    assert.equal(rooms.createdMatches.length, 1);
+    mm.dispose();
+  });
+
+  it('a spoofed clientId neither blocks the victim\'s queueJoin nor takes their live queue slot', async () => {
+    const { scheduler, rooms, mm } = setup();
+    const victim = new FakeConnection({ name: 'Ash', clientId: 'device-1' });
+    const attacker = new FakeConnection({ name: 'Eve', clientId: 'device-1' }); // spoofed hello
+
+    // The attacker queues first with the victim's clientId.
+    await mm.join(attacker, joinRequest());
+    assert.equal(attacker.lastOfType<QueueStatusMessage>('queueStatus').state, 'searching');
+    // The victim's queueJoin is not blocked by the attacker's spoofed clientId.
+    await mm.join(victim, joinRequest());
+    assert.equal(victim.lastOfType<QueueStatusMessage>('queueStatus').state, 'searching');
+    assert.equal(victim.ofType('queueError').length, 0, 'no busy error for the victim');
+    // The attacker holds only their own connection's slot; the victim keeps theirs.
+    await scheduler.advance(10_000);
+    assert.equal(rooms.createdMatches.length, 1);
+    const match = rooms.createdMatches[0]!;
+    assert.deepEqual([match.a.id, match.b.id].sort(), [attacker.id, victim.id].sort());
     mm.dispose();
   });
 

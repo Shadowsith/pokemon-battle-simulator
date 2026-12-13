@@ -1,0 +1,38 @@
+# SAMPLE docker-compose file for the dedicated online battle server (M1, guest
+# mode). This file is a starting point, not a ready deployment: review every
+# value, keep secrets in a .env file on the host (chmod 600, never committed,
+# never baked into the image) and adapt names, networks and limits to the VPS.
+#
+# Build / pull the image first:
+#   docker build -f server/Dockerfile -t pkmn-clash-server .
+#   docker compose -f deploy/docker-compose.yml up -d
+#
+# The M1 server has no database; when milestone 2 adds PostgreSQL, a `db`
+# service on an internal `backend` network joins this file (see
+# docs/multiplayer-server-concept.md, "Hosting and operations").
+
+name: pokemon-battle-server
+
+services:
+  server:
+    image: pkmn-clash-server:${SERVER_TAG:-latest}
+    expose:
+      - "8787"                    # no published port: only the proxy reaches it
+    networks: [proxy]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 384m
+    memswap_limit: 384m          # no swap: hit the limit -> OOM kill -> restart
+    environment:
+      ALLOWED_ORIGINS: https://play.example.org   # sample value, replace
+      TRUSTED_PROXIES: 172.18.0.0/16             # sample proxy-network range
+      NODE_OPTIONS: --max-old-space-size=256     # V8 heap below the limit
+    stop_grace_period: 30s       # rooms broadcast serverShutdown on SIGTERM
+    restart: unless-stopped
+
+networks:
+  proxy:
+    external: true               # shared with the global nginx on the VPS,
+                                 # created once: docker network create proxy

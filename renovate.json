@@ -1,0 +1,51 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["weekly on Monday"],
+  "minimumReleaseAge": "3 days",
+  "vulnerabilityAlerts": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": "Angular packages move together (the app and the server both import @angular/core signals)",
+      "matchPackagePatterns": ["^@angular/"],
+      "groupName": "angular"
+    },
+    {
+      "description": "App and server must stay in step: @angular/core (signals API of the shared code) and @pkmn/sim (dex data of the shared engine) are always updated in one PR for both package.json files, because both must compute the same battles",
+      "matchPackageNames": ["@angular/core", "@pkmn/sim"],
+      "matchFileNames": ["package.json", "server/package.json"],
+      "groupName": "app-server-synced",
+      "automerge": false
+    },
+    {
+      "description": "Server runtime packages are reviewed PRs, never auto-merged (they end up in the Docker image)",
+      "matchFileNames": ["server/package.json"],
+      "matchDepTypes": ["dependencies"],
+      "automerge": false
+    },
+    {
+      "description": "Patch and minor updates of dev dependencies are grouped and auto-merged when CI is green",
+      "matchUpdateTypes": ["patch", "minor"],
+      "matchDepTypes": ["devDependencies"],
+      "groupName": "dev-dependencies",
+      "automerge": true,
+      "automergeSchedule": ["weekly on Monday"],
+      "platformAutomerge": true
+    },
+    {
+      "description": "Major version bumps are always reviewed PRs",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
+      "description": "Node and PostgreSQL base images are updated deliberately (Dockerfile, compose sample) and pinned to digests",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["node", "postgres"],
+      "automerge": false,
+      "pinDigests": true
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+# CI for the dedicated online battle server: type check, unit tests, the
+# shared-code guards, a Docker image build and its security scans. Runs on
+# every push / pull request that touches the server, the shared engine code it
+# bundles, the guard scripts or the package manifests.
+name: server
+
+# Least privilege: the job only reads the repository (REVIEW-OS-A-security #3).
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [master, "online-server*"]
+    paths:
+      - "server/**"
+      - "src/app/core/**"
+      - "scripts/check-shared-imports.mjs"
+      - "scripts/engine-node-smoke.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/server.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "src/app/core/**"
+      - "scripts/check-shared-imports.mjs"
+      - "scripts/engine-node-smoke.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/server.yml"
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      - name: Install root dependencies
+        # --ignore-scripts skips the app's electron postinstall; the guard
+        # scripts and the esbuild binary (an optional dependency) need no
+        # install scripts.
+        run: npm ci --ignore-scripts
+
+      - name: Install server dependencies
+        run: npm ci --ignore-scripts --prefix server
+
+      - name: Server type check
+        run: npm --prefix server run typecheck
+
+      - name: Server unit tests
+        run: npm --prefix server test
+
+      - name: Shared code stays framework-free
+        run: npm run check:shared
+
+      - name: Shared engine runs in Node
+        run: npm run check:engine-node
+
+      - name: Audit server production dependencies
+        run: npm audit --omit=dev --audit-level=high --prefix server
+
+      - name: Verify registry signatures of installed packages
+        run: npm audit signatures --prefix server
+
+      - name: Build the Docker image
+        run: docker build -f server/Dockerfile -t pkmn-clash-server:ci .
+
+      - name: Scan the image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: pkmn-clash-server:ci
+          format: table
+          exit-code: "1"
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true

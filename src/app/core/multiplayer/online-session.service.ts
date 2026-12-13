@@ -1,0 +1,410 @@
+import { Injectable, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
+import type { BattleFormat } from '../battle/battle-format';
+import { DEFAULT_TRAINER_AVATAR, trainerLabel } from '../models/trainer.model';
+import type {
+  LobbyDeltaMessage,
+  LobbyPlayer,
+  LobbyRoom,
+  LobbySnapshotMessage,
+  OnlineHostMessage,
+  OnlineMode,
+  QueueErrorMessage,
+  QueueStatusMessage,
+} from './protocol-online';
+import type { ClientSession } from './client-session';
+import { ResumeTokenStore } from './resume-token-store';
+import { ServerTransport, ServerTransportView, serverTransportDefaults } from './server-transport';
+import { environment } from '../../../environments/environment';
+import type {
+  OnlineProfile,
+  OnlineQueueState,
+  OnlineSessionApi,
+  OnlineStatus,
+} from '../../pages/multiplayer/online-lobby/online-session.api';
+
+/**
+ * Online lobby / queue state (plan online-server.md, W3-B): the Angular
+ * facade over {@link ServerTransport} — connection status, the lobby lists
+ * (snapshot + delta by `rev`, re-sync on a gap), the random battle search
+ * and the player profile, all as signals, so `session.service.ts` does not
+ * grow. The exact public surface is the page's `OnlineSessionApi`
+ * (`implements OnlineSessionApi` is the compile-time check; W3-C built the
+ * UI against it in parallel).
+ *
+ * After a room is joined or a match is found, the room session (a
+ * `ClientSession` over the same transport) is handed to the app's session
+ * facade through {@link registerHandoff} — `SessionService` adopts it, and
+ * the battle page starts exactly like a LAN guest battle.
+ *
+ * `lastError` carries **German source text** (not i18n keys): the page
+ * shows it as-is, like the protocol's own German reasons, and the service is
+ * framework-free shared code that cannot translate. Decided per the W3-B
+ * brief and documented in REPORT-OS-W3-B.md.
+ */
+
+/** Matches package.json / `SessionService`; the room checks it against its own. */
+const APP_VERSION = '0.0.0';
+
+/** German texts of the protocol's `roomError` reasons. */
+const ROOM_ERRORS: Record<string, string> = {
+  notFound: 'Raum nicht gefunden.',
+  full: 'Der Raum ist voll.',
+  started: 'Der Kampf läuft bereits.',
+  limit: 'Du hast bereits einen offenen Raum.',
+};
+
+/** German texts of the protocol's `queueError` reasons. */
+const QUEUE_ERRORS: Record<QueueErrorMessage['reason'], string> = {
+  team: 'Das Team ist online nicht erlaubt.',
+  busy: 'Du suchst bereits einen Kampf oder sitzt in einem Raum.',
+  unsupportedMode: 'Dieser Modus wird gerade nicht unterstützt.',
+  limit: 'Der Server ist voll.',
+};
+
+/**
+ * What the service hands to the app's session facade after a room join or a
+ * found match: the joined room session (already welcomed, its team sent) —
+ * `SessionService` adopts it into the existing guest battle flow.
+ */
+export interface OnlineRoomHandoff {
+  /** The room session (a `ClientSession` on a `ServerTransportView`). */
+  session: ClientSession;
+  /** The seat the server gave this device. */
+  seat: number;
+  /** The picked team (null for a matchmaking match: the server holds it). */
+  team: unknown;
+}
+
+@Injectable({ providedIn: 'root' })
+export class OnlineSessionService implements OnlineSessionApi {
+  readonly status = signal<OnlineStatus>('offline');
+  readonly players = signal<LobbyPlayer[]>([]);
+  readonly openRooms = signal<LobbyRoom[]>([]);
+  readonly runningRooms = signal<LobbyRoom[]>([]);
+  readonly queueCounts = signal<Record<string, number>>({});
+  readonly queue = signal<OnlineQueueState | null>(null);
+  readonly profile = signal<OnlineProfile | null>(null);
+  readonly lastError = signal<string | null>(null);
+
+  /** The online session bits (resume token, client id) on the platform storage. */
+  private readonly tokens = new ResumeTokenStore(environment.tokenStorage());
+  private transport: ServerTransport | null = null;
+  private onlineSub: Subscription | null = null;
+  private handoff: ((room: OnlineRoomHandoff) => void) | null = null;
+  /** The room this device currently sits in (its session owns the seat). */
+  private room: { session: ClientSession; code: string } | null = null;
+  /** Revision of the applied lobby snapshot; deltas must be `rev + 1`. */
+  private rev = -1;
+  private readonly playerMap = new Map<string, LobbyPlayer>();
+  private readonly roomMap = new Map<string, LobbyRoom>();
+  /** Send time of the last `enterLobby` (a clock sample on the snapshot). */
+  private enterSentAt: number | null = null;
+
+  constructor() {
+    // Guest mode M1: the profile starts as the default trainer's label; the
+    // lobby page edits it (setProfile), and the server may suffix the name.
+    this.profile.set({ name: trainerLabel(DEFAULT_TRAINER_AVATAR), avatarId: DEFAULT_TRAINER_AVATAR });
+  }
+
+  // --- connection ----------------------------------------------------------
+
+  async connect(): Promise<void> {
+    const transport = this.ensureTransport();
+    try {
+      await transport.open();
+    } catch (e) {
+      this.lastError.set('Keine Verbindung zum Server.');
+      throw e;
+    }
+    this.lastError.set(null);
+    this.enterLobby();
+  }
+
+  disconnect(): void {
+    this.transport?.close();
+    this.transport = null;
+    this.onlineSub?.unsubscribe();
+    this.onlineSub = null;
+    this.room = null;
+    this.rev = -1;
+    this.playerMap.clear();
+    this.roomMap.clear();
+    this.players.set([]);
+    this.openRooms.set([]);
+    this.runningRooms.set([]);
+    this.queueCounts.set({});
+    this.queue.set(null);
+    this.status.set('offline');
+    this.lastError.set(null); // no stale error on screen after a deliberate disconnect (REVIEW-OS-A-code #7)
+  }
+
+  setProfile(name: string, avatarId: string): void {
+    this.profile.set({ name, avatarId });
+    this.transport?.updateProfile(name, avatarId);
+  }
+
+  // --- rooms ----------------------------------------------------------------
+
+  async createRoom(
+    opts: { mode: OnlineMode; format: BattleFormat; visibility: 'public' | 'private' },
+    team: unknown
+  ): Promise<string> {
+    const transport = await this.readyTransport();
+    try {
+      const code = await transport.createRoom(opts);
+      await this.enterRoom(code, team, opts.mode, opts.format);
+      return code;
+    } catch (e) {
+      this.surfaceRoomError(e);
+      throw e;
+    }
+  }
+
+  async joinRoom(code: string, team: unknown): Promise<void> {
+    await this.readyTransport();
+    try {
+      // The mode / format of a joined room arrive with its lobby message;
+      // the join target only needs the code.
+      await this.enterRoom(code, team, 'pvp-1v1', 'singles');
+    } catch (e) {
+      this.surfaceRoomError(e);
+      throw e;
+    }
+  }
+
+  // --- random battle queue ---------------------------------------------------
+
+  joinQueue(mode: OnlineMode, format: BattleFormat, team: unknown): void {
+    void this.readyTransport()
+      .then(() => {
+        this.sendOnline({ v: this.version(), t: 'queueJoin', mode, format, team });
+        this.queue.set({ mode, format, since: Date.now(), prompt: false });
+      })
+      .catch(() => undefined); // the connection error is already in lastError
+  }
+
+  leaveQueue(): void {
+    this.queue.set(null);
+    this.sendOnline({ v: this.version(), t: 'queueLeave' });
+  }
+
+  /** The 3-minute prompt's "Weitersuchen": keep waiting (the entry stays server-side). */
+  keepSearching(): void {
+    this.queue.update((q) => (q === null ? q : { ...q, prompt: false }));
+  }
+
+  // --- handoff ---------------------------------------------------------------
+
+  /**
+   * `SessionService` registers itself: every joined room / found match is
+   * handed over and adopted into the existing guest battle flow.
+   */
+  registerHandoff(handler: (room: OnlineRoomHandoff) => void): void {
+    this.handoff = handler;
+  }
+
+  // --- internals ---------------------------------------------------------------
+
+  /** Creates and wires the transport (specs override this to inject fakes). */
+  protected createTransport(): ServerTransport {
+    return new ServerTransport({
+      ...serverTransportDefaults(),
+      appVersion: APP_VERSION,
+      name: this.profile()?.name ?? trainerLabel(DEFAULT_TRAINER_AVATAR),
+      avatarId: this.profile()?.avatarId ?? DEFAULT_TRAINER_AVATAR,
+      tokens: this.tokens,
+      onState: (state) => this.status.set(state),
+      onReconnected: () => this.enterLobby(),
+    });
+  }
+
+  private ensureTransport(): ServerTransport {
+    if (this.transport === null) {
+      const transport = this.createTransport();
+      this.transport = transport;
+      this.onlineSub?.unsubscribe();
+      this.onlineSub = transport.online$.subscribe((msg) => this.handleOnline(msg));
+    }
+    return this.transport;
+  }
+
+  /** A transport with an open connection (connects on demand). */
+  private async readyTransport(): Promise<ServerTransport> {
+    const transport = this.ensureTransport();
+    await transport.open();
+    return transport;
+  }
+
+  /** The protocol version of the connected transport (-1: nothing is open yet). */
+  private version(): number {
+    return this.transport?.protocolVersion ?? -1;
+  }
+
+  private sendOnline(msg: Parameters<ServerTransport['sendOnline']>[0]): void {
+    // Without a connection there is no protocol version and nothing to send to.
+    if (msg.v < 0) return;
+    this.transport?.sendOnline(msg);
+  }
+
+  /** Re-subscribes to the lobby: a fresh snapshot also fixes any `rev` gap. */
+  protected enterLobby(): void {
+    if (this.transport === null) return;
+    this.enterSentAt = Date.now();
+    this.sendOnline({ v: this.version(), t: 'enterLobby' });
+  }
+
+  /**
+   * Joins the room `code` with a `ClientSession` over the shared transport.
+   * `team` null means the server owns the teams (a matchmaking match: the
+   * room auto-starts after the countdown); otherwise the picked team is sent
+   * and the seat readies up — joining with a team is the online "ready".
+   */
+  private async enterRoom(
+    code: string,
+    team: unknown,
+    mode: OnlineMode,
+    format: BattleFormat
+  ): Promise<void> {
+    const transport = this.transport!;
+    await this.leaveRoom();
+    // The room session (and with it the battle engine) loads on first use:
+    // the lobby stays light, and nothing heavy lands in the initial bundle
+    // (the route provider statically imports this service).
+    const [{ ClientSession }, { WEB_GRACE_MS }] = await Promise.all([
+      import('./client-session'),
+      import('./session'),
+    ]);
+    const session = new ClientSession({
+      transport: new ServerTransportView(transport),
+      role: 'client',
+      name: this.profile()?.name ?? trainerLabel(DEFAULT_TRAINER_AVATAR),
+      avatarId: this.profile()?.avatarId ?? DEFAULT_TRAINER_AVATAR,
+      appVersion: APP_VERSION,
+      target: {
+        sessionId: code,
+        transport: 'online',
+        hostName: '',
+        mode,
+        format,
+        maxSeats: 2,
+        advertisedAt: Date.now(),
+      },
+      // Online seats get the room's web-guest grace; the transport itself
+      // reconnects far faster than that.
+      graceMs: WEB_GRACE_MS,
+    });
+    const welcome = await session.join();
+    this.room = { session, code };
+    if (team !== null) {
+      session.setTeam(team);
+      session.setReady(true);
+    }
+    this.handoff?.({ session, seat: welcome.seat, team });
+  }
+
+  /** Closes the previous room session (its view keeps the shared socket). */
+  private async leaveRoom(): Promise<void> {
+    const room = this.room;
+    this.room = null;
+    if (room === null) return;
+    await room.session.close().catch(() => undefined);
+    this.transport?.clearRoom();
+  }
+
+  // --- lobby state ------------------------------------------------------------
+
+  private handleOnline(msg: OnlineHostMessage): void {
+    switch (msg.t) {
+      case 'lobbySnapshot':
+        this.applySnapshot(msg);
+        return;
+      case 'lobbyDelta':
+        this.applyDelta(msg);
+        return;
+      case 'queueStatus':
+        this.applyQueueStatus(msg);
+        return;
+      case 'matchFound':
+        this.queue.set(null);
+        void this.enterRoom(msg.roomCode, null, msg.mode, msg.format).catch((e) =>
+          this.surfaceRoomError(e)
+        );
+        return;
+      case 'queueError':
+        this.queue.set(null);
+        this.lastError.set(
+          msg.reason === 'team' && msg.details ? msg.details : QUEUE_ERRORS[msg.reason]
+        );
+        return;
+      case 'roomError':
+        this.lastError.set(ROOM_ERRORS[msg.reason] ?? 'Der Raum konnte nicht geändert werden.');
+        return;
+      case 'serverShutdown':
+        this.lastError.set('Der Server wird gerade heruntergefahren.');
+        return;
+    }
+  }
+
+  private applySnapshot(msg: LobbySnapshotMessage): void {
+    this.rev = msg.rev;
+    this.playerMap.clear();
+    for (const player of msg.players) this.playerMap.set(player.id, player);
+    this.roomMap.clear();
+    for (const room of msg.rooms) this.roomMap.set(room.code, room);
+    this.queueCounts.set({ ...msg.queueCounts });
+    if (this.enterSentAt !== null) {
+      this.transport?.clock.noteRoundTrip(this.enterSentAt, Date.now());
+      this.enterSentAt = null;
+    }
+    this.publish();
+  }
+
+  private applyDelta(msg: LobbyDeltaMessage): void {
+    if (this.rev < 0 || msg.rev !== this.rev + 1) {
+      this.enterLobby(); // revision gap: re-enter for a fresh snapshot
+      return;
+    }
+    this.rev = msg.rev;
+    for (const player of msg.playersAdded ?? []) this.playerMap.set(player.id, player);
+    for (const player of msg.playersUpdated ?? []) this.playerMap.set(player.id, player);
+    for (const id of msg.playersRemoved ?? []) this.playerMap.delete(id);
+    for (const room of msg.roomsAdded ?? []) this.roomMap.set(room.code, room);
+    for (const room of msg.roomsUpdated ?? []) this.roomMap.set(room.code, room);
+    for (const code of msg.roomsRemoved ?? []) this.roomMap.delete(code);
+    this.publish();
+  }
+
+  private applyQueueStatus(msg: QueueStatusMessage): void {
+    if (msg.state === 'searching') {
+      const current = this.queue();
+      this.queue.set({
+        mode: msg.mode ?? current?.mode ?? 'pvp-1v1',
+        format: msg.format ?? current?.format ?? 'singles',
+        since: msg.waitingSince ?? Date.now(),
+        prompt: msg.prompt === true,
+      });
+      return;
+    }
+    this.queue.set(null);
+    if (msg.state === 'timeout') {
+      this.lastError.set('Die Suche wurde nach zehn Minuten beendet.');
+    }
+  }
+
+  /** Recomputes the list signals from the maps (insertion order = server order). */
+  private publish(): void {
+    const players = [...this.playerMap.values()];
+    const rooms = [...this.roomMap.values()];
+    this.players.set(players);
+    this.openRooms.set(rooms.filter((r) => r.state !== 'running'));
+    this.runningRooms.set(rooms.filter((r) => r.state === 'running'));
+  }
+
+  /** Maps a failed room request to its German text (a `roomError` from the transport). */
+  private surfaceRoomError(error: unknown): void {
+    const text = error instanceof Error ? error.message : String(error);
+    const reason = text.startsWith('roomError:') ? text.slice('roomError:'.length) : null;
+    this.lastError.set(reason !== null ? (ROOM_ERRORS[reason] ?? text) : text);
+  }
+}

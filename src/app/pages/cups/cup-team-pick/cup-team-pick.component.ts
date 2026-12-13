@@ -1,9 +1,10 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import type { CupDex, CupRuleset } from '../../../core/cups/cup-ruleset';
 import { frontSpritePath } from '../../../core/models/pokemon.model';
 import type { TeamPokemon } from '../../../core/models/team.model';
 import { GameNameService } from '../../../core/services/game-name.service';
+import { TeamLegalityService } from '../../../core/services/team-legality.service';
 import { CupIssueTextService } from '../cup-issue-text.service';
 
 /**
@@ -22,6 +23,9 @@ import { CupIssueTextService } from '../cup-issue-text.service';
 export class CupTeamPickComponent {
   private readonly gn = inject(GameNameService);
   private readonly issueText = inject(CupIssueTextService);
+  private readonly legality = inject(TeamLegalityService);
+  /** Counts validation runs so a stale async result cannot overwrite a newer one. */
+  private run = 0;
 
   readonly team = input.required<TeamPokemon[]>();
   readonly size = input.required<number>();
@@ -31,6 +35,19 @@ export class CupTeamPickComponent {
   readonly closed = output<void>();
 
   readonly spritePath = frontSpritePath;
+
+  /**
+   * Strict online-legality problems of the picked-from team (W4-B), German
+   * reasons like the online lobby's. The marker is informational: cups run
+   * offline, picking stays possible for an illegal team.
+   */
+  readonly onlineProblems = signal<string[]>([]);
+
+  constructor() {
+    effect(() => {
+      void this.revalidate(this.team());
+    });
+  }
 
   /** Picked team slots, in tap order. */
   readonly picked = signal<number[]>([]);
@@ -54,6 +71,13 @@ export class CupTeamPickComponent {
   readonly canConfirm = computed(
     () => this.picked().length === this.size() && !this.selectionIssues().length
   );
+
+  /** Strict online-legality check of the picked-from team (W4-B). */
+  private async revalidate(team: TeamPokemon[]): Promise<void> {
+    const run = ++this.run;
+    const problems = await this.legality.problems(team);
+    if (run === this.run) this.onlineProblems.set(problems.map((p) => p.reason));
+  }
 
   order(slot: number): number {
     return this.picked().indexOf(slot) + 1;

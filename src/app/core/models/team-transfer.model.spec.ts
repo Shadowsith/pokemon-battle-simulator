@@ -4,8 +4,10 @@ import {
   TEAM_EXPORT_FORMAT,
   buildExportFile,
   exportFileName,
-  parseImportFile
+  parseImportFile,
+  parseImportFileChecked
 } from './team-transfer.model';
+import { tableDexSource } from '../multiplayer/dex-source';
 import { TeamService } from '../services/team.service';
 
 const mon = (speciesNum: number, speciesId: string, moves: string[] = ['tackle']): TeamPokemon => ({
@@ -120,6 +122,47 @@ describe('team transfer', () => {
       'team-mein-uberteam.json'
     );
     expect(exportFileName(teams(), new Date(2026, 8, 3))).toBe('pbs-teams-2026-09-03.json');
+  });
+});
+
+describe('parseImportFileChecked', () => {
+  const dex = tableDexSource({ charizard: ['flamethrower', 'airslash'], venusaur: ['tackle'] });
+
+  it('reports the strict problems of the illegal team only', async () => {
+    const file = buildExportFile([
+      { id: 'a', name: 'Legal', pokemon: [mon(6, 'charizard', ['flamethrower'])] },
+      { id: 'b', name: 'Illegal', pokemon: [mon(6, 'charizard', ['surf'])] }
+    ]);
+    const { teams, problems, error } = await parseImportFileChecked(JSON.stringify(file), dex);
+    expect(error).toBeUndefined();
+    expect(teams.map((t) => t.name)).toEqual(['Legal', 'Illegal']);
+    expect(problems.length).toBe(2);
+    expect(problems[0]).toEqual([]);
+    expect(problems[1].map((p) => p.reason)).toEqual(['Glurak kann Surfer nicht erlernen.']);
+    expect(problems[1][0].index).toBe(0);
+  });
+
+  it('keeps an illegal team importable and lists several problems per Pokémon', async () => {
+    const file = buildExportFile([
+      {
+        id: 'a',
+        name: 'Illegal',
+        pokemon: [mon(6, 'charizard', ['surf', 'notamove'])]
+      }
+    ]);
+    const { teams, problems } = await parseImportFileChecked(JSON.stringify(file), dex);
+    expect(teams.length).toBe(1);
+    expect(problems[0].map((p) => p.reason)).toEqual([
+      'Glurak kann Surfer nicht erlernen.',
+      'Unbekannte Attacke: notamove.'
+    ]);
+  });
+
+  it('carries parse errors through without problems', async () => {
+    const broken = await parseImportFileChecked('{nope', dex);
+    expect(broken.error).toBe('Die Datei ist kein gültiges JSON.');
+    expect(broken.teams).toEqual([]);
+    expect(broken.problems).toEqual([]);
   });
 });
 

@@ -87,6 +87,36 @@ describe('spectators (protocol v6)', () => {
     await spec.close();
   });
 
+  it('live event patches reach the spectator filtered for side "spectator" (both sides revealed-only)', async () => {
+    const { network, host, client, info } = await setupBattle();
+    const spec = makeSpectator(network, info);
+    const specEvents: EventsMessage[] = [];
+    const guestEvents: EventsMessage[] = [];
+    spec.events$.subscribe((m) => specEvents.push(m));
+    client.events$.subscribe((m) => guestEvents.push(m));
+    await spec.join('spectator');
+    await sleep(0);
+
+    const patch = {
+      playerTeam: [{ dexId: 6, name: 'Glurak', maxHp: 300, currentHp: 300, types: ['Fire'], status: {}, boosts: {}, item: 'choiceband' }],
+      opponentTeam: [{ dexId: 9, name: 'Turtok', maxHp: 320, currentHp: 320, types: ['Water'], status: {}, boosts: {}, item: 'leftovers' }],
+    };
+    host.sendEvents(1, [{ seq: 1, call: { m: 'wait', ms: 10 }, patch } as never]);
+    await sleep(0);
+
+    // The spectator sees both sides reduced to revealed information.
+    const specPatch = specEvents.at(-1)!.events[0] as unknown as { patch: { playerTeam: { item: unknown }[]; opponentTeam: { item: unknown }[] } };
+    expect(specPatch.patch.playerTeam[0].item).toBeNull();
+    expect(specPatch.patch.opponentTeam[0].item).toBeNull();
+    // A seat sees only its foe side filtered; its own side stays complete. The guest plays 'opponent'.
+    const guestPatch = guestEvents.at(-1)!.events[0] as unknown as { patch: { playerTeam: { item: unknown }[]; opponentTeam: { item: unknown }[] } };
+    expect(guestPatch.patch.playerTeam[0].item).toBeNull();
+    expect(guestPatch.patch.opponentTeam[0].item).toBe('leftovers');
+    await host.close();
+    await client.close();
+    await spec.close();
+  });
+
   it('the host never sends a request to a spectator (criterion 4)', async () => {
     const { network, host, client, info } = await setupBattle();
     const spec = makeSpectator(network, info);

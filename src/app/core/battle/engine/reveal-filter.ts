@@ -99,10 +99,13 @@ export function filterEventFor(viewer: ViewerSide, event: BattleEvent): BattleEv
 /**
  * The `start` payload one seat's device may see: its own side's teams whole,
  * every other seat's team reduced (no moves, item, ability or nature), the
- * coop NPC's team likewise. The host keeps the unfiltered config for its own
- * screen and the engine. Returns a copy; the input config is never touched.
+ * coop NPC's team likewise. `seat: null` is a spectator: every team reduced,
+ * both sides (a spectator plays neither side, so it never receives unrevealed
+ * items, abilities or unused moves of either side). The host keeps the
+ * unfiltered config for its own screen and the engine. Returns a copy; the
+ * input config is never touched.
  */
-export function startConfigForSeat(config: EngineConfig, seat: number): EngineConfig {
+export function startConfigForSeat(config: EngineConfig, seat: number | null): EngineConfig {
   const viewer = viewerSideOf(config.seats, seat);
   const teamsOf = (teamSeat: number): TeamPokemon[] =>
     isFoe(viewer, viewerSideOf(config.seats, teamSeat))

@@ -70,13 +70,13 @@ export interface RoomManagerOptions {
 const DEFAULT_APP_VERSION = '0.0.0'; // matches the app's APP_VERSION
 
 /**
- * Stable player key: the `clientId` from `hello` when present (survives a
- * reattach with a new connection), else the connection id
- * (REVIEW-OS-W2-security m1: one-open-room and ownership must not be keyed by
- * the per-connection id alone).
+ * Hard-limit key: the connection id, never the client-supplied `clientId`
+ * (REVIEW-OS-A-security #2: `clientId` is public — it used to be published in
+ * room summaries — so keying one-open-room on it lets a second connection
+ * saying hello with a victim's `clientId` block the victim's `createRoom`).
  */
 function playerKey(conn: Connection): string {
-  return conn.clientId ?? conn.id;
+  return conn.id;
 }
 
 export class RoomManager implements RoomFactory, MessageRouter {
@@ -132,7 +132,7 @@ export class RoomManager implements RoomFactory, MessageRouter {
       teams: opts.teams,
     });
     this.opts.events?.roomAdded(room.summary());
-    room.attach(b); // `newRoom` already seated the first player
+    if (room.attach(b)) this.roomByConn.set(b.id, room); // `newRoom` already seated the first player
     return room;
   }
 
@@ -199,12 +199,28 @@ export class RoomManager implements RoomFactory, MessageRouter {
           return;
         default: {
           const room = this.roomByConn.get(conn.id);
-          if (room) room.handle(conn, msg);
-          else this.log.debug('route', 'message outside a room ignored', { t: msg.t });
+          if (!room) {
+            this.log.debug('route', 'message outside a room ignored', { t: msg.t });
+            return;
+          }
+          room.handle(conn, msg);
+          // A graceful `leave` (the socket stays open for the lobby): the room
+          // detached the connection (drop-with-grace path), now free its room
+          // membership and one-open-room slot instead of waiting for the
+          // socket close.
+          if (msg.t === 'leave') this.leaveRoom(conn, room);
         }
       }
     } catch (err) {
       this.log.error('route', 'routing failed', { err });
+    }
+  }
+
+  /** A graceful `leave`: free the connection's room membership and one-open-room slot. */
+  private leaveRoom(conn: Connection, room: Room): void {
+    this.roomByConn.delete(conn.id);
+    if (this.openRoomByPlayer.get(playerKey(conn)) === room) {
+      this.openRoomByPlayer.delete(playerKey(conn));
     }
   }
 

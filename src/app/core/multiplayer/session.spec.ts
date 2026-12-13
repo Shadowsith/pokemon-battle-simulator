@@ -62,6 +62,43 @@ describe('multiplayer session over loopback', () => {
     await client.close();
   });
 
+  it('lobby teamPreview is per viewer: a guest sees only its own items, a spectator none, the host screen stays unfiltered', async () => {
+    const { network, host, client, info } = await setup();
+    await client.join();
+    const hostLobbies: LobbyMessage[] = [];
+    const guestLobbies: LobbyMessage[] = [];
+    host.lobby$.subscribe((l) => hostLobbies.push(l));
+    client.lobby$.subscribe((l) => guestLobbies.push(l));
+    await host.setLocalTeam(team);
+    client.setTeam(team);
+    await sleep(0);
+
+    // The guest's lobby: its own items are present, the foe's are null (species stay visible).
+    const guestLobby = guestLobbies.at(-1)!;
+    expect(guestLobby.seats.find((s) => s.seat === 1)!.teamPreview).toEqual({ count: 1, species: [6], items: ['leftovers'] });
+    const foeInGuest = guestLobby.seats.find((s) => s.seat === 0)!;
+    expect(foeInGuest.teamPreview!.species).toEqual([6]);
+    expect(foeInGuest.teamPreview!.items).toEqual([null]);
+
+    // The host's own screen reads the unfiltered message.
+    const hostLobby = hostLobbies.at(-1)!;
+    expect(hostLobby.seats.map((s) => s.teamPreview!.items)).toEqual([['leftovers'], ['leftovers']]);
+
+    // A spectator's lobby carries no items at all.
+    const spec = makeClient(network, info, { name: 'Zoe', avatarId: 'green' });
+    const specLobbies: LobbyMessage[] = [];
+    spec.lobby$.subscribe((l) => specLobbies.push(l));
+    await spec.join('spectator');
+    await sleep(0);
+    const specLobby = specLobbies.at(-1)!;
+    expect(specLobby.seats.length).toBe(2);
+    expect(specLobby.seats.every((s) => s.teamPreview!.items.every((i) => i === null))).toBeTrue();
+
+    await host.close();
+    await client.close();
+    await spec.close();
+  });
+
   it('team validation: a guest team keeps its natures on the host; an unknown nature is rejected', async () => {
     const { host, client } = await setup();
     await client.join();
@@ -770,24 +807,25 @@ describe('parallel tournament battles (part C)', () => {
 
     hello('Gast 1', 'cl-web'); // valid: welcomed
     await sleep(0);
-    const toGuest = sent.filter((s) => s.peer === 'w1');
-    expect((toGuest.at(-1)?.msg as { t?: string }).t).toBe('welcome');
+    // The lobby broadcast is per viewer now, so count the welcomes, not the last frame.
+    const welcomesTo = () => sent.filter((s) => s.peer === 'w1' && (s.msg as { t?: string }).t === 'welcome');
+    expect(welcomesTo().length).toBe(1);
     expect(info.sessionId).toBeTruthy();
 
     // The same clientId reconnecting (with its nickname) is no name collision.
     hello('Gast 1', 'cl-web');
     await sleep(0);
-    expect((sent.filter((s) => s.peer === 'w1').at(-1)?.msg as { t?: string }).t).toBe('welcome');
+    expect(welcomesTo().length).toBe(2);
 
     // No nickname: welcomed under the trainer sprite's label.
     hello('', 'cl-web', 'n');
     await sleep(0);
-    expect((sent.filter((s) => s.peer === 'w1').at(-1)?.msg as { t?: string }).t).toBe('welcome');
+    expect(welcomesTo().length).toBe(3);
     expect(webHost.seatList.find((s) => s.clientId === 'cl-web')?.name).toBe(trainerLabel('n'));
     // A label shorter than 3 characters is accepted when it matches the avatar.
     hello(trainerLabel('n'), 'cl-web', 'n');
     await sleep(0);
-    expect((sent.filter((s) => s.peer === 'w1').at(-1)?.msg as { t?: string }).t).toBe('welcome');
+    expect(welcomesTo().length).toBe(4);
     await webHost.close();
   });
 });

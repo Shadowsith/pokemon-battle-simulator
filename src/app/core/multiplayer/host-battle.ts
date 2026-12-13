@@ -82,6 +82,16 @@ export class HostBattle {
     this.send(viewer.peer, msg);
   }
 
+  /**
+   * A spectator joins mid-battle: only the snapshot at the current `seq`, no
+   * event replay (unlike {@link catchUp}, there is no ack to catch up from).
+   * The snapshot is filtered for the spectator: revealed information only for
+   * both sides (reveal-filter.ts). The events after it arrive live.
+   */
+  watch(viewer: BattleViewer): void {
+    if (this.snapshotProvider) this.sendSnapshot(viewer, this.snapshotProvider(this.seq));
+  }
+
   /** Record a guest's ack, so its catch-up only resends what it missed. */
   noteAck(peer: PeerId, seq: number): void {
     this.lastAck.set(peer, seq);

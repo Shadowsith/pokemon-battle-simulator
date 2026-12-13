@@ -12,6 +12,8 @@ import type { Connection, InboundMessage } from '../../src/contracts';
 import { loadLearnsets } from '../../src/room/room-dex';
 import type { FakeConnection, Router } from './fake-connection';
 
+export type { Router } from './fake-connection';
+
 const SPECIES_DEX = Dex.forGen(6);
 
 /** The learnsets table (loaded once per process, see room-dex.ts). */

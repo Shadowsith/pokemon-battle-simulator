@@ -171,7 +171,9 @@ export class Room implements RoomHandle {
   summary(): RoomSummary {
     const guests = this.guestSeats();
     const seats: RoomSeatSummary[] = guests.map((s) => ({
-      playerId: s.clientId ?? `seat-${s.seat}`,
+      // Per-connection lobby id (the transport peer id), never the public
+      // clientId (REVIEW-OS-A-security #2).
+      playerId: s.peer ?? `seat-${s.seat}`,
       name: s.name,
       avatarId: s.avatarId,
       connected: s.connected,
@@ -231,17 +233,20 @@ export class Room implements RoomHandle {
         conn.send({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'started' });
         return false;
       }
-      if (this.guestSeats().length >= 2) {
-        conn.send({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'full' });
-        return false;
-      }
+      // Checked before the full check: a tokenless join whose name+avatar
+      // would match a *disconnected* seat is refused as `notFound` (it must
+      // not leak that the seat exists, and must not re-admit without the
+      // token) — even when the room is also full.
       const nameAvatarMatch = this.session.seatList.find(
         (s) => s.seat > 0 && !s.connected && s.name === conn.profile.name && s.avatarId === conn.profile.avatarId,
       );
       if (nameAvatarMatch !== undefined) {
-        // Would reattach a dropped seat without a token: refuse.
         this.log.warn('attach', 'tokenless join matching a disconnected seat rejected');
         conn.send({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'notFound' });
+        return false;
+      }
+      if (this.guestSeats().length >= 2) {
+        conn.send({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'full' });
         return false;
       }
       this.pushHello(conn, conn.id);
@@ -287,11 +292,17 @@ export class Room implements RoomHandle {
           this.forward(entry.seat, msg);
           this.maybeStart();
           return;
+        // A graceful `leave` is a drop with grace (REPORT-OS-W3-B open issue):
+        // detach the connection, so the session's grace watchdog runs and a
+        // running battle forfeits / NPCs the seat per the existing drop rules.
+        // The manager frees the connection's room + one-open-room slot.
+        case 'leave':
+          this.detach(conn);
+          return;
         // Session traffic the host relays as-is.
         case 'command':
         case 'ack':
         case 'pong':
-        case 'leave':
         case 'toLobby':
           this.forward(entry.seat, msg);
           return;
@@ -471,7 +482,13 @@ export class Room implements RoomHandle {
     }
   }
 
-  /** Re-validates one handed-over team strictly, then forwards team + ready. */
+  /**
+   * Re-validates one handed-over team strictly, then stores team + ready on the
+   * seat directly. Forwarding `setTeam` through the session would race: the
+   * session stores it asynchronously and un-readies the seat on a new team, so
+   * a `ready` sent in the same burst would be cleared again and the battle
+   * would never start.
+   */
   private async applyHandedTeam(seat: SeatState, raw: unknown): Promise<void> {
     try {
       const res = await validateTeam(raw, { strict: true, dex: this.opts.dex });
@@ -479,8 +496,8 @@ export class Room implements RoomHandle {
         this.failRoom('startMatch', new Error(`handed-over team rejected: ${res.reason}`));
         return;
       }
-      this.forward(seat.seat, { v: PROTOCOL_VERSION, t: 'setTeam', team: raw });
-      this.forward(seat.seat, { v: PROTOCOL_VERSION, t: 'ready', on: true });
+      seat.team = res.team;
+      seat.ready = true;
       this.maybeStart();
     } catch (err) {
       this.failRoom('startMatch', err);

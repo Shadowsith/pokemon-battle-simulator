@@ -5,6 +5,20 @@
       <span class="counter">{{
         'cups.pick.counter' | translate : { n: picked().length, count: size() }
       }}</span>
+      @if (onlineProblems().length) {
+      <span
+        class="online-illegal"
+        role="note"
+        [attr.title]="
+          'teamLegality.illegalTooltip' | translate : { reasons: onlineProblems().join(' ') }
+        "
+        [attr.aria-label]="
+          'teamLegality.illegalTooltip' | translate : { reasons: onlineProblems().join(' ') }
+        "
+      >
+        {{ 'teamLegality.illegalBadge' | translate }}
+      </span>
+      }
     </div>
     <p class="cb-hint">{{ 'cups.pick.hint' | translate }}</p>
 

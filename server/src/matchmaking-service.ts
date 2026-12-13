@@ -98,9 +98,14 @@ export function queueKey(mode: OnlineMode, format: BattleFormat): string {
   return `${mode}/${format}`;
 }
 
-/** Player identity for self-match and rematch checks. */
+/**
+ * Player identity for self-match and rematch checks: the connection id, never
+ * the client-supplied `clientId` (REVIEW-OS-A-security #2 — `clientId` is
+ * public, so a second connection presenting a victim's `clientId` must not
+ * block the victim's `queueJoin` or take their live queue slot).
+ */
 function identityOf(conn: Connection): string {
-  return conn.clientId ?? conn.id;
+  return conn.id;
 }
 
 export class MatchmakingService {
@@ -160,12 +165,13 @@ export class MatchmakingService {
       this.queueError(conn, 'busy');
       return;
     }
-    const twin = this.findEntryByIdentity(identityOf(conn));
-    if (twin !== undefined && twin.droppedAt === undefined) {
-      // A second tab of the same player is already searching.
-      this.queueError(conn, 'busy');
-      return;
-    }
+    // Grace rejoin only: a *dropped* entry keeps its place for the same
+    // clientId (REVIEW-OS-A-security #2 keeps clientId for exactly this soft
+    // reattach). A live entry belongs to its connection — hard limits key on
+    // the connection, so a second connection with the same clientId is a
+    // separate player here and can neither be busy because of it nor block it.
+    const twin =
+      conn.clientId !== undefined ? this.findGraceEntryByClientId(conn.clientId) : undefined;
     const team = await this.validateTeam(req.team);
     if (!team.ok) {
       this.queueError(conn, 'team', team.reason);
@@ -277,9 +283,10 @@ export class MatchmakingService {
     return undefined;
   }
 
-  private findEntryByIdentity(identity: string): QueueEntry | undefined {
+  /** The dropped (grace) entry waiting for this clientId, if any. */
+  private findGraceEntryByClientId(clientId: string): QueueEntry | undefined {
     for (const queue of this.queues.values()) {
-      const entry = queue.find((candidate) => identityOf(candidate.conn) === identity);
+      const entry = queue.find((candidate) => candidate.clientId === clientId && candidate.droppedAt !== undefined);
       if (entry) return entry;
     }
     return undefined;

@@ -185,6 +185,27 @@ describe('room manager: resume tokens', () => {
 });
 
 describe('room manager: one open room per player', () => {
+  it('keys the limit on the connection: a spoofed clientId blocks neither side', async () => {
+    const spy = new EventSpy();
+    const manager = makeManager(spy);
+    const victim = new FakeConnection('Anna', { clientId: 'dev-anna' });
+    // The attacker says hello with the victim's clientId and opens a room first.
+    const attacker = new FakeConnection('Eve', { clientId: 'dev-anna' });
+    await createRoom(manager, attacker, { mode: 'pvp-1v1' });
+    // The victim's createRoom must not answer "limit" because of the attacker.
+    const code = await createRoom(manager, victim, { mode: 'pvp-1v1' });
+    assert.ok(code, 'the victim can open a room');
+    assert.equal(victim.of('roomError').length, 0);
+    assert.equal(manager.summaries().length, 2, 'each connection owns its own room');
+    // Room summaries publish the per-connection lobby id, never the clientId.
+    for (const summary of manager.summaries()) {
+      for (const seat of summary.seats) {
+        assert.notEqual(seat.playerId, 'dev-anna', 'clientId must not leak into summaries');
+      }
+    }
+    await manager.shutdown();
+  });
+
   it('rejects a second open room with roomError limit', async () => {
     const spy = new EventSpy();
     const manager = makeManager(spy);
@@ -208,6 +229,29 @@ describe('room manager: one open room per player', () => {
     const codes = manager.summaries().map((room) => room.code);
     assert.ok(codes.includes(second));
     assert.ok(!codes.includes(first), 'the closed room stays closed');
+    await manager.shutdown();
+  });
+});
+
+describe('room manager: graceful leave', () => {
+  it('a graceful leave frees the one-open-room slot and the room membership at once', async () => {
+    const spy = new EventSpy();
+    const manager = makeManager(spy);
+    const owner = new FakeConnection('Anna');
+    const code = await createRoom(manager, owner, { mode: 'pvp-1v1' });
+    manager.route(owner, { v: PROTOCOL_VERSION, t: 'leave' });
+    await flush();
+    // The one-open-room slot is released immediately: a new room opens at once.
+    const code2 = await createRoom(manager, owner, { mode: 'coop' });
+    assert.notEqual(code2, code);
+    assert.equal(owner.of('roomError').length, 0, 'no limit error after a graceful leave');
+    // The seat went through the drop path: disconnected now, grace running
+    // (a running battle would forfeit/NPC it after the grace window).
+    const oldRoom = manager.summaries().find((s) => s.code === code);
+    assert.equal(oldRoom?.seats[0]?.connected, false, 'the seat is marked disconnected');
+    // Membership is freed: later session messages no longer reach the old room.
+    manager.route(owner, { v: PROTOCOL_VERSION, t: 'pong' });
+    await flush();
     await manager.shutdown();
   });
 });

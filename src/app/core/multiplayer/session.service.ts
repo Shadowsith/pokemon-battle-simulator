@@ -24,6 +24,8 @@ import { SettingsService } from '../services/settings.service';
 import { TeamService } from '../services/team.service';
 import { BattleLink } from './battle-link';
 import { BackgroundBattle } from './background-battle';
+import { environment } from '../../../environments/environment';
+import { OnlineRoomHandoff, OnlineSessionService } from './online-session.service';
 import { BroadcastChannelTransport } from './broadcast-channel-transport';
 import {
   LanPermission,
@@ -43,7 +45,7 @@ import { MinigameLink } from './minigame-link';
 import { MinigameDifficulty, MinigameStartConfig } from '../minigames/minigame-types';
 import { MINIGAMES } from '../minigames/minigame-registry';
 import { TournamentRun, matchKey } from './tournament-run';
-import { MultiplayerTransport, PeerId, SessionInfo } from './transport';
+import { MultiplayerTransport, PeerId, SessionInfo, onlineServerConfigured } from './transport';
 import { DamageCalcService } from '../services/damage-calc.service';
 import { StatusService } from '../services/status.service';
 import { StatChangeService } from '../services/stat-change.service';
@@ -219,9 +221,23 @@ export class SessionService implements OnDestroy {
   private autoRejoinTried = false;
   private subs = new Subscription();
 
-  /** The feature exists in native apps, in dev builds (two tabs on ng serve), and for web guests. */
+  constructor() {
+    // Online rooms (W3-B) hand their joined session over; adopt it into the LAN guest battle flow.
+    inject(OnlineSessionService).registerHandoff((room) => this.adoptOnlineRoom(room));
+  }
+
+  private adoptOnlineRoom({ session, seat, team }: OnlineRoomHandoff): void {
+    this.reset();
+    this.bind(session);
+    this.session = session;
+    this.seat.set(seat);
+    this.lockedTeam = (team as TeamPokemon[]) ?? [];
+    this.phase.set('lobby');
+  }
+
+  /** The feature exists in native apps, in dev builds (two tabs on ng serve), for web guests, and in web builds with an online server (W3-B). */
   static available(): boolean {
-    return isDevMode() || Capacitor.isNativePlatform() || WebHostContext.active;
+    return isDevMode() || Capacitor.isNativePlatform() || WebHostContext.active || onlineServerConfigured(environment.serverUrl);
   }
 
   /** Native apps (Android, iOS, Electron) play over the LAN plugin. */
