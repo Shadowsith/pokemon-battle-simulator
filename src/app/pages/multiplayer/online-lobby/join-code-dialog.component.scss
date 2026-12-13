@@ -1,0 +1,19 @@
+@use '../../../shared/styles/config-form';
+@use './sheet';
+
+.ol-code-preset {
+  margin: 4px 0 12px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 3px;
+}
+
+.ol-code-input {
+  margin-bottom: 8px;
+}
+
+.cb-btn.primary {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--app-accent-contrast);
+}

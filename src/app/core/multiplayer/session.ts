@@ -41,7 +41,7 @@ import {
   encodeMessage
 } from './protocol';
 import { StartExtras } from './coop-run';
-import { HostBattle } from './host-battle';
+import { HostBattle, BattleViewer } from './host-battle';
 import { matchKey } from './tournament-run';
 import { MultiplayerTransport, PeerEvent, PeerId, SessionInfo } from './transport';
 import { validateTeam } from './team-validation';
@@ -50,6 +50,7 @@ import { trainerLabel } from '../models/trainer.model';
 import { MgFrame, MgButtonInput, MinigameResult, MinigameStartConfig } from '../minigames/minigame-types';
 import { buildMgStart } from './minigame-start';
 import { assignmentFor, battleIdOf, buildStartConfig } from './start-config';
+import { startConfigForSeat, viewerSideOf } from '../battle/engine/reveal-filter';
 
 export { assignmentFor, battleIdOf };
 
@@ -536,8 +537,23 @@ export class HostSession extends MultiplayerSession {
   private sendCatchUp(peer: PeerId): void {
     const seat = this.seatByPeer(peer)?.seat;
     for (const battle of this.battles.values()) {
-      if (seat === undefined || battle.seats.includes(seat)) battle.catchUp(peer);
+      if (seat === undefined || battle.seats.includes(seat)) battle.catchUp(this.viewerOf(peer, battle));
     }
+  }
+
+  /** The viewer a peer is in one battle: its peer id and the side its seat plays. */
+  private viewerOf(peer: PeerId, battle: HostBattle): BattleViewer {
+    return { peer, side: viewerSideOf(battle.config.seats, this.seatOfPeer(peer)) };
+  }
+
+  /** Every connected seat's device of one battle, as viewers. */
+  private viewersOf(battle: HostBattle): BattleViewer[] {
+    return battle.seats
+      .map((seat) => {
+        const peer = this.seats.get(seat)?.peer;
+        return peer ? { peer, side: viewerSideOf(battle.config.seats, seat) } : null;
+      })
+      .filter((v): v is BattleViewer => !!v);
   }
 
 
@@ -788,8 +804,14 @@ export class HostSession extends MultiplayerSession {
   private emitStart(id: string, seats: readonly number[], sides?: ReadonlyMap<number, Side>): EngineConfig {
     const config = this.buildConfig(seats, sides);
     const battle = this.ensureBattle(id, seats, config);
-    const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', battle: id, config };
-    for (const peer of this.peersOf(seats)) this.sendMsg(peer, msg);
+    // Each seat's device sees only its own side's teams whole (reveal-filter.ts);
+    // the host keeps the full config for its own screen and the engine.
+    for (const seat of seats) {
+      const peer = this.seats.get(seat)?.peer;
+      if (!peer) continue;
+      const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', battle: id, config: startConfigForSeat(config, seat) };
+      this.sendMsg(peer, msg);
+    }
     this.startSub.next(config);
     return config;
   }
@@ -854,10 +876,10 @@ export class HostSession extends MultiplayerSession {
     return this.battles.get(id) ?? (id === 'main' ? this.mainBattle() : undefined);
   }
 
-  /** Append events to the battle's log and send them to its seats' devices. */
+  /** Append events to the battle's log and send them to its seats' devices, filtered per viewer. */
   sendEvents(fromSeq: number, events: BattleEvent[], battleId = 'main'): void {
     const battle = this.battleFor(battleId);
-    battle?.emitEvents(fromSeq, events, this.peersOf(battle.seats));
+    battle?.emitEvents(fromSeq, events, this.viewersOf(battle));
   }
 
   /** Ask the device in `seat` to decide something; a seat without a connected device is skipped. */
@@ -868,7 +890,8 @@ export class HostSession extends MultiplayerSession {
   }
 
   sendSnapshot(peer: PeerId, view: unknown, battleId = 'main'): void {
-    this.battleFor(battleId)?.sendSnapshot(peer, view);
+    const battle = this.battleFor(battleId);
+    if (battle) battle.sendSnapshot(this.viewerOf(peer, battle), view);
   }
 
   /** Tournament: broadcast the new state (and keep it for guests that join or reattach later). */

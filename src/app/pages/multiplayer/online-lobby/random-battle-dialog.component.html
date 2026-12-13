@@ -1,0 +1,56 @@
+<div data-pad-scope="overlay" class="sheet-overlay" (click)="closed.emit()">
+  <div class="sheet" role="dialog" (click)="$event.stopPropagation()">
+    <strong>{{ 'onlineLobby.queue.title' | translate }}</strong>
+
+    <section class="cb-section">
+      <span class="cb-label">{{ 'onlineLobby.queue.mode' | translate }}</span>
+      <div class="cb-segment">
+        @for (m of modes; track m) {
+        <button
+          type="button"
+          class="seg-btn"
+          [class.active]="mode() === m"
+          (click)="mode.set(m)"
+        >
+          {{ 'multiplayer.mode.' + m | translate }}
+        </button>
+        }
+      </div>
+    </section>
+
+    <section class="cb-section">
+      <span class="cb-label">{{ 'onlineLobby.queue.format' | translate }}</span>
+      <div class="cb-segment">
+        @for (f of formats; track f) {
+        <button
+          type="button"
+          class="seg-btn"
+          [class.active]="format() === f"
+          (click)="format.set(f)"
+        >
+          {{ (f === 'doubles' ? 'format.doublesShort' : 'format.singlesShort') | translate }}
+        </button>
+        }
+      </div>
+    </section>
+
+    <p class="ol-searching" [attr.aria-live]="'polite'">{{ searchingLabel() }}</p>
+
+    <app-online-team-pick (selectionChange)="onTeamPicked($event)" />
+
+    <div class="sheet-actions">
+      <button type="button" class="cb-btn" (click)="closed.emit()">
+        {{ 'common.cancel' | translate }}
+      </button>
+      <button
+        type="button"
+        class="cb-btn primary"
+        [disabled]="!canConfirm()"
+        data-pad-autofocus
+        (click)="confirm()"
+      >
+        {{ 'onlineLobby.queue.confirm' | translate }}
+      </button>
+    </div>
+  </div>
+</div>

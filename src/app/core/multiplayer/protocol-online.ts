@@ -148,6 +148,8 @@ export interface QueueStatusMessage {
   searchingCount?: number;
   /** Requeued at the front of the queue after a match fell through. */
   requeued?: boolean;
+  /** True on the "no match yet — keep searching?" prompt after 3 minutes. */
+  prompt?: boolean;
 }
 
 /** A match was found; the battle starts after the countdown. */

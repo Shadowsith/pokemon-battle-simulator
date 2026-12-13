@@ -1,0 +1,33 @@
+<h2>{{ 'onlineLobby.playersTitle' | translate : { count: players().length } }}</h2>
+
+<ul class="ol-player-list">
+  @for (p of sorted(); track p.id) {
+  <li class="ol-player" [class.self]="p.name === selfName()">
+    <img class="ol-avatar" [appTrainerImage]="p.avatarId" [alt]="p.name" width="40" height="40" />
+    <div class="ol-player-main">
+      <strong>{{ p.name }}</strong>
+      @if (p.guest) {
+      <span class="ol-guest">{{ 'onlineLobby.guestBadge' | translate }}</span>
+      }
+      @if (p.status === 'searching') {
+      <button
+        type="button"
+        class="ol-search-spinner"
+        [class.reduced-motion]="reducedMotion()"
+        [class.open]="openInfo() === p.id"
+        [title]="searchInfo(p)"
+        [attr.aria-label]="searchInfo(p)"
+        [attr.aria-expanded]="openInfo() === p.id"
+          (click)="toggleInfo(p); $event.stopPropagation()"
+      >
+        <span class="ol-search-ring" aria-hidden="true"></span>
+      </button>
+      @if (openInfo() === p.id) {
+      <div class="ol-search-popover" role="status">{{ searchInfo(p) }}</div>
+      } } @else {
+      <small>{{ statusKey(p) | translate }}</small>
+      }
+    </div>
+  </li>
+  }
+</ul>

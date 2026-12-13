@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "experimentalDecorators": true,
+    "target": "ES2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    "useDefineForClassFields": false
+  },
+  "include": [
+    "src",
+    "test",
+    "../src/app/core/battle",
+    "../src/app/core/multiplayer",
+    "../src/app/core/models",
+    "../src/app/core/cups",
+    "../src/app/core/minigames"
+  ],
+  "exclude": [
+    "../src/app/core/**/*.spec.ts",
+    "../src/app/core/multiplayer/session.service.ts",
+    "../src/app/core/multiplayer/*.plugin.ts",
+    "../src/app/core/multiplayer/lan-transport.ts",
+    "../src/app/core/multiplayer/web-host.ts"
+  ]
+}

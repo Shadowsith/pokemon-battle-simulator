@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, isDevMode, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   IonButton,
@@ -110,6 +110,17 @@ export class MultiplayerPage implements OnInit {
   readonly showQr = signal(false);
   /** "Webserver öffnen" exists on Electron (Android gets its host in phase 2). */
   readonly webServerAvailable = SessionService.webServerAvailable();
+  /**
+   * The online lobby is a web-build feature (plan online-server.md, W3-B):
+   * available() and no LAN transport means the server is the way in.
+   */
+  readonly onlineAvailable = SessionService.available() && !SessionService.usesLan();
+  /**
+   * Plain web build where available() is due to the serverUrl: the online
+   * lobby is the only multiplayer option, so the LAN host / join UI stays
+   * hidden (W3-C).
+   */
+  readonly onlineOnly = this.onlineAvailable && !isDevMode() && !WebHostContext.active;
 
   constructor() {
     effect(() => {
@@ -289,5 +300,10 @@ export class MultiplayerPage implements OnInit {
 
   formatLabel(f: BattleFormat): string {
     return this.lang.t(f === 'singles' ? 'format.singlesShort' : 'format.doublesShort');
+  }
+
+  /** Entry to the online lobby (route `multiplayer/online`). */
+  openOnlineLobby(): void {
+    void this.router.navigateByUrl('/multiplayer/online');
   }
 }

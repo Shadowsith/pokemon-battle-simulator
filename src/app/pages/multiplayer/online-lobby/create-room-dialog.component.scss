@@ -1,0 +1,12 @@
+@use '../../../shared/styles/config-form';
+@use './sheet';
+
+.cb-section {
+  margin: 0 0 10px;
+}
+
+.cb-btn.primary {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--app-accent-contrast);
+}
