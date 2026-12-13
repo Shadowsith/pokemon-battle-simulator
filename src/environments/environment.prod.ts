@@ -21,14 +21,19 @@ function tokenStorage(): TokenStorage {
 export const environment = {
   production: true,
   /**
-   * WebSocket endpoint of the dedicated online server. Empty = online
-   * disabled (SessionService.available() is false, the multiplayer page hides
-   * its "Online" entry): the deploy sets the real `wss://` URL here at build
-   * time — shipping a localhost default would fail quietly in production
-   * (REVIEW-OS-A-code #3 / REVIEW-OS-A-security #7). Dev keeps
-   * `ws://localhost:8787` in environment.ts.
+   * WebSocket endpoint of the dedicated online server: TLS on the public host,
+   * so every client built from this file — the web bundle, the Electron app,
+   * the Android and iOS apps (`ng build` defaults to the production
+   * configuration) — talks to clash.devmay.de.
+   *
+   * The Dockerfile rewrites this line from its `SERVER_URL` build arg, so a
+   * deployment on another host (or a plain `ws://` stack, see
+   * deploy/docker-compose.yml) sets it there instead; an empty value disables
+   * online play (SessionService.available() is false, the multiplayer page
+   * hides its "Online" entry) rather than failing quietly in a client. Dev
+   * keeps `ws://localhost:8787` in environment.ts.
    */
-  serverUrl: '',
+  serverUrl: 'wss://clash.devmay.de',
   /** Wire format of the online protocol; `json` is the debugging mode (D6). */
   wireFormat: 'msgpack' as WireFormat,
   /** Platform storage of the online resume token / client id. */

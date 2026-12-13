@@ -52,7 +52,7 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
     expect(SessionService.available()).toBeTrue();
   });
 
-  it('an empty serverUrl disables the online server (prod ships serverUrl: \'\')', () => {
+  it('an empty serverUrl disables the online server', () => {
     expect(onlineServerConfigured('')).toBeFalse();
     expect(onlineServerConfigured('   ')).toBeFalse();
     expect(onlineServerConfigured('ws://localhost:8787')).toBeTrue();

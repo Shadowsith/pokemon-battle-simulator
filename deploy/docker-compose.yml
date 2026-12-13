@@ -1,25 +1,33 @@
 # Deployment of pkmn-clash as one stack: web client (nginx) + dedicated battle
-# server, both built from this repository and published on fixed host ports.
-# There is no TLS and no reverse proxy in this stack — plain HTTP / ws only, so
-# an internet-facing host needs something in front of it (or must not be
-# exposed at all).
+# server, both built from this repository. Neither service speaks TLS and
+# neither publishes a host port: both sit in the shared Docker network `proxy`,
+# where the global reverse proxy (deploy/nginx/proxy.conf) owns 80 / 443,
+# terminates TLS for clash.yourserver.online and routes the static files to the
+# client and the WebSocket upgrade on the same origin to the server.
 #
+#   docker network create proxy       # once, shared with the other sites
 #   docker compose -f deploy/docker-compose.yml up -d --build
 #
-# Client:  http://localhost:8080      (image: root Dockerfile, nginx:alpine)
-# Server:  ws://localhost:4040        (image: server/Dockerfile, GET /healthz)
+# Client:  https://clash.yourserver.online/    (image: root Dockerfile, nginx:alpine)
+# Server:  wss://clash.yourserver.online/      (image: server/Dockerfile, GET /healthz)
 #
 # Both services build from the repository root: the client bundles
 # public/assets, the server the shared engine from src/app/core and the
 # learnsets JSON. Each image has its own ignore file (root .dockerignore,
 # server/Dockerfile.dockerignore), so the two contexts stay separate.
 #
-# Another host than localhost: the WebSocket URL is baked into the client
-# bundle at build time, the origin the server accepts is read at startup, so
-# both are set before the first build:
+# Without the proxy, from inside the network:
 #
-#   SERVER_URL=ws://pkmn.example.org:4040 \
-#   ALLOWED_ORIGINS=http://pkmn.example.org:8080 \
+#   docker run --rm --network proxy curlimages/curl -s http://pkmn-clash-client:8080/healthz
+#   docker run --rm --network proxy curlimages/curl -s http://pkmn-clash-server:4040/healthz
+#
+# The WebSocket URL is baked into the client bundle at build time, the origin
+# the server accepts is read at startup, so both must name the proxy's host
+# before the first build (the defaults point at clash.devmay.de; for the proxy
+# site above that is):
+#
+#   SERVER_URL=wss://clash.yourserver.online \
+#   ALLOWED_ORIGINS=https://clash.yourserver.online \
 #   docker compose -f deploy/docker-compose.yml up -d --build
 
 name: pkmn-clash
@@ -30,15 +38,18 @@ services:
       context: ..
       dockerfile: Dockerfile
       args:
-        # WebSocket endpoint of the battle server, baked into the bundle. An
-        # empty value hides the client's "Online" entry instead of failing
-        # quietly in the browser.
-        SERVER_URL: ${SERVER_URL:-ws://localhost:4040}
+        # WebSocket endpoint of the battle server, baked into the bundle. The
+        # default is the public TLS endpoint behind the reverse proxy; an empty
+        # value hides the client's "Online" entry instead of failing quietly in
+        # the browser.
+        SERVER_URL: ${SERVER_URL:-wss://clash.devmay.de}
     image: pkmn-clash-client:${CLIENT_TAG:-latest}
     container_name: pkmn-clash-client
     restart: always
-    ports:
-      - "8080:8080"
+    # No published port: only the global proxy reaches it (deploy/nginx/proxy.conf).
+    expose:
+      - "8080"
+    networks: [proxy]
     read_only: true
     tmpfs:
       - /tmp                        # nginx pid and temp files (client-nginx.conf)
@@ -56,15 +67,23 @@ services:
     image: pkmn-clash-server:${SERVER_TAG:-latest}
     container_name: pkmn-clash-server
     restart: always
-    ports:
-      - "4040:4040"
+    expose:
+      - "4040"
+    networks: [proxy]
     environment:
       # The image defaults to 8787; this stack runs the server on 4040, the
-      # port the client's SERVER_URL above points at.
+      # port the global proxy upgrades the WebSocket to.
       PORT: "4040"
       # Browser origins allowed to open the WebSocket; any other origin is
-      # rejected on upgrade. Empty would accept every origin (dev only).
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8080}
+      # rejected on upgrade. The default is the public https origin behind the
+      # reverse proxy; empty would accept every origin (dev only). Behind
+      # deploy/nginx/proxy.conf it has to name that site's host.
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://clash.devmay.de}
+      # Only a peer listed here may set X-Real-IP / X-Forwarded-For, which the
+      # proxy does. Exact IPs, no CIDR: pin the proxy container's address on the
+      # `proxy` network and list it, or every player shares the proxy's IP for
+      # the per-IP connection cap (server/src/client-ip.ts).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       LOG_FORMAT: json              # one JSON line per record, collected by Docker
       LOG_LEVEL: info
       NODE_OPTIONS: --max-old-space-size=256   # V8 heap below the container limit
@@ -75,3 +94,7 @@ services:
     mem_limit: 384m
     memswap_limit: 384m
     stop_grace_period: 30s          # rooms broadcast serverShutdown on SIGTERM
+
+networks:
+  proxy:
+    external: true                  # created once: docker network create proxy

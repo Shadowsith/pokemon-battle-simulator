@@ -38,8 +38,10 @@ user, uses `tini` as PID 1 (graceful shutdown: rooms broadcast
 `serverShutdown` on SIGTERM) and ships only the bundle, the production
 `node_modules` and the learnsets file. The deployment sample (no secrets) is
 `deploy/docker-compose.yml`: it builds this image and the web client from the
-repository root and publishes them on ports 4040 (server) and 8080 (client),
-plain HTTP / ws without TLS.
+repository root, puts both into the external `proxy` network without publishing
+a port, and leaves TLS plus routing to the global nginx site
+`deploy/nginx/proxy.conf` (one host for both, https for the client and wss for
+this server).
 
 ## Configuration (environment variables)
 

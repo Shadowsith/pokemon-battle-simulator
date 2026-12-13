@@ -5,10 +5,12 @@
 # server has its own Dockerfile in server/Dockerfile.
 #
 # Build from the repository root. SERVER_URL is the public WebSocket endpoint
-# of the battle server, baked into the bundle at build time (empty = the
-# "Online" entry stays hidden, see src/environments/environment.prod.ts):
+# of the battle server, baked into the bundle at build time; it defaults to the
+# production endpoint `wss://clash.devmay.de` (empty = the "Online" entry stays
+# hidden, see src/environments/environment.prod.ts):
 #
-#   docker build -t pkmn-clash-client --build-arg SERVER_URL=wss://play.example.org/ws .
+#   docker build -t pkmn-clash-client .                                   # -> wss://clash.devmay.de
+#   docker build -t pkmn-clash-client --build-arg SERVER_URL=ws://localhost:4040 .
 #
 # The context is filtered by the root .dockerignore; it keeps public/assets,
 # so fetch / generate the sprites, sounds and data (scripts/*.mjs) before the
@@ -27,16 +29,17 @@ COPY package.json package-lock.json ./
 # postinstall, which builds the Electron plugins (not part of the web app).
 RUN npm ci --ignore-scripts
 COPY . .
-ARG SERVER_URL=""
-# Write SERVER_URL into the production environment. Only ws:// / wss:// URLs
-# without quotes or spaces are accepted, so the value cannot break the TS file.
+ARG SERVER_URL="wss://clash.devmay.de"
+# Write SERVER_URL into the production environment, overwriting the default
+# endpoint there. Only ws:// / wss:// URLs without quotes or spaces are
+# accepted, so the value cannot break the TS file.
 RUN case "$SERVER_URL" in \
       "") ;; \
       *[\'\"\ \|\\]*) echo "SERVER_URL contains invalid characters" >&2; exit 1 ;; \
       ws://*|wss://*) ;; \
       *) echo "SERVER_URL must start with ws:// or wss://" >&2; exit 1 ;; \
     esac \
- && sed -i "s|serverUrl: '',|serverUrl: '${SERVER_URL}',|" src/environments/environment.prod.ts \
+ && sed -i "s|serverUrl: 'wss://clash.devmay.de',|serverUrl: '${SERVER_URL}',|" src/environments/environment.prod.ts \
  && grep -q "serverUrl: '${SERVER_URL}'," src/environments/environment.prod.ts \
  && NG_CLI_ANALYTICS=false npx ng build --configuration production
 

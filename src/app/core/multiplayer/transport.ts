@@ -20,10 +20,11 @@ export type PeerId = string;
 export type TransportKind = 'lan' | 'online';
 
 /**
- * Online play needs a configured server endpoint. An empty `serverUrl` — the
- * production default, the deploy sets the real `wss://` URL — disables the
- * online feature instead of dialing a localhost (REVIEW-OS-A-code #3 /
- * REVIEW-OS-A-security #7).
+ * Online play needs a configured server endpoint. An empty `serverUrl` disables
+ * the online feature instead of dialing a localhost (REVIEW-OS-A-code #3 /
+ * REVIEW-OS-A-security #7): shipped builds default to `wss://clash.devmay.de`
+ * (src/environments/environment.prod.ts), and a deployment that has no server
+ * clears it.
  */
 export function onlineServerConfigured(serverUrl: string): boolean {
   return serverUrl.trim().length > 0;
