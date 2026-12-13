@@ -1,6 +1,8 @@
 import { trainerLabel } from '../models/trainer.model';
 import { BehaviorSubject, Subject, filter, firstValueFrom } from 'rxjs';
 import { BattleEvent, EngineConfig } from '../battle/engine/events';
+import { BattlePokemon, freshBoosts, freshStatus } from '../models/pokemon.model';
+import { TeamPokemon } from '../models/team.model';
 import { LobbyMessage, EventsMessage, PROTOCOL_VERSION, decodeMessage, encodeMessage } from './protocol';
 import { PeerEvent, PeerMessage, SessionInfo } from './transport';
 import { LoopbackNetwork, LoopbackTransport } from './loopback-transport';
@@ -102,7 +104,12 @@ describe('multiplayer session over loopback', () => {
     };
     const started = firstValueFrom(client.start$);
     const config = host.start({ npc });
-    expect(await started).toEqual(config);
+    const received = await started;
+    // Coop: both seats share the player side, so both teams stay whole for the
+    // guest; the NPC is its foe — its team travels without moves or item.
+    expect(received).toEqual({ ...config, npc: { ...npc, team: [{ ...npc.team[0], moves: [], item: null }] } });
+    expect(received.teams[0]).toEqual(config.teams[0]);
+    expect(received.teams[1]).toEqual(config.teams[1]);
     expect(config.mode).toBe('coop');
     expect(config.seats.map((s) => [s.seat, s.side, s.pos])).toEqual([
       [0, 'player', 0],
@@ -170,15 +177,22 @@ describe('multiplayer session over loopback', () => {
     const started = firstValueFrom(client.start$);
     const config = host.start();
     const received = await started;
-    expect(received).toEqual(config);
-    expect(config.mode).toBe('pvp-1v1');
-    expect(config.format).toBe('singles');
-    expect(config.seed).toBeTruthy();
+    // Per-viewer start (W3-A): the guest's own team arrives whole, the host's
+    // team without moves, item, ability or nature; the host keeps the full config.
+    expect(received.mode).toBe('pvp-1v1');
+    expect(received.format).toBe('singles');
+    expect(received.seed).toBe(config.seed);
+    expect(received.seats).toEqual(config.seats);
+    expect(received.teams[1]).toEqual(team);
+    expect(received.teams[0]).toEqual([
+      { speciesNum: 6, speciesId: 'charizard', name: 'Glurak', types: ['Fire', 'Flying'], moves: [], item: null }
+    ]);
+    expect(config.teams[1]).toEqual(team);
+    expect(config.teams[0]).toEqual(team);
     expect(config.seats.map((s) => [s.seat, s.side, s.pos])).toEqual([
       [0, 'player', null],
       [1, 'opponent', null]
     ]);
-    expect(config.teams[1]).toEqual(team);
     await host.close();
     await client.close();
   });
@@ -286,6 +300,38 @@ describe('multiplayer session over loopback', () => {
     const ev$ = firstValueFrom(client.events$);
     host.sendEvents(1, events);
     expect((await ev$).events).toEqual(events);
+    await host.close();
+    await client.close();
+  });
+
+  it('per-viewer events (W3-A): a guest never receives the foe party\'s unrevealed items', async () => {
+    const { host, client } = await setup();
+    await client.join();
+    await host.setLocalTeam(team);
+    client.setTeam(team);
+    await sleep(0);
+    client.setReady(true);
+    await sleep(0);
+    host.start();
+
+    const withItem = (item: string | null): BattlePokemon[] => [
+      { dexId: 6, name: 'Glurak', maxHp: 300, currentHp: 300, types: ['Fire', 'Flying'], status: freshStatus(), boosts: freshBoosts(), item, itemRevealed: false }
+    ];
+    const got: BattleEvent[] = [];
+    client.events$.subscribe((m) => got.push(...m.events));
+    host.sendEvents(1, [
+      {
+        seq: 1,
+        call: null,
+        patch: { playerTeam: withItem('leftovers'), opponentTeam: withItem('blacksludge') }
+      }
+    ]);
+    await sleep(0);
+    expect(got.length).toBe(1);
+    // The guest (seat 1) plays the engine's opponent side: its own party stays
+    // whole, the host's party loses the unrevealed item on the wire.
+    expect(got[0].patch!.playerTeam![0].item).toBeNull();
+    expect(got[0].patch!.opponentTeam![0].item).toBe('blacksludge');
     await host.close();
     await client.close();
   });

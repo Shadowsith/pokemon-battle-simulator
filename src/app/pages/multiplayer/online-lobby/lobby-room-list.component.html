@@ -1,0 +1,67 @@
+<div class="ol-room-tabs" role="tablist">
+  <button
+    type="button"
+    class="seg-btn"
+    role="tab"
+    [class.active]="tab() === 'open'"
+    [attr.aria-selected]="tab() === 'open'"
+    (click)="tab.set('open')"
+  >
+    {{ 'onlineLobby.tabs.open' | translate : { count: openRooms().length } }}
+  </button>
+  <button
+    type="button"
+    class="seg-btn"
+    role="tab"
+    [class.active]="tab() === 'running'"
+    [attr.aria-selected]="tab() === 'running'"
+    (click)="tab.set('running')"
+  >
+    {{ 'onlineLobby.tabs.running' | translate : { count: runningRooms().length } }}
+  </button>
+</div>
+
+@if (tab() === 'open') {
+<ul class="ol-room-list">
+  @for (room of open(); track room.code) {
+  <li class="ol-room">
+    <img
+      class="ol-avatar"
+      [appTrainerImage]="room.ownerAvatarId"
+      [alt]="room.ownerName"
+      width="40"
+      height="40"
+    />
+    <div class="ol-room-main">
+      <strong>{{ room.ownerName }}</strong>
+      <small>
+        {{ modeLabel(room) }} · {{ formatLabel(room) }} ·
+        {{ 'onlineLobby.seats' | translate : { taken: room.seatsTaken, total: room.seatsTotal } }}
+      </small>
+    </div>
+    @if (isFull(room)) {
+    <span class="ol-full">{{ 'onlineLobby.full' | translate }}</span>
+    } @else {
+    <ion-button size="small" (click)="joinRoom.emit(room)">
+      {{ 'onlineLobby.join' | translate }}
+    </ion-button>
+    }
+  </li>
+  }
+</ul>
+} @else {
+<ul class="ol-room-list">
+  @for (room of running(); track room.code) {
+  <li class="ol-room">
+    <div class="ol-room-main">
+      <strong>{{ modeLabel(room) }} · {{ formatLabel(room) }}</strong>
+      <small>{{ participantsLine(room) }}</small>
+      @if (room.progress; as progress) {
+      <small>{{ progress }}</small>
+      }
+      <small>{{ runningSince(room) }}</small>
+    </div>
+  </li>
+  }
+</ul>
+}

@@ -1207,5 +1207,84 @@
       "label": "Market between fights",
       "desc": "Off: no shop, the bag stays as it is."
     }
+  },
+  "onlineLobby": {
+    "title": "Online lobby",
+    "entry": "Online",
+    "entryNote": "Online battles run through the server – here it is the only multiplayer option.",
+    "profile": {
+      "name": "Name",
+      "nameHint": "3 to 16 characters. Guests always carry the guest marker.",
+      "change": "Edit",
+      "avatar": "Sprite",
+      "save": "Apply"
+    },
+    "status": {
+      "offline": "Not connected",
+      "connecting": "Connecting …",
+      "online": "Connected",
+      "reconnecting": "Reconnecting …",
+      "outdated": "App outdated – please update"
+    },
+    "guestBadge": "Guest",
+    "playerStatus": {
+      "lobby": "In the lobby",
+      "room": "In a room",
+      "battle": "In a battle"
+    },
+    "playersTitle": "Players online ({{count}})",
+    "searchTooltip": "Searching for a random battle: {{mode}} · {{format}} · since {{time}}",
+    "tabs": {
+      "open": "Open rooms ({{count}})",
+      "running": "Running games ({{count}})"
+    },
+    "narrowTabs": {
+      "players": "Players",
+      "rooms": "Rooms"
+    },
+    "join": "Join",
+    "full": "Full",
+    "seats": "{{taken}}/{{total}}",
+    "runningSince": "since {{time}}",
+    "vs": "vs",
+    "and": "and",
+    "npc": "NPC",
+    "random": "Random battle",
+    "createRoom": "Create room",
+    "joinCode": "Join with code",
+    "create": {
+      "title": "Create room",
+      "mode": "Mode",
+      "format": "Format",
+      "visibility": "Visibility",
+      "public": "Public",
+      "private": "Private",
+      "confirm": "Create room"
+    },
+    "code": {
+      "title": "Join with code",
+      "label": "Room code",
+      "placeholder": "6 characters",
+      "invalid": "The code has 6 characters – without O, 0, I, 1 and L.",
+      "confirm": "Join"
+    },
+    "queue": {
+      "title": "Random battle",
+      "mode": "Mode",
+      "format": "Format",
+      "searching": "{{count}} searching right now",
+      "confirm": "Search",
+      "banner": "Searching for a battle: {{mode}} · {{format}} … {{time}}",
+      "cancel": "Cancel",
+      "prompt": "Nobody found yet. Keep searching?",
+      "keepSearching": "Keep searching",
+      "stop": "Stop searching"
+    },
+    "team": {
+      "label": "Team",
+      "problems": "This team is not allowed online:",
+      "none": "No team available – create one in the team builder first."
+    },
+    "roomCreated": "Room created: {{code}}"
   }
 }

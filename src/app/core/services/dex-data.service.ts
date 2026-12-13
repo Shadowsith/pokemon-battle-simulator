@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { MoveInfo, SpeciesInfo } from '../models/team.model';
+import { DexSource, tableDexSource } from '../multiplayer/dex-source';
 
 const SPECIES_URL = 'assets/data/species-gen6.json';
 const MOVES_URL = 'assets/data/moves-gen6.json';
@@ -34,6 +35,11 @@ export class DexDataService {
   async legalMoves(speciesId: string): Promise<string[]> {
     const all = await this.learnsets();
     return all[speciesId] ?? [];
+  }
+
+  /** The loaded learnset table as a `DexSource` (strict server-side team validation). */
+  async dexSource(): Promise<DexSource> {
+    return tableDexSource(await this.learnsets());
   }
 
   /** Moves the species (or a pre-evolution) learns by level-up or on evolution (Natural Cup). */

@@ -17,7 +17,7 @@ export class BroadcastPresenter implements BattlePresenter {
   private readonly tracker: ViewTracker;
 
   constructor(
-    state: BattleState,
+    private readonly state: BattleState,
     private readonly emit: (event: BattleEvent) => void,
   ) {
     this.tracker = new ViewTracker(state);
@@ -57,6 +57,15 @@ export class BroadcastPresenter implements BattlePresenter {
     this.emit({ seq: ++this.lastSeq, call, patch: this.tracker.diff() });
   }
 
+  /**
+   * A call that names `move` of `user` is about to go on the wire: the move
+   * is revealed from that moment (the one central hook — the wire only ever
+   * names a move when its holder uses it).
+   */
+  private reveal(user: Slot, move: Move): void {
+    this.state.revealMove(user, move.showdownId);
+  }
+
   async wait(ms: number): Promise<void> {
     this.send({ m: 'wait', ms });
   }
@@ -73,6 +82,7 @@ export class BroadcastPresenter implements BattlePresenter {
     this.send({ m: 'stopMusic' });
   }
   async playMove(move: Move, user: Slot, target: Slot, phase?: 'charge' | 'release'): Promise<void> {
+    this.reveal(user, move);
     const call: PresenterCall = { m: 'playMove', move: move.showdownId, user: refOf(user), target: refOf(target) };
     this.send(phase ? { ...call, phase } : call);
   }
@@ -86,6 +96,7 @@ export class BroadcastPresenter implements BattlePresenter {
     this.send({ m: 'blownAway', slot: refOf(slot) });
   }
   async protect(move: Move, user: Slot, foe: Slot): Promise<void> {
+    this.reveal(user, move);
     this.send({ m: 'protect', move: move.showdownId, user: refOf(user), foe: refOf(foe) });
   }
   async guard(move: Move, slots: Slot[]): Promise<void> {

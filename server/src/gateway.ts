@@ -1,0 +1,333 @@
+/**
+ * WebSocket gateway (docs/multiplayer-server-concept.md, gateway /
+ * "Security and abuse"): origin check and per-IP / global connection caps
+ * before the upgrade, then per connection a `hello` deadline, a token-bucket
+ * rate limit per message type, a ws ping/pong heartbeat and the inbound
+ * pipeline: decode (codec limits) → Valibot schema → `MessageRouter` dispatch.
+ *
+ * Close code decisions (documented per the brief):
+ * - malformed MessagePack → 1007 (invalid frame payload data),
+ * - schema violation / rate limit / missing or wrong `hello` / outdated
+ *   protocol → 1008 (policy violation).
+ * Only the offending connection is closed; every other connection is
+ * unaffected.
+ */
+
+import { WebSocketServer, type RawData, type WebSocket } from 'ws';
+import type { Duplex } from 'node:stream';
+import { ServerLogger } from './logger';
+import type { ServerConfig } from './config';
+import type { InboundMessage, MessageRouter, PlayerProfile, UpgradeContext, UpgradeHandler } from './contracts';
+import { Connection } from './connection';
+import { ConnectionRateLimiter } from './rate-limiter';
+import { resolveClientIp } from './client-ip';
+import { decode } from '../../src/app/core/multiplayer/codec';
+import { parseClientMessage } from '../../src/app/core/multiplayer/schemas';
+import { PROTOCOL_VERSION, type HelloMessage } from '../../src/app/core/multiplayer/protocol';
+import { DEFAULT_TRAINER_AVATAR } from '../../src/app/core/models/trainer.model';
+import { DEFAULT_NAME_RULES, validateAvatarId, validateProfileName } from './names';
+
+/** ws heartbeat: ping every 15 s, terminate after two missed pongs. */
+export interface GatewayOptions {
+  pingIntervalMs?: number;
+  maxMissedPings?: number;
+  /** Injectable clock for the per-connection rate limiters (specs). */
+  now?: () => number;
+}
+
+interface ConnectionState {
+  readonly conn: Connection;
+  readonly ws: WebSocket;
+  readonly limiter: ConnectionRateLimiter;
+  helloDone: boolean;
+  helloTimer: NodeJS.Timeout;
+  awaitingPong: boolean;
+  missedPings: number;
+  closed: boolean;
+}
+
+const CLOSE_MALFORMED = 1007;
+const CLOSE_POLICY = 1008;
+
+/** One frame's bytes as a single buffer, whatever `ws` delivered. */
+function frameBytes(data: RawData): Uint8Array {
+  if (typeof data === 'string') return Buffer.from(data, 'utf8');
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (Array.isArray(data)) return Buffer.concat(data);
+  return data;
+}
+
+export class Gateway implements UpgradeHandler {
+  private readonly log = ServerLogger.for('Gateway');
+  private readonly wss: WebSocketServer;
+  private readonly router: MessageRouter | undefined;
+  private readonly pingIntervalMs: number;
+  private readonly maxMissedPings: number;
+  private readonly now: () => number;
+  private readonly connections = new Map<string, ConnectionState>();
+  private readonly perIp = new Map<string, number>();
+  private nextId = 0;
+  private readonly heartbeat: NodeJS.Timeout;
+
+  constructor(
+    private readonly config: ServerConfig,
+    router?: MessageRouter,
+    options: GatewayOptions = {},
+  ) {
+    this.router = router;
+    this.pingIntervalMs = options.pingIntervalMs ?? 15_000;
+    this.maxMissedPings = options.maxMissedPings ?? 2;
+    this.now = options.now ?? (() => Date.now());
+    this.wss = new WebSocketServer({
+      noServer: true,
+      maxPayload: config.limits.maxPayload,
+      perMessageDeflate: false,
+    });
+    this.wss.on('error', (err) => this.log.error('wss', 'websocket server error', { err }));
+    if (config.allowedOrigins.length === 0) {
+      this.log.warn('ctor', 'ALLOWED_ORIGINS is empty; accepting every origin (dev only)');
+    }
+    this.heartbeat = setInterval(() => this.pingAll(), this.pingIntervalMs);
+    this.heartbeat.unref();
+  }
+
+  /** Number of currently open connections (caps, specs). */
+  get connectionCount(): number {
+    return this.connections.size;
+  }
+
+  /** Stops the heartbeat; open sockets are closed by their owners. */
+  dispose(): void {
+    clearInterval(this.heartbeat);
+  }
+
+  handleUpgrade({ request, socket, head }: UpgradeContext): void {
+    if (!this.originAllowed(request.headers['origin'])) {
+      this.log.warn('handleUpgrade', 'rejecting upgrade: origin not allowed', {
+        origin: request.headers['origin'],
+        ip: resolveClientIp(request.headers, request.socket.remoteAddress ?? 'unknown', this.config.trustedProxies),
+      });
+      rejectUpgrade(socket, 403, 'Forbidden');
+      return;
+    }
+    const ip = resolveClientIp(request.headers, request.socket.remoteAddress ?? 'unknown', this.config.trustedProxies);
+    if ((this.perIp.get(ip) ?? 0) >= this.config.limits.maxConnectionsPerIp) {
+      this.log.warn('handleUpgrade', 'rejecting upgrade: per-IP connection cap reached', { ip });
+      rejectUpgrade(socket, 429, 'Too Many Requests');
+      return;
+    }
+    if (this.connections.size >= this.config.limits.maxConnections) {
+      this.log.warn('handleUpgrade', 'rejecting upgrade: global connection cap reached', { ip });
+      rejectUpgrade(socket, 503, 'Service Unavailable');
+      return;
+    }
+    this.wss.handleUpgrade(request, socket, head, (ws) => this.onConnection(ws, ip));
+  }
+
+  private originAllowed(origin: string | string[] | undefined): boolean {
+    if (this.config.allowedOrigins.length === 0) return true;
+    if (typeof origin !== 'string') return false;
+    const lowered = origin.toLowerCase();
+    return this.config.allowedOrigins.some((allowed) => allowed.toLowerCase() === lowered);
+  }
+
+  private onConnection(ws: WebSocket, ip: string): void {
+    const conn = new Connection(ws, `c-${++this.nextId}`, ip, this.config.wireFormat, this.config.limits.maxBufferedBytes);
+    const limiter = new ConnectionRateLimiter(undefined, this.now);
+    const state: ConnectionState = {
+      conn,
+      ws,
+      limiter,
+      helloDone: false,
+      helloTimer: setTimeout(() => {
+        this.log.warn('helloTimeout', 'no hello in time; closing', { ip, id: conn.id });
+        this.close(state, CLOSE_POLICY, 'hello timeout');
+      }, this.config.limits.helloTimeoutMs),
+      awaitingPong: false,
+      missedPings: 0,
+      closed: false,
+    };
+    state.helloTimer.unref();
+    ws.on('message', (data, isBinary) => this.onFrame(state, data, isBinary));
+    ws.on('pong', () => {
+      state.awaitingPong = false;
+      state.missedPings = 0;
+    });
+    ws.on('close', () => this.onClose(state));
+    ws.on('error', (err) => this.log.debug('onError', 'socket error', { err, ip, id: conn.id }));
+    this.connections.set(conn.id, state);
+    this.perIp.set(ip, (this.perIp.get(ip) ?? 0) + 1);
+    this.log.info('connect', 'client connected', { ip, id: conn.id });
+  }
+
+  private onFrame(state: ConnectionState, data: RawData, isBinary: boolean): void {
+    if (state.closed) return;
+    // An old JSON build sends text frames while the server speaks MessagePack:
+    // exactly one JSON reject, then close (doc, wire-format version check).
+    if (!isBinary && this.config.wireFormat === 'msgpack') {
+      this.log.info('onFrame', 'text frame from an old build; rejecting as outdated', {
+        ip: state.conn.ip,
+        id: state.conn.id,
+      });
+      state.ws.send(JSON.stringify(rejectOutdated()));
+      this.close(state, CLOSE_POLICY, 'outdated');
+      return;
+    }
+    const decoded = decode(frameBytes(data), this.config.wireFormat);
+    if (!decoded.ok) {
+      this.log.warn('onFrame', 'malformed payload; closing', { ip: state.conn.ip, id: state.conn.id });
+      this.close(state, CLOSE_MALFORMED, 'malformed payload');
+      return;
+    }
+    const parsed = parseClientMessage(decoded.value);
+    if (!parsed.ok) {
+      this.log.warn('onFrame', 'schema violation; closing', {
+        ip: state.conn.ip,
+        id: state.conn.id,
+        error: stripControls(parsed.error),
+      });
+      this.close(state, CLOSE_POLICY, 'schema violation');
+      return;
+    }
+    const msg = parsed.msg;
+    // The envelope `v` must match too (REVIEW-OS-W2-security n1): the schemas
+    // only bound it, the room transport enforces it on its own path.
+    if (msg.v !== PROTOCOL_VERSION) {
+      this.log.info('onFrame', 'outdated envelope version; rejecting', {
+        ip: state.conn.ip,
+        id: state.conn.id,
+        v: msg.v,
+      });
+      state.conn.send(rejectOutdated());
+      this.close(state, CLOSE_POLICY, 'outdated');
+      return;
+    }
+    if (!state.limiter.allow(msg.t)) {
+      this.log.warn('onFrame', 'rate limit exceeded; closing', { ip: state.conn.ip, t: msg.t });
+      this.close(state, CLOSE_POLICY, 'rate limit exceeded');
+      return;
+    }
+    if (!state.helloDone) {
+      this.onHello(state, msg);
+      return;
+    }
+    if (msg.t === 'hello') {
+      this.log.debug('onFrame', 'repeated hello ignored', { ip: state.conn.ip, id: state.conn.id });
+      return;
+    }
+    if (this.router === undefined) {
+      this.log.debug('onFrame', 'no router attached; dropping message', { t: msg.t, ip: state.conn.ip });
+      return;
+    }
+    this.router.route(state.conn, msg as InboundMessage);
+  }
+
+  /** The first message must be `hello` with the current protocol version. */
+  private onHello(state: ConnectionState, msg: InboundMessage): void {
+    if (msg.t !== 'hello') {
+      this.log.warn('onHello', 'first message was not hello; closing', {
+        ip: state.conn.ip,
+        t: msg.t,
+      });
+      this.close(state, CLOSE_POLICY, 'expected hello');
+      return;
+    }
+    const hello = msg as HelloMessage;
+    if (hello.protocol !== PROTOCOL_VERSION) {
+      this.log.info('onHello', 'rejecting outdated protocol', {
+        ip: state.conn.ip,
+        protocol: hello.protocol,
+      });
+      state.conn.send(rejectOutdated());
+      this.close(state, CLOSE_POLICY, 'outdated');
+      return;
+    }
+    clearTimeout(state.helloTimer);
+    state.helloDone = true;
+    // Validate once at the single entry point (REVIEW-OS-W2-security M2): every
+    // downstream consumer (rooms, matchmaking, lobby lists) inherits a clean
+    // profile; invalid values fall back to the guest defaults.
+    const nameCheck = validateProfileName(hello.name, DEFAULT_NAME_RULES);
+    const avatarCheck = validateAvatarId(hello.avatarId);
+    const profile: PlayerProfile = {
+      name: nameCheck.ok ? nameCheck.name : 'Gast',
+      avatarId: avatarCheck.ok ? avatarCheck.avatarId : DEFAULT_TRAINER_AVATAR,
+      guest: true,
+    };
+    state.conn.completeHello(hello.clientId, profile);
+    this.log.info('onHello', 'hello accepted', {
+      ip: state.conn.ip,
+      id: state.conn.id,
+      protocol: hello.protocol,
+      appVersion: stripControls(hello.appVersion),
+    });
+  }
+
+  private close(state: ConnectionState, code: number, reason: string): void {
+    if (state.closed) return;
+    state.closed = true;
+    clearTimeout(state.helloTimer);
+    state.conn.close(code, reason);
+  }
+
+  private onClose(state: ConnectionState): void {
+    if (state.closed && !this.connections.has(state.conn.id)) return;
+    state.closed = true;
+    clearTimeout(state.helloTimer);
+    this.connections.delete(state.conn.id);
+    const ip = state.conn.ip;
+    const remaining = (this.perIp.get(ip) ?? 1) - 1;
+    if (remaining <= 0) this.perIp.delete(ip);
+    else this.perIp.set(ip, remaining);
+    this.log.info('disconnect', 'client disconnected', { ip, id: state.conn.id });
+    // The connection-closed hook across the gateway contract
+    // (REVIEW-OS-W2-code M1): rooms start the seat's grace, matchmaking its
+    // queue grace, the lobby removes the player.
+    if (state.helloDone && this.router !== undefined) {
+      try {
+        this.router.connectionClosed(state.conn);
+      } catch (err) {
+        this.log.error('onClose', 'router connectionClosed failed', { err, id: state.conn.id });
+      }
+    }
+  }
+
+  /** Pings every open socket; a socket that missed `maxMissedPings` pongs is terminated. */
+  private pingAll(): void {
+    for (const state of this.connections.values()) {
+      if (state.closed) continue;
+      if (state.awaitingPong) {
+        state.missedPings++;
+        if (state.missedPings >= this.maxMissedPings) {
+          this.log.warn('pingAll', 'terminating dead socket', { ip: state.conn.ip, id: state.conn.id });
+          state.ws.terminate();
+          continue;
+        }
+      } else {
+        state.missedPings = 0;
+      }
+      state.awaitingPong = true;
+      try {
+        state.ws.ping();
+      } catch {
+        // Socket is dying; the close event cleans the state up.
+      }
+    }
+  }
+}
+
+/** The doc's reject for outdated builds: `{ v, t: 'reject', reason: 'outdated' }`. */
+function rejectOutdated(): { v: number; t: 'reject'; reason: 'outdated' } {
+  return { v: PROTOCOL_VERSION, t: 'reject', reason: 'outdated' };
+}
+
+/** User-influenced strings never inject log lines (doc, log injection). */
+function stripControls(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+}
+
+function rejectUpgrade(socket: Duplex, status: number, reason: string): void {
+  socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  socket.destroy();
+}

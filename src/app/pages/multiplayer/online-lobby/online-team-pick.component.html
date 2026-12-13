@@ -1,0 +1,24 @@
+@if (teams().length === 0) {
+<p class="cb-hint">{{ 'onlineLobby.team.none' | translate }}</p>
+} @else {
+<ion-select
+  class="ol-team-select"
+  [label]="'onlineLobby.team.label' | translate"
+  [value]="selectedId()"
+  (ionChange)="select($event)"
+  interface="popover"
+ 
+>
+  @for (t of teams(); track t.id) {
+  <ion-select-option [value]="t.id">{{ t.name }}</ion-select-option>
+  }
+</ion-select>
+
+@if (problems().length > 0) {
+<p class="ol-team-problems-title">{{ 'onlineLobby.team.problems' | translate }}</p>
+<ul class="ol-team-problems">
+  @for (problem of problems(); track problem) {
+  <li>{{ problem }}</li>
+  }
+</ul>
+} }

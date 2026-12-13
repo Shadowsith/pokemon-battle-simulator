@@ -1,0 +1,18 @@
+@use '../../../shared/styles/config-form';
+@use './sheet';
+
+.cb-section {
+  margin: 0 0 10px;
+}
+
+.ol-searching {
+  margin: 0 0 10px;
+  color: var(--app-accent);
+  font-weight: 600;
+}
+
+.cb-btn.primary {
+  background: var(--app-accent);
+  border-color: var(--app-accent);
+  color: var(--app-accent-contrast);
+}

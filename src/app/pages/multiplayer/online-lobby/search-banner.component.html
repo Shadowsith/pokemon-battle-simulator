@@ -1,0 +1,20 @@
+<div class="ol-search-banner" role="status">
+  <span class="ol-search-text">{{ text() }}</span>
+  <ion-button size="small" fill="outline" (click)="cancel.emit()">
+    {{ 'onlineLobby.queue.cancel' | translate }}
+  </ion-button>
+</div>
+
+@if (queue().prompt) {
+<div class="ol-search-prompt">
+  <p>{{ 'onlineLobby.queue.prompt' | translate }}</p>
+  <div class="ol-prompt-actions">
+    <ion-button size="small" (click)="keepSearching.emit()">
+      {{ 'onlineLobby.queue.keepSearching' | translate }}
+    </ion-button>
+    <ion-button size="small" fill="outline" color="medium" (click)="cancel.emit()">
+      {{ 'onlineLobby.queue.stop' | translate }}
+    </ion-button>
+  </div>
+</div>
+}

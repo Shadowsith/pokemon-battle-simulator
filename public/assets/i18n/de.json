@@ -1207,5 +1207,84 @@
       "label": "Markt zwischen Kämpfen",
       "desc": "Aus: kein Shop, der Beutel bleibt wie er ist."
     }
+  },
+  "onlineLobby": {
+    "title": "Online-Lobby",
+    "entry": "Online",
+    "entryNote": "Online-Kämpfe laufen über den Server – hier ist das die einzige Mehrspieler-Option.",
+    "profile": {
+      "name": "Name",
+      "nameHint": "3 bis 16 Zeichen. Gäste tragen immer den Gast-Marker.",
+      "change": "Ändern",
+      "avatar": "Sprite",
+      "save": "Übernehmen"
+    },
+    "status": {
+      "offline": "Nicht verbunden",
+      "connecting": "Verbinde …",
+      "online": "Verbunden",
+      "reconnecting": "Verbindung wird wiederhergestellt …",
+      "outdated": "App veraltet – bitte aktualisieren"
+    },
+    "guestBadge": "Gast",
+    "playerStatus": {
+      "lobby": "In der Lobby",
+      "room": "Im Raum",
+      "battle": "Im Kampf"
+    },
+    "playersTitle": "Spieler online ({{count}})",
+    "searchTooltip": "Sucht Zufallskampf: {{mode}} · {{format}} · seit {{time}}",
+    "tabs": {
+      "open": "Offene Räume ({{count}})",
+      "running": "Laufende Spiele ({{count}})"
+    },
+    "narrowTabs": {
+      "players": "Spieler",
+      "rooms": "Räume"
+    },
+    "join": "Beitreten",
+    "full": "Voll",
+    "seats": "{{taken}}/{{total}}",
+    "runningSince": "seit {{time}}",
+    "vs": "vs",
+    "and": "und",
+    "npc": "NPC",
+    "random": "Zufallskampf",
+    "createRoom": "Raum erstellen",
+    "joinCode": "Mit Code beitreten",
+    "create": {
+      "title": "Raum erstellen",
+      "mode": "Modus",
+      "format": "Format",
+      "visibility": "Sichtbarkeit",
+      "public": "Öffentlich",
+      "private": "Privat",
+      "confirm": "Raum erstellen"
+    },
+    "code": {
+      "title": "Mit Code beitreten",
+      "label": "Raum-Code",
+      "placeholder": "6 Zeichen",
+      "invalid": "Der Code besteht aus 6 Zeichen – ohne O, 0, I, 1 und L.",
+      "confirm": "Beitreten"
+    },
+    "queue": {
+      "title": "Zufallskampf",
+      "mode": "Modus",
+      "format": "Format",
+      "searching": "{{count}} suchen gerade",
+      "confirm": "Suchen",
+      "banner": "Suche Kampf: {{mode}} · {{format}} … {{time}}",
+      "cancel": "Abbrechen",
+      "prompt": "Noch niemand gefunden. Weiter suchen?",
+      "keepSearching": "Weitersuchen",
+      "stop": "Suche beenden"
+    },
+    "team": {
+      "label": "Team",
+      "problems": "Dieses Team ist online nicht erlaubt:",
+      "none": "Kein Team vorhanden – erst im Team-Bau eines erstellen."
+    },
+    "roomCreated": "Raum erstellt: {{code}}"
   }
 }

@@ -1,0 +1,137 @@
+@use '../../../shared/styles/config-form';
+
+.ol-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+
+  h1 {
+    margin: 0;
+    font-size: 20px;
+  }
+
+  small {
+    color: var(--ion-color-medium);
+  }
+}
+
+.conn-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ion-color-success);
+
+  &.off {
+    background: var(--ion-color-danger);
+  }
+}
+
+.ol-error {
+  color: var(--ion-color-danger);
+}
+
+.ol-note {
+  color: var(--ion-color-medium);
+}
+
+.ol-profile {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ion-color-light-shade);
+  border-radius: 8px;
+}
+
+.ol-avatar {
+  image-rendering: pixelated;
+}
+
+.ol-profile-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ol-guest {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--app-surface-alt);
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ol-profile-edit {
+  width: 100%;
+
+  ion-input {
+    margin-bottom: 8px;
+  }
+}
+
+.ol-avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.ol-avatar-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 1.5px solid var(--app-border);
+  border-radius: 10px;
+  background: var(--app-surface);
+  cursor: pointer;
+
+  &.selected {
+    border-color: var(--app-accent);
+    background: var(--app-accent-soft);
+  }
+
+  img {
+    image-rendering: pixelated;
+    object-fit: contain;
+  }
+}
+
+.ol-narrow-tabs {
+  display: none;
+  margin-bottom: 10px;
+}
+
+.ol-columns {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.ol-col.hidden {
+  display: none;
+}
+
+.ol-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 599.9px) {
+  .ol-narrow-tabs {
+    display: flex;
+  }
+
+  .ol-columns {
+    grid-template-columns: 1fr;
+  }
+}

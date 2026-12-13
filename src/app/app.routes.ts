@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { provideOnlineSession } from './pages/multiplayer/online-lobby/online-session-provider';
 
 export const routes: Routes = [
   {
@@ -77,6 +78,14 @@ export const routes: Routes = [
     path: 'multiplayer',
     loadComponent: () =>
       import('./pages/multiplayer/multiplayer.page').then((m) => m.MultiplayerPage)
+  },
+  {
+    // Online lobby (plan online-server.md, W3-C); the ONLINE_SESSION token is
+    // bound to W3-B's OnlineSessionService at this route.
+    path: 'multiplayer/online',
+    providers: [provideOnlineSession()],
+    loadComponent: () =>
+      import('./pages/multiplayer/online-lobby/online-lobby.page').then((m) => m.OnlineLobbyPage)
   },
   {
     path: 'settings',

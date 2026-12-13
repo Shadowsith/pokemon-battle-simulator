@@ -1,0 +1,55 @@
+import { InjectionToken, type Signal } from '@angular/core';
+import type { BattleFormat } from '../../../core/battle/battle-format';
+import type { LobbyPlayer, LobbyRoom, OnlineMode } from '../../../core/multiplayer/protocol-online';
+
+/**
+ * The online lobby UI runs against the public API of `OnlineSessionService`
+ * (plan online-server.md, W3-B). That service is built in parallel in
+ * `core/multiplayer/online-session.service.ts`; this interface mirrors its
+ * public surface exactly, so the page and its components (and their specs,
+ * which use a typed double) stay independent of the file while it lands.
+ * `online-session-provider.ts` binds the real service to the token.
+ */
+
+export type OnlineStatus = 'offline' | 'connecting' | 'online' | 'reconnecting' | 'outdated';
+
+/** The active random battle search (null while idle). */
+export interface OnlineQueueState {
+  mode: OnlineMode;
+  format: BattleFormat;
+  since: number;
+  /** Set by the service after 3 minutes without a match. */
+  prompt: boolean;
+}
+
+/** The local player as the server knows them. */
+export interface OnlineProfile {
+  name: string;
+  avatarId: string;
+}
+
+export interface OnlineSessionApi {
+  status: Signal<OnlineStatus>;
+  players: Signal<LobbyPlayer[]>;
+  openRooms: Signal<LobbyRoom[]>;
+  runningRooms: Signal<LobbyRoom[]>;
+  /** Keyed `"<mode>/<format>"`, e.g. `"pvp-1v1/singles"`. */
+  queueCounts: Signal<Record<string, number>>;
+  queue: Signal<OnlineQueueState | null>;
+  profile: Signal<OnlineProfile | null>;
+  /** German text or an i18n key (decided in W3-B); shown as-is. */
+  lastError: Signal<string | null>;
+  connect(): Promise<void>;
+  disconnect(): void;
+  setProfile(name: string, avatarId: string): void;
+  createRoom(
+    opts: { mode: OnlineMode; format: BattleFormat; visibility: 'public' | 'private' },
+    team: unknown
+  ): Promise<string>;
+  joinRoom(code: string, team: unknown): Promise<void>;
+  joinQueue(mode: OnlineMode, format: BattleFormat, team: unknown): void;
+  leaveQueue(): void;
+  keepSearching(): void;
+}
+
+export const ONLINE_SESSION = new InjectionToken<OnlineSessionApi>('ONLINE_SESSION');

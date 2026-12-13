@@ -1,0 +1,40 @@
+<div data-pad-scope="overlay" class="sheet-overlay" (click)="closed.emit()">
+  <div class="sheet" role="dialog" (click)="$event.stopPropagation()">
+    <strong>{{ 'onlineLobby.code.title' | translate }}</strong>
+
+    @if (presetCode(); as preset) {
+    <p class="ol-code-preset">{{ preset }}</p>
+    } @else {
+    <ion-input
+      class="ol-code-input"
+      [label]="'onlineLobby.code.label' | translate"
+      labelPlacement="stacked"
+      [value]="code()"
+      [placeholder]="'onlineLobby.code.placeholder' | translate"
+      [helperText]="codeValid() ? null : ('onlineLobby.code.invalid' | translate)"
+      [errorText]="code().length > 0 && !codeValid() ? ('onlineLobby.code.invalid' | translate) : null"
+      maxlength="6"
+      autocapitalize="characters"
+      autocomplete="off"
+      (ionInput)="onCodeInput($event)"
+    ></ion-input>
+    }
+
+    <app-online-team-pick (selectionChange)="onTeamPicked($event)" />
+
+    <div class="sheet-actions">
+      <button type="button" class="cb-btn" (click)="closed.emit()">
+        {{ 'common.cancel' | translate }}
+      </button>
+      <button
+        type="button"
+        class="cb-btn primary"
+        [disabled]="!canConfirm()"
+        data-pad-autofocus
+        (click)="confirm()"
+      >
+        {{ 'onlineLobby.code.confirm' | translate }}
+      </button>
+    </div>
+  </div>
+</div>

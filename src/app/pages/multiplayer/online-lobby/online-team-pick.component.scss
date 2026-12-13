@@ -1,0 +1,17 @@
+@use '../../../shared/styles/config-form';
+
+.ol-team-select {
+  margin-bottom: 8px;
+}
+
+.ol-team-problems-title {
+  margin: 8px 0 4px;
+  color: var(--ion-color-danger);
+  font-weight: 600;
+}
+
+.ol-team-problems {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ion-color-danger);
+}

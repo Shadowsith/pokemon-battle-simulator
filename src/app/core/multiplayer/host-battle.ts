@@ -1,7 +1,20 @@
 import { Observable, Subject } from 'rxjs';
-import { BattleEvent, EngineConfig, WireRequest } from '../battle/engine/events';
+import { BattleEvent, EngineConfig, ViewPatch, WireRequest } from '../battle/engine/events';
+import { ViewerSide, filterEventFor, filterViewFor } from '../battle/engine/reveal-filter';
 import { EventsMessage, HostMessage, PROTOCOL_VERSION, RequestMessage, SnapshotMessage } from './protocol';
 import { PeerId } from './transport';
+
+/**
+ * One device a battle sends to: its transport peer and the engine side its
+ * seat plays (`spectator` when it has none). Every event, snapshot and
+ * catch-up this battle sends is filtered for this viewer first
+ * (reveal-filter.ts): the other side's unrevealed items, abilities and
+ * moves never reach it.
+ */
+export interface BattleViewer {
+  peer: PeerId;
+  side: ViewerSide;
+}
 
 /**
  * One battle the host runs (docs/tournament-concept.md, part C): the event log
@@ -38,11 +51,22 @@ export class HostBattle {
     return this.eventLog.at(-1)?.seq ?? 0;
   }
 
-  /** Append events to the log and send them to `peers`. */
-  emitEvents(fromSeq: number, events: BattleEvent[], peers: readonly PeerId[]): void {
+  /**
+   * Append `events` to the log (unfiltered, for every later catch-up) and
+   * send each viewer its own filtered copy.
+   */
+  emitEvents(fromSeq: number, events: BattleEvent[], viewers: readonly BattleViewer[]): void {
     this.eventLog.push(...events);
-    const msg: EventsMessage = { v: PROTOCOL_VERSION, t: 'events', battle: this.id, fromSeq, events };
-    for (const peer of peers) this.send(peer, msg);
+    for (const { peer, side } of viewers) {
+      const msg: EventsMessage = {
+        v: PROTOCOL_VERSION,
+        t: 'events',
+        battle: this.id,
+        fromSeq,
+        events: events.map((e) => filterEventFor(side, e)),
+      };
+      this.send(peer, msg);
+    }
   }
 
   /** Ask one seat's device to decide something. */
@@ -51,9 +75,11 @@ export class HostBattle {
     this.send(peer, msg);
   }
 
-  sendSnapshot(peer: PeerId, view: unknown): void {
-    const msg: SnapshotMessage = { v: PROTOCOL_VERSION, t: 'snapshot', battle: this.id, seq: this.seq, view };
-    this.send(peer, msg);
+  sendSnapshot(viewer: BattleViewer, view: unknown): void {
+    const filtered =
+      typeof view === 'object' && view !== null ? filterViewFor(viewer.side, view as ViewPatch) : view;
+    const msg: SnapshotMessage = { v: PROTOCOL_VERSION, t: 'snapshot', battle: this.id, seq: this.seq, view: filtered };
+    this.send(viewer.peer, msg);
   }
 
   /** Record a guest's ack, so its catch-up only resends what it missed. */
@@ -69,26 +95,23 @@ export class HostBattle {
   }
 
   /**
-   * A spectator joins mid-battle: only the snapshot at the current `seq`, no
-   * event replay (unlike {@link catchUp}, there is no ack to catch up from).
-   * The events after it arrive live.
+   * A reconnecting guest gets the full view, the events it missed — both
+   * filtered for its side — and (via reattach$) the open request again.
    */
-  watch(peer: PeerId): void {
-    if (this.snapshotProvider) this.sendSnapshot(peer, this.snapshotProvider(this.seq));
-  }
-
-  /**
-   * A reconnecting guest gets the full view, the events it missed, and (via
-   * reattach$) the open request again.
-   */
-  catchUp(peer: PeerId): void {
-    if (this.snapshotProvider) this.sendSnapshot(peer, this.snapshotProvider(this.seq));
-    const fromSeq = (this.lastAck.get(peer) ?? 0) + 1;
+  catchUp(viewer: BattleViewer): void {
+    if (this.snapshotProvider) this.sendSnapshot(viewer, this.snapshotProvider(this.seq));
+    const fromSeq = (this.lastAck.get(viewer.peer) ?? 0) + 1;
     const events = this.eventLog.filter((e) => e.seq >= fromSeq);
     if (events.length) {
-      const msg: EventsMessage = { v: PROTOCOL_VERSION, t: 'events', battle: this.id, fromSeq, events };
-      this.send(peer, msg);
+      const msg: EventsMessage = {
+        v: PROTOCOL_VERSION,
+        t: 'events',
+        battle: this.id,
+        fromSeq,
+        events: events.map((e) => filterEventFor(viewer.side, e)),
+      };
+      this.send(viewer.peer, msg);
     }
-    this.reattachSub.next(peer);
+    this.reattachSub.next(viewer.peer);
   }
 }

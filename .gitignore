@@ -49,3 +49,7 @@ Thumbs.db
 # Playwright
 /test-results/
 /playwright-report/
+
+# dedicated server package
+/server/node_modules
+/server/dist

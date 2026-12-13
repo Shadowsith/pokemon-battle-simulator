@@ -238,6 +238,29 @@ export class BattleState {
 
   /** The move each active Pokémon used last (Encore repeats it), keyed by slot "p0", "o1" … */
   lastMoves: Record<string, string> = {};
+
+  /**
+   * Moves revealed per party member, keyed "<side>:<party index>" — a move
+   * becomes revealed when its holder uses it (the only way the wire names a
+   * move). Reset with the battle; per-viewer filtering (reveal-filter.ts)
+   * keeps unrevealed moves off the wire to the other side.
+   */
+  revealedMoves: Record<string, Set<string>> = {};
+
+  /** Mark `moveId` of the Pokémon in `slot` as revealed (it just used it). */
+  revealMove(slot: Slot, moveId: string): void {
+    const idx = this.partyIdxAt(slot);
+    if (idx < 0) return;
+    const key = `${slot.side}:${idx}`;
+    const set = this.revealedMoves[key] ?? new Set<string>();
+    set.add(moveId);
+    this.revealedMoves[key] = set;
+  }
+
+  /** Whether party member `partyIdx` of `side` has revealed `moveId`. */
+  isMoveRevealed(side: Side, partyIdx: number, moveId: string): boolean {
+    return this.revealedMoves[`${side}:${partyIdx}`]?.has(moveId) ?? false;
+  }
   /** Encored slots: the move they're locked into and the turns left, keyed by slot. */
   encores: Record<string, { move: string; turns: number }> = {};
 
@@ -344,6 +367,7 @@ export class BattleState {
     this.destinyBonds = new Set();
     this.focusEnergy.clear();
     this.lastMoves = {};
+    this.revealedMoves = {};
     this.encores = {};
     this.protectStreak = {};
     this.choiceLocks.set({});
