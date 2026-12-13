@@ -37,6 +37,18 @@
   color: var(--app-accent);
 }
 
+/* Marker: the picked-from team fails the strict online check (W4-B). */
+.online-illegal {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #b26a00;
+  border: 1px solid #b26a00;
+  padding: 1px 6px;
+  border-radius: 4px;
+  cursor: help;
+}
+
 .pick-list {
   list-style: none;
   margin: 12px 0 0;

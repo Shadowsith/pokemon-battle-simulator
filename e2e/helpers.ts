@@ -113,3 +113,34 @@ export async function expectInSync(host: Page, guest: Page, mirrored = true): Pr
     })
     .toBe('in sync');
 }
+
+/**
+ * Like {@link pickFirstMove}, but only commits the move: it does not wait for
+ * the turn to settle. Online battles resolve a turn only after both players
+ * committed, so a spec that awaits one page's settle would deadlock — commit
+ * on both pages first, then settle.
+ */
+export async function commitFirstMove(page: Page): Promise<void> {
+  await page.locator('.action-panel .menu-btn:not([disabled])').first().click(); // "Kampf"
+  await page.locator('.move-btn').first().waitFor();
+  await page.locator('.move-btn:not([disabled])').first().click();
+  // Doubles: a single-target move asks for its target; take the first foe.
+  const foe = page.locator('.target-entry:not(.ally)').first();
+  await foe
+    .waitFor({ timeout: 1500 })
+    .then(() => foe.click())
+    .catch(() => undefined);
+}
+
+/**
+ * Both battle pages show the same current log line: lines are viewer-rendered
+ * from the same log data, so the texts must match once both pages caught up.
+ */
+export async function expectLogInSync(a: Page, b: Page): Promise<void> {
+  await expect
+    .poll(async () => {
+      const [x, y] = await Promise.all([logLine(a).textContent(), logLine(b).textContent()]);
+      return x === y ? 'in sync' : `${x} ≠ ${y}`;
+    })
+    .toBe('in sync');
+}

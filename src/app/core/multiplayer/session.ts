@@ -7,8 +7,7 @@ import {
   EngineConfig,
   MultiplayerMode,
   WireAnswer,
-  WireRequest,
-  teamPreviewOf
+  WireRequest
 } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
 import type { TournamentConfig } from '../models/tournament.model';
@@ -19,12 +18,8 @@ import {
   EventsMessage,
   HostMessage,
   LobbyMessage,
-  LobbySeat,
   Message,
-  MgEndMessage,
   MgFrameMessage,
-  MgPickMessage,
-  MgStartMessage,
   PROTOCOL_VERSION,
   ReadyMessage,
   RematchMessage,
@@ -49,9 +44,11 @@ import { validateTeam } from './team-validation';
 import { isValidNickname } from './web-host';
 import { trainerLabel } from '../models/trainer.model';
 import { MgFrame, MgButtonInput, MinigameResult, MinigameStartConfig } from '../minigames/minigame-types';
-import { buildMgStart } from './minigame-start';
 import { assignmentFor, battleIdOf, buildStartConfig } from './start-config';
-import { startConfigForSeat, viewerSideOf } from '../battle/engine/reveal-filter';
+import { MinigameHostLink } from './session-minigames';
+import { buildLobbyMessage, lobbyForViewer } from './session-lobby';
+import { SpectatorHostLink, battleViewers, viewerOfSeat } from './session-spectators';
+import { startConfigForSeat } from '../battle/engine/reveal-filter';
 
 export { assignmentFor, battleIdOf };
 
@@ -366,8 +363,15 @@ export class HostSession extends MultiplayerSession {
   private readonly mgInputsSub = new Subject<{ seat: number; inputs: MgButtonInput[] }>();
   /** Host, minigame mode: a guest's button presses, with the seat they came from. */
   readonly mgInputs$: Observable<{ seat: number; inputs: MgButtonInput[] }> = this.mgInputsSub.asObservable();
+  /** Spectator roster + hello / mid-battle join, split into session-spectators.ts. */
+  private readonly spectatorLink: SpectatorHostLink;
+  /** Minigame-mode handling (round start, frames, guest inputs), split into session-minigames.ts. */
+  private readonly minigames: MinigameHostLink;
+
   /** The spectators watching this session (peers without a seat). */
-  private readonly spectators = new SpectatorRoster();
+  private get spectators(): SpectatorRoster {
+    return this.spectatorLink.roster;
+  }
 
   constructor(opts: SessionOptions) {
     super({ ...opts, role: 'host' });
@@ -386,6 +390,33 @@ export class HostSession extends MultiplayerSession {
       ready: false,
       connected: true
     });
+    this.spectatorLink = new SpectatorHostLink({
+      sessionId: () => this.sessionId,
+      mode: () => this.mode,
+      isStarted: () => this.started,
+      battle: (id) => this.battles.get(id),
+      seatOfPeer: (peer) => this.seatOfPeer(peer),
+      send: (peer, msg) => this.sendMsg(peer, msg),
+      notePong: (peer) => this.lastPong.set(peer, Date.now()),
+      markConnected: (peer) => this.markConnected(peer),
+      broadcastLobby: () => this.broadcastLobby()
+    });
+    this.minigames = new MinigameHostLink(
+      {
+        minigame: opts.minigame,
+        isStarted: () => this.started,
+        markStarted: () => {
+          this.started = true;
+        },
+        seats: () => this.seatList,
+        seatOfPeer: (peer) => this.seatOfPeer(peer),
+        send: (peer, msg) => this.sendMsg(peer, msg),
+        broadcast: (msg) => this.broadcastMsg(msg),
+        broadcastLobby: () => this.broadcastLobby()
+      },
+      this.mgStartSub,
+      this.mgInputsSub
+    );
   }
 
   get info(): SessionInfo {
@@ -467,18 +498,16 @@ export class HostSession extends MultiplayerSession {
         // A spectator asks for a fresh snapshot (e.g. after switching sides).
         const battle = this.battleFor(msg.battle ?? 'main');
         if (this.spectators.has(from) && battle?.snapshotProvider) {
-          battle.sendSnapshot(from, battle.snapshotProvider(battle.seq));
+          battle.sendSnapshot(this.viewerOf(from, battle), battle.snapshotProvider(battle.seq));
         }
         break;
       }
       case 'mgPick':
-        this.onMgPick(msg, from);
+        this.minigames.onPick(from, msg.species);
         break;
-      case 'mgInput': {
-        const seat = this.seatByPeer(from);
-        if (seat) this.mgInputsSub.next({ seat: seat.seat, inputs: msg.inputs });
+      case 'mgInput':
+        this.minigames.onInput(from, msg.inputs);
         break;
-      }
       case 'ack':
         this.battles.get(msg.battle ?? 'main')?.noteAck(from, msg.seq);
         this.acksSub.next(msg);
@@ -509,7 +538,7 @@ export class HostSession extends MultiplayerSession {
     }
     // A spectator joins without a seat: no team, no ready toggle, it never decides anything.
     if (msg.role === 'spectator') {
-      this.onSpectatorHello(msg, from);
+      this.spectatorLink.onHello(msg, from);
       return;
     }
     // Reattach the seat of the same device (its clientId; the host may not have noticed the drop
@@ -553,45 +582,6 @@ export class HostSession extends MultiplayerSession {
     if (this.started && reattached) this.sendCatchUp(from);
   }
 
-  /**
-   * A spectator's hello: the roster takes it (cap {@link MAX_SPECTATORS}) or
-   * the join is rejected. Tournaments and minigames cannot be watched; a
-   * started battle can — the spectator gets the running battle's start and a
-   * snapshot (step 2 and 4 of the spectator plan).
-   */
-  private onSpectatorHello(msg: Extract<ClientMessage, { t: 'hello' }>, from: PeerId): void {
-    const reject = (reason: string) => this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'reject', reason });
-    if (this.mode === 'tournament' || this.mode === 'minigame') {
-      reject('Zuschauen ist in diesem Modus nicht möglich.');
-      return;
-    }
-    const reattached = msg.clientId ? this.spectators.reattach(msg.clientId, from) : null;
-    if (reattached) {
-      reattached.name = msg.name;
-      reattached.avatarId = msg.avatarId;
-    } else if (!this.spectators.add(from, msg)) {
-      reject('Keine Zuschauerplätze mehr frei.');
-      return;
-    }
-    this.lastPong.set(from, Date.now());
-    this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'welcome', sessionId: this.sessionId, seat: -1, spectator: true });
-    this.markConnected(from);
-    this.broadcastLobby();
-    this.joinRunningBattle(from);
-  }
-
-  /**
-   * A spectator that joined while the 'main' battle runs gets its start
-   * message (so its battle page can open) and the snapshot at the current
-   * seq; the events after it arrive live.
-   */
-  private joinRunningBattle(peer: PeerId): void {
-    const battle = this.battles.get('main');
-    if (!this.started || !battle) return;
-    this.sendMsg(peer, { v: PROTOCOL_VERSION, t: 'start', battle: 'main', config: battle.config });
-    battle.watch(peer);
-  }
-
   /** A reattached guest's old connection: forget its watchdog entry, keep its last ack for the catch-up. */
   private movePeer(old: PeerId, next: PeerId): void {
     this.lastPong.delete(old);
@@ -608,17 +598,12 @@ export class HostSession extends MultiplayerSession {
 
   /** The viewer a peer is in one battle: its peer id and the side its seat plays. */
   private viewerOf(peer: PeerId, battle: HostBattle): BattleViewer {
-    return { peer, side: viewerSideOf(battle.config.seats, this.seatOfPeer(peer)) };
+    return viewerOfSeat(peer, battle, this.seatOfPeer(peer));
   }
 
-  /** Every connected seat's device of one battle, as viewers. */
+  /** Every viewer of one battle: its seats' devices plus the 'main' battle's spectators. */
   private viewersOf(battle: HostBattle): BattleViewer[] {
-    return battle.seats
-      .map((seat) => {
-        const peer = this.seats.get(seat)?.peer;
-        return peer ? { peer, side: viewerSideOf(battle.config.seats, seat) } : null;
-      })
-      .filter((v): v is BattleViewer => !!v);
+    return battleViewers(battle, this.seats, this.spectators.peers());
   }
 
 
@@ -664,7 +649,7 @@ export class HostSession extends MultiplayerSession {
     if (this.mode === 'minigame') {
       // A minigame rematch is a fresh round (new seed, same lobby picks).
       this.rematchVotes.clear();
-      this.emitMgStart();
+      this.minigames.emitStart();
       return;
     }
     if (!this.nextStart) {
@@ -728,33 +713,30 @@ export class HostSession extends MultiplayerSession {
   }
 
   private lobbyMessage(): LobbyMessage {
-    const seats: LobbySeat[] = this.seatList.map((s) => ({
-      seat: s.seat,
-      peer: s.peer,
-      name: s.name,
-      avatarId: s.avatarId,
-      teamPreview: s.team ? teamPreviewOf(s.team) : null,
-      ready: s.ready,
-      connected: s.connected,
-      ...(s.species !== undefined ? { species: s.species } : {})
-    }));
-    return {
-      v: PROTOCOL_VERSION,
-      t: 'lobby',
-      mode: this.mode,
-      format: this.format,
-      seats,
-      spectators: this.spectators.list(),
-      ...(this.opts.run ? { run: this.opts.run } : {}),
-      ...(this.opts.tournament ? { tournament: this.opts.tournament } : {}),
-      ...(this.opts.minigame ? { game: this.opts.minigame.game } : {})
-    };
+    return buildLobbyMessage(
+      {
+        mode: this.mode,
+        format: this.format,
+        run: this.opts.run,
+        tournament: this.opts.tournament,
+        minigame: this.opts.minigame
+      },
+      this.seatList,
+      this.spectators.list()
+    );
   }
 
   private broadcastLobby(): void {
     const msg = this.lobbyMessage();
-    this.broadcastMsg(msg);
-    this.lobbySub.next(msg); // the host's own UI reads the same stream
+    // Per viewer: a seat sees its own items, a spectator none — the foe's
+    // held items must not leak through the lobby to another peer.
+    for (const seat of this.seatList) {
+      if (seat.peer) this.sendMsg(seat.peer, lobbyForViewer(msg, seat.seat));
+    }
+    for (const peer of this.spectators.peers()) {
+      this.sendMsg(peer, lobbyForViewer(msg, null));
+    }
+    this.lobbySub.next(msg); // the host's own UI stays unfiltered
   }
 
   /**
@@ -777,52 +759,26 @@ export class HostSession extends MultiplayerSession {
     this.broadcastLobby();
   }
 
-  // --- minigame mode (docs/minigames-concept.md, section 7) -------------------
+  // --- minigame mode (docs/minigames-concept.md, section 7; logic in session-minigames.ts) ---
 
   /** This seat picked its Pokémon in the lobby (cosmetic; the round keeps it). */
   setLocalMgPick(species: number): void {
-    this.seats.get(0)!.species = species;
-    this.broadcastLobby();
+    this.minigames.setLocalPick(species);
   }
 
-  private onMgPick(msg: MgPickMessage, from: PeerId): void {
-    const seat = this.seatByPeer(from);
-    if (!seat) return;
-    seat.species = msg.species;
-    this.broadcastLobby();
-  }
-
-  /**
-   * Start a minigame round: no teams are needed, every seat is ready (the host
-   * pressed "Start"). Builds the lanes from the lobby picks, sends `mgStart`
-   * and emits it to the host's own play page.
-   */
+  /** Start a minigame round (no teams needed; the host pressed "Start"). */
   startMinigame(): MinigameStartConfig {
-    const mg = this.opts.minigame;
-    if (!mg) throw new Error('Kein Minispiel gewählt.');
-    if (this.started) throw new Error('Die Session hat bereits begonnen.');
-    this.started = true;
-    return this.emitMgStart();
-  }
-
-  /** Rematch / next round: a fresh seed and lineup, same game and lobby picks. */
-  private emitMgStart(): MinigameStartConfig {
-    const mg = this.opts.minigame!;
-    const config = buildMgStart(mg.game, mg.difficulty, this.seatList);
-    const msg: MgStartMessage = { v: PROTOCOL_VERSION, t: 'mgStart', config };
-    for (const peer of this.peersOf(this.seatList.map((s) => s.seat))) this.sendMsg(peer, msg);
-    this.mgStartSub.next(config);
-    return config;
+    return this.minigames.start();
   }
 
   /** One simulated step: events plus the guest's full view (a frame per step). */
   sendMgFrame(frame: MgFrameMessage): void {
-    this.broadcastMsg(frame);
+    this.minigames.frame(frame);
   }
 
   /** The round is over: the host's final ranking. */
   sendMgEnd(results: MinigameResult[]): void {
-    this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'mgEnd', results });
+    this.minigames.end(results);
   }
 
   /** Start the battle: every seat needs a validated team and must be ready. Coop passes the NPC (and a run's leg). */
@@ -886,10 +842,13 @@ export class HostSession extends MultiplayerSession {
       const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', battle: id, config: startConfigForSeat(config, seat) };
       this.sendMsg(peer, msg);
     }
-    const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', battle: id, config };
-    // Outside tournaments the spectators watch every start: the first battle, a rematch, the next coop-run fight.
-    const peers = [...this.peersOf(seats), ...(id === 'main' ? this.spectators.peers() : [])];
-    for (const peer of peers) this.sendMsg(peer, msg);
+    // Outside tournaments the spectators watch every start (the first battle, a
+    // rematch, the next coop-run fight) — filtered for side 'spectator', so a
+    // spectator never receives unrevealed items or unused moves of either side.
+    if (id === 'main') {
+      const specMsg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', battle: id, config: startConfigForSeat(config, null) };
+      for (const peer of this.spectators.peers()) this.sendMsg(peer, specMsg);
+    }
     this.startSub.next(config);
     return config;
   }
@@ -941,10 +900,6 @@ export class HostSession extends MultiplayerSession {
   }
   set snapshotProvider(p: ((seq: number) => unknown) | null) {
     this.mainBattle().snapshotProvider = p;
-  }
-
-  private peersOf(seats: readonly number[]): PeerId[] {
-    return seats.map((s) => this.seats.get(s)?.peer).filter((p): p is PeerId => !!p);
   }
 
   // --- battle-phase relay ------------------------------------------------------

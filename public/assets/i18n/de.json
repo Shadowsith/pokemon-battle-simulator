@@ -1286,5 +1286,10 @@
       "none": "Kein Team vorhanden – erst im Team-Bau eines erstellen."
     },
     "roomCreated": "Raum erstellt: {{code}}"
+  },
+  "teamLegality": {
+    "illegalBadge": "Nicht online-legal",
+    "illegalTooltip": "Team ist online nicht erlaubt: {{reasons}}",
+    "importProblems": "Online nicht erlaubt:"
   }
 }

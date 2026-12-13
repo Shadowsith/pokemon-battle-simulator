@@ -1,3 +1,6 @@
+import type { DexSource } from '../multiplayer/dex-source';
+import { validateTeam } from '../multiplayer/team-validation';
+import type { TeamProblem } from '../multiplayer/team-validation';
 import { ImportedTeam, SavedTeam, sanitizeTeamBody } from './team.model';
 
 export const TEAM_EXPORT_FORMAT = 'pbs-teams';
@@ -64,6 +67,35 @@ export function parseImportFile(text: string): ImportResult {
   const teams = rawTeams.map(sanitizeTeamBody).filter((t): t is ImportedTeam => !!t && t.pokemon.length > 0);
   if (!teams.length) return { teams: [], error: 'Die Datei enthält keine gültigen Teams.' };
   return { teams };
+}
+
+/** `parseImportFile` plus the strict online check of every parsed team. */
+export interface CheckedImportResult extends ImportResult {
+  /** Strict-validation problems per parsed team, aligned with `teams` (empty = legal). */
+  problems: TeamProblem[][];
+}
+
+/**
+ * `parseImportFile` with the strict online check of the plan online-server.md
+ * (W4-B): every parsed team runs through `validateTeam` strict mode and its
+ * German problems are returned next to it. Illegal teams stay importable
+ * (local play allows them); the import UI lists the problems.
+ */
+export async function parseImportFileChecked(
+  text: string,
+  dex: DexSource,
+): Promise<CheckedImportResult> {
+  const result = parseImportFile(text);
+  if (result.error) return { ...result, problems: [] };
+  return {
+    ...result,
+    problems: await Promise.all(
+      result.teams.map(async (team) => {
+        const validation = await validateTeam(team.pokemon, { strict: true, dex });
+        return validation.ok ? [] : validation.problems;
+      }),
+    ),
+  };
 }
 
 /** `team-<name>.json` for one team, `pbs-teams-YYYY-MM-DD.json` for several. */

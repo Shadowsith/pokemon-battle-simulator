@@ -1,0 +1,79 @@
+# pkmn-clash-server
+
+Dedicated online battle server for Pkmn-Clash (milestone 1: guest mode —
+rooms by code, matchmaking, no accounts, no database). A plain Node.js
+process: an HTTP server with `GET /healthz` plus a WebSocket gateway (rooms,
+lobby, matchmaking) that runs the shared battle engine from
+`../src/app/core` (bundled, never the Angular app).
+
+## Requirements
+
+- Node.js >= 24 (see `engines` in `package.json`)
+
+## Development
+
+```bash
+npm ci                                    # install dependencies
+npm run dev                               # tsx watch src/main.ts (PORT 8787)
+npm run typecheck                         # tsc --noEmit
+npm test                                  # node --test test/**/*.spec.ts
+npm run build                             # esbuild bundle -> dist/main.js
+node dist/main.js                         # run the bundle
+curl http://127.0.0.1:8787/healthz        # -> {"ok":true}
+```
+
+## Docker
+
+Built from the **repository root** (the bundle includes the shared engine
+from `src/app/core`; the image ships the learnsets JSON the server reads):
+
+```bash
+docker build -f server/Dockerfile -t pkmn-clash-server .
+docker run --rm -p 8787:8787 pkmn-clash-server
+curl http://127.0.0.1:8787/healthz        # -> {"ok":true}
+```
+
+The image is multi-stage (`node:24-alpine`), runs as the non-root `node`
+user, uses `tini` as PID 1 (graceful shutdown: rooms broadcast
+`serverShutdown` on SIGTERM) and ships only the bundle, the production
+`node_modules` and the learnsets file. Deployment samples (no secrets):
+`deploy/docker-compose.yml` and `deploy/nginx/pokemon-battle.conf`.
+
+## Configuration (environment variables)
+
+All values are optional; invalid values fail fast at startup. `TRUSTED_PROXIES`
+and `ALLOWED_ORIGINS` are comma-separated lists.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | `8787` | HTTP / WebSocket port (`0` picks a free port) |
+| `HOST` | `0.0.0.0` | Bind address |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `LOG_FORMAT` | `pretty` | `pretty` (development) or `json` (Docker / log services) |
+| `WIRE_FORMAT` | `msgpack` | WebSocket wire format: `msgpack` or `json` |
+| `ALLOWED_ORIGINS` | *(empty: no check)* | Allowed browser origins (dev only when empty) |
+| `TRUSTED_PROXIES` | *(empty)* | Proxy IPs whose `X-Real-IP` header is trusted |
+| `DATA_DIR` | *(auto-detected)* | Directory holding `assets/data/learnsets-gen6.json` |
+| `LEARNSETS_PATH` | *(auto-detected)* | Explicit path of the learnsets JSON file |
+
+Limits (all plain non-negative integers):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MAX_PAYLOAD` | `65536` | Maximum WebSocket message size in bytes |
+| `MAX_CONNECTIONS` | `1000` | Global connection cap across all IPs |
+| `MAX_CONNECTIONS_PER_IP` | `8` | Open connections per client IP |
+| `HELLO_TIMEOUT_MS` | `10000` | A connection without a valid `hello` is closed |
+| `IDLE_ROOM_MS` | `600000` | A waiting room without a second player is closed |
+| `FINISHED_ROOM_MS` | `120000` | A finished room is closed after this long |
+| `MAX_ROOMS` | `500` | Global cap on live rooms |
+| `MAX_BUFFERED_BYTES` | `1048576` | Per-connection outbound buffer cap (over it: close 1008) |
+
+## CI
+
+`.github/workflows/server.yml` runs on every push / PR touching `server/**`
+or the shared roots: server type check and tests, the shared-code guard
+(`check:shared`), the Node engine smoke test (`check:engine-node`), `npm
+audit --omit=dev --audit-level=high` and `npm audit signatures` for the
+server package, a Docker image build and a Trivy scan of the image.
+Dependency updates go through Renovate (`renovate.json`).

@@ -1,5 +1,7 @@
 import { signal } from '@angular/core';
+import { environment } from '../../../environments/environment';
 import type { SessionInfo } from './transport';
+import type { TokenStorage } from './resume-token-store';
 
 /**
  * The spectator additions of the `SessionService` (plan spectator-mode, step
@@ -18,6 +20,14 @@ export interface WebRejoin {
 const REJOIN_KEY = 'pbsim.webRejoin';
 
 export class SpectatorSession {
+  /**
+   * Storage seam (REVIEW-OS-A-code #5): the platform binding lives in the
+   * environment files (`environment.tokenStorage()`, the browser's per-tab
+   * session store), so this shared file never touches the `sessionStorage`
+   * global and `npm run check:shared` stays green. Specs inject a fake.
+   */
+  constructor(private readonly storage: TokenStorage = environment.tokenStorage()) {}
+
   /** This device joined the session as a spectator (read-only lobby and battle). */
   readonly spectating = signal(false);
 
@@ -34,7 +44,7 @@ export class SpectatorSession {
 
   saveRejoin(rejoin: WebRejoin): void {
     try {
-      sessionStorage.setItem(REJOIN_KEY, JSON.stringify(rejoin));
+      this.storage.set(REJOIN_KEY, JSON.stringify(rejoin));
     } catch {
       // Storage unavailable: the reload then simply rejoins by hand.
     }
@@ -42,7 +52,7 @@ export class SpectatorSession {
 
   loadRejoin(): WebRejoin | null {
     try {
-      const raw = sessionStorage.getItem(REJOIN_KEY);
+      const raw = this.storage.get(REJOIN_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as Partial<WebRejoin> & Partial<SessionInfo>;
       // A pre-spectator build stored the plain SessionInfo: it rejoins as a player.
@@ -57,7 +67,7 @@ export class SpectatorSession {
   /** A deliberate leave: a reload should not rejoin. */
   clearRejoin(): void {
     try {
-      sessionStorage.removeItem(REJOIN_KEY);
+      this.storage.remove(REJOIN_KEY);
     } catch {
       // ignore
     }

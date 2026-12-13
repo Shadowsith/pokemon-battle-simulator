@@ -242,6 +242,18 @@
                 {{ 'teams.random.badge' | translate }}
               </span>
             }
+            @if (illegal().get(t.id); as reasons) {
+              <span
+                class="illegal-badge"
+                role="note"
+                [attr.title]="'teamLegality.illegalTooltip' | translate: { reasons: reasons.join(' ') }"
+                [attr.aria-label]="
+                  'teamLegality.illegalTooltip' | translate: { reasons: reasons.join(' ') }
+                "
+              >
+                {{ 'teamLegality.illegalBadge' | translate }}
+              </span>
+            }
           </div>
           <div class="saved-mons">
             @for (slot of slotIndexes; track slot) {
@@ -345,6 +357,18 @@
                   }
                 }
               </div>
+              @if (r.problems.length) {
+                <div class="import-problems">
+                  <span class="import-problems-title">
+                    {{ 'teamLegality.importProblems' | translate }}
+                  </span>
+                  <ul>
+                    @for (problem of r.problems; track problem) {
+                      <li>{{ problem }}</li>
+                    }
+                  </ul>
+                </div>
+              }
               @if (r.conflictId) {
                 <div class="conflict">
                   <span class="conflict-note">{{ 'teams.conflictNote' | translate }}</span>

@@ -16,8 +16,18 @@ import { MultiplayerMode } from '../battle/engine/events';
 /** Opaque handle for one connected peer, unique within a session. */
 export type PeerId = string;
 
-/** v1 scope: local network only — no Bluetooth. */
-export type TransportKind = 'lan';
+/** Where a transport connects: the local network, or the dedicated online server (plan D2). */
+export type TransportKind = 'lan' | 'online';
+
+/**
+ * Online play needs a configured server endpoint. An empty `serverUrl` — the
+ * production default, the deploy sets the real `wss://` URL — disables the
+ * online feature instead of dialing a localhost (REVIEW-OS-A-code #3 /
+ * REVIEW-OS-A-security #7).
+ */
+export function onlineServerConfigured(serverUrl: string): boolean {
+  return serverUrl.trim().length > 0;
+}
 
 /** What a host broadcasts so clients can find the session (DNS-SD on LAN). */
 export interface SessionInfo {

@@ -72,7 +72,9 @@
   </section>
 
   @if (roomCode(); as code) {
-  <p class="ol-note">{{ 'onlineLobby.roomCreated' | translate : { code: code } }}</p>
+  <p class="ol-note" data-testid="ol-room-code">{{
+    'onlineLobby.roomCreated' | translate : { code: code }
+  }}</p>
   }
 
   @if (online.queue(); as q) {

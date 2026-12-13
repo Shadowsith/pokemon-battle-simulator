@@ -8,6 +8,7 @@ import { DexDataService } from '../services/dex-data.service';
 import { defaultTournamentConfig, TournamentEntrant } from '../models/tournament.model';
 import { HumanEntrant, TournamentService } from '../services/tournament.service';
 import { SessionService } from './session.service';
+import { onlineServerConfigured } from './transport';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -49,6 +50,13 @@ describe('SessionService (BroadcastChannel dev transport)', () => {
 
   it('is available in dev builds', () => {
     expect(SessionService.available()).toBeTrue();
+  });
+
+  it('an empty serverUrl disables the online server (prod ships serverUrl: \'\')', () => {
+    expect(onlineServerConfigured('')).toBeFalse();
+    expect(onlineServerConfigured('   ')).toBeFalse();
+    expect(onlineServerConfigured('ws://localhost:8787')).toBeTrue();
+    expect(onlineServerConfigured('wss://play.example.org')).toBeTrue();
   });
 
   it('hosts and joins between two instances, then starts the battle', async () => {
