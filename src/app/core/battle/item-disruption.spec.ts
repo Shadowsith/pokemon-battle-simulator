@@ -110,5 +110,19 @@ describe('item disruption (Knock Off / Trick / Switcheroo rules)', () => {
       // a Z-Crystal on the user
       expect(itemSwap(mon(SNORLAX, 'normaliumz'), mon(CHARIZARD, 'leftovers'))).toBeNull();
     });
+
+    it('fails when either item cannot be received by the other side (the sim\'s receiver-side TakeItem check, probed live)', () => {
+      // Snorlax holding Charizardite X Tricks Charizard: the stone cannot land on Charizard
+      expect(itemSwap(mon(SNORLAX, 'charizarditex'), mon(CHARIZARD, 'leftovers'))).toBeNull();
+      // Charizard holding Leftovers Tricks a Snorlax holding Charizardite X: same, the other way round
+      expect(itemSwap(mon(CHARIZARD, 'leftovers'), mon(SNORLAX, 'charizarditex'))).toBeNull();
+      // Kyogre receiving the Blue Orb via Switcheroo
+      expect(itemSwap(mon(SNORLAX, 'blueorb'), mon(KYOGRE, 'leftovers'))).toBeNull();
+      // a plain swap still works
+      expect(itemSwap(mon(SNORLAX, 'charizarditex'), mon(BLASTOISE, 'leftovers'))).toEqual({
+        userItem: 'leftovers',
+        targetItem: 'charizarditex',
+      });
+    });
   });
 });
