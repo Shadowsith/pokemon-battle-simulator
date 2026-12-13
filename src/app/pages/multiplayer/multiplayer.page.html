@@ -194,13 +194,30 @@
         {{ formatLabel(s.format) }}
         } · {{ session.modeLabel(s.mode) }}
       </small>
+      @if (s.spectators !== undefined) {
+      <small class="mp-spectator-count">{{
+        'multiplayer.spectator.count' | translate: { n: s.spectators, max: maxSpectators }
+      }}</small>
+      }
     </div>
-    <ion-button
-      size="small"
-      [disabled]="busy() || (isWebGuest && !nicknameValid())"
-      (click)="join(s)"
-      >{{ 'multiplayer.join' | translate }}</ion-button
-    >
+    <div class="mp-session-actions">
+      <ion-button
+        size="small"
+        [disabled]="busy() || (isWebGuest && !nicknameValid())"
+        (click)="join(s)"
+        >{{ 'multiplayer.join' | translate }}</ion-button
+      >
+      @if (s.spectatable ?? false) {
+      <ion-button
+        size="small"
+        fill="outline"
+        data-pad-focusable
+        [disabled]="busy() || (isWebGuest && !nicknameValid())"
+        (click)="spectate(s)"
+        >{{ 'multiplayer.spectator.watch' | translate }}</ion-button
+      >
+      }
+    </div>
   </div>
   }
   }
@@ -208,6 +225,9 @@
     'multiplayer.back' | translate
   }}</ion-button>
   } @if (session.phase() === 'lobby' && !session.tournament()) { @if (session.lobby(); as lobby) {
+  @if (session.spectating()) {
+  <p class="mp-note">{{ 'multiplayer.spectator.you' | translate }}</p>
+  }
   <p class="mp-note">{{ formatLabel(lobby.format) }} · {{ session.modeLabel(lobby.mode) }}</p>
   @if (lobby.game; as gameId) {
   <p class="mp-note">{{ 'minigames.' + gameId + '.name' | translate }}</p>
@@ -272,7 +292,28 @@
     </div>
     }
   </div>
-  @if (!session.isHost()) {
+  @if (lobby.spectators; as specs) {
+  @if (specs.length) {
+  <h2>{{ 'multiplayer.spectator.section' | translate }}</h2>
+  <div class="mp-seats">
+    @for (sp of specs; track sp.name) {
+    <div class="mp-seat" [class.off]="!sp.connected">
+      <img
+        class="mp-avatar"
+        [appTrainerImage]="sp.avatarId"
+        [alt]="sp.name"
+        width="40"
+        height="40"
+      />
+      <div class="mp-seat-main">
+        <strong>{{ sp.name }}</strong>
+      </div>
+    </div>
+    }
+  </div>
+  }
+  }
+  @if (!session.isHost() && !session.spectating()) {
   <ion-button
     expand="block"
     [color]="session.myReady() ? 'medium' : 'primary'"

@@ -303,4 +303,35 @@ describe('S3 Baton Pass chain (Gen 8 scenarios)', () => {
     expect(scenario.state.activePlayer()[0]).toBe(0); // nobody switched in
     expect(scenario.logKeys).toContain('battle.log.failed');
   });
+  it('the baton carries a Leech Seed and a Perish Song count, never a Taunt or a trap', async () => {
+    const scenario = new ScenarioBuilder()
+      .singles()
+      .rng(...ties(), ...ties(), ...hit())
+      .player({
+        mons: [
+          machamp(['batonpass', 'tackle']),
+          machamp(['tackle']),
+        ],
+        script: [useMove('batonpass'), useMove('tackle')],
+      })
+      .opponent({ mons: [{ dexId: 143, moves: ['splash'], currentHp: 1 }] })
+      .calc(calc)
+      .build();
+    const s = scenario.state;
+    // The passer is seeded, counts to its Perish Song and is trapped by the
+    // foe - the seed and the count travel through the pass, the trap does
+    // not. (A taunted passer could not Baton Pass at all: the use-time gate
+    // blocks it, which S12 covers.)
+    s.leechSeed({ side: 'player', pos: 0 }, { side: 'opponent', pos: 0 });
+    s.startPerish({ side: 'player', pos: 0 });
+    s.trap({ side: 'player', pos: 0 }, { side: 'opponent', pos: 0 });
+
+    await scenario.run();
+    scenario.assertRngExhausted();
+
+    expect(s.activePlayer()[0]).toBe(1); // the taker received the baton
+    expect(s.seededBy({ side: 'player', pos: 0 })).toBe('o0'); // the seed travels
+    expect(s.perishOf({ side: 'player', pos: 0 })).toBe(2); // 3 set, ticked once
+    expect(s.isTrapped({ side: 'player', pos: 0 })).toBe(false); // the trap ends with the passer
+  });
 });

@@ -160,19 +160,31 @@ describe('S7 trading moves (Gen 8 scenarios)', () => {
     expect(boosts.def).toBe(1);
     expect(boosts.spe).toBe(-1);
   });
-});
+  it('a double KO from the player\'s Destiny Bond is a loss: the player\'s Pokémon faints first', async () => {
+    // @pkmn/sim Gen 8 (verified live): when both sides lose their last
+    // Pokémon in the same exchange, the side of the Pokémon that fainted
+    // LAST wins. The Destiny Bond user faints to the attack first and drags
+    // the attacker down after it, so the ATTACKER wins - the player loses
+    // (the reference run ends `|win| p2` for the attacker's side). The
+    // mirror case (the FOE's Destiny Bond, the player attacking) also ends
+    // in the attacker's - the player's - favour and is asserted above.
+    const scenario = new ScenarioBuilder()
+      .singles()
+      .rng(...ties(), ...hit()) // t1: ties, then the foe's Tackle connects
+      .player({
+        mons: [{ dexId: 101, moves: ['destinybond', 'splash'] }], // Electrode (140 Speed) > Machamp (55)
+        script: [useMove('destinybond')], // the bond only holds until its user's next move
+      })
+      .opponent({ mons: [{ dexId: 68, moves: ['tackle', 'splash'] }] })
+      .calc(calc)
+      .build();
+    scenario.state.patchParty('player', 0, { currentHp: 1 }); // the Tackle KOs outright
 
-describe('known bugs (W4-C report)', () => {
-  it('a double KO from the player\'s Destiny Bond is scored a win, not a loss', () => {
-    // @pkmn/sim (verified live for this report): when both sides lose their
-    // last Pokemon in the same exchange, the side whose Pokemon fainted
-    // FIRST loses. Our BattleEngine.checkEnd checks "all opponents fainted"
-    // before "all player Pokemon fainted", so the player always wins such
-    // exchanges. Repro: player Machamp at 1 HP uses Destiny Bond while the
-    // foe's Tackle KOs it; the bond takes the foe down too - the reference
-    // ends 'loss' (the player's mon fainted first), the engine ends 'win'.
-    // The mirror case (the FOE's Destiny Bond, the player attacking) wins
-    // under both models and is asserted above.
-    pending('engine bug: simultaneous final faints are always scored a player win');
+    await expectAsync(scenario.run()).toBeResolvedTo('loss');
+    scenario.assertRngExhausted();
+    expect(scenario.logKeys).toContain('battle.log.takesWith'); // the bond fired
+    expect(scenario.state.playerTeam()[0].currentHp).toBe(0); // fainted first...
+    expect(scenario.state.opponentTeam()[0].currentHp).toBe(0); // ...and took the attacker down after
+    expect(scenario.state.faintOrder).toEqual(['p0', 'o0']); // the knock-out order decides
   });
 });

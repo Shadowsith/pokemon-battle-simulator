@@ -596,6 +596,16 @@
       "nicknameInvalid": "Bitte einen gültigen Nickname eingeben (3–16 Zeichen) oder das Feld leer lassen.",
       "nicknameOptional": "Optional. Ohne Nickname erscheinst du als „{{name}}“.",
       "showQr": "QR-Code zeigen"
+    },
+    "spectator": {
+      "watch": "Zuschauen",
+      "count": "Zuschauer {{n}}/{{max}}",
+      "section": "Zuschauer",
+      "you": "Du schaust zu – Team und Start bleiben beim Host.",
+      "error": {
+        "full": "Keine Zuschauerplätze mehr frei.",
+        "mode": "Zuschauen ist in diesem Modus nicht möglich."
+      }
     }
   },
   "transfer": {
@@ -625,7 +635,14 @@
       "toMainMenu": "Zum Hauptmenü",
       "toSelect": "Zur Auswahl",
       "disconnected": "Verbindung verloren",
-      "prize": "Du erhältst {{amount}} ₽."
+      "prize": "Du erhältst {{amount}} ₽.",
+      "spectator": "{{name}} hat gewonnen!"
+    },
+    "spectator": {
+      "label": "Zuschauer · {{watched}} vs {{other}}",
+      "switchSide": "Seite wechseln",
+      "leave": "Verlassen",
+      "waitingRematch": "Warten auf Revanche…"
     },
     "menu": {
       "fight": "KAMPF",
@@ -658,13 +675,17 @@
     "lock": {
       "encore": "Zugabe",
       "choiceItem": "Wahl-Item",
-      "assaultVest": "Offensivweste"
+      "assaultVest": "Offensivweste",
+      "taunt": "Verhöhner"
     },
     "item": {
       "now": "{{name}} trägt jetzt {{item}}.",
       "none": "{{name}} trägt kein Item."
     },
     "log": {
+      "spectator": {
+        "teamOf": "das Team von {{name}}"
+      },
       "sendOutNpc": "{{npc}} schickt {{names}} in den Kampf!",
       "goPlayer": "Los, {{names}}!",
       "forfeit": "Du hast den Kampf aufgegeben.",
@@ -792,7 +813,10 @@
         "whiteHerb": "{{name}} stellt mit dem Schlohkraut seine Statuswerte wieder her!",
         "leftovers": "{{name}} füllt mit Überreste etwas KP auf.",
         "blackSludgeHeal": "{{name}} füllt mit Giftschleim etwas KP auf.",
-        "blackSludgeHurt": "{{name}} wird durch den Giftschleim verletzt!"
+        "blackSludgeHurt": "{{name}} wird durch den Giftschleim verletzt!",
+        "knockedOff": "{{name}} schlägt {{target}} das Item {{item}} aus der Hand!",
+        "trickSwap": "{{name}} tauscht die Items mit {{target}}!",
+        "receiveItem": "{{name}} erhält {{item}}!"
       },
       "lockedUse": "{{name}} kann {{move}} wegen {{reason}} nicht einsetzen!",
       "targetAsk": "Welches Ziel soll {{name}} angreifen?",
@@ -854,6 +878,25 @@
       "tailwind": {
         "start": "Ein Rückenwind baut sich für {{team}} auf!",
         "end": "Der Rückenwind von {{team}} hat sich gelegt!"
+      },
+      "taunt": {
+        "start": "{{name}} wurde provoziert!",
+        "blocked": "{{name}} kann {{move}} wegen Verhöhner nicht einsetzen!",
+        "end": "Die Provokation von {{name}} ist vorbei!"
+      },
+      "leechSeed": {
+        "start": "{{name}} wurde mit Egelsamen befallen!",
+        "drain": "Der Egelsamen entzieht {{name}} KP!",
+        "heal": "{{name}} wird durch Egelsamen aufgepäppelt!",
+        "spin": "{{name}} hat den Egelsamen abgeschüttelt!"
+      },
+      "perishSong": {
+        "start": "Alle Pokémon hören den Abgesang!",
+        "count": "{{name}} hört den Abgesang: noch {{count}}!",
+        "faint": "Der Abgesang ereilt {{name}}!"
+      },
+      "trap": {
+        "start": "{{name}} kann nicht mehr fliehen!"
       },
       "weather": {
         "start": {

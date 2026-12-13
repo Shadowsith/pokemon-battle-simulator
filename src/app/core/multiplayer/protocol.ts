@@ -51,6 +51,13 @@ export interface LobbySeat {
   species?: number;
 }
 
+/** One spectator in the lobby list sent by the host (a peer without a seat). */
+export interface LobbySpectator {
+  name: string;
+  avatarId: string;
+  connected: boolean;
+}
+
 // --- client → host -----------------------------------------------------------
 
 export interface HelloMessage {
@@ -62,6 +69,8 @@ export interface HelloMessage {
   avatarId: string;
   /** Stable per joining device, so the host can give a reconnecting guest its seat back. */
   clientId?: string;
+  /** 'spectator' joins without a seat (lobby spectators); default 'player'. */
+  role?: 'player' | 'spectator';
 }
 export interface SetTeamMessage {
   v: number;
@@ -114,6 +123,17 @@ export interface LeaveMessage {
   t: 'leave';
 }
 
+/**
+ * A spectator asks the host for a fresh snapshot of `battle` (default 'main'),
+ * e.g. after switching the watched side. Seats do not need it: their
+ * reconnect catch-up is driven by the host.
+ */
+export interface ResyncMessage {
+  v: number;
+  t: 'resync';
+  battle?: string;
+}
+
 /** Tournament: this seat wants to fight its open match (the final: the host starts it once both did). */
 export interface TournamentFightMessage {
   v: number;
@@ -157,7 +177,8 @@ export type ClientMessage =
   | AckMessage
   | PongMessage
   | LeaveMessage
-  | OnlineClientMessage;
+  | OnlineClientMessage
+  | ResyncMessage;
 
 // --- host → client -----------------------------------------------------------
 
@@ -168,6 +189,8 @@ export interface WelcomeMessage {
   seat: number;
   /** Online server: opaque token to reattach this seat after a drop. */
   resumeToken?: string;
+  /** True when the joining peer was accepted as a spectator (seat -1). */
+  spectator?: boolean;
 }
 export interface RejectMessage {
   v: number;
@@ -180,6 +203,8 @@ export interface LobbyMessage {
   mode: MultiplayerMode;
   format: BattleFormat;
   seats: LobbySeat[];
+  /** The spectators watching this session (a peer without a seat). */
+  spectators?: LobbySpectator[];
   /** Coop run: the challenge and region. */
   run?: CoopRunChoice;
   /** Tournament: the host's settings (size, opponent rules). */
@@ -346,6 +371,11 @@ function isLobbySeat(x: unknown): x is LobbySeat {
   );
 }
 
+/** A spectator entry of the lobby list (name, avatar, connection state). */
+export function isLobbySpectator(x: unknown): x is LobbySpectator {
+  return isObj(x) && str(x['name']) && str(x['avatarId']) && bool(x['connected']);
+}
+
 /** The mgStart payload (minigame-types.ts); the guest trusts the host and only shape-checks. */
 function isMgStartConfig(x: unknown): x is MinigameStartConfig {
   return (
@@ -455,7 +485,8 @@ function guardMessage(raw: unknown): Message | null {
         str(raw['appVersion']) &&
         str(raw['name']) &&
         str(raw['avatarId']) &&
-        (raw['clientId'] === undefined || str(raw['clientId']))
+        (raw['clientId'] === undefined || str(raw['clientId'])) &&
+        (raw['role'] === undefined || raw['role'] === 'player' || raw['role'] === 'spectator')
         ? (msg as HelloMessage)
         : null;
     case 'setTeam':
@@ -476,8 +507,12 @@ function guardMessage(raw: unknown): Message | null {
       return msg as LeaveMessage;
     case 'toLobby':
       return msg as ToLobbyMessage;
+    case 'resync':
+      return raw['battle'] === undefined || str(raw['battle']) ? (msg as ResyncMessage) : null;
     case 'welcome':
-      return str(raw['sessionId']) && num(raw['seat']) ? (msg as WelcomeMessage) : null;
+      return str(raw['sessionId']) && num(raw['seat']) && (raw['spectator'] === undefined || bool(raw['spectator']))
+        ? (msg as WelcomeMessage)
+        : null;
     case 'reject':
       return str(raw['reason']) ? (msg as RejectMessage) : null;
     case 'lobby':
@@ -485,6 +520,7 @@ function guardMessage(raw: unknown): Message | null {
         (raw['format'] === 'singles' || raw['format'] === 'doubles') &&
         arr(raw['seats']) &&
         raw['seats'].every(isLobbySeat) &&
+        (raw['spectators'] === undefined || (arr(raw['spectators']) && raw['spectators'].every(isLobbySpectator))) &&
         (raw['game'] === undefined || str(raw['game']))
         ? (msg as LobbyMessage)
         : null;

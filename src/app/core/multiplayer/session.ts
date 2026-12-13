@@ -42,6 +42,7 @@ import {
 } from './protocol';
 import { StartExtras } from './coop-run';
 import { HostBattle, BattleViewer } from './host-battle';
+import { SpectatorRoster } from './spectator-roster';
 import { matchKey } from './tournament-run';
 import { MultiplayerTransport, PeerEvent, PeerId, SessionInfo } from './transport';
 import { validateTeam } from './team-validation';
@@ -365,6 +366,8 @@ export class HostSession extends MultiplayerSession {
   private readonly mgInputsSub = new Subject<{ seat: number; inputs: MgButtonInput[] }>();
   /** Host, minigame mode: a guest's button presses, with the seat they came from. */
   readonly mgInputs$: Observable<{ seat: number; inputs: MgButtonInput[] }> = this.mgInputsSub.asObservable();
+  /** The spectators watching this session (peers without a seat). */
+  private readonly spectators = new SpectatorRoster();
 
   constructor(opts: SessionOptions) {
     super({ ...opts, role: 'host' });
@@ -394,8 +397,15 @@ export class HostSession extends MultiplayerSession {
       format: this.format,
       maxSeats: this.maxSeats,
       advertisedAt: Date.now(),
+      spectatable: this.spectatable,
+      spectators: this.spectators.count,
       ...(this.opts.minigame ? { game: this.opts.minigame.game } : {})
     };
+  }
+
+  /** Spectators may join the 1 vs 1 and coop modes (tournaments and minigames stay seat-only). */
+  get spectatable(): boolean {
+    return this.mode === 'pvp-1v1' || this.mode === 'coop' || this.mode === 'coop-run';
   }
 
   get seatList(): SeatState[] {
@@ -445,9 +455,20 @@ export class HostSession extends MultiplayerSession {
         break;
       }
       case 'command': {
-        this.commandsSub.next(msg);
+        // Only a seat's answer counts: a spectator peer (or a stale one) changes nothing.
         const seat = this.seatByPeer(from);
-        if (seat) this.seatCommandsSub.next({ seat: seat.seat, msg });
+        if (seat) {
+          this.commandsSub.next(msg);
+          this.seatCommandsSub.next({ seat: seat.seat, msg });
+        }
+        break;
+      }
+      case 'resync': {
+        // A spectator asks for a fresh snapshot (e.g. after switching sides).
+        const battle = this.battleFor(msg.battle ?? 'main');
+        if (this.spectators.has(from) && battle?.snapshotProvider) {
+          battle.sendSnapshot(from, battle.snapshotProvider(battle.seq));
+        }
         break;
       }
       case 'mgPick':
@@ -484,6 +505,11 @@ export class HostSession extends MultiplayerSession {
     }
     if (msg.protocol !== PROTOCOL_VERSION || msg.appVersion !== this.opts.appVersion) {
       reject('Bitte alle Apps aktualisieren.');
+      return;
+    }
+    // A spectator joins without a seat: no team, no ready toggle, it never decides anything.
+    if (msg.role === 'spectator') {
+      this.onSpectatorHello(msg, from);
       return;
     }
     // Reattach the seat of the same device (its clientId; the host may not have noticed the drop
@@ -525,6 +551,45 @@ export class HostSession extends MultiplayerSession {
     this.broadcastLobby();
     if (this.tournamentState !== null) this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'tournament', state: this.tournamentState });
     if (this.started && reattached) this.sendCatchUp(from);
+  }
+
+  /**
+   * A spectator's hello: the roster takes it (cap {@link MAX_SPECTATORS}) or
+   * the join is rejected. Tournaments and minigames cannot be watched; a
+   * started battle can — the spectator gets the running battle's start and a
+   * snapshot (step 2 and 4 of the spectator plan).
+   */
+  private onSpectatorHello(msg: Extract<ClientMessage, { t: 'hello' }>, from: PeerId): void {
+    const reject = (reason: string) => this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'reject', reason });
+    if (this.mode === 'tournament' || this.mode === 'minigame') {
+      reject('Zuschauen ist in diesem Modus nicht möglich.');
+      return;
+    }
+    const reattached = msg.clientId ? this.spectators.reattach(msg.clientId, from) : null;
+    if (reattached) {
+      reattached.name = msg.name;
+      reattached.avatarId = msg.avatarId;
+    } else if (!this.spectators.add(from, msg)) {
+      reject('Keine Zuschauerplätze mehr frei.');
+      return;
+    }
+    this.lastPong.set(from, Date.now());
+    this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'welcome', sessionId: this.sessionId, seat: -1, spectator: true });
+    this.markConnected(from);
+    this.broadcastLobby();
+    this.joinRunningBattle(from);
+  }
+
+  /**
+   * A spectator that joined while the 'main' battle runs gets its start
+   * message (so its battle page can open) and the snapshot at the current
+   * seq; the events after it arrive live.
+   */
+  private joinRunningBattle(peer: PeerId): void {
+    const battle = this.battles.get('main');
+    if (!this.started || !battle) return;
+    this.sendMsg(peer, { v: PROTOCOL_VERSION, t: 'start', battle: 'main', config: battle.config });
+    battle.watch(peer);
   }
 
   /** A reattached guest's old connection: forget its watchdog entry, keep its last ack for the catch-up. */
@@ -630,16 +695,24 @@ export class HostSession extends MultiplayerSession {
 
   protected override onPeerLost(peer: PeerId): void {
     const seat = this.seatByPeer(peer);
-    if (seat && seat.connected) {
+    if (seat?.connected) {
       seat.connected = false;
       this.broadcastLobby();
+      return;
     }
+    // A spectator is gone for good the moment it is lost: no seat is held for it.
+    if (this.spectators.remove(peer)) this.broadcastLobby();
   }
 
   /** A guest's connection dropped: its seat waits for a reconnect, the watchdog ends it after the grace period. */
   protected onConnectionDropped(peer: PeerId): void {
     const seat = this.seatByPeer(peer);
-    if (!seat?.connected) return; // a stale connection of a guest that already reattached
+    if (!seat) {
+      // A spectator's connection dropped: it is removed right away (there is no seat to hold for it).
+      if (this.spectators.remove(peer)) this.broadcastLobby();
+      return;
+    }
+    if (!seat.connected) return; // a stale connection of a guest that already reattached
     seat.connected = false;
     this.broadcastLobby();
     this.peerEventsSub.next({ peer, state: 'interrupted' });
@@ -671,6 +744,7 @@ export class HostSession extends MultiplayerSession {
       mode: this.mode,
       format: this.format,
       seats,
+      spectators: this.spectators.list(),
       ...(this.opts.run ? { run: this.opts.run } : {}),
       ...(this.opts.tournament ? { tournament: this.opts.tournament } : {}),
       ...(this.opts.minigame ? { game: this.opts.minigame.game } : {})
@@ -812,6 +886,10 @@ export class HostSession extends MultiplayerSession {
       const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', battle: id, config: startConfigForSeat(config, seat) };
       this.sendMsg(peer, msg);
     }
+    const msg: StartMessage = { v: PROTOCOL_VERSION, t: 'start', battle: id, config };
+    // Outside tournaments the spectators watch every start: the first battle, a rematch, the next coop-run fight.
+    const peers = [...this.peersOf(seats), ...(id === 'main' ? this.spectators.peers() : [])];
+    for (const peer of peers) this.sendMsg(peer, msg);
     this.startSub.next(config);
     return config;
   }
@@ -876,9 +954,10 @@ export class HostSession extends MultiplayerSession {
     return this.battles.get(id) ?? (id === 'main' ? this.mainBattle() : undefined);
   }
 
-  /** Append events to the battle's log and send them to its seats' devices, filtered per viewer. */
+  /** Append events to the battle's log and send them to its seats' devices (spectators watch the 'main' battle). */
   sendEvents(fromSeq: number, events: BattleEvent[], battleId = 'main'): void {
     const battle = this.battleFor(battleId);
+    if (!battle) return;
     battle?.emitEvents(fromSeq, events, this.viewersOf(battle));
   }
 

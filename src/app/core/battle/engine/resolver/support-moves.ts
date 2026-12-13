@@ -127,6 +127,25 @@ export class SupportMoveResolver extends SpecialMoveResolver {
     const foe = livingFoes(user, s.field())[0] ?? user;
     await this.presenter.playMove(move, user, foe, phase);
 
+    // Perish Song (Gen 8, a sound heard across the field): every Pokémon on
+    // the field that is not counting yet gets the counter 3; the count ticks
+    // at the end of each turn and the Pokémon faints at 0. With nobody left
+    // to sing to, the move fails.
+    if (move.showdownId === 'perishsong') {
+      const all = [...livingSlots(user.side, s.field()), ...livingFoes(user, s.field())];
+      const fresh = all.filter((slot) => s.perishOf(slot) <= 0);
+      await this.presenter.wait(500);
+      if (!fresh.length) {
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        return;
+      }
+      for (const slot of fresh) s.startPerish(slot);
+      s.log.set(L('battle.log.perishSong.start'));
+      await this.presenter.wait(800);
+      return;
+    }
+
     // Entry hazards (Spikes, Toxic Spikes, Stealth Rock) land on the foe's
     // side; each fails when it is already at its cap (3 / 2 / 1).
     const hazard = moveSetsHazard(move);

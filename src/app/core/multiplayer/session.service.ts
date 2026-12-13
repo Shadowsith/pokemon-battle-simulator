@@ -38,6 +38,7 @@ import { ItemPreset, presetBag } from '../models/item-rules.model';
 import { LobbyMessage } from './protocol';
 import { HostSession, MultiplayerSession, SeatTournamentMessage, WEB_GRACE_MS } from './session';
 import { ClientSession } from './client-session';
+import { SpectatorSession } from './spectator-session';
 import { MinigameLink } from './minigame-link';
 import { MinigameDifficulty, MinigameStartConfig } from '../minigames/minigame-types';
 import { MINIGAMES } from '../minigames/minigame-registry';
@@ -69,36 +70,10 @@ export type TournamentSeatState =
 const MULTIPLAYER_ROUTE = '/multiplayer';
 
 /**
- * Web guest: the session of the auto-rejoin after a reload (concept 6.3).
- * sessionStorage, so a fresh tab starts clean; the `clientId` (also
- * sessionStorage) gives the guest its seat back.
+ * Web guest: the session of the auto-rejoin after a reload (concept 6.3) lives
+ * in the {@link SpectatorSession} (sessionStorage, so a fresh tab starts
+ * clean); the `clientId` (also sessionStorage) gives the guest its seat back.
  */
-const REJOIN_KEY = 'pbsim.webRejoin';
-
-function saveRejoin(info: SessionInfo): void {
-  try {
-    sessionStorage.setItem(REJOIN_KEY, JSON.stringify(info));
-  } catch {
-    // Storage unavailable: the reload then simply rejoins by hand.
-  }
-}
-
-function loadRejoin(): SessionInfo | null {
-  try {
-    const raw = sessionStorage.getItem(REJOIN_KEY);
-    return raw ? (JSON.parse(raw) as SessionInfo) : null;
-  } catch {
-    return null;
-  }
-}
-
-function clearRejoin(): void {
-  try {
-    sessionStorage.removeItem(REJOIN_KEY);
-  } catch {
-    // ignore
-  }
-}
 
 /** Matches package.json; both sides must run the same build to be accepted. */
 const APP_VERSION = '0.0.0';
@@ -117,6 +92,8 @@ const ERROR_KEYS: [RegExp, string, (m: RegExpExecArray) => Record<string, unknow
   [/^Doppelkampf braucht 2 Pokémon pro Team\.$/, 'multiplayer.tournament.needTwo', () => ({})],
   [/^Kein Ziel-Session angegeben\.$/, 'multiplayer.error.noTarget', () => ({})],
   [/^Session nicht gefunden/, 'multiplayer.error.sessionNotFound', () => ({})],
+  [/^Keine Zuschauerplätze mehr frei\.$/, 'multiplayer.spectator.error.full', () => ({})],
+  [/^Zuschauen ist in diesem Modus nicht möglich\.$/, 'multiplayer.spectator.error.mode', () => ({})],
   [/^Kein Team empfangen\.$/, 'multiplayer.validation.noTeam', () => ({})],
   [/^Bitte einen gültigen Nickname eingeben\.$/, 'multiplayer.webServer.nicknameInvalid', () => ({})],
   [/^Das Team braucht mindestens 1 Pokémon\.$/, 'multiplayer.validation.minOne', () => ({})],
@@ -184,6 +161,10 @@ export class SessionService implements OnDestroy {
   readonly pvpRequested = signal(false);
   /** This device's seat (the host is seat 0). */
   readonly mySeat = computed(() => (this.isHost() ? 0 : this.seat()));
+  /** The spectator additions: the spectating flag and the web rejoin role. */
+  private readonly spectatorSession = new SpectatorSession();
+  /** This device joined the running session as a spectator (read-only lobby and battle). */
+  readonly spectating = this.spectatorSession.spectating;
   readonly tournamentBracket = computed(() => {
     const t = this.tournament();
     return t ? TournamentBracket.from(t.rounds, new Set(t.entrants.map((e) => e.id))) : null;
@@ -379,19 +360,19 @@ export class SessionService implements OnDestroy {
    */
   private maybeAutoRejoin(): void {
     if (!WebHostContext.active || this.autoRejoinTried || this.session) return;
-    const saved = loadRejoin();
+    const saved = this.spectatorSession.loadRejoin();
     if (!saved) return;
     this.autoRejoinTried = true;
     void firstValueFrom(
       this.ensureTransport()
         .discover()
         .pipe(
-          first((list) => list.some((i) => i.sessionId === saved.sessionId)),
+          first((list) => list.some((i) => i.sessionId === saved.info.sessionId)),
           timeout(10_000),
         ),
     )
-      .then(() => this.join(saved, true))
-      .catch(() => clearRejoin()); // the host has no such session (any more)
+      .then(() => this.join(saved.info, true, saved.role))
+      .catch(() => this.spectatorSession.clearRejoin()); // the host has no such session (any more)
   }
 
   /**
@@ -445,9 +426,11 @@ export class SessionService implements OnDestroy {
   /**
    * Join a discovered session as a client. `auto` rejoins after a page reload
    * (web guest, concept 6.3): a failure is silent, the join list shows again.
+   * `role` 'spectator' joins without a seat ("Zuschauen").
    */
-  async join(info: SessionInfo, auto = false): Promise<void> {
+  async join(info: SessionInfo, auto = false, role: 'player' | 'spectator' = 'player'): Promise<void> {
     this.reset();
+    this.spectatorSession.setRole(role);
     const transport = this.ensureTransport();
     const session = new ClientSession({
       transport,
@@ -464,20 +447,25 @@ export class SessionService implements OnDestroy {
     this.isHost.set(false);
     this.subs.add(session.tournament$.subscribe((raw) => this.onTournamentState(raw)));
     try {
-      const welcome = await session.join();
+      const welcome = await session.join(role);
       this.seat.set(welcome.seat);
       this.phase.set('lobby');
-      this.pushLocalTeam();
-      if (WebHostContext.active) saveRejoin(info);
+      if (!this.spectating()) this.pushLocalTeam(); // a spectator brings no team
+      if (WebHostContext.active) this.spectatorSession.saveRejoin({ info, role });
     } catch (e) {
       await this.leave();
       this.startDiscovery(); // back in the join list
       if (auto) {
-        clearRejoin(); // the host's session is gone; the join list is the place to be
+        this.spectatorSession.clearRejoin(); // the host's session is gone; the join list is the place to be
         return;
       }
       this.setError(e instanceof Error ? e.message : String(e)); // after leave(): reset() clears it
     }
+  }
+
+  /** Join a discovered session as a spectator ("Zuschauen"): no seat, a read-only lobby and battle. */
+  async spectate(info: SessionInfo, auto = false): Promise<void> {
+    await this.join(info, auto, 'spectator');
   }
 
   /** Send the active team into the lobby (host validates locally, client sends it). Minigames need no team. */
@@ -803,7 +791,7 @@ export class SessionService implements OnDestroy {
       session.nextStart = () => run.next();
     }
     this.phase.set('lobby');
-    this.pushLocalTeam(); // the active team may have changed since the lobby
+    if (!this.spectating()) this.pushLocalTeam(); // the active team may have changed since the lobby (a spectator brings none)
     this.lobbyReturnSub.next();
   }
 
@@ -811,7 +799,7 @@ export class SessionService implements OnDestroy {
     const session = this.session;
     const transport = this.transport;
     this.reset();
-    clearRejoin(); // deliberate leave: a reload should not rejoin
+    this.spectatorSession.clearRejoin(); // deliberate leave: a reload should not rejoin
     // Closing a session closes its transport; the next host / join / discovery opens a fresh one.
     this.transport = null;
     if (transport instanceof LanTransport && !SessionService.webServerOutlivesSession()) this.clearWebServer();
@@ -862,15 +850,24 @@ export class SessionService implements OnDestroy {
     this.minigameTaken.set(false);
     this.connected.set(true);
     this.rematchRequested.set(false);
+    this.spectatorSession.reset();
   }
 
   private bind(session: MultiplayerSession): void {
     this.subs.add(session.lobby$.subscribe((l) => this.lobby.set(l)));
     this.subs.add(
       session.start$.subscribe((config) => {
+        // A spectator watches every non-tournament start of this session instead of playing one.
+        const spectator = this.spectating() && !config.tournament;
         // A tournament PvP match this device does not play runs headless on the host; its start is not a page battle.
-        if (!config.seats.some((s) => s.seat === this.mySeat())) return;
-        this.link = new BattleLink(session, config, session instanceof ClientSession ? session.seat : 0);
+        if (!spectator && !config.seats.some((s) => s.seat === this.mySeat())) return;
+        this.link = new BattleLink(
+          session,
+          config,
+          spectator ? -1 : session instanceof ClientSession ? session.seat : 0,
+          undefined,
+          spectator ? { spectator: true } : {},
+        );
         this.startConfig.set(config);
         this.phase.set('battle');
         this.rematchRequested.set(false); // a new battle: "Revanche" / "Weiter" may be confirmed again

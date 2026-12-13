@@ -252,19 +252,31 @@ describe('S1 setup sweeper (Gen 8 scenarios)', () => {
     expect(mon.item).toBeNull(); // consumed
     expect(scenario.logKeys).toContain('battle.log.item.whiteHerb');
   });
-});
 
-describe('known bugs (W4-C report)', () => {
-  it('opponent-side Life Orb final KO + recoil: the engine awards the win to the wrong side', () => {
-    // The opponent-side mirror of the "Life Orb final KO" case above: an
-    // opponent attacker with 1/10 HP left KOs the player's last Pokemon with a
-    // Life Orb hit and faints to its own recoil. The reference (@pkmn/sim
-    // Gen 8, verified live) lets the ATTACKER win - the side whose Pokemon
-    // fainted first loses - but BattleEngine.checkEnd checks the opponent's
-    // party first, so both-faint finals always read 'win' for the player.
-    // Repro: singles, opponent Machamp @ Life Orb at exactly floor(maxHp/10)
-    // HP using Tackle on a 1-HP player party; expected 'loss' for the player,
-    // actual 'win'. Same root cause as the Destiny Bond double-KO case in s07.
-    pending('engine bug: checkEnd resolves simultaneous final faints in the player\'s favour');
+  it('an opponent-side Life Orb final KO + recoil: the player faints first, so the player loses', async () => {
+    // The opponent-side mirror of the Life Orb final KO above: an opponent
+    // attacker left with just its recoil KOs the player's last Pokémon and
+    // faints to its own Life Orb recoil. @pkmn/sim Gen 8 (verified live):
+    // when both sides lose their last Pokémon in the same exchange, the
+    // side of the Pokémon that fainted LAST wins - here the attacker - so
+    // the engine must end 'loss', not 'win' (`checkWin` passes the last
+    // faint's side to `win`; there is no tie in Gen 5+).
+    const scenario = new ScenarioBuilder()
+      .singles()
+      .rng(...ties(), ...hit()) // t1: ties, then Machamp's Tackle connects
+      .player({ mons: [{ dexId: 143, moves: ['splash'] }], script: [useMove('splash')] })
+      .opponent({ mons: [{ dexId: 68, moves: ['tackle'], item: 'lifeorb' }] })
+      .calc(calc)
+      .build();
+    const foe = scenario.state.opponentTeam()[0];
+    scenario.state.patchParty('player', 0, { currentHp: 1 }); // any hit KOs
+    scenario.state.patchParty('opponent', 0, { currentHp: Math.floor(foe.maxHp / 10) }); // exactly its recoil
+
+    await expectAsync(scenario.run()).toBeResolvedTo('loss');
+    scenario.assertRngExhausted();
+    expect(scenario.state.playerTeam()[0].currentHp).toBe(0); // KO'd by the hit (fainted first)
+    expect(scenario.state.opponentTeam()[0].currentHp).toBe(0); // then fainted to its own recoil
+    expect(scenario.logKeys).toContain('battle.log.lifeOrb');
+    expect(scenario.state.faintOrder).toEqual(['p0', 'o0']); // the knock-out order decides
   });
 });

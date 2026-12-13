@@ -82,6 +82,14 @@ export interface BattleView {
   trickRoom: { turns: number } | null;
   /** Tailwind turns left per side (0 = none). */
   tailwind: Record<Side, number>;
+  /** Taunted slots with the turns left, keyed by slot ("p0", "o1" …). */
+  taunts: Record<string, { turns: number }>;
+  /** Leech Seed: seeded slot key → the seeder's slot key. */
+  leechSeed: Record<string, string>;
+  /** Perish Song counters per slot key (3 … 0). */
+  perishSong: Record<string, number>;
+  /** Trapped slots → the party member that trapped them. */
+  trappers: Record<string, { side: Side; partyIdx: number }>;
   /** The player side's field conditions (entry hazards, screens). */
   playerConditions: SideConditions;
   /** The opponent side's field conditions (entry hazards, screens). */
