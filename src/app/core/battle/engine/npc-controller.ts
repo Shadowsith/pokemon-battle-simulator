@@ -1,4 +1,4 @@
-import { Side, Slot, livingAlly, livingFoes, livingSlots, otherSide } from '../battle-format';
+import { Side, Slot, livingAlly, livingFoes, livingSlots, otherSide, positions, slotKey } from '../battle-format';
 import { Command, CommandRequest, STRUGGLE_MOVE, SideController, usableMoves } from './controller';
 import { chooseNpcMove, pickSwitchIn } from '../npc-ai';
 import { chooseNpcBagItem } from '../npc-bag';
@@ -65,6 +65,21 @@ export class NpcController implements SideController {
       foreseen: new Set(Object.keys(s.futureAttacks)),
       foeReserves: s.bench(otherSide(this.side)).length,
       ownReserves: s.bench(this.side, slot.pos).length,
+      foeTaunted: new Set(
+        positions(s.format())
+          .filter((p) => s.tauntOf({ side: otherSide(this.side), pos: p }) > 0)
+          .map((p) => slotKey({ side: otherSide(this.side), pos: p })),
+      ),
+      foeSeeded: new Set(
+        positions(s.format())
+          .filter((p) => s.seededBy({ side: otherSide(this.side), pos: p }))
+          .map((p) => slotKey({ side: otherSide(this.side), pos: p })),
+      ),
+      foeTrapped: new Set(
+        positions(s.format())
+          .filter((p) => s.isTrapped({ side: otherSide(this.side), pos: p }))
+          .map((p) => slotKey({ side: otherSide(this.side), pos: p })),
+      ),
       rng: s.rng,
     });
     return { kind: 'move', move: choice.move, target: choice.target };

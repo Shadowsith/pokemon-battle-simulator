@@ -866,6 +866,11 @@ export class BattlePage implements OnInit, OnDestroy {
     const mon = this.playerTeam()[index];
     if (!mon || mon.currentHp <= 0 || this.activePlayer().includes(index) || !this.isOwnMember(index)) return false;
     if (this.replacingPos() !== null) return true;
+    // A trapped Pokémon (Mean Look, Block) may not switch out: the open
+    // request offers no reserves then, and the menu greys them out.
+    if (this.local.picking) return true;
+    const req = this.local.requestFor(this.actingPos());
+    if (req && !req.switches.includes(index)) return false;
     // Not already picked to come in by the partner's command this turn.
     return !this.state.commands().some((c) => c?.kind === 'switch' && c.to === index);
   }

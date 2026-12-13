@@ -658,7 +658,8 @@
     "lock": {
       "encore": "Zugabe",
       "choiceItem": "Wahl-Item",
-      "assaultVest": "Offensivweste"
+      "assaultVest": "Offensivweste",
+      "taunt": "Verhöhner"
     },
     "item": {
       "now": "{{name}} trägt jetzt {{item}}.",
@@ -854,6 +855,25 @@
       "tailwind": {
         "start": "Ein Rückenwind baut sich für {{team}} auf!",
         "end": "Der Rückenwind von {{team}} hat sich gelegt!"
+      },
+      "taunt": {
+        "start": "{{name}} wurde provoziert!",
+        "blocked": "{{name}} kann {{move}} wegen Verhöhner nicht einsetzen!",
+        "end": "Die Provokation von {{name}} ist vorbei!"
+      },
+      "leechSeed": {
+        "start": "{{name}} wurde mit Egelsamen befallen!",
+        "drain": "Der Egelsamen entzieht {{name}} KP!",
+        "heal": "{{name}} wird durch Egelsamen aufgepäppelt!",
+        "spin": "{{name}} hat den Egelsamen abgeschüttelt!"
+      },
+      "perishSong": {
+        "start": "Alle Pokémon hören den Abgesang!",
+        "count": "{{name}} hört den Abgesang: noch {{count}}!",
+        "faint": "Der Abgesang ereilt {{name}}!"
+      },
+      "trap": {
+        "start": "{{name}} kann nicht mehr fliehen!"
       },
       "weather": {
         "start": {

@@ -2,6 +2,9 @@ import { Side, Slot, otherSide, slotKey } from '../battle-format';
 import { L, LogLine, LogParam } from '../log-line';
 import { SlotRef, ViewPatch, refOf, slotFromRef } from './events';
 
+/** A single keyed log line, as the seat rewrites see it (never a join). */
+export type SeatedLine = Extract<LogLine, { key: string }>;
+
 /**
  * Log lines told from one side's point of view, and their counterpart for
  * the other side (the engine always writes from the host's side).
@@ -98,6 +101,23 @@ export class Perspective {
         }),
       );
     }
+    // Per-slot volatiles mirror by slot key; the trapper map also swaps the
+    // side inside each value.
+    if (patch.taunts) {
+      out.taunts = this.mirrorKeyedMap(patch.taunts, (v) => v);
+    }
+    if (patch.leechSeed) {
+      out.leechSeed = this.mirrorKeyedMap(patch.leechSeed, (v) => (slotFromRef(v) ? slotKey(this.slot(slotFromRef(v)!)) : v));
+    }
+    if (patch.perishSong) {
+      out.perishSong = this.mirrorKeyedMap(patch.perishSong, (v) => v);
+    }
+    if (patch.trappers) {
+      out.trappers = this.mirrorKeyedMap(patch.trappers, (v) => ({
+        ...v,
+        side: this.side(v.side),
+      }));
+    }
     if (patch.bags) {
       out.bags = Object.fromEntries(
         Object.entries(patch.bags).map(([key, counts]) => {
@@ -110,7 +130,6 @@ export class Perspective {
   }
 
   line(line: LogLine): LogLine {
-    if (!this.mirrored && !this.partnerName) return line;
     if ('join' in line) return { join: line.join.map((l) => this.line(l)) };
     const params = line.params ?? {};
     if (!this.mirrored) {
@@ -128,5 +147,15 @@ export class Perspective {
     if ('list' in p) return { list: p.list.map((x) => this.param(x)) };
     if ('key' in p || 'join' in p) return this.line(p);
     return p;
+  }
+
+  /** A per-slot map mirrored to this viewer's side (keys, and values via `value`). */
+  private mirrorKeyedMap<V>(map: Record<string, V>, value: (v: V) => V): Record<string, V> {
+    return Object.fromEntries(
+      Object.entries(map).map(([key, v]) => {
+        const slot = slotFromRef(key);
+        return [slot ? slotKey(this.slot(slot)) : key, value(v)];
+      }),
+    );
   }
 }

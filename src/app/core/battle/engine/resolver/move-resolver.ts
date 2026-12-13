@@ -29,6 +29,7 @@ import {
   shellBellHeal,
 } from '../../item-effects';
 import { ENCORE_TURNS, canEncore } from '../../encore';
+import { leechSeedImmune, tauntTurns, trapImmune } from '../../volatiles';
 import { painSplitHp } from '../../pain-split';
 import { isFutureMove } from '../../future-sight';
 import { hitSubstitute } from '../../substitute';
@@ -96,6 +97,20 @@ export class MoveResolver extends SupportMoveResolver {
     if (s.flinches.has(slotKey(user))) {
       s.flinches.delete(slotKey(user));
       s.log.set(L('battle.log.status.flinch', { name: monRef(attacker) }));
+      await this.presenter.wait(950);
+      return;
+    }
+
+    // --- Taunt gate: a taunted Pokémon cannot use status moves, not even one
+    // chosen before the Taunt landed (@pkmn/sim's `onBeforeMove` fails it at
+    // use time) ---
+    if (s.tauntOf(user) > 0 && this.damageCalc.isStatusMove(move)) {
+      s.log.set(
+        joinLines(
+          L('battle.log.usesMove', { name: monRef(attacker), move: moveRef(move) }),
+          L('battle.log.taunt.blocked', { name: monRef(attacker), move: moveRef(move) }),
+        ),
+      );
       await this.presenter.wait(950);
       return;
     }
@@ -176,6 +191,27 @@ export class MoveResolver extends SupportMoveResolver {
       return;
     }
 
+    // Sucker Punch (+1 priority, power 70) only strikes a target that has
+    // committed to a damaging move it has not used yet: it fails against a
+    // status move choice, a switch or bag item, or a target that already
+    // acted or must recharge (@pkmn/sim's `onTry`).
+    if (id === 'suckerpunch') {
+      const aimed = chosen && chosen.side !== side ? chosen : livingFoes(user, s.field())[0] ?? null;
+      const key = aimed ? slotKey(aimed) : '';
+      if (
+        !aimed ||
+        s.chosenActions[key] !== 'damaging' ||
+        s.moved.has(key) ||
+        !!s.chargeOf(aimed)?.recharge
+      ) {
+        s.log.set(L('battle.log.usesMove', { name: monRef(attacker), move: moveRef(move) }));
+        await this.presenter.wait(650);
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        return;
+      }
+    }
+
     // --- two-turn move, turn 1: start charging, deal nothing (Power Herb skips it) ---
     let phase: 'release' | undefined;
     let aim = chosen;
@@ -243,6 +279,35 @@ export class MoveResolver extends SupportMoveResolver {
       if (await this.blockedByProtection(move, user, t)) continue;
       // Encore fails on a Pokémon that hasn't moved yet, is already encored, or last used an un-encorable move.
       if (id === 'encore' && !canEncore(s.lastMoves[slotKey(t)], !!s.encores[slotKey(t)])) {
+        await this.presenter.wait(500);
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        continue;
+      }
+      // Taunt fails on a Pokémon that is taunted already (Gen 8).
+      if (id === 'taunt' && s.tauntOf(t) > 0) {
+        await this.presenter.wait(500);
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        continue;
+      }
+      // Leech Seed: Grass types are immune; an already-seeded target lets it fail.
+      if (id === 'leechseed' && (leechSeedImmune(tm.types) || s.seededBy(t))) {
+        await this.presenter.wait(500);
+        s.log.set(
+          leechSeedImmune(tm.types)
+            ? L('battle.log.noEffect', { move: moveRef(move) })
+            : L('battle.log.failed'),
+        );
+        await this.presenter.wait(700);
+        continue;
+      }
+      // Mean Look / Block: Ghost types are immune to trapping (Gen 6+), and a
+      // target that is trapped already lets the move fail.
+      if (
+        (id === 'meanlook' || id === 'block') &&
+        (trapImmune(tm.types) || s.isTrapped(t))
+      ) {
         await this.presenter.wait(500);
         s.log.set(L('battle.log.failed'));
         await this.presenter.wait(700);
@@ -441,6 +506,22 @@ export class MoveResolver extends SupportMoveResolver {
       } else if (id === 'encore') {
         s.encores[slotKey(r.slot)] = { move: s.lastMoves[slotKey(r.slot)], turns: ENCORE_TURNS };
         return L('battle.log.encoreStart', { name: monRef(foe) });
+      } else if (id === 'taunt') {
+        // Gen 8: 3 turns, 4 when the target has no queued move left - it
+        // already acted this turn, or its chosen action is a bag item
+        // (the sim's `!queue.willMove(target)`) - and it has been on the
+        // field since an earlier turn (a switch-in never gets the bump).
+        const key = slotKey(r.slot);
+        const since = s.fieldSince[key] ?? s.turnCount;
+        const noQueuedMove = s.moved.has(key) || s.chosenActions[key] === 'other';
+        s.startTaunt(r.slot, tauntTurns(noQueuedMove, since < s.turnCount));
+        return L('battle.log.taunt.start', { name: monRef(foe) });
+      } else if (id === 'leechseed') {
+        s.leechSeed(r.slot, user);
+        return L('battle.log.leechSeed.start', { name: monRef(foe) });
+      } else if (id === 'meanlook' || id === 'block') {
+        s.trap(r.slot, user);
+        return L('battle.log.trap.start', { name: monRef(foe) });
       } else if (forcesSwitch(move)) {
         return null; // Whirlwind / Roar: the drag-out below has its own line
       } else if (statLogs.length > 0) {
@@ -483,11 +564,21 @@ export class MoveResolver extends SupportMoveResolver {
     // Let the last follow-up be read before a faint message replaces it.
     if (followUps.length) await this.presenter.wait(850);
     // Rapid Spin (Gen 8): a successful hit clears every hazard from the
-    // user's own side (its +1 Speed comes from its dex secondary above).
-    if (id === 'rapidspin' && results.some((r) => r.dealt > 0) && s.clearHazards(side)) {
+    // user's own side and shakes off a Leech Seed (its +1 Speed comes from
+    // its dex secondary above).
+    if (id === 'rapidspin' && results.some((r) => r.dealt > 0)) {
+      const spunOff = s.seededBy(user);
+      if (spunOff) s.clearLeechSeed(user);
+      const clearedHazards = s.clearHazards(side);
       await this.presenter.wait(700);
-      s.log.set(L('battle.log.hazard.spin', { name: monRef(me()) }));
-      await this.presenter.wait(800);
+      if (spunOff) {
+        s.log.set(L('battle.log.leechSeed.spin', { name: monRef(me()) }));
+        await this.presenter.wait(700);
+      }
+      if (clearedHazards) {
+        s.log.set(L('battle.log.hazard.spin', { name: monRef(me()) }));
+        await this.presenter.wait(800);
+      }
     }
     // U-turn / Volt Switch (Gen 8): a hit - a Substitute taking the damage
     // counts - sends the user off the field for a chosen reserve. A miss, an

@@ -76,6 +76,12 @@ export interface NpcContext {
   foeReserves?: number;
   /** Healthy reserves on the NPC's own bench (Baton Pass fails without any). */
   ownReserves?: number;
+  /** Slot keys ("p0" …) of foes that are taunted already (Taunt would fail). */
+  foeTaunted?: ReadonlySet<string>;
+  /** Slot keys of foes that carry a Leech Seed already (it would fail). */
+  foeSeeded?: ReadonlySet<string>;
+  /** Slot keys of foes that are trapped already (Mean Look / Block would fail). */
+  foeTrapped?: ReadonlySet<string>;
   rng?: () => number;
 }
 
@@ -171,10 +177,21 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
       const future = isFutureMove(move);
       for (const f of foes) {
         if (future && ctx.foreseen?.has(slotKey(f.slot))) continue; // would fail
+        // The new volatile moves only score on a foe they would actually
+        // work on (otherwise they'd be re-cast into a wall every turn).
+        if (id === 'taunt' && ctx.foeTaunted?.has(slotKey(f.slot))) continue;
+        if (id === 'leechseed' && (ctx.foeSeeded?.has(slotKey(f.slot)) || f.mon.types.some((x) => x.toLowerCase() === 'grass'))) continue;
+        if ((id === 'meanlook' || id === 'block') && (ctx.foeTrapped?.has(slotKey(f.slot)) || f.mon.types.some((x) => x.toLowerCase() === 'ghost'))) continue;
         const s = scoreMove(calc, move, user, f.mon, ctx.field);
         if (!bestFoe || s > bestFoe.score) bestFoe = { slot: f.slot, score: s };
       }
       return { move, target: bestFoe?.slot ?? null, score: bestFoe?.score ?? 0 };
+    }
+
+    // Self / field moves. Perish Song sings against both sides, so it only
+    // tempts while the AI has more healthy team members left than the foe.
+    if (id === 'perishsong') {
+      return { move, target: null, score: (ctx.ownReserves ?? 0) > (ctx.foeReserves ?? 0) ? 8 : 0 };
     }
 
     // Self / field moves.

@@ -13,21 +13,25 @@ import {
   positions,
   slotKey,
 } from '../battle-format';
-import { curseDamage } from '../curse';
-import { weatherChipDamage, weatherChipImmune } from '../weather';
-import { entryHazardDamage, isGrounded, toxicSpikesOnEntry } from '../side-conditions';
-import {
-  grassyTerrainHeal,
-  orderSpeed as fieldOrderSpeed,
-  terrainBlocksStatus,
-} from '../field-effects';
+import { entryHazardDamage, toxicSpikesOnEntry } from '../side-conditions';
+import { orderSpeed as fieldOrderSpeed, terrainBlocksStatus } from '../field-effects';
 import { BagItemContext, canUseOn } from '../bag-effects';
 import { bagItem } from '../../models/bag-item.model';
-import { abilityResidual, entryAbility } from '../ability-effects';
-import { residualItem } from '../item-effects';
+import { entryAbility } from '../ability-effects';
 import { L, abilityRef, monRef } from '../log-line';
 import { BattleState } from './battle-state';
 import { fieldCountdownPass } from './field-countdown';
+import {
+  ResidualPasses,
+  cursePass,
+  grassyHealPass,
+  itemPass,
+  leechSeedPass,
+  perishPass,
+  statusPass,
+  tauntPass,
+  weatherPass,
+} from './volatile-residuals';
 import { executeBagAction } from './bag-action';
 import { Command, CommandRequest, ItemOffer, STRUGGLE_MOVE, SideController, isValidCommand } from './controller';
 import { NpcController } from './npc-controller';
@@ -71,6 +75,12 @@ export class BattleEngine {
 
     const oppSlots = livingSlots('opponent', s.field());
     const playerSlots = livingSlots('player', s.field());
+    // The leads entered the field now: `fieldSince` backs the Taunt duration
+    // bump (a lead taunted on a later turn has been on the field since an
+    // earlier one; on turn 1 itself the bump must NOT apply).
+    for (const slot of [...oppSlots, ...playerSlots]) {
+      s.fieldSince[slotKey(slot)] = s.turnCount + 1;
+    }
     this.presenter.hide([...oppSlots, ...playerSlots]);
 
     const names = (slots: Slot[]) => ({ list: slots.map((slot) => monRef(s.monAt(slot)!)) });
@@ -234,7 +244,14 @@ export class BattleEngine {
       if (s.ppSides[side] && !moves.some((o) => !o.locked && (o.pp === null || o.pp > 0))) {
         moves = [{ move: STRUGGLE_MOVE, pp: null, locked: null }];
       }
-      requests.push({ slot, moves, switches: s.bench(side, pos), items: this.itemOffers(side, pos) });
+      requests.push({
+        slot,
+        moves,
+        // A trapped Pokémon (Mean Look, Block) cannot switch out - the menu
+        // greys the reserves out; replacements after a faint still happen.
+        switches: s.isTrapped(slot) ? [] : s.bench(side, pos),
+        items: this.itemOffers(side, pos),
+      });
     }
     return requests;
   }
@@ -332,12 +349,14 @@ export class BattleEngine {
         if (!s.alive(slot)) continue;
         const locked = s.chargeOf(slot);
         if (locked) {
+          s.chosenActions[slotKey(slot)] = this.damageCalc.isStatusMove(locked.move) ? 'status' : 'damaging';
           actions.push(this.moveAction(slot, locked.move, locked.target ?? null));
           continue;
         }
         const cmd = cmds[side][pos];
         if (!cmd) continue;
         if (cmd.kind === 'switch') {
+          s.chosenActions[slotKey(slot)] = 'other';
           actions.push({
             slot,
             partyIdx: s.partyIdxAt(slot),
@@ -347,6 +366,7 @@ export class BattleEngine {
             speed: this.orderSpeed(slot),
           });
         } else if (cmd.kind === 'item') {
+          s.chosenActions[slotKey(slot)] = 'other';
           actions.push({
             slot,
             partyIdx: s.partyIdxAt(slot),
@@ -358,6 +378,9 @@ export class BattleEngine {
             speed: 0,
           });
         } else {
+          // Sucker Punch's condition: a target that committed to a damaging
+          // move it has not used yet can be struck first.
+          s.chosenActions[slotKey(slot)] = this.damageCalc.isStatusMove(cmd.move) ? 'status' : 'damaging';
           // PP is spent when the move is committed (the charge turn), not on
           // release. Struggle does not use PP.
           if (s.ppSides[side] && cmd.move.showdownId !== 'struggle') {
@@ -478,21 +501,29 @@ export class BattleEngine {
    * `docs/battle-logic-check.md` §5.6): the weather upkeep with its chip
    * damage and the weather abilities (order 1), Future Sight / Doom Desire
    * (3), Grassy Terrain's heal (5, sub-order 2), Leftovers / Black Sludge
-   * (5, sub-order 4), poison / toxic (9), burn (10), a Ghost's Curse (12),
-   * the Encore countdown (16), and the order-26/27 countdowns
+   * (5, sub-order 4), Leech Seed (8), poison / toxic (9), burn (10), a
+   * Ghost's Curse (12), the Taunt countdown (15), the Encore countdown (16),
+   * the Perish Song count (24), then the order-26/27 countdowns
    * (field-countdown.ts): the screens (26, sub-orders 1/2), Tailwind
    * (26, sub-order 5), Trick Room (27, sub-order 1) and the terrain (27,
    * sub-order 7). Within one step the Pokémon go in Speed order - inverted
    * under Trick Room, like the sim's `speedSort` over the residual handlers.
+   * The passes themselves live in volatile-residuals.ts / field-countdown.ts.
    */
   private async finishRound(): Promise<boolean> {
     const s = this.state;
+    const p: ResidualPasses = {
+      s,
+      presenter: this.presenter,
+      resolver: this.resolver,
+      order: () => this.residualOrder(),
+    };
     await this.settleFaints();
     if (await this.checkEnd()) return true;
 
-    // Weather upkeep: chip damage and the weather abilities (Rain Dish, Ice
-    // Body, Dry Skin), then the weather's own countdown.
-    await this.weatherPass();
+    // Weather upkeep (1): chip damage and the weather abilities, then the
+    // weather's own countdown.
+    await weatherPass(p);
     await this.settleFaints();
     if (await this.checkEnd()) return true;
 
@@ -500,162 +531,55 @@ export class BattleEngine {
     await this.settleFaints();
     if (await this.checkEnd()) return true;
 
-    // Grassy Terrain's 1/16 heal for grounded Pokémon (order 5.2)…
-    await this.grassyHealPass();
-    // …Leftovers / Black Sludge (order 5.4)…
-    await this.itemPass();
+    // Grassy Terrain's 1/16 heal for grounded Pokémon (5.2)...
+    await grassyHealPass(p);
+    // ...Leftovers / Black Sludge (5.4)...
+    await itemPass(p);
     await this.settleFaints();
     if (await this.checkEnd()) return true;
-    // …poison / toxic (9), burn (10)…
-    await this.statusPass();
-    // …a Ghost's Curse (12).
-    await this.cursePass();
+    // ...Leech Seed (8)...
+    await leechSeedPass(p);
     await this.settleFaints();
     if (await this.checkEnd()) return true;
-    // Encore countdown (16), then the order-26/27 countdowns (screens,
-    // Tailwind, Trick Room, terrain) in field-countdown.ts.
+    // ...poison / toxic (9), burn (10)...
+    await statusPass(p, this.status);
+    // ...a Ghost's Curse (12)...
+    await cursePass(p);
+    await this.settleFaints();
+    if (await this.checkEnd()) return true;
+    // ...the Taunt countdown (15), then the Encore countdown (16)...
+    await tauntPass(p);
     await this.tickEncores();
+    // ...the Perish Song count (24; a count that runs out faints the Pokémon,
+    // in the same Speed order the reference sorts its handlers by)...
+    await perishPass(p, () => this.settleFaints());
+    await this.settleFaints();
+    if (await this.checkEnd()) return true;
+    // ...and the order-26/27 countdowns (screens, Tailwind, Trick Room,
+    // terrain) in field-countdown.ts.
     await fieldCountdownPass(s, this.presenter);
     return false;
   }
 
-  /**
-   * The weather's end-of-turn pass (order 1 in the sim's residual order):
-   * Sandstorm / Hail chip every non-immune Pokémon, the weather abilities
-   * (Rain Dish, Ice Body, Dry Skin) fire in the same event in the reference,
-   * and when the weather's last turn is over it ends.
-   */
-  private async weatherPass(): Promise<void> {
-    const s = this.state;
-    const weather = s.weather()?.kind ?? null;
-    const touched: Slot[] = [];
-    for (const slot of this.residualOrder()) {
-      const mon = s.monAt(slot);
-      if (!mon || mon.currentHp <= 0) continue;
-      if ((weather === 'sand' || weather === 'hail') && !weatherChipImmune(weather, mon.types)) {
-        s.applyHp(slot, -weatherChipDamage(weather, mon.maxHp));
-        s.log.set(
-          L(weather === 'sand' ? 'battle.log.weather.sandChip' : 'battle.log.weather.hailChip', {
-            name: monRef(mon),
-          }),
-        );
-        await this.presenter.wait(800);
-        touched.push(slot);
-      }
-      const ability = abilityResidual(mon, weather);
-      if (ability && mon.ability) {
-        s.applyHp(slot, ability.delta);
-        s.patchSlot(slot, { abilityRevealed: true });
-        s.log.set(
-          L(`battle.log.ability.${ability.kind}`, { name: monRef(mon), ability: abilityRef(mon.ability) }),
-        );
-        await this.presenter.wait(800);
-        touched.push(slot);
-      }
-    }
-    await this.resolver.runBerryChecks(touched);
-    const endedWeather = s.tickWeather();
-    if (endedWeather) {
-      s.log.set(L(`battle.log.weather.end.${endedWeather}`));
-      await this.presenter.wait(800);
-    }
-  }
-
-  /**
-   * Grassy Terrain restores 1/16 max HP to every grounded Pokémon (order
-   * 5.2) - except one that is semi-invulnerable right now (mid Fly / Dig / …),
-   * which the sim's `onResidual` skips as well.
-   */
-  private async grassyHealPass(): Promise<void> {
-    const s = this.state;
-    if (s.terrain()?.kind !== 'grassyterrain') return;
-    const touched: Slot[] = [];
-    for (const slot of this.residualOrder()) {
-      const mon = s.monAt(slot);
-      if (!mon || mon.currentHp <= 0 || !isGrounded(mon) || mon.currentHp >= mon.maxHp) continue;
-      const heal = grassyTerrainHeal(mon, !!s.chargeOf(slot)?.semiInvuln);
-      if (heal <= 0) continue;
-      s.applyHp(slot, heal);
-      s.log.set(
-        L('battle.log.terrain.grassyHeal', {
-          name: monRef(mon),
-          terrain: L('battle.terrainName.grassyterrain'),
-        }),
-      );
-      await this.presenter.wait(800);
-      touched.push(slot);
-    }
-    await this.resolver.runBerryChecks(touched);
-  }
-
-  /** Leftovers heal and Black Sludge hurts (order 5.4 in the reference). */
-  private async itemPass(): Promise<void> {
-    const s = this.state;
-    const touched: Slot[] = [];
-    for (const slot of this.residualOrder()) {
-      const mon = s.monAt(slot);
-      if (!mon || mon.currentHp <= 0) continue;
-      const item = residualItem(mon);
-      if (!item) continue;
-      s.applyHp(slot, item.delta);
-      s.patchSlot(slot, { itemRevealed: true });
-      s.log.set(item.message);
-      await this.presenter.wait(800);
-      touched.push(slot);
-    }
-    await this.resolver.runBerryChecks(touched);
-  }
-
-  /** End-of-turn poison / toxic (order 9) and burn (order 10) damage. */
-  private async statusPass(): Promise<void> {
-    const s = this.state;
-    const touched: Slot[] = [];
-    for (const major of ['psn-tox', 'brn'] as const) {
-      for (const slot of this.residualOrder()) {
-        const mon = s.monAt(slot);
-        if (!mon || mon.currentHp <= 0 || !mon.status.major) continue;
-        const is = mon.status.major === 'brn' ? 'brn' : 'psn-tox';
-        if (is !== major) continue;
-        const r = this.status.residual(mon);
-        s.patchSlot(slot, { status: r.status });
-        if (r.damage > 0) {
-          s.applyHp(slot, -r.damage);
-          if (r.message) s.log.set(r.message);
-          await this.presenter.wait(800);
-          touched.push(slot);
-        }
-      }
-    }
-    await this.resolver.runBerryChecks(touched);
-  }
-
-  /** A Ghost's Curse drains ¼ max HP (order 12). */
-  private async cursePass(): Promise<void> {
-    const s = this.state;
-    const touched: Slot[] = [];
-    for (const slot of this.residualOrder()) {
-      const mon = s.monAt(slot);
-      if (!mon || mon.currentHp <= 0 || !s.cursed.has(slotKey(slot)) || !s.alive(slot)) continue;
-      s.applyHp(slot, -curseDamage(mon));
-      s.log.set(L('battle.log.cursed', { name: monRef(mon) }));
-      await this.presenter.wait(800);
-      touched.push(slot);
-    }
-    await this.resolver.runBerryChecks(touched);
-  }
-
   private async checkEnd(): Promise<boolean> {
-    if (this.state.opponentTeam().every((p) => p.currentHp <= 0)) {
-      await this.presenter.wait(350);
-      this.endBattle('win');
-      return true;
+    const s = this.state;
+    const opponentsFainted = s.opponentTeam().every((p) => p.currentHp <= 0);
+    const playerFainted = s.playerTeam().every((p) => p.currentHp <= 0);
+    if (!opponentsFainted && !playerFainted) return false;
+    await this.presenter.wait(350);
+    // Gen 5+ (@pkmn/sim `checkWin`): when the last Pokémon on BOTH sides
+    // faint in the same exchange, the side of the Pokémon that fainted LAST
+    // wins - the side whose last Pokémon fainted first loses. There is no
+    // tie; `faintOrder` records the knock-out order of the whole battle.
+    let outcome: 'win' | 'loss';
+    if (opponentsFainted && playerFainted) {
+      const last = s.faintOrder[s.faintOrder.length - 1];
+      outcome = !last || last.startsWith('p') ? 'win' : 'loss';
+    } else {
+      outcome = opponentsFainted ? 'win' : 'loss';
     }
-    if (this.state.playerTeam().every((p) => p.currentHp <= 0)) {
-      await this.presenter.wait(350);
-      this.endBattle('loss');
-      return true;
-    }
-    return false;
+    this.endBattle(outcome);
+    return true;
   }
 
   /** Foreseen attacks (Future Sight, Doom Desire) count down at the end of each round and land at 0. */
@@ -708,6 +632,14 @@ export class BattleEngine {
         s.flinches.delete(key);
         delete s.lastMoves[key];
         delete s.encores[key];
+        // Volatiles that end with the Pokémon: a trap it laid (its targets
+        // are free once the trapper is gone), its own Taunt, seed and count.
+        s.clearTaunt(slot);
+        s.clearLeechSeed(slot);
+        s.clearPerish(slot);
+        s.clearTrap(slot);
+        s.clearTrapsOf(slot);
+        delete s.fieldSince[key];
         await this.dropSubstitute(slot); // …and its Substitute, so the Pokémon itself faints
         s.log.set(L('battle.log.monFainted', { name: monRef(mon) }));
         await this.presenter.wait(250);
@@ -753,6 +685,15 @@ export class BattleEngine {
     delete s.lastMoves[slotKey(slot)];
     delete s.encores[slotKey(slot)];
     s.faintDone[slotKey(slot)] = false;
+    // The new occupant starts fresh: the old one's Taunt, seed and count are
+    // gone (Baton Pass re-adds the ones that travel), and any trap the
+    // previous occupant had laid ends with it leaving the field.
+    s.clearTaunt(slot);
+    s.clearLeechSeed(slot);
+    s.clearPerish(slot);
+    s.clearTrap(slot);
+    s.clearTrapsOf(slot);
+    s.fieldSince[slotKey(slot)] = s.turnCount;
     await this.presenter.prepareSendOut(slot);
     const mon = s.monAt(slot)!;
     s.log.set(
@@ -894,6 +835,10 @@ export class BattleEngine {
         sub: s.substituteOf(slot),
         cursed: s.cursed.has(slotKey(slot)),
         focusEnergy: s.focusEnergy.has(slotKey(slot)),
+        // A Leech Seed and a Perish Song count travel through Baton Pass
+        // (the taker inherits the slot); a Taunt and a trap do not.
+        seededBy: s.seededBy(slot),
+        perish: s.perishOf(slot),
       };
       const bench = s.bench(slot.side, slot.pos);
       const picked = await this.controllers[slot.side].chooseBatonTaker(slot, bench);
@@ -909,6 +854,14 @@ export class BattleEngine {
       });
       if (passed.cursed) s.cursed.add(slotKey(slot));
       if (passed.focusEnergy) s.focusEnergy.add(slotKey(slot));
+      if (passed.seededBy) {
+        // The seed keeps pointing at the seeder's position; only the drained
+        // Pokémon changed.
+        s.leechSeededBy.update((m) => ({ ...m, [slotKey(slot)]: passed.seededBy! }));
+      }
+      if (passed.perish > 0) {
+        s.perishCounters.update((c) => ({ ...c, [slotKey(slot)]: passed.perish }));
+      }
       if (passed.sub > 0) {
         await this.presenter.substitute(slot, () => s.setSubstitute(slot, passed.sub));
       }
@@ -935,7 +888,9 @@ export class BattleEngine {
   /**
    * Leaving the field clears volatiles: confusion ends, the toxic counter
    * resets, all stat stages are lost, a two-turn move is cancelled, a curse
-   * ends and a Substitute is dropped.
+   * ends and a Substitute is dropped - and so do the Taunt, a Leech Seed, a
+   * Perish Song count, the Pokémon's own trap and every trap it laid (the
+   * trapper is gone, its targets are free).
    */
   private async leaveField(slot: Slot): Promise<void> {
     const s = this.state;
@@ -954,6 +909,12 @@ export class BattleEngine {
     s.flinches.delete(slotKey(slot));
     delete s.lastMoves[slotKey(slot)];
     delete s.encores[slotKey(slot)];
+    s.clearTaunt(slot);
+    s.clearLeechSeed(slot);
+    s.clearPerish(slot);
+    s.clearTrap(slot);
+    s.clearTrapsOf(slot);
+    delete s.fieldSince[slotKey(slot)];
     await this.dropSubstitute(slot);
   }
 

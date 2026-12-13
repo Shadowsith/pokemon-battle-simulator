@@ -3,7 +3,7 @@ import { DamageCalcService } from '../services/damage-calc.service';
 import { MOVE_LIBRARY, Move } from '../models/move.model';
 import { BattlePokemon, freshBoosts, freshStatus } from '../models/pokemon.model';
 import { FieldView, Slot, slotKey } from './battle-format';
-import { chooseNpcMove, pickSwitchIn } from './npc-ai';
+import { chooseNpcMove, pickSwitchIn, scoreMove } from './npc-ai';
 
 const move = (id: string): Move => MOVE_LIBRARY.find((m) => m.showdownId === id)!;
 
