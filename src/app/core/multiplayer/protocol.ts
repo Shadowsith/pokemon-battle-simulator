@@ -25,9 +25,15 @@ import { PeerId } from './transport';
  * end additionally frames the bytes (framing.ts).
  */
 
-// Bumped to 5 with the minigames: the 'minigame' mode, mgStart / mgFrame / mgEnd
-// (host → guest) and mgPick / mgInput (guest → host), game + species in the lobby.
-export const PROTOCOL_VERSION = 5;
+// Bumped to 6 with the online server (protocol-online.ts): the lobby / queue /
+// room messages and `welcome.resumeToken`. The LAN paths are unchanged; peers
+// need equal versions anyway.
+export const PROTOCOL_VERSION = 6;
+
+// The online additions (lobby, queue, room, session lifecycle) live in
+// protocol-online.ts and are re-exported here.
+export * from './protocol-online';
+import type { OnlineClientMessage, OnlineHostMessage } from './protocol-online';
 
 // --- lobby -----------------------------------------------------------------
 
@@ -150,7 +156,8 @@ export type ClientMessage =
   | CommandMessage
   | AckMessage
   | PongMessage
-  | LeaveMessage;
+  | LeaveMessage
+  | OnlineClientMessage;
 
 // --- host → client -----------------------------------------------------------
 
@@ -159,6 +166,8 @@ export interface WelcomeMessage {
   t: 'welcome';
   sessionId: string;
   seat: number;
+  /** Online server: opaque token to reattach this seat after a drop. */
+  resumeToken?: string;
 }
 export interface RejectMessage {
   v: number;
@@ -267,7 +276,8 @@ export type HostMessage =
   | PingMessage
   | RunStateMessage
   | ToLobbyMessage
-  | LeaveMessage;
+  | LeaveMessage
+  | OnlineHostMessage;
 
 export type Message = ClientMessage | HostMessage;
 

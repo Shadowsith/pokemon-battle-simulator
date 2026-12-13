@@ -1,0 +1,205 @@
+import { BattleFormat } from '../battle/battle-format';
+
+/**
+ * Online-server protocol additions (docs/multiplayer-server-concept.md,
+ * section D): lobby, random battle queue, rooms and session lifecycle. These
+ * messages travel over `ServerTransport` with the same `{ v, t }` envelope as
+ * protocol.ts; that file re-exports this one.
+ */
+
+/** Online modes of milestone 1 (a subset of MultiplayerMode). */
+export type OnlineMode = 'pvp-1v1' | 'coop';
+
+/** Doc: the server rejects older apps with this reason. */
+export type RejectReason = 'outdated' | (string & {});
+
+// --- shared shapes -------------------------------------------------------------
+
+/** One player in the online lobby list. */
+export interface LobbyPlayer {
+  /** Random per-connection id, never the account or provider id. */
+  id: string;
+  name: string;
+  avatarId: string;
+  guest: boolean;
+  status: 'lobby' | 'searching' | 'room' | 'battle';
+  /** Only while status is 'searching': what they are queuing for. */
+  search?: { mode: OnlineMode; format: BattleFormat; since: number };
+}
+
+/** One room as the lobby lists it (code only included for public rooms). */
+export interface LobbyRoom {
+  code: string;
+  ownerId: string;
+  ownerName: string;
+  ownerAvatarId: string;
+  mode: OnlineMode;
+  format: BattleFormat;
+  seatsTaken: number;
+  seatsTotal: number;
+  state: 'waiting' | 'full' | 'running';
+  /** Only for running games. */
+  participants?: { playerId: string; name: string; avatarId: string; side: 'player' | 'opponent'; npc?: boolean }[];
+  startedAt?: number;
+  progress?: string;
+}
+
+// --- client → server -----------------------------------------------------------
+
+/** Subscribe to the online lobby; answered with one lobbySnapshot. */
+export interface EnterLobbyMessage {
+  v: number;
+  t: 'enterLobby';
+}
+/** Unsubscribe from the lobby (the player stays listed with their status). */
+export interface LeaveLobbyMessage {
+  v: number;
+  t: 'leaveLobby';
+}
+/** Change nickname / sprite while in the lobby. */
+export interface SetProfileMessage {
+  v: number;
+  t: 'setProfile';
+  name: string;
+  avatarId: string;
+}
+/** Queue for a random battle with this mode / format / team. */
+export interface QueueJoinMessage {
+  v: number;
+  t: 'queueJoin';
+  mode: OnlineMode;
+  format: BattleFormat;
+  /** Validated server-side (team-validation.ts); unknown here. */
+  team: unknown;
+}
+/** Leave the random battle queue (answered with queueStatus idle). */
+export interface QueueLeaveMessage {
+  v: number;
+  t: 'queueLeave';
+}
+/** Create a room and move into it (one open room per player). */
+export interface CreateRoomMessage {
+  v: number;
+  t: 'createRoom';
+  mode: OnlineMode;
+  format: BattleFormat;
+  visibility: 'public' | 'private';
+}
+/** Join a room by code, or reattach after a drop with the resumeToken. */
+export interface JoinRoomMessage {
+  v: number;
+  t: 'joinRoom';
+  code: string;
+  resumeToken?: string;
+}
+/** Close a room (its creator or the server on cleanup). */
+export interface CloseRoomMessage {
+  v: number;
+  t: 'closeRoom';
+  code: string;
+}
+
+export type OnlineClientMessage =
+  | EnterLobbyMessage
+  | LeaveLobbyMessage
+  | SetProfileMessage
+  | QueueJoinMessage
+  | QueueLeaveMessage
+  | CreateRoomMessage
+  | JoinRoomMessage
+  | CloseRoomMessage;
+
+// --- server → client -----------------------------------------------------------
+
+/** The full lobby state, sent on enterLobby and after a rev gap. */
+export interface LobbySnapshotMessage {
+  v: number;
+  t: 'lobbySnapshot';
+  players: LobbyPlayer[];
+  rooms: LobbyRoom[];
+  /** Revision of this snapshot; the first delta carries rev + 1. */
+  rev: number;
+  /** How many players are searching per queue, keyed `"<mode>/<format>"`. */
+  queueCounts: Record<string, number>;
+}
+
+/** One batched lobby change; rev increases by one per delta. */
+export interface LobbyDeltaMessage {
+  v: number;
+  t: 'lobbyDelta';
+  rev: number;
+  playersAdded?: LobbyPlayer[];
+  playersUpdated?: LobbyPlayer[];
+  playersRemoved?: string[];
+  roomsAdded?: LobbyRoom[];
+  roomsUpdated?: LobbyRoom[];
+  /** Room codes removed since the last delta. */
+  roomsRemoved?: string[];
+}
+
+/** State of the player's random battle search. */
+export interface QueueStatusMessage {
+  v: number;
+  t: 'queueStatus';
+  state: 'searching' | 'idle' | 'timeout';
+  mode?: OnlineMode;
+  format?: BattleFormat;
+  waitingSince?: number;
+  searchingCount?: number;
+  /** Requeued at the front of the queue after a match fell through. */
+  requeued?: boolean;
+}
+
+/** A match was found; the battle starts after the countdown. */
+export interface MatchFoundMessage {
+  v: number;
+  t: 'matchFound';
+  roomCode: string;
+  mode: OnlineMode;
+  format: BattleFormat;
+  players: { playerId: string; name: string; avatarId: string; side: 'player' | 'opponent' }[];
+  /** Coop vs NPC: the server-rolled opponent. */
+  npc?: { name: string; avatarId: string };
+  startsInMs: number;
+}
+
+/** The queue request failed; the player never entered the queue. */
+export interface QueueErrorMessage {
+  v: number;
+  t: 'queueError';
+  reason: 'team' | 'busy' | 'unsupportedMode' | 'limit';
+  details?: string;
+}
+
+/** The room was created; the creator (and joiners) now sit in it. */
+export interface RoomCreatedMessage {
+  v: number;
+  t: 'roomCreated';
+  code: string;
+}
+
+/** A create / join / close request failed. */
+export interface RoomErrorMessage {
+  v: number;
+  t: 'roomError';
+  reason: 'notFound' | 'full' | 'started' | 'limit';
+}
+
+/** Broadcast before the server goes away (SIGTERM): reconnect later. */
+export interface ServerShutdownMessage {
+  v: number;
+  t: 'serverShutdown';
+}
+
+export type OnlineHostMessage =
+  | LobbySnapshotMessage
+  | LobbyDeltaMessage
+  | QueueStatusMessage
+  | MatchFoundMessage
+  | QueueErrorMessage
+  | RoomCreatedMessage
+  | RoomErrorMessage
+  | ServerShutdownMessage;
+
+/** Every online message in both directions. */
+export type OnlineMessage = OnlineClientMessage | OnlineHostMessage;

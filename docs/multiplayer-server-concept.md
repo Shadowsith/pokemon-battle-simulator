@@ -1,8 +1,8 @@
 # Technical concept: online multiplayer with a dedicated server
 
-**Status:** concept; not implemented yet · **Scope:** native apps and the web build · **Connection:** internet, WebSocket (`wss://`) to one dedicated server · **Builds on:** [multiplayer-concept.md](multiplayer-concept.md) (local multiplayer, implemented)
+**Status:** milestone 1 (guest-mode online PvP / coop vs NPC) in progress on branch `online-server` · **Scope:** native apps and the web build · **Connection:** internet, WebSocket (`wss://`) to one dedicated server · **Builds on:** [multiplayer-concept.md](multiplayer-concept.md) (local multiplayer, implemented)
 
-This document describes how the modes from the local multiplayer concept (PvP 1 vs 1, 2 vs 2, coop vs NPC, coop runs, tournament) and the minigames ([minigames-concept.md](minigames-concept.md); see [G. Minigames online](#g-minigames-online)) can be played over the internet through a dedicated server, and how much work that server is.
+This document describes how the modes from the local multiplayer concept (PvP 1 vs 1, 2 vs 2, coop vs NPC, coop runs, tournament) and the minigames ([minigames-concept.md](minigames-concept.md); see [G. Minigames online](#g-minigames-online)) can be played over the internet through a dedicated server, and how much work that server is. Online 2 vs 2 waits for the local 2 vs 2 mode, which is not implemented yet; everything else is reachable in guest mode.
 
 ## Context
 
@@ -27,19 +27,19 @@ Local multiplayer is implemented, and the pieces the server needs already exist:
 
 - **Headless engine exists.** `src/app/core/battle/engine/` (~4,300 lines): `BattleEngine` takes an injected `BattlePresenter` and emits `BattleEvent { seq, call, patch }` (`events.ts`); `BroadcastPresenter` / `FanOutPresenter` turn presenter calls into events plus a view diff, `RemoteController` asks remote seats, `EventPlayer` replays events on a guest, `Perspective` mirrors the guest's view. Commands are validated against the engine's open request (`isValidCommand` in `controller.ts`; an invalid command falls back to the AI).
 - **Seeded RNG exists.** `engine/rng.ts`: mulberry32 via `seededRng(seed)`, `randomSeed()` for new battles. Rule code uses `state.rng`, never `Math.random` (animations excepted — they never affect the outcome).
-- **Session host logic exists.** `src/app/core/multiplayer/session.ts` (973 lines): `HostSession` / `ClientSession` — lobby seats, `validateTeam` (`team-validation.ts`, `sanitizeMon`, ≤ 6 Pokémon via `MAX_TEAM_SIZE`), ready/start, `request` / `command { requestId, answer }` relay, `ack`, keepalive with a 30 s grace period (`DEFAULT_GRACE_MS`), reconnect by `clientId` with a full `snapshot` (rebuilt `BattleView`) plus buffered events, rematch, optional turn timer, coop (`SplitController`, NPC takeover via `RemoteController.abandon`) and tournament brackets.
-- **Protocol exists.** `multiplayer/protocol.ts`: versioned JSON envelopes (`v`, `t`), currently `PROTOCOL_VERSION = 4`, with `encodeMessage` / `decodeMessage`; the LAN back end frames messages as 4-byte big-endian length + payload (`framing.ts`).
-- **Transport interface exists.** `multiplayer/transport.ts`: `MultiplayerTransport` (`advertise` / `discover` / `connect` / `send` / `messages` / `peerEvents` / `close`). Implementations today: `LanTransport` (DNS-SD + TCP through the native `LocalMultiplayer` plugin on Android, iOS and Electron), `BroadcastChannelTransport` (two browser tabs) and `LoopbackTransport` (tests). `TransportKind` is `'lan'` only. **There is no WebSocket transport and no `server/` directory yet.**
-- **Angular coupling is nearly gone.** The engine folder is plain classes except `engine/battle-state.ts`, which uses Angular `signal`s for the battle page bindings (the only `@angular` import in the engine). The Angular wrapper around the session is `multiplayer/session.service.ts` (663 lines, `@Injectable`, signals); the logic itself in `session.ts` is framework-free. `Math.random` remains in `session.ts` for client ids only — never for battle outcomes.
+- **Session host logic exists.** `src/app/core/multiplayer/session.ts` (893 lines): `HostSession` / `ClientSession` — lobby seats, `validateTeam` (`team-validation.ts`, `sanitizeMon`, ≤ 6 Pokémon via `MAX_TEAM_SIZE`), ready/start, `request` / `command { requestId, answer }` relay, `ack`, keepalive with a 30 s grace period (`DEFAULT_GRACE_MS`), reconnect by `clientId` with a full `snapshot` (rebuilt `BattleView`) plus buffered events, rematch, optional turn timer, coop (`SplitController`, NPC takeover via `RemoteController.abandon`) and tournament brackets.
+- **Protocol exists.** `multiplayer/protocol.ts`: versioned JSON envelopes (`v`, `t`), currently `PROTOCOL_VERSION = 5`, with `encodeMessage` / `decodeMessage`; the LAN back end frames messages as 4-byte big-endian length + payload (`framing.ts`).
+- **Transport interface exists.** `multiplayer/transport.ts`: `MultiplayerTransport` (`advertise` / `discover` / `connect` / `send` / `messages` / `peerEvents` / `close`). Implementations today: `LanTransport` (DNS-SD + TCP through the native `LocalMultiplayer` plugin on Android, iOS and Electron), `WebSocketTransport` (the **LAN web-guest mode**: framed bytes over `/ws?k=<token>`, `kind = 'lan'`), `BroadcastChannelTransport` (two browser tabs) and `LoopbackTransport` (tests). `TransportKind` is `'lan'` only; the online client gets a new `ServerTransport` with `kind = 'online'` (see [C. Client](#c-client-one-more-transport)). **There is no `server/` directory yet.**
+- **Angular coupling is small.** The engine folder is plain classes except `engine/battle-state.ts`, which uses Angular `signal`s for the battle page bindings, and `@Injectable` in `damage-calc.service.ts`, `status.service.ts` and `stat-change.service.ts` (the engine instantiates those services with `new`). The Angular wrapper around the session is `multiplayer/session.service.ts` (927 lines, `@Injectable`, signals); the logic itself in `session.ts` is framework-free. `Math.random` remains in `session.ts` for client ids only — never for battle outcomes.
 - **Battle page services** (`src/app/pages/battle/services/`: `battle-flow.service.ts`, `battle-setup.service.ts`, `battle-state.service.ts`, …) orchestrate engine + DOM presenter and are not needed on the server.
-- `@pkmn/sim` (^0.10.11) and the generated JSON in `public/assets/data/*.json` (`species`, `moves`, `learnsets`, … gen6) are plain JS / JSON and run in Node.js unchanged.
+- `@pkmn/sim` (^0.10.11) and the generated JSON in `public/assets/data/*.json` (`species`, `moves`, `learnsets`, … gen6) are plain JS / JSON and run in Node.js unchanged. **Game data: Gen 8 battle rules, Gen 6 dex** (the battle rules moved to Gen 8, the dex and learnsets stay Gen 6: `public/assets/data/*-gen6.json`).
+- The engine runs headless in Node: a seeded battle bundled with esbuild (`--packages=external`) runs in Node 24 and is deterministic (smoke test: seed 42, singles and doubles, two runs → identical log). Learnsets reach `validateTeam` through an injected `legalMoves` callback (`team-validation.ts`), so no HTTP or `fs` access is hard-wired.
 
 What is still missing for a server:
 
-1. `battle-state.ts` must stop using Angular signals (plain fields + change notification, or a tiny observable) so Node.js can load the engine without the Angular runtime. An ESLint `no-restricted-imports` rule for `engine/` and `multiplayer/session.ts` enforces it.
-2. A `WebSocketTransport` on the client implementing `MultiplayerTransport`.
-3. The `server/` package itself.
-4. Per-viewer filtering of `BattleView`: today the guest receives the full opposing party, held items included (open point 5 of the local concept). Fine on LAN; on a server the snapshot/events must be filtered per seat (unrevealed items, bench details).
+1. The `server/` package itself (per decision D1 the Angular signals stay for milestone 1; the server installs `@angular/core` as a runtime dependency and a guard script, `scripts/check-shared-imports.mjs`, enforces that shared code touches only `signal`, `computed`, `Injectable` — the repo has no ESLint).
+2. A `ServerTransport` on the client implementing `MultiplayerTransport` (`TransportKind` `'lan' | 'online'`; the LAN web-guest `WebSocketTransport` already exists and keeps that name).
+3. Per-viewer filtering of `BattleView`: natures are already stripped from the wire view (`engine/battle-view.ts`), but the foe's held item, its unused moves and its bench details are still sent (open point 5 of the local concept). Fine on LAN; on a server the snapshot/events must be filtered per seat.
 
 ## Platform choice
 
@@ -81,6 +81,18 @@ The server runs the `BattleEngine` and plays the host role: each room wraps a `H
 
 Variant A is a cheap first step; B replaces it later without changing the client, because the client always speaks the same protocol to "the host", whether that is a phone or the server.
 
+## Decisions for milestone 1
+
+- **D1 Keep the Angular signals in the engine.** The server bundles the shared code with esbuild and installs `@angular/core` as a runtime dependency (only `signal`, `computed`, `Injectable` are used, verified in Node); a guard script enforces the import limits. Replacing the signals stays a follow-up.
+- **D2 New client class `ServerTransport`** (`core/multiplayer/server-transport.ts`), `TransportKind = 'lan' | 'online'`. The existing `WebSocketTransport` stays the LAN web-guest transport.
+- **D3 Variant B directly** (authoritative server); no relay step.
+- **D4 The server is its own `server/` package**: own `package.json` / lockfile, built with esbuild, tests with `node:test` through `tsx`.
+- **D5 `RoomTransport`**: a server-side `MultiplayerTransport` per room; `HostSession` runs unchanged on top.
+- **D6 Wire format: MessagePack** (`@msgpack/msgpack`, decoder limits) from day one, `WIRE_FORMAT=json` for debugging; Valibot schemas for every client → server message.
+- **D7 Protocol:** the online additions live in `protocol-online.ts` (re-exported from `protocol.ts`); `PROTOCOL_VERSION` becomes **6** and the server accepts only 6.
+- **D8 Branch:** `online-server`; the lead commits per verified wave.
+- **D9 Not in milestone 1:** PostgreSQL / Drizzle, statistics, login, minigames online, coop runs / tournament online, 2 vs 2 (waits for the local mode), the actual VPS deployment.
+
 ## Architecture
 
 ```
@@ -89,38 +101,28 @@ Variant A is a cheap first step; B replaces it later without changing the client
 │   │                                        │ ───────▶ │    │        ▼               │
 │ RoomManager ─ Room (code, seats, mode)     │ ◀─────── │ BattlePage (render +        │
 │                 │                          │ commands │  own-slot input)            │
-│           HostSession ─ BattleEngine (rng) │          │ WebSocketTransport          │
+│           HostSession ─ BattleEngine (rng) │          │ ServerTransport              │
 │           Controllers: remote | npc        │          └─────────────────────────────┘
 └────────────────────────────────────────────┘
 ```
 
 ### A. Shared engine and session (already mostly there)
 
-- The engine lives in `src/app/core/battle/engine/`; the remaining Angular coupling is `battle-state.ts`'s signals — replace them with plain state plus the existing event/view-diff mechanism, so nothing in the folder imports `@angular/*`, `@capacitor/*` or the DOM. An ESLint `no-restricted-imports` rule enforces it.
-- The session host logic in `src/app/core/multiplayer/session.ts` (`HostSession`) is already framework-free; only its Angular wrapper `session.service.ts` stays app-side. The server instantiates `HostSession` directly with a server-side transport adapter.
-- Dex data: the app loads `public/assets/data/*.json` over HTTP today; the engine gets that data through a small `DexSource` interface, implemented with `fetch` in the app and `fs` on the server.
+- The engine lives in `src/app/core/battle/engine/`; the only Angular coupling left is `battle-state.ts`'s signals plus the three `@Injectable` services (D1: they stay for milestone 1). A guard script (`scripts/check-shared-imports.mjs`) enforces that shared code imports nothing beyond `signal`, `computed`, `Injectable` — no other `@angular/*`, no `@capacitor/*` / `@ionic/*`, no `document` / `window` (the repo has no ESLint).
+- The session host logic in `src/app/core/multiplayer/session.ts` (`HostSession`) is already framework-free; only its Angular wrapper `session.service.ts` stays app-side. The server instantiates `HostSession` directly with a server-side transport adapter (`RoomTransport`, D5).
+- Dex data: the engine reads `@pkmn/sim` directly; only the learnsets come from the generated JSON (`public/assets/data/learnsets-gen6.json`), which `validateTeam` receives through an injected `legalMoves` callback (`DexSource` on the server, `DexDataService.legalMoves` in the app).
 
 ### B. Server: `server/` (new, separate package)
 
 ```
 server/
-  package.json        # ws, tsx / esbuild; no Angular
+  package.json        # ws, drizzle-orm, pg, pino, pino-pretty, @angular/core (signals, D1), @msgpack/msgpack, valibot; drizzle-kit (dev), tsx / esbuild
   tsconfig.json       # path alias to ../src/app/core/battle/engine and ../src/app/core/multiplayer
-  package.json        # ws, drizzle-orm, pg, pino, pino-pretty, drizzle-kit (dev), tsx / esbuild; no Angular
-  tsconfig.json       # path alias to ../src/app/core/battle/engine and ../src/app/core/multiplayer/host
   src/
     main.ts           # HTTP server, /healthz, WebSocket upgrade
     gateway.ts        # one connection = one player; frame decode, size limit, rate limit
     room-manager.ts   # create / join / leave, room codes, cleanup of idle rooms
-    room.ts           # seats, lobby state, wraps HostSession with a WebSocket fan-out transport
-  Dockerfile
-```
-
-- **Rooms in memory.** No database for v1. A server restart ends running battles (acceptable for a hobby server; deploys happen when nobody is playing).
-- **Room codes** (6 characters, no ambiguous letters such as O / 0) instead of public matchmaking. The host shares the code; friends type it in.
-- **No accounts.** On join, the server gives the client a random `resumeToken`; with it the client can rejoin its seat after a reconnect (the existing `clientId` reattach in `HostSession` maps onto this).
-- **Coop runs:** the run state stays on the room creator's device, as today. The server relays it between the players and validates it like a team.
-    room.ts           # seats, lobby state, wraps the shared SessionHost
+    room.ts           # seats, lobby state, wraps HostSession with a WebSocket fan-out transport (RoomTransport, D5)
     logger.ts         # ServerLogger: pino root + per-class child loggers
     db/schema.ts      # Drizzle table definitions (accounts, identities, sessions, …)
     db/client.ts      # pg pool + drizzle() instance
@@ -128,6 +130,7 @@ server/
   drizzle.config.ts
   Dockerfile          # Alpine, multi-stage, non-root (see Docker image)
 ```
+
 - **Rooms in memory.** Running rooms and battles are never written to the database; a server restart ends running battles (acceptable for a hobby server; deploys happen when nobody is playing).
 - **Database: PostgreSQL.** Everything the server has to keep across restarts (accounts from the login mode, later match history, statistics, tournaments, cloud saves) goes into PostgreSQL. Access through the **Drizzle ORM** on top of the `pg` driver (node-postgres). Guest mode needs no tables, so the server starts without a database only while the login mode is switched off.
   - **Why Drizzle:** it is one of the most used TypeScript ORMs for Node.js and still slim: a small runtime without dependencies of its own, no code generation step and no separate query engine binary (unlike Prisma), no heavy unit-of-work / entity layer (unlike MikroORM or TypeORM). The schema is plain TypeScript, so table types are inferred and checked by the same compiler as the engine; queries stay close to SQL (`select().from(identities).where(…)`), and raw SQL is possible where needed. Kysely would be similarly slim, but it is only a query builder without schema definitions and migration generation.
@@ -168,14 +171,13 @@ export const identities = pgTable('identities', {
 
 ### C. Client: one more transport
 
-- `WebSocketTransport` implements the existing `MultiplayerTransport` interface. `advertise` / `discover` map to "create room" / "join by code".
+- `ServerTransport` (new, `core/multiplayer/server-transport.ts`) implements the existing `MultiplayerTransport` interface for the online server; `TransportKind` becomes `'lan' | 'online'` (D2). The existing `WebSocketTransport` stays the LAN web-guest transport. `advertise` / `discover` map to "create room" / "join by code".
 - The multiplayer screen gets a third option, **"Online"**, next to the LAN host/join flow. It is the only option in the web build.
 - The server URL is a build-time setting (new `src/environments/` file), with a dev default of `ws://localhost:8787`.
 
 ### D. Protocol
 
-The JSON protocol from the local concept (section E of `multiplayer-concept.md`, currently `PROTOCOL_VERSION = 4`) is reused unchanged: `hello` / `welcome`, `lobby`, `setTeam`, `ready`, `events`, `request`, `command`, `snapshot`, `ack`, `ping` / `pong`, `leave`, `rematch`. Additions:
-The protocol from the local concept (section E) is reused with the same messages: `hello` / `welcome`, `lobby`, `setTeam`, `ready`, `events`, `request`, `command`, `snapshot`, `ack`, `ping` / `pong`. Additions:
+The JSON protocol from the local concept (section E of `multiplayer-concept.md`, currently `PROTOCOL_VERSION = 5`; the online additions bump it to 6, D7) is reused unchanged: `hello` / `welcome`, `lobby`, `setTeam`, `ready`, `events`, `request`, `command`, `snapshot`, `ack`, `ping` / `pong`, `leave`, `rematch`. Additions:
 
 | Phase | Server → client | Client → server |
 |---|---|---|
@@ -196,7 +198,6 @@ The server is reachable from the internet, so every inbound message is validated
 - **Commands:** only answers to an open `RequestMessage` are accepted, only from the seat the request belongs to (`requestId` match), and only if `isValidCommand(req, answer, field)` passes — the same rule check the engine applies locally, so an invalid command falls back to the AI exactly as in single player. Commands for foreign slots or unknown battles are dropped.
 - **Requests:** the server never relays a `request` to a client; only the engine (via `HostSession`) emits them.
 - **Limits:** maximum message size (e.g. 64 KB), messages per second per connection, rooms per IP, idle rooms closed after 10 minutes, finished rooms after 2 minutes.
-- WebSocket already delivers whole messages, so the 4-byte length framing of the LAN back end is not needed here.
 
 #### Wire format: MessagePack instead of JSON
 Data packets are sent as compact as possible: the server and the clients encode every message with **[MessagePack](https://msgpack.org/)** (a binary format with the same data model as JSON) and send it as a binary WebSocket frame, not as JSON text.
@@ -208,8 +209,6 @@ Data packets are sent as compact as possible: the server and the clients encode 
 - **Version check:** `hello` is MessagePack too. An app that still sends JSON text (older build) is recognised by the text frame and gets `reject { reason: 'outdated' }`, sent once as JSON so that it can still show "Bitte die App aktualisieren".
 - **Debugging:** binary frames are not readable in the browser dev tools or in logs. Therefore: a dev setting (`environment.ts`, server env `WIRE_FORMAT=json`) switches both sides to JSON text frames for local debugging; the server's debug log decodes and prints messages as JSON; and the specs work on decoded objects. Production always uses MessagePack.
 - **Local multiplayer:** the LAN back end (4-byte length framing) can use the same codec later, so all transports send the same bytes; that is optional and not needed for the server.
-- Reconnect, `ack` resending, idempotent `requestId`, the 30 s grace period, the NPC taking over in coop and the optional turn timer all work as in the local concept; the server applies them.
-- `protocol` in `hello` is checked strictly. The server rejects older apps with `reject { reason: 'outdated' }` ("Bitte die App aktualisieren"). After a protocol change the server keeps accepting the previous version for a while, because app-store updates arrive with a delay.
 
 ### E. Online lobby
 After connecting, a player lands in the **online lobby** (no chat in the first version). The screen has two columns (on narrow phones two tabs, "Spieler" / "Räume"):
@@ -270,7 +269,7 @@ Besides creating or joining a room, a player can let the server find an opponent
 - One FIFO queue per combination of mode and format (e.g. `pvp-1v1/singles`, `pvp-1v1/doubles`, `pvp-2v2/doubles`, `coop/doubles`). Each entry: connection, player profile, the **validated team** (checked on the server at `queueJoin` exactly like `setTeam`, see [Team validation on the server](#team-validation-on-the-server); an illegal team is answered with `queueError { reason: 'team', details }` and never enters the queue), time of joining.
 - On every `queueJoin` (and on a 1-second tick) the service takes the oldest entries of a queue as soon as there are enough for one match: 2 for PvP 1 vs 1 and coop vs NPC, 4 for PvP 2 vs 2 (teams formed in queue order: 1 + 3 vs 2 + 4).
 - Players are never matched with themselves (same connection, same account, or several guest tabs with the same `clientId`), and two players are not matched again right after a battle against each other if anyone else is waiting (avoids rematches nobody chose).
-- **A match creates a private room** with the matched players already seated and their validated teams set, marked as "Zufallskampf" for the lobby's "Laufende Spiele" tab. Then everything runs like a normal room: same `SessionHost`, same battle protocol, same reconnect rules.
+- **A match creates a private room** with the matched players already seated and their validated teams set, marked as "Zufallskampf" for the lobby's "Laufende Spiele" tab. Then everything runs like a normal room: same `HostSession`, same battle protocol, same reconnect rules.
 - **The battle starts automatically:** the server sends `matchFound` to everyone in the match, shows a short intro (opponent's sprite and name, mode, a 5-second countdown "Kampf beginnt in 5 …"), and starts the battle. There is no extra "accept" step; the liveness check below replaces it.
 - Coop vs NPC: the NPC opponent is rolled by the server for the pair (same rules as the NPC trainers of the local coop mode; the strength follows the two teams).
 
@@ -298,7 +297,7 @@ The lobby snapshot / delta also carries `queueCounts { [modeFormat]: number }`, 
 
 The minigames (`core/minigames/`, concept [minigames-concept.md](minigames-concept.md)) are available online as well, as their own room mode **"Minispiel"** (`minigame`). The design follows the same rule as battles: **the server is the host**, it runs the only `MinigameSession` and the clients send inputs and replay events. Local multiplayer uses the same pieces with a device as host (minigames concept, section 7; local web server concept, section 5.5).
 
-**Why the server can run them unchanged:** `core/minigames/` is already Angular-free and deterministic: a fixed 60 Hz step, a seeded `MinigameRng`, the whole state in one JSON object (`snapshot()` / `restore()`), events instead of callbacks, and seats that do not know who drives them (`SeatController`: `LocalSeat`, `NpcSeat`). The server adds only a `RemoteSeat` (inputs that arrived over the connection, released at the step they are stamped with) and a broadcasting sink; the game classes stay untouched. The server bundle includes `core/minigames/` next to the engine (same path alias, same lint rule against Angular imports).
+**Why the server can run them unchanged:** `core/minigames/` is already Angular-free and deterministic: a fixed 60 Hz step, a seeded `MinigameRng`, the whole state in one JSON object (`snapshot()` / `restore()`), events instead of callbacks, and seats that do not know who drives them (`SeatController`: `LocalSeat`, `NpcSeat`). `RemoteSeat` already exists (`core/minigames/remote-seat.ts`; local minigame multiplayer is wired through the session via `multiplayer/minigame-link.ts`); the server adds only a broadcasting sink, and the game classes stay untouched. The server bundle includes `core/minigames/` next to the engine (same path alias, same guard script against Angular imports).
 
 **Room and lobby:**
 - `createRoom { mode: 'minigame', game, difficulty }`: `game` is a `MinigameDef.id` from the registry (unknown ids → `roomError`), `difficulty` is the NPC difficulty for empty seats. **No team is needed**: each player only picks the Pokémon shown in their lane (a species id, validated against the selectable species).
@@ -450,7 +449,6 @@ The server is reachable from the internet, so the client is never trusted:
 - **Transport:** `wss://` only (required by browsers on https and by iOS App Transport Security). TLS ends at the existing global nginx reverse proxy on the VPS (Let's Encrypt certificates, e.g. via certbot); see [Docker image](#docker-image).
 - **Origin check** for browser connections (only the app's own web origin and the Capacitor origins).
 - **Per-viewer battle data:** `snapshot` and the `BattleView` patches are filtered per receiving seat (unrevealed held items, bench details), closing the open point from the local concept.
-- **Privacy:** no persistent storage of names or teams. Logs keep IP addresses only briefly (e.g. 7 days) or truncated. The legal notes in the app get a short section on the online mode.
 - **WebSocket server settings:** `new WebSocketServer({ noServer: true, maxPayload: 64 * 1024, perMessageDeflate: false })`. The `ws` default for `maxPayload` is 100 MiB, so it must be set explicitly; with compression off there is no decompression bomb. A connection that sends no valid `hello` within 10 seconds is closed; at most e.g. 8 open connections per IP and a global connection cap protect against exhaustion; `ping` / `pong` closes dead sockets.
 - **Decoded data is never used directly:** after MessagePack decoding only the Valibot output (a fresh object with known keys) is passed on; keys like `__proto__` / `constructor` never reach `Object.assign` or spreads (no prototype pollution).
 - **Database access:** only through Drizzle's parameterised queries; `sql.raw` with user input is forbidden (lint rule). The server connects with its own PostgreSQL role (owner of its database, **not** superuser, no `CREATEROLE` / `CREATEDB`); the `postgres` superuser password is only used for manual administration. PostgreSQL is not reachable from outside the stack (internal network).
@@ -758,8 +756,8 @@ Every log line of the server is structured and carries the same fields, so a pro
 [2026-12-07T17:13:25.087Z] [INFO] [Room.join] player joined room=K7XQ2M seat=1 guest=true
 [2026-12-07T17:14:02.530Z] [WARN] [Gateway.onMessage] message dropped conn=c-41 reason=rateLimit msgPerSec=38
 [2026-12-07T17:14:09.901Z] [WARN] [TeamValidator.validate] team rejected room=K7XQ2M seat=1 reason="Glurak kann Surfer nicht erlernen"
-[2026-12-07T17:15:44.218Z] [ERROR] [SessionHost.applyCommand] command failed room=K7XQ2M requestId=12 err="TypeError: …"
-    at SessionHost.applyCommand (…)
+[2026-12-07T17:15:44.218Z] [ERROR] [HostSession.applyCommand] command failed room=K7XQ2M requestId=12 err="TypeError: …"
+    at HostSession.applyCommand (…)
 ```
 
 **Line format:** `[Timestamp] [Level] [Class.method] message key=value …`, every one of the three leading fields in square brackets, separated by single spaces; for `[ERROR]` the stack follows on indented lines.
@@ -788,7 +786,7 @@ export class RoomManager {
 - **Output format:** the line format above (human-readable, rendered with `pino-pretty` and a fixed `messageFormat` that produces `[{time}] [{level}] [{cls}.{method}] {msg} {context}`) is used both in development and on the server, where Docker collects stdout (`docker compose logs`, rotated by the Docker log driver). For a log service later, `LOG_FORMAT=json` switches to plain pino JSON lines with the same fields (`time`, `level`, `cls`, `method`, `msg`, context), without touching code.
 - **Correlation:** the room code (and the connection id for gateway lines) is in every line of a room, so `grep room=K7XQ2M` shows a whole battle from creation to the result.
 - **What is never logged:** session tokens, `resumeToken`s, OAuth codes or secrets, database passwords (pino `redact` for these keys as a safety net), full teams or message payloads at `[INFO]` and above. Player names only where needed. IP addresses only in gateway lines, kept as in the privacy rules above (short retention or truncated).
-- **Engine:** the shared `BattleEngine` stays logger-free (it runs in the app too); the server logs around it (`SessionHost`, `Room`), and engine exceptions are caught there and logged as `[ERROR]` with the room code, ending only that room.
+- **Engine:** the shared `BattleEngine` stays logger-free (it runs in the app too); the server logs around it (`HostSession`, `Room`), and engine exceptions are caught there and logged as `[ERROR]` with the room code, ending only that room.
 
 ## Complexity estimate
 
@@ -796,36 +794,25 @@ Local multiplayer (phases 1–5 of the local concept) is implemented, which remo
 
 | Part | Size | Notes |
 |---|---|---|
-| Engine without Angular | small | Only `battle-state.ts` signals remain; plus a `DexSource` and the lint rule. |
+| Engine in Node | small | Verified: a seeded headless battle (esbuild bundle) runs in Node 24 and is deterministic. The signals stay (D1); a guard script replaces a lint rule. |
 | Per-viewer `BattleView` filtering | small–medium | Needed so the server never leaks unrevealed information. |
 | Relay server (variant A) | small | 200–300 lines, 1–2 days. |
 | Authoritative server (variant B) | medium | Rooms, gateway, limits, reconnect; ~600–1,000 lines of server-specific code, about 1–2 weeks. The battle logic is shared. |
-| `WebSocketTransport` + "Online" UI | small | The transport interface and lobby already exist. |
+| `ServerTransport` + "Online" UI | small | The transport interface and lobby already exist. |
 | Hosting, TLS, deploy, privacy notes | small | One-time setup, then occasional updates. |
 
-**Conclusion:** the server itself is not the hard part. With Node.js it is a thin room layer around `HostSession` + `BattleEngine`, code that already exists and is tested. The remaining engine work (signals out of `battle-state.ts`) is small and also benefits the local specs. Choosing Python or ASP.NET would turn the server from the smallest piece into the largest one (a second engine), which is why Node.js is recommended.
+**Conclusion:** the server itself is not the hard part. With Node.js it is a thin room layer around `HostSession` + `BattleEngine`, code that already exists and is tested — and the engine already runs headless in Node (smoke-tested). What is left is the room layer and the per-viewer filtering. Choosing Python or ASP.NET would turn the server from the smallest piece into the largest one (a second engine), which is why Node.js is recommended.
 
 ## Implementation phases
 
-The order relative to the remaining local work (phase 4 Nearby/Multipeer, phase 6 PvP 2 vs 2) is free; online can even come first, because it needs no native plugin:
+The order relative to the remaining local work (local phases 3–6) is free; online can even come first, because it needs no native plugin:
 
-1. **Engine without Angular:** plain state in `battle-state.ts`, `DexSource`, lint rule; a Node.js script runs a seeded battle headless and prints the event stream.
-2. **Server, relay (optional) or directly authoritative:** `server/` package, rooms, gateway, `HostSession` in the room, Docker image.
-3. **Client:** `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
-4. **Operations:** VPS, Caddy, deploy workflow, privacy notes, version check.
-5. **Coop, tournament and 2 vs 2 online:** follow from the local implementation with no server-specific work beyond seat counts.
-
-## Verification
-
-- **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup. Validation: oversized messages, invalid teams, commands for foreign slots, flooding — rejected or disconnected without affecting other rooms.
-- **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
-Run after phase 2 of the local concept (the order relative to local phases 3–6 is free; online can even come first, because it needs no native plugin):
-1. **Engine without Angular:** plain rule classes, `DexSource`, lint rule; a Node.js script runs a seeded battle headless and prints the event stream.
-2. **Server, relay (optional) or directly authoritative:** `server/` package, `ServerLogger` (pino), rooms, lobby, `MatchmakingService`, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `SessionHost` in the room, Docker image.
-3. **Client:** online lobby (player list, room tabs, live deltas), random battle dialog and search banner, MessagePack codec (shared with the server), shared team validator on import and in team pickers, `WebSocketTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
+1. **Engine in Node (verified):** a seeded headless battle bundled with esbuild runs in Node 24 and is deterministic; the signals stay (D1), `scripts/check-shared-imports.mjs` guards the shared-code import limits instead of a lint rule.
+2. **Server, directly authoritative (D3):** `server/` package, `ServerLogger` (pino), rooms, lobby, `MatchmakingService`, gateway, Valibot message schemas, strict team validation (learnsets, abilities, cup rules), `HostSession` in the room, Docker image.
+3. **Client:** online lobby (player list, room tabs, live deltas), random battle dialog and search banner, MessagePack codec (shared with the server), shared team validator on import and in team pickers, `ServerTransport`, "Online" option, room code UI, reconnect with `resumeToken`.
 4. **Operations:** Renovate, `npm audit` / `npm audit signatures` / Trivy in CI, weekly image rebuild, VPS, stack behind the global nginx (external `proxy` network), deploy workflow, privacy notes, version check.
-5. **Coop and 2 vs 2 online:** follow from local phases 5 and 6 with no server-specific work beyond seat counts.
-6. **Minigames online:** `RemoteSeat`, broadcasting sink and `MinigameEventPlayer` (shared with local multiplayer), `mg*` messages, clock sync and the 150 ms input window, per-game rate limits, "Minispiel" room mode in the lobby.
+5. **Coop and 2 vs 2 online:** 2 vs 2 waits for the local 2 vs 2 mode; coop follows from the local implementation with no server-specific work beyond seat counts.
+6. **Minigames online:** broadcasting sink and `MinigameEventPlayer` (shared with local multiplayer; `RemoteSeat` already exists), `mg*` messages, clock sync and the 150 ms input window, per-game rate limits, "Minispiel" room mode in the lobby.
 7. **Statistics:** `StatsCollector`, aggregate tables with their migration, `/api/stats` and the "Statistiken" page; player results once the login mode exists.
 8. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
 
@@ -835,7 +822,7 @@ Run after phase 2 of the local concept (the order relative to local phases 3–6
 - **Minigames:** a seeded round with scripted inputs gives the same ranking on the server as in a local `MinigameSession`; an input stamped 100 ms late is applied at its step, one 300 ms late at the current step; taps above the rate limit and inputs for foreign slots are dropped; a client that reconnects mid-round continues from `mgSnapshot`.
 - **Statistics:** a seeded headless battle produces the expected counters (team, sent out, moves, items, bag items, result); the same battle recorded twice counts once (`recorded_battles`); NPC sides and same-account battles are excluded as specified; account deletion removes `player_mode_stats`; ranking query sums months correctly and hides small samples; the mode ranking's shares add up to 100 %.
 - **Random battle:** two clients join the same queue → one private room, battle starts after the countdown; different mode / format never match; no self-match with two tabs; illegal team rejected at `queueJoin`; drop while searching keeps the place for 30 s; drop during the countdown requeues the other player at the front; `queueLeave` and the 10-minute timeout remove the entry.
-- **Integration:** start the server in-process on a random port, connect two or four `WebSocketTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
+- **Integration:** start the server in-process on a random port, connect two or four `ServerTransport` clients from a spec, play a full PvP battle; drop a client mid-turn and rejoin with its `resumeToken`; let the grace period run out in coop and check that the NPC takes over.
 - **Anti-cheat:** messages that fail the schema, commands outside the open request or not in the engine's `options`, `setTeam` after `ready`, illegal teams (move outside the learnset, ability that does not fit the species, cup violations) are rejected; a client-sent HP / damage / result field never has an effect.
 - **Abuse:** oversized messages, malformed MessagePack and text frames, invalid teams, commands for foreign slots, flooding: the server rejects or disconnects without affecting other rooms.
 - **E2E:** Playwright with two browser contexts against a local server (`ws://localhost:8787`): create room → join by code → battle → result, both views showing the same HP and log.
