@@ -1,38 +1,77 @@
-# SAMPLE docker-compose file for the dedicated online battle server (M1, guest
-# mode). This file is a starting point, not a ready deployment: review every
-# value, keep secrets in a .env file on the host (chmod 600, never committed,
-# never baked into the image) and adapt names, networks and limits to the VPS.
+# Deployment of pkmn-clash as one stack: web client (nginx) + dedicated battle
+# server, both built from this repository and published on fixed host ports.
+# There is no TLS and no reverse proxy in this stack — plain HTTP / ws only, so
+# an internet-facing host needs something in front of it (or must not be
+# exposed at all).
 #
-# Build / pull the image first:
-#   docker build -f server/Dockerfile -t pkmn-clash-server .
-#   docker compose -f deploy/docker-compose.yml up -d
+#   docker compose -f deploy/docker-compose.yml up -d --build
 #
-# The M1 server has no database; when milestone 2 adds PostgreSQL, a `db`
-# service on an internal `backend` network joins this file (see
-# docs/multiplayer-server-concept.md, "Hosting and operations").
+# Client:  http://localhost:8080      (image: root Dockerfile, nginx:alpine)
+# Server:  ws://localhost:4040        (image: server/Dockerfile, GET /healthz)
+#
+# Both services build from the repository root: the client bundles
+# public/assets, the server the shared engine from src/app/core and the
+# learnsets JSON. Each image has its own ignore file (root .dockerignore,
+# server/Dockerfile.dockerignore), so the two contexts stay separate.
+#
+# Another host than localhost: the WebSocket URL is baked into the client
+# bundle at build time, the origin the server accepts is read at startup, so
+# both are set before the first build:
+#
+#   SERVER_URL=ws://pkmn.example.org:4040 \
+#   ALLOWED_ORIGINS=http://pkmn.example.org:8080 \
+#   docker compose -f deploy/docker-compose.yml up -d --build
 
-name: pokemon-battle-server
+name: pkmn-clash
 
 services:
+  client:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        # WebSocket endpoint of the battle server, baked into the bundle. An
+        # empty value hides the client's "Online" entry instead of failing
+        # quietly in the browser.
+        SERVER_URL: ${SERVER_URL:-ws://localhost:4040}
+    image: pkmn-clash-client:${CLIENT_TAG:-latest}
+    container_name: pkmn-clash-client
+    restart: always
+    ports:
+      - "8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp                        # nginx pid and temp files (client-nginx.conf)
+    cap_drop: [ALL]                 # the image already runs as the nginx user
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 64m
+    memswap_limit: 64m              # no swap: at the limit the kernel kills and
+    stop_grace_period: 10s
+
   server:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
     image: pkmn-clash-server:${SERVER_TAG:-latest}
-    expose:
-      - "8787"                    # no published port: only the proxy reaches it
-    networks: [proxy]
+    container_name: pkmn-clash-server
+    restart: always
+    ports:
+      - "4040:4040"
+    environment:
+      # The image defaults to 8787; this stack runs the server on 4040, the
+      # port the client's SERVER_URL above points at.
+      PORT: "4040"
+      # Browser origins allowed to open the WebSocket; any other origin is
+      # rejected on upgrade. Empty would accept every origin (dev only).
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8080}
+      LOG_FORMAT: json              # one JSON line per record, collected by Docker
+      LOG_LEVEL: info
+      NODE_OPTIONS: --max-old-space-size=256   # V8 heap below the container limit
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 128
     mem_limit: 384m
-    memswap_limit: 384m          # no swap: hit the limit -> OOM kill -> restart
-    environment:
-      ALLOWED_ORIGINS: https://play.example.org   # sample value, replace
-      TRUSTED_PROXIES: 172.18.0.0/16             # sample proxy-network range
-      NODE_OPTIONS: --max-old-space-size=256     # V8 heap below the limit
-    stop_grace_period: 30s       # rooms broadcast serverShutdown on SIGTERM
-    restart: unless-stopped
-
-networks:
-  proxy:
-    external: true               # shared with the global nginx on the VPS,
-                                 # created once: docker network create proxy
+    memswap_limit: 384m
+    stop_grace_period: 30s          # rooms broadcast serverShutdown on SIGTERM

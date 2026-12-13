@@ -36,8 +36,10 @@ curl http://127.0.0.1:8787/healthz        # -> {"ok":true}
 The image is multi-stage (`node:24-alpine`), runs as the non-root `node`
 user, uses `tini` as PID 1 (graceful shutdown: rooms broadcast
 `serverShutdown` on SIGTERM) and ships only the bundle, the production
-`node_modules` and the learnsets file. Deployment samples (no secrets):
-`deploy/docker-compose.yml` and `deploy/nginx/pokemon-battle.conf`.
+`node_modules` and the learnsets file. The deployment sample (no secrets) is
+`deploy/docker-compose.yml`: it builds this image and the web client from the
+repository root and publishes them on ports 4040 (server) and 8080 (client),
+plain HTTP / ws without TLS.
 
 ## Configuration (environment variables)
 

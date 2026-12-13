@@ -1,0 +1,34 @@
+# BuildKit build context of `docker build -f server/Dockerfile .` (used instead
+# of the root .dockerignore, which is shaped for the client image). Keeps the
+# context small: the Dockerfile only COPYs the manifests, the server sources,
+# the shared engine (src/app/core) and the learnsets JSON; everything else below
+# stays out of the context, especially the app assets that make the repo large.
+.git
+.gitignore
+.dockerignore
+node_modules
+**/node_modules
+server/dist
+server/node_modules
+.angular
+coverage
+docs
+e2e
+playwright-report
+test-results
+plugins
+electron
+android
+ios
+www
+.omc
+CLAUDE.md
+AGENTS.md
+public/assets/backgrounds
+public/assets/branding
+public/assets/i18n
+public/assets/sounds
+public/assets/sprites
+public/assets/trainers
+public/assets/data/*
+!public/assets/data/learnsets-gen6.json

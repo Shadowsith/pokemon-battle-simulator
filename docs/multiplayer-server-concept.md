@@ -519,7 +519,7 @@ The same validator also runs **locally in the app**, so a player learns about an
 - Scaling beyond one process is not planned. If it is ever needed, rooms can be pinned to processes by room code; there is no shared state between rooms.
 
 ### Docker image
-`server/Dockerfile`, built from the **repository root** (`docker build -f server/Dockerfile .`), because the server bundles the shared engine from `src/app/core/` and reads the generated dex data from `public/assets/data/`. A `.dockerignore` keeps `node_modules`, `android/`, `ios/`, `www/`, sounds, sprites and other app assets out of the build context.
+`server/Dockerfile`, built from the **repository root** (`docker build -f server/Dockerfile .`), because the server bundles the shared engine from `src/app/core/` and reads the generated dex data from `public/assets/data/`. `server/Dockerfile.dockerignore` (picked up by BuildKit) keeps `node_modules`, `android/`, `ios/`, `www/`, sounds, sprites and other app assets out of the build context; the root `.dockerignore` is shaped for the web client image (root `Dockerfile`, nginx:alpine), which needs those assets.
 
 ```dockerfile
 # syntax=docker/dockerfile:1
