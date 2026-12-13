@@ -1,7 +1,9 @@
 /**
- * Accent colors the user can pick for the colored (solid) buttons and the
- * "back" buttons. Applied as a `button-color-<id>` class on <html>, which
- * overrides the `--ion-color-primary*` variables (see theme/_button-colors.scss).
+ * Colors the user can pick for the app's UI elements: the colored (solid)
+ * buttons and "back" buttons, segmented switches and tab groups, selected
+ * cards/rows and checkbox ticks. Applied as a `button-color-<id>` class on
+ * <html>, which overrides the `--ion-color-primary*` and `--app-accent*`
+ * variables (see theme/_button-colors.scss).
  */
 export type ButtonColor =
   | 'green'

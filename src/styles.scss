@@ -27,6 +27,13 @@ body {
   image-rendering: pixelated;
 }
 
+/* Native checkboxes and radio buttons follow the UI element color the user
+   picked in the settings (`--app-accent`, set per `button-color-<id>` class). */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--app-accent);
+}
+
 /* Trainer anime artwork (3:4, smooth) replaces square pixel sprites in boxes
    that the pages style for sprites - keep it whole and unpixelated. Set by
    TrainerImageDirective; !important beats the pages' scoped sprite rules. */

@@ -172,8 +172,8 @@
       "dark": "Dunkel",
       "system": "System"
     },
-    "buttonColor": "Button-Farbe",
-    "buttonColorHint": "Farbe der farbigen Aktions-Buttons und der „Zurück“-Buttons.",
+    "buttonColor": "Farbe der Bedienelemente",
+    "buttonColorHint": "Farbe der farbigen Buttons, Umschalter, Tab-Gruppen und Auswahlfelder.",
     "buttonColorName": {
       "green": "Grün",
       "blue": "Blau",

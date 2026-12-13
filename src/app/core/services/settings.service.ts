@@ -68,7 +68,7 @@ export class SettingsService {
   /** UI theme choice ('light' | 'dark' | 'system'). */
   readonly theme = this._theme.asReadonly();
 
-  /** Accent color for the colored buttons and "back" buttons. */
+  /** UI element color for buttons, switches, tab groups and selection controls. */
   readonly buttonColor = this._buttonColor.asReadonly();
 
   /** Whether the opening intro plays on a cold start of the start screen. */

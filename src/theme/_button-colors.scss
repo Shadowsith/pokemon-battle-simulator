@@ -1,11 +1,18 @@
 @use 'sass:map';
 
-/* Accent palettes for the colored (solid primary) buttons and the "back"
-   buttons. `ButtonColorService` puts a `button-color-<id>` class on <html>;
-   these rules override the `--ion-color-primary*` variables from
-   variables.scss for both light and dark mode. Each palette needs the six
-   Ionic primary variables: base, base-rgb, contrast, contrast-rgb, shade,
-   tint. */
+/* Accent palettes for the user-chosen UI element color. `ButtonColorService`
+   puts a `button-color-<id>` class on <html>; these rules override the
+   variables from variables.scss for both light and dark mode, so the color
+   reaches every themed element:
+
+   - `--ion-color-primary*` themes the Ionic parts (solid mode buttons, "back"
+     buttons, ranges, fabs).
+   - `--app-accent*` themes the custom UI: segmented switches and tab groups,
+     selected cards and rows, checkbox ticks, range highlights.
+
+   Each palette needs the six Ionic primary variables (base, base-rgb,
+   contrast, contrast-rgb, shade, tint) plus `soft` (tinted background behind a
+   selected element) and `text` (accent-colored label on that background). */
 
 @mixin button-color-palette($palette) {
   --ion-color-primary: #{map.get($palette, base)};
@@ -14,60 +21,169 @@
   --ion-color-primary-contrast-rgb: #{map.get($palette, contrast-rgb)};
   --ion-color-primary-shade: #{map.get($palette, shade)};
   --ion-color-primary-tint: #{map.get($palette, tint)};
+
+  --app-accent: #{map.get($palette, base)};
+  --app-accent-contrast: #{map.get($palette, contrast)};
+  --app-accent-soft: #{map.get($palette, soft)};
+  --app-accent-text: #{map.get($palette, text)};
 }
 
 $button-color-palettes: (
   'green': (
-    light: (base: #3b6d11, base-rgb: (59, 109, 17), shade: #34600f, tint: #4f7c29, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
-    dark: (base: #6aa84f, base-rgb: (106, 168, 79), shade: #5e9445, tint: #7fbf63, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+    light: (
+      base: #3b6d11, base-rgb: (59, 109, 17), shade: #34600f, tint: #4f7c29,
+      contrast: #ffffff, contrast-rgb: (255, 255, 255),
+      soft: #ebf0e7, text: #2a4e0c,
+    ),
+    dark: (
+      base: #6aa84f, base-rgb: (106, 168, 79), shade: #5e9445, tint: #7fbf63,
+      contrast: #ffffff, contrast-rgb: (255, 255, 255),
+      soft: #303f2a, text: #a3c992,
+    ),
   ),
   'blue': (
-    light: (base: #3c6cb4, base-rgb: (60, 108, 180), shade: #34619e, tint: #5580c4, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
-    dark: (base: #7aa7e8, base-rgb: (122, 167, 232), shade: #6b96d9, tint: #93baf0, contrast: #10233d, contrast-rgb: (16, 35, 61)),
+    light: (
+      base: #3c6cb4, base-rgb: (60, 108, 180), shade: #34619e, tint: #5580c4,
+      contrast: #ffffff, contrast-rgb: (255, 255, 255),
+      soft: #ecf0f8, text: #2b4e82,
+    ),
+    dark: (
+      base: #7aa7e8, base-rgb: (122, 167, 232), shade: #6b96d9, tint: #93baf0,
+      contrast: #10233d, contrast-rgb: (16, 35, 61),
+      soft: #343f4e, text: #adc8f1,
+    ),
   ),
   'red': (
-    light: (base: #c0392b, base-rgb: (192, 57, 43), shade: #a93226, tint: #d4574a, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
-    dark: (base: #e05a4b, base-rgb: (224, 90, 75), shade: #c94e40, tint: #e87a6c, contrast: #2b0f0c, contrast-rgb: (43, 15, 12)),
+    light: (
+      base: #c0392b, base-rgb: (192, 57, 43), shade: #a93226, tint: #d4574a,
+      contrast: #ffffff, contrast-rgb: (255, 255, 255),
+      soft: #f9ebea, text: #8a291f,
+    ),
+    dark: (
+      base: #e05a4b, base-rgb: (224, 90, 75), shade: #c94e40, tint: #e87a6c,
+      contrast: #2b0f0c, contrast-rgb: (43, 15, 12),
+      soft: #4d2c29, text: #ec998f,
+    ),
   ),
   'yellow': (
-    light: (base: #d4a017, base-rgb: (212, 160, 23), shade: #b8891a, tint: #e3b845, contrast: #241d04, contrast-rgb: (36, 29, 4)),
-    dark: (base: #e8bc3f, base-rgb: (232, 188, 63), shade: #d4a832, tint: #f0cd6b, contrast: #2a2106, contrast-rgb: (42, 33, 6)),
+    light: (
+      base: #d4a017, base-rgb: (212, 160, 23), shade: #b8891a, tint: #e3b845,
+      contrast: #241d04, contrast-rgb: (36, 29, 4),
+      soft: #fbf6e8, text: #88660f,
+    ),
+    dark: (
+      base: #e8bc3f, base-rgb: (232, 188, 63), shade: #d4a832, tint: #f0cd6b,
+      contrast: #2a2106, contrast-rgb: (42, 33, 6),
+      soft: #4e4426, text: #f1d588,
+    ),
   ),
   'silver': (
-    light: (base: #9aa5b1, base-rgb: (154, 165, 177), shade: #8792a0, tint: #b4bdc8, contrast: #10151c, contrast-rgb: (16, 21, 28)),
-    dark: (base: #b4bdc8, base-rgb: (180, 189, 200), shade: #9aa5b1, tint: #ccd4dd, contrast: #10151c, contrast-rgb: (16, 21, 28)),
+    light: (
+      base: #9aa5b1, base-rgb: (154, 165, 177), shade: #8792a0, tint: #b4bdc8,
+      contrast: #10151c, contrast-rgb: (16, 21, 28),
+      soft: #f5f6f7, text: #697078,
+    ),
+    dark: (
+      base: #b4bdc8, base-rgb: (180, 189, 200), shade: #9aa5b1, tint: #ccd4dd,
+      contrast: #10151c, contrast-rgb: (16, 21, 28),
+      soft: #424447, text: #d0d6dd,
+    ),
   ),
   'gold': (
-    light: (base: #d4af37, base-rgb: (212, 175, 55), shade: #b8942e, tint: #e3c566, contrast: #2a2205, contrast-rgb: (42, 34, 5)),
-    dark: (base: #e3c566, base-rgb: (227, 197, 102), shade: #d4af37, tint: #eed88a, contrast: #2a2205, contrast-rgb: (42, 34, 5)),
+    light: (
+      base: #d4af37, base-rgb: (212, 175, 55), shade: #b8942e, tint: #e3c566,
+      contrast: #2a2205, contrast-rgb: (42, 34, 5),
+      soft: #fbf7eb, text: #7f6921,
+    ),
+    dark: (
+      base: #e3c566, base-rgb: (227, 197, 102), shade: #d4af37, tint: #eed88a,
+      contrast: #2a2205, contrast-rgb: (42, 34, 5),
+      soft: #4d462f, text: #eedba0,
+    ),
   ),
   'ruby': (
-    light: (base: #9b111e, base-rgb: (155, 17, 30), shade: #840d19, tint: #b8253a, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
-    dark: (base: #cf2b42, base-rgb: (207, 43, 66), shade: #b52438, tint: #dd5268, contrast: #2b060c, contrast-rgb: (43, 6, 12)),
+    light: (
+      base: #9b111e, base-rgb: (155, 17, 30), shade: #840d19, tint: #b8253a,
+      contrast: #ffffff, contrast-rgb: (255, 255, 255),
+      soft: #f5e7e8, text: #700c16,
+    ),
+    dark: (
+      base: #cf2b42, base-rgb: (207, 43, 66), shade: #b52438, tint: #dd5268,
+      contrast: #2b060c, contrast-rgb: (43, 6, 12),
+      soft: #482127, text: #e17c8a,
+    ),
   ),
   'sapphire': (
-    light: (base: #0f52ba, base-rgb: (15, 82, 186), shade: #0d4599, tint: #2f6fd0, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
-    dark: (base: #3d7be0, base-rgb: (61, 123, 224), shade: #2f6bc9, tint: #5f93e8, contrast: #06122b, contrast-rgb: (6, 18, 43)),
+    light: (
+      base: #0f52ba, base-rgb: (15, 82, 186), shade: #0d4599, tint: #2f6fd0,
+      contrast: #ffffff, contrast-rgb: (255, 255, 255),
+      soft: #e7eef8, text: #0b3b86,
+    ),
+    dark: (
+      base: #3d7be0, base-rgb: (61, 123, 224), shade: #2f6bc9, tint: #5f93e8,
+      contrast: #06122b, contrast-rgb: (6, 18, 43),
+      soft: #25344d, text: #87adec,
+    ),
   ),
   'emerald': (
-    light: (base: #046a38, base-rgb: (4, 106, 56), shade: #035a30, tint: #1d8352, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
-    dark: (base: #12a35f, base-rgb: (18, 163, 95), shade: #0e8a51, tint: #35b87e, contrast: #04170e, contrast-rgb: (4, 23, 14)),
+    light: (
+      base: #046a38, base-rgb: (4, 106, 56), shade: #035a30, tint: #1d8352,
+      contrast: #ffffff, contrast-rgb: (255, 255, 255),
+      soft: #e6f0eb, text: #034c28,
+    ),
+    dark: (
+      base: #12a35f, base-rgb: (18, 163, 95), shade: #0e8a51, tint: #35b87e,
+      contrast: #04170e, contrast-rgb: (4, 23, 14),
+      soft: #1b3e2e, text: #6cc69c,
+    ),
   ),
   'diamond': (
-    light: (base: #e6dfae, base-rgb: (230, 223, 174), shade: #d1c98f, tint: #f2edd0, contrast: #3a3517, contrast-rgb: (58, 53, 23)),
-    dark: (base: #f2edd0, base-rgb: (242, 237, 208), shade: #e6dfae, tint: #faf6e4, contrast: #3a3517, contrast-rgb: (58, 53, 23)),
+    light: (
+      base: #e6dfae, base-rgb: (230, 223, 174), shade: #d1c98f, tint: #f2edd0,
+      contrast: #3a3517, contrast-rgb: (58, 53, 23),
+      soft: #ebebe8, text: #3a3517,
+    ),
+    dark: (
+      base: #f2edd0, base-rgb: (242, 237, 208), shade: #e6dfae, tint: #faf6e4,
+      contrast: #3a3517, contrast-rgb: (58, 53, 23),
+      soft: #515049, text: #f7f4e2,
+    ),
   ),
   'pearl': (
-    light: (base: #e8dcc8, base-rgb: (232, 220, 200), shade: #cfc0a6, tint: #f2e9da, contrast: #3a3125, contrast-rgb: (58, 49, 37)),
-    dark: (base: #f2e9da, base-rgb: (242, 233, 218), shade: #e8dcc8, tint: #faf4ea, contrast: #3a3125, contrast-rgb: (58, 49, 37)),
+    light: (
+      base: #e8dcc8, base-rgb: (232, 220, 200), shade: #cfc0a6, tint: #f2e9da,
+      contrast: #3a3125, contrast-rgb: (58, 49, 37),
+      soft: #ebeae9, text: #3a3125,
+    ),
+    dark: (
+      base: #f2e9da, base-rgb: (242, 233, 218), shade: #e8dcc8, tint: #faf4ea,
+      contrast: #3a3125, contrast-rgb: (58, 49, 37),
+      soft: #514f4b, text: #f7f1e8,
+    ),
   ),
   'black': (
-    light: (base: #1a1a1a, base-rgb: (26, 26, 26), shade: #000000, tint: #333333, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
-    dark: (base: #2e2e2e, base-rgb: (46, 46, 46), shade: #1a1a1a, tint: #474747, contrast: #ffffff, contrast-rgb: (255, 255, 255)),
+    light: (
+      base: #1a1a1a, base-rgb: (26, 26, 26), shade: #000000, tint: #333333,
+      contrast: #ffffff, contrast-rgb: (255, 255, 255),
+      soft: #e8e8e8, text: #131313,
+    ),
+    dark: (
+      base: #2e2e2e, base-rgb: (46, 46, 46), shade: #1a1a1a, tint: #474747,
+      contrast: #ffffff, contrast-rgb: (255, 255, 255),
+      soft: #222222, text: #8e8e8e,
+    ),
   ),
   'white': (
-    light: (base: #ffffff, base-rgb: (255, 255, 255), shade: #e0e0e0, tint: #ffffff, contrast: #1a1a1a, contrast-rgb: (26, 26, 26)),
-    dark: (base: #f2f2f2, base-rgb: (242, 242, 242), shade: #e0e0e0, tint: #ffffff, contrast: #1a1a1a, contrast-rgb: (26, 26, 26)),
+    light: (
+      base: #ffffff, base-rgb: (255, 255, 255), shade: #e0e0e0, tint: #ffffff,
+      contrast: #1a1a1a, contrast-rgb: (26, 26, 26),
+      soft: #e8e8e8, text: #1a1a1a,
+    ),
+    dark: (
+      base: #f2f2f2, base-rgb: (242, 242, 242), shade: #e0e0e0, tint: #ffffff,
+      contrast: #1a1a1a, contrast-rgb: (26, 26, 26),
+      soft: #515151, text: #f7f7f7,
+    ),
   ),
 );
 

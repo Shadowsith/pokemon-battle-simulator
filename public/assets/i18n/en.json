@@ -172,8 +172,8 @@
       "dark": "Dark",
       "system": "System"
     },
-    "buttonColor": "Button color",
-    "buttonColorHint": "Color of the colored action buttons and the \"back\" buttons.",
+    "buttonColor": "UI element color",
+    "buttonColorHint": "Color of the colored buttons, switches, tab groups and selection controls.",
     "buttonColorName": {
       "green": "Green",
       "blue": "Blue",
