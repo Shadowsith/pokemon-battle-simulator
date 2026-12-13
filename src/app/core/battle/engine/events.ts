@@ -137,7 +137,7 @@ export interface WireCommandRequest {
  */
 export type WireRequest = { requestId: string; afterSeq: number } & (
   | { kind: 'commands'; announce: boolean; requests: WireCommandRequest[] }
-  | { kind: 'replacement' | 'baton'; slot: SlotRef; options: number[] }
+  | { kind: 'replacement' | 'baton' | 'pivot'; slot: SlotRef; options: number[] }
 );
 
 /** A command for one position. */

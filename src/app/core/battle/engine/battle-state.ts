@@ -221,6 +221,8 @@ export class BattleState {
   dragOuts: Slot[] = [];
   /** Slots whose Pokémon just used Baton Pass; the flow switches it for a chosen reserve. */
   batonPasses: Slot[] = [];
+  /** Slots whose Pokémon just used a pivot (U-turn, Volt Switch); the flow switches it for a chosen reserve. */
+  pivotOuts: Slot[] = [];
 
   /** Which slot's active sprite has already played its faint animation. */
   faintDone: Record<string, boolean> = {};
@@ -283,6 +285,7 @@ export class BattleState {
     this.choiceLocks.set({});
     this.dragOuts = [];
     this.batonPasses = [];
+    this.pivotOuts = [];
     this.itemUses = { player: [], opponent: [] };
     this.turnCount = 0;
     this.flinches = new Set();

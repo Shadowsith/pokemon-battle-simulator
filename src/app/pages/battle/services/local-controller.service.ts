@@ -52,6 +52,10 @@ export class LocalController implements SideController {
     return this.askPick(slot, 'battle.log.batonPassAsk');
   }
 
+  choosePivotTaker(slot: Slot): Promise<number> {
+    return this.askPick(slot, 'battle.log.pivotAsk');
+  }
+
   /** The open request of player position `pos`. */
   requestFor(pos: number): CommandRequest | undefined {
     return this.requests().find((r) => r.slot.pos === pos);

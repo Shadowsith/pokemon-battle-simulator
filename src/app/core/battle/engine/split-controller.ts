@@ -37,4 +37,8 @@ export class SplitController implements SideController {
   chooseBatonTaker(slot: Slot, options: number[]): Promise<number> {
     return this.byPos[slot.pos].chooseBatonTaker(slot, options);
   }
+
+  choosePivotTaker(slot: Slot, options: number[]): Promise<number> {
+    return this.byPos[slot.pos].choosePivotTaker(slot, options);
+  }
 }

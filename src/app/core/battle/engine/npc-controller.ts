@@ -36,6 +36,10 @@ export class NpcController implements SideController {
     return this.bestMatchup(options);
   }
 
+  async choosePivotTaker(_slot: Slot, options: number[]): Promise<number> {
+    return this.bestMatchup(options);
+  }
+
   /** The AI's action for the request's slot: a bag item when sensible, else a move (Struggle when nothing is usable). */
   chooseMove(req: CommandRequest): Command {
     const s = this.state;

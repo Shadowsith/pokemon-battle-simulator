@@ -56,6 +56,11 @@ export interface SideController {
   chooseReplacement(slot: Slot, options: number[]): Promise<number>;
   /** The party index that takes over after a Baton Pass (one of `options`). */
   chooseBatonTaker(slot: Slot, options: number[]): Promise<number>;
+  /**
+   * The party index sent in after a pivot (U-turn, Volt Switch, one of
+   * `options`); nothing is passed on, the outgoing Pokémon is just recalled.
+   */
+  choosePivotTaker(slot: Slot, options: number[]): Promise<number>;
 }
 
 /** Usable moves of a request: allowed and with PP left. */

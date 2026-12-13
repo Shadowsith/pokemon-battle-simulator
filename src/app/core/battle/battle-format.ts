@@ -252,6 +252,19 @@ export function forcesSwitch(move: Pick<Move, 'showdownId'>): boolean {
   return !!MOVEDEX.moves.get(move.showdownId)?.forceSwitch;
 }
 
+/**
+ * Hit-and-run pivots (Gen 8): U-turn and Volt Switch send their user off the
+ * field for a chosen reserve once the move has hit. Baton Pass has its own
+ * path (it passes boosts and volatiles); Parting Shot and Teleport are not
+ * modelled.
+ */
+export const PIVOT_MOVES = new Set(['uturn', 'voltswitch']);
+
+/** Whether `move` is a pivot: a hit sends its user out for a chosen reserve. */
+export function isPivotMove(move: Pick<Move, 'showdownId'>): boolean {
+  return PIVOT_MOVES.has(move.showdownId);
+}
+
 export function isContactMove(move: Pick<Move, 'showdownId'>): boolean {
   return !!MOVEDEX.moves.get(move.showdownId)?.flags?.['contact'];
 }

@@ -71,33 +71,42 @@ const GRASSY_WEAKENED = new Set(['earthquake', 'bulldoze', 'magnitude']);
 /**
  * The terrain's base-power multiplier for one hit (@pkmn/sim's `onBasePower`,
  * priority 6):
- *  - Electric Terrain: a **grounded attacker's** Electric moves ×5325/4096;
- *  - Grassy Terrain: a grounded attacker's Grass moves ×5325/4096, and
- *    Earthquake / Bulldoze / Magnitude **against a grounded defender** ×0.5;
- *  - Misty Terrain: Dragon moves against a grounded defender ×0.5.
+ *  - Electric Terrain: a **grounded, not semi-invulnerable attacker's**
+ *    Electric moves ×5325/4096;
+ *  - Grassy Terrain: a grounded attacker's Grass moves ×5325/4096 (the sim's
+ *    boost checks the attacker's groundedness only), and Earthquake /
+ *    Bulldoze / Magnitude **against a grounded, not semi-invulnerable
+ *    defender** ×0.5;
+ *  - Misty Terrain: Dragon moves against a grounded, not semi-invulnerable
+ *    defender ×0.5.
  * The attacker's own groundedness is what counts for the boosts, the
- * defender's for the halvings - Air Balloon and Flying types sit out.
+ * defender's for the halvings - Air Balloon and Flying types sit out, and so
+ * does a Pokémon mid Fly / Dig / Bounce / … (`semiInvuln`, tracked by the
+ * engine as its charge state). The flags are passed in plain: this module
+ * stays pure and never touches engine state.
  */
 export function terrainPowerMult(
   terrain: TerrainKind | null,
   move: Pick<Move, 'showdownId'>,
   attacker: Pick<BattlePokemon, 'types' | 'item' | 'ability'> | null,
   defender: Pick<BattlePokemon, 'types' | 'item' | 'ability'>,
+  attackerSemiInvuln = false,
+  defenderSemiInvuln = false,
 ): number {
   if (!terrain || !attacker) return 1;
   const md = MOVE_DEX.moves.get(move.showdownId);
   if (!md?.exists || md.category === 'Status') return 1;
   const attackerGrounded = isGrounded(attacker);
   let mult = 1;
-  if (terrain === 'electricterrain' && md.type === 'Electric' && attackerGrounded && md.basePower) {
+  if (terrain === 'electricterrain' && md.type === 'Electric' && attackerGrounded && !attackerSemiInvuln && md.basePower) {
     mult *= TERRAIN_BOOST;
   }
   if (terrain === 'grassyterrain') {
     if (md.type === 'Grass' && attackerGrounded && md.basePower) mult *= TERRAIN_BOOST;
     // The sim halves by move id alone (Magnitude has no fixed base power).
-    if (GRASSY_WEAKENED.has(md.id) && isGrounded(defender)) mult *= TERRAIN_WEAKEN;
+    if (GRASSY_WEAKENED.has(md.id) && isGrounded(defender) && !defenderSemiInvuln) mult *= TERRAIN_WEAKEN;
   }
-  if (terrain === 'mistyterrain' && md.type === 'Dragon' && md.basePower && isGrounded(defender)) {
+  if (terrain === 'mistyterrain' && md.type === 'Dragon' && md.basePower && isGrounded(defender) && !defenderSemiInvuln) {
     mult *= TERRAIN_WEAKEN;
   }
   return mult;
@@ -107,21 +116,31 @@ export function terrainPowerMult(
  * Whether the terrain stops `status` from being inflicted on `mon`:
  * Electric Terrain keeps a grounded Pokémon from falling asleep (Rest
  * included); Misty Terrain blocks every major status and confusion for a
- * grounded Pokémon. Airborne Pokémon are never blocked.
+ * grounded Pokémon. Airborne Pokémon are never blocked, and neither is a
+ * Pokémon that is semi-invulnerable right now (mid Fly / Dig / …): the sim's
+ * `onSetStatus` / `onTryAddVolatile` handlers all return early for
+ * `target.isSemiInvulnerable()`, so the terrain does not protect it.
  */
 export function terrainBlocksStatus(
   terrain: TerrainKind | null,
   mon: Pick<BattlePokemon, 'types' | 'item' | 'ability'>,
   status: 'slp' | 'psn' | 'tox' | 'brn' | 'par' | 'frz' | 'confusion',
+  semiInvuln = false,
 ): boolean {
-  if (!terrain || !isGrounded(mon)) return false;
+  if (!terrain || semiInvuln || !isGrounded(mon)) return false;
   if (terrain === 'mistyterrain') return true;
   if (terrain === 'electricterrain') return status === 'slp';
   return false;
 }
 
-/** The HP Grassy Terrain restores to a grounded Pokémon at the end of a turn (1/16 max HP). */
-export function grassyTerrainHeal(mon: Pick<BattlePokemon, 'maxHp'>): number {
+/**
+ * The HP Grassy Terrain restores to a grounded Pokémon at the end of a turn
+ * (1/16 max HP). A semi-invulnerable Pokémon (mid Dig / Fly / …) is skipped
+ * entirely - the sim's `onResidual` guards with `!pokemon.isSemiInvulnerable()`
+ * - so it returns 0 for one.
+ */
+export function grassyTerrainHeal(mon: Pick<BattlePokemon, 'maxHp'>, semiInvuln = false): number {
+  if (semiInvuln) return 0;
   return Math.max(1, Math.floor(mon.maxHp / 16));
 }
 
@@ -129,13 +148,15 @@ export function grassyTerrainHeal(mon: Pick<BattlePokemon, 'maxHp'>): number {
  * The Speed value that decides turn order (@pkmn/sim's `getActionSpeed`):
  * the effective Speed, doubled under the own side's Tailwind, inverted under
  * Trick Room (`10000 - speed`) so slower Pokémon move first within their
- * priority bracket. Ties stay ties in both directions.
+ * priority bracket. The sim clamps the Speed stat to 10000 first
+ * (`getStat`: `stat > 10000 → 10000`), so the inversion never goes negative.
+ * Ties stay ties in both directions.
  */
 export function orderSpeed(
   speed: number,
   tailwindUp: boolean,
   trickRoomUp: boolean,
 ): number {
-  const effective = speed * (tailwindUp ? TAILWIND_SPEED : 1);
+  const effective = Math.min(speed * (tailwindUp ? TAILWIND_SPEED : 1), TRICK_ROOM_INVERSE);
   return trickRoomUp ? TRICK_ROOM_INVERSE - effective : effective;
 }

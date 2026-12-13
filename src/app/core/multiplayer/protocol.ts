@@ -410,6 +410,7 @@ function isRequest(x: unknown): x is WireRequest {
       return bool(x['announce']) && arr(x['requests']) && x['requests'].every(isWireCommandRequest);
     case 'replacement':
     case 'baton':
+    case 'pivot':
       return isSlotRef(x['slot']) && arr(x['options']) && x['options'].every(isPartyIdx);
     default:
       return false;

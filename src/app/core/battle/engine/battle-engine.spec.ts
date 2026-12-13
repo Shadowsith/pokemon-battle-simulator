@@ -22,7 +22,7 @@ function mon(dexId: number, types: string[], hp = 300): BattlePokemon {
  */
 class ScriptedPlayer implements SideController {
   readonly requests: CommandRequest[][] = [];
-  readonly picks: { kind: 'replace' | 'baton'; slot: Slot; options: number[] }[] = [];
+  readonly picks: { kind: 'replace' | 'baton' | 'pivot'; slot: Slot; options: number[] }[] = [];
 
   constructor(
     private readonly script: ((req: CommandRequest) => Command)[] = [],
@@ -46,6 +46,11 @@ class ScriptedPlayer implements SideController {
 
   async chooseBatonTaker(slot: Slot, options: number[]): Promise<number> {
     this.picks.push({ kind: 'baton', slot, options });
+    return this.pick(options);
+  }
+
+  async choosePivotTaker(slot: Slot, options: number[]): Promise<number> {
+    this.picks.push({ kind: 'pivot', slot, options });
     return this.pick(options);
   }
 }
@@ -74,6 +79,7 @@ describe('BattleEngine (headless)', () => {
         chooseCommands: (r: CommandRequest[], a: boolean) => player.chooseCommands(r, a),
         chooseReplacement: (s: Slot, o: number[]) => player.chooseReplacement(s, o),
         chooseBatonTaker: (s: Slot, o: number[]) => player.chooseBatonTaker(s, o),
+        choosePivotTaker: (s: Slot, o: number[]) => player.choosePivotTaker(s, o),
       },
       opponent: ai('opponent'),
     };
@@ -223,6 +229,7 @@ describe('BattleEngine (headless)', () => {
         },
         chooseReplacement: async (_s, o) => o[0],
         chooseBatonTaker: async (_s, o) => o[0],
+        choosePivotTaker: async (_s, o) => o[0],
       };
       const performed = spyOn(engine.resolver, 'performMove').and.callThrough();
       await fight();
@@ -236,6 +243,7 @@ describe('BattleEngine (headless)', () => {
         chooseCommands: () => new Promise(() => {}), // the player never answers
         chooseReplacement: async (_s, o) => o[0],
         chooseBatonTaker: async (_s, o) => o[0],
+        choosePivotTaker: async (_s, o) => o[0],
       };
       void fight();
       await Promise.resolve();

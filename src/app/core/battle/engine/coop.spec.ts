@@ -60,6 +60,11 @@ class RecordingPlayer implements SideController {
     this.picks.push({ slot, options });
     return options[0];
   }
+
+  async choosePivotTaker(slot: Slot, options: number[]): Promise<number> {
+    this.picks.push({ slot, options });
+    return options[0];
+  }
 }
 
 function coopState(calc: DamageCalcService): BattleState {
@@ -270,6 +275,7 @@ describe('coop battle (host engine → guest replay)', () => {
       },
       chooseReplacement: () => new Promise(() => {}),
       chooseBatonTaker: () => new Promise(() => {}),
+      choosePivotTaker: () => new Promise(() => {}),
     });
     host.phase.set('fight');
     guest.phase.set('fight');

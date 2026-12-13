@@ -680,6 +680,8 @@
       "recall": "{{name}}, komm zurück!",
       "batonPass": "{{name}} übernimmt die Stafette!",
       "batonPassAsk": "Wer soll die Stafette übernehmen?",
+      "pivotAsk": "Wer kommt nach dem Treffer in den Kampf?",
+      "pursuit": "{{name}} verfolgt {{target}}!",
       "bothReset": "Beide Pokémon wurden zurückgesetzt.",
       "usesMove": "{{name}} setzt {{move}} ein...",
       "failed": "Aber es misslang!",

@@ -99,6 +99,11 @@ describe('protocol codec', () => {
         t: 'request',
         request: { requestId: 'r2', afterSeq: 9, kind: 'replacement', slot: 'o1', options: [2] }
       },
+      {
+        v: PROTOCOL_VERSION,
+        t: 'request',
+        request: { requestId: 'r3', afterSeq: 11, kind: 'pivot', slot: 'p0', options: [1] }
+      },
       { v: PROTOCOL_VERSION, t: 'snapshot', seq: 30, view: { hp: [] } },
       { v: PROTOCOL_VERSION, t: 'snapshot', battle: '2:1', seq: 30, view: { hp: [] } },
       { v: PROTOCOL_VERSION, t: 'ping', seq: 3 },

@@ -6,6 +6,7 @@ import {
   Slot,
   applyRedirection,
   forcesSwitch,
+  isPivotMove,
   livingFoes,
   otherSide,
   resolveTargets,
@@ -49,8 +50,14 @@ export class MoveResolver extends SupportMoveResolver {
    * else resolves its targets now (retargeting and redirection included) and
    * hits each one: Protect / guard check, accuracy, damage (0.75× when it hits
    * several targets, 1.5× after Helping Hand), status and stat changes.
+   * `chase` marks Pursuit running before its target's switch: double base power.
    */
-  async performMove(move: Move, user: Slot, chosen: Slot | null): Promise<void> {
+  async performMove(
+    move: Move,
+    user: Slot,
+    chosen: Slot | null,
+    chase = false,
+  ): Promise<void> {
     const s = this.state;
     const side = user.side;
     const attacker = s.monAt(user)!;
@@ -332,6 +339,7 @@ export class MoveResolver extends SupportMoveResolver {
     const ctx: HitContext = {
       spread,
       helped: s.helpingHand.has(slotKey(user)),
+      powerMult: chase ? 2 : 1,
       statLogs: [],
       itemLogs: [],
       userChangesDone: false,
@@ -481,6 +489,12 @@ export class MoveResolver extends SupportMoveResolver {
       s.log.set(L('battle.log.hazard.spin', { name: monRef(me()) }));
       await this.presenter.wait(800);
     }
+    // U-turn / Volt Switch (Gen 8): a hit - a Substitute taking the damage
+    // counts - sends the user off the field for a chosen reserve. A miss, an
+    // immunity or a blocked move leaves it where it is, and so does fainting.
+    if (isPivotMove(move) && me().currentHp > 0 && results.some((r) => r.dealt > 0)) {
+      s.pivotOuts.push(user);
+    }
     await this.runBerryChecks([...hits, user]);
     await this.checkDestinyBonds(user, results);
     if (forcesSwitch(move)) await this.dragOut(move, user, results);
@@ -520,12 +534,20 @@ export class MoveResolver extends SupportMoveResolver {
     // Terrain power modifiers (Gen 8): Electric / Grassy Terrain boost a
     // grounded attacker's own-type moves (5325/4096), Grassy halves Earthquake
     // / Bulldoze / Magnitude and Misty halves Dragon moves against a grounded
-    // defender (all exact 4096 fractions, like @pkmn/sim's chainModify).
-    const terrain = terrainPowerMult(s.terrain()?.kind ?? null, move, me(), defender);
+    // defender (all exact 4096 fractions, like @pkmn/sim's chainModify). A
+    // semi-invulnerable Pokémon (mid Fly / Dig / …) sits all of these out.
+    const terrain = terrainPowerMult(
+      s.terrain()?.kind ?? null,
+      move,
+      me(),
+      defender,
+      !!s.chargeOf(user)?.semiInvuln,
+      !!s.chargeOf(t)?.semiInvuln,
+    );
     const raw = this.damageCalc.calculateDamage(me(), defender, move, {
       spread: ctx.spread,
       helpingHand: ctx.helped,
-      powerMult: om.powerMult * am.powerMult * terrain,
+      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult,
       atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
       finalMult: om.finalMult * dm.finalMult * adm.finalMult,
@@ -590,6 +612,7 @@ export class MoveResolver extends SupportMoveResolver {
       } else {
         const inflicted = this.status.rollInfliction(move, now, dealt, s.rng, {
           terrain: s.terrain()?.kind ?? null,
+          targetSemiInvuln: !!s.chargeOf(t)?.semiInvuln,
         });
         if (inflicted) {
           s.patchSlot(t, { status: this.status.applyInfliction(now, inflicted, s.rng) });

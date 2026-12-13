@@ -44,6 +44,9 @@ class ScriptedPlayer implements SideController {
   async chooseBatonTaker(_s: Slot, o: number[]): Promise<number> {
     return o[0];
   }
+  async choosePivotTaker(_s: Slot, o: number[]): Promise<number> {
+    return o[0];
+  }
 }
 
 const useMove = (id: string) => (): Command => ({ kind: 'move', move: moves(id)[0], target: null });
@@ -198,6 +201,7 @@ describe('weather (Gen 8) - engine', () => {
         chooseCommands: (r: CommandRequest[], a: boolean) => player.chooseCommands(r, a),
         chooseReplacement: (s: Slot, o: number[]) => player.chooseReplacement(s, o),
         chooseBatonTaker: (s: Slot, o: number[]) => player.chooseBatonTaker(s, o),
+        choosePivotTaker: (s: Slot, o: number[]) => player.choosePivotTaker(s, o),
       },
       opponent: ai('opponent'),
     };

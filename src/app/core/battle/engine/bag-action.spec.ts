@@ -40,6 +40,10 @@ class ScriptedPlayer implements SideController {
   async chooseBatonTaker(_slot: Slot, options: number[]): Promise<number> {
     return options[0];
   }
+
+  async choosePivotTaker(_slot: Slot, options: number[]): Promise<number> {
+    return options[0];
+  }
 }
 
 const P0: Slot = { side: 'player', pos: 0 };

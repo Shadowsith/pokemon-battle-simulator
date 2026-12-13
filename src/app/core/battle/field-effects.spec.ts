@@ -86,6 +86,30 @@ describe('field effects (Gen 8) - pure rules', () => {
       expect(terrainPowerMult('electricterrain', moves('thunderwave')[0], mon(['electric']), mon(['normal']))).toBe(1);
       expect(terrainPowerMult('mistyterrain', moves('splash')[0], mon(['normal']), mon(['normal']))).toBe(1);
     });
+
+    // @pkmn/sim Gen 8 checks `isSemiInvulnerable()` in the terrain handlers: a
+    // Pokémon mid Fly / Dig / Bounce / … gets no Electric boost (attacker
+    // check), no Grassy halving and no Misty halving (defender checks) - the
+    // sim's Grassy boost of Grass moves notably does NOT check the attacker.
+    it('a semi-invulnerable attacker still gets the Grassy boost but no Electric boost (the sim\'s exact checks)', () => {
+      const bolt = moves('thunderbolt')[0];
+      const leaf = moves('leafstorm')[0];
+      const attacker = mon(['electric']);
+      const defender = mon(['normal']);
+      expect(terrainPowerMult('electricterrain', bolt, attacker, defender, true)).toBe(1);
+      expect(terrainPowerMult('grassyterrain', leaf, mon(['grass']), defender, true)).toBe(TERRAIN_BOOST);
+    });
+
+    it('a semi-invulnerable defender is not halved by Grassy (EQ / Bulldoze / Magnitude) or Misty (Dragon)', () => {
+      const defender = mon(['normal']);
+      for (const id of ['earthquake', 'bulldoze', 'magnitude']) {
+        expect(terrainPowerMult('grassyterrain', moves(id)[0], mon(['ground']), defender, false, true)).toBe(1);
+      }
+      expect(terrainPowerMult('mistyterrain', moves('dragonclaw')[0], mon(['dragon']), defender, false, true)).toBe(1);
+      // grounded and not semi-invulnerable: halved as before
+      expect(terrainPowerMult('grassyterrain', moves('earthquake')[0], mon(['ground']), defender)).toBe(TERRAIN_WEAKEN);
+      expect(terrainPowerMult('mistyterrain', moves('dragonclaw')[0], mon(['dragon']), defender)).toBe(TERRAIN_WEAKEN);
+    });
   });
 
   describe('terrainBlocksStatus (the sim\'s onSetStatus / onTryAddVolatile)', () => {
@@ -106,12 +130,30 @@ describe('field effects (Gen 8) - pure rules', () => {
       expect(terrainBlocksStatus('mistyterrain', mon(['normal', 'flying']), 'brn')).toBeFalse();
       expect(terrainBlocksStatus(null, grounded, 'brn')).toBeFalse();
     });
+
+    // The sim's onSetStatus / onTryAddVolatile return early for a
+    // semi-invulnerable target (`target.isSemiInvulnerable()`), so the terrain
+    // does not block it - probed live: a No Guard Spore puts a mid-Dig Pokémon
+    // to sleep under Electric Terrain.
+    it('a semi-invulnerable Pokémon (mid Fly / Dig / …) is never blocked by a terrain', () => {
+      const grounded = mon(['normal']);
+      for (const status of ['slp', 'psn', 'tox', 'brn', 'par', 'frz', 'confusion'] as const) {
+        expect(terrainBlocksStatus('mistyterrain', grounded, status, true)).toBeFalse();
+      }
+      expect(terrainBlocksStatus('electricterrain', grounded, 'slp', true)).toBeFalse();
+      expect(terrainBlocksStatus('electricterrain', grounded, 'slp', false)).toBeTrue();
+    });
   });
 
   it('Grassy Terrain heals 1/16 of max HP at the end of the turn', () => {
     expect(grassyTerrainHeal({ maxHp: 320 })).toBe(20);
     expect(grassyTerrainHeal({ maxHp: 100 })).toBe(6);
     expect(grassyTerrainHeal({ maxHp: 15 })).toBe(1);
+  });
+
+  it('Grassy Terrain does not heal a semi-invulnerable Pokémon (the sim\'s onResidual guard)', () => {
+    expect(grassyTerrainHeal({ maxHp: 320 }, true)).toBe(0);
+    expect(grassyTerrainHeal({ maxHp: 320 }, false)).toBe(20);
   });
 
   describe('orderSpeed (the sim\'s getActionSpeed)', () => {
@@ -130,6 +172,14 @@ describe('field effects (Gen 8) - pure rules', () => {
       expect(orderSpeed(200, false, true)).toBe(orderSpeed(200, false, true));
       // Tailwind and Trick Room stack: the doubled speed is what gets inverted
       expect(orderSpeed(100, true, true)).toBe(10000 - 200);
+    });
+
+    it('clamps the Speed stat to 10000 before the Trick Room inversion (the sim\'s getStat clamp)', () => {
+      expect(orderSpeed(6000, true, true)).toBe(0); // 12000 clamps to 10000, then 10000 - 10000
+      expect(orderSpeed(20000, false, true)).toBe(0);
+      expect(orderSpeed(9999, false, true)).toBe(1);
+      // the sim's getStat clamps unconditionally, so it shows without Trick Room too
+      expect(orderSpeed(20000, false, false)).toBe(10000);
     });
   });
 });

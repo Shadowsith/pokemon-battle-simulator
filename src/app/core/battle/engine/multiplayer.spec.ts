@@ -139,6 +139,7 @@ describe('multiplayer battle (host engine → guest replay)', () => {
       },
       chooseReplacement: async (_s: Slot, o: number[]) => o[0],
       chooseBatonTaker: async (_s: Slot, o: number[]) => o[0],
+      choosePivotTaker: async (_s: Slot, o: number[]) => o[0],
     };
     setup('doubles', () => aimRight);
     const performed = spyOn(engine.resolver, 'performMove').and.callThrough();
@@ -184,6 +185,7 @@ describe('multiplayer battle (host engine → guest replay)', () => {
       },
       chooseReplacement: async (_s: Slot, o: number[]) => o[0],
       chooseBatonTaker: async (_s: Slot, o: number[]) => o[0],
+      choosePivotTaker: async (_s: Slot, o: number[]) => o[0],
     };
     setup('singles', () => withPotion);
     host.setBag('opponent', 0, Bag.from({ potion: 2 }));
@@ -210,6 +212,7 @@ describe('multiplayer battle (host engine → guest replay)', () => {
         reqs.map((r) => ({ kind: 'item' as const, itemId: 'maxrevive', target: 0 })),
       chooseReplacement: async (_s: Slot, o: number[]) => o[0],
       chooseBatonTaker: async (_s: Slot, o: number[]) => o[0],
+      choosePivotTaker: async (_s: Slot, o: number[]) => o[0],
     };
     setup('singles', () => cheater);
     host.setBag('opponent', 0, Bag.from({ potion: 2 }));

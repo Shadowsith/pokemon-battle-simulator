@@ -97,7 +97,7 @@ export interface Scenario {
  */
 export class ScriptedSide implements SideController {
   readonly requests: CommandRequest[][] = [];
-  readonly picks: { kind: 'replace' | 'baton'; slot: Slot; options: number[] }[] = [];
+  readonly picks: { kind: 'replace' | 'baton' | 'pivot'; slot: Slot; options: number[] }[] = [];
 
   constructor(
     private readonly script: ScriptedCommand[] = [],
@@ -122,6 +122,11 @@ export class ScriptedSide implements SideController {
 
   async chooseBatonTaker(slot: Slot, options: number[]): Promise<number> {
     this.picks.push({ kind: 'baton', slot, options });
+    return this.pick(options);
+  }
+
+  async choosePivotTaker(slot: Slot, options: number[]): Promise<number> {
+    this.picks.push({ kind: 'pivot', slot, options });
     return this.pick(options);
   }
 }

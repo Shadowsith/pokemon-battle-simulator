@@ -1,8 +1,9 @@
 import { MOVE_LIBRARY, Move } from '../../models/move.model';
-import { BattlePokemon } from '../../models/pokemon.model';
+import { BattlePokemon, freshStatus } from '../../models/pokemon.model';
 import { freshSideConditions } from '../side-conditions';
 import { TAILWIND_TURNS, TERRAIN_TURNS, grassyTerrainHeal } from '../field-effects';
 import { DamageCalcService, damageRoll } from '../../services/damage-calc.service';
+import { StatusService } from '../../services/status.service';
 import { BattleState } from './battle-state';
 import { applyView, viewOf } from './battle-view';
 import { Perspective } from './perspective';
@@ -561,6 +562,128 @@ describe('field effects (Gen 8) - engine scenarios', () => {
       expect(order.every((i) => i >= 0)).toBeTrue();
       expect(order).toEqual([...order].sort((a, b) => a - b));
       expect(foeMon(scenario).currentHp).toBe(0); // the crunchy turn-2 KO
+    });
+  });
+
+  describe('fix round F4 (REVIEW-W3-A findings)', () => {
+    // @pkmn/sim probed live: with Reflect + Trick Room set on turn 1, Tailwind
+    // and Sandstorm on turn 2, the end of turn 5 logs
+    //   [-weather Sandstorm upkeep] + chip  (order 1)
+    //   [-sideend Reflect]                    (26, sub 1)
+    //   [-sideend move: Tailwind]             (26, sub 5)
+    //   [-fieldend move: Trick Room]          (27, sub 1)
+    it('a turn where a screen, Tailwind and Trick Room all end plus a sandstorm chip logs in the sim\'s residual order', async () => {
+      const scenario = new ScenarioBuilder()
+        .singles()
+        .rng(
+          ...ties(), // t1: the foe's Reflect, then Trick Room (-7 moves last)
+          ...ties(), // t2: Tailwind + the foe's Sandstorm
+          ...ties(), ...ties(), ...ties(), // t3-t5: splash
+          ...ties(), ...hit(), // t6: the foe's tackle KOs the chipped player mon
+        )
+        .player({
+          mons: [{ dexId: 143, moves: ['trickroom', 'tailwind', 'splash'], maxHp: 20 }],
+          script: [
+            useMove('trickroom'),
+            useMove('tailwind'),
+            useMove('splash'),
+            useMove('splash'),
+            useMove('splash'),
+            useMove('splash'),
+          ],
+        })
+        .opponent({
+          // Hippowdon is Ground-type (sandstorm-immune); Sturdy keeps its
+          // default Sand Stream from firing on entry.
+          mons: [{ dexId: 450, moves: ['reflect', 'sandstorm', 'splash', 'tackle'], maxHp: 3000, ability: 'sturdy' }],
+          script: [
+            useMove('reflect'),
+            useMove('sandstorm'),
+            useMove('splash'),
+            useMove('splash'),
+            useMove('splash'),
+            useMove('tackle'),
+          ],
+        })
+        .calc(calc)
+        .build();
+
+      await expectAsync(scenario.run()).toBeResolvedTo('loss');
+      scenario.assertRngExhausted();
+
+      const keys = scenario.logKeys;
+      // The turn-5 chip is the last sandstorm line; the three countdowns end
+      // exactly once, after it, in sub-order: screen (26.1) → Tailwind (26.5)
+      // → Trick Room (27.1).
+      const lastChip = keys.lastIndexOf('battle.log.weather.sandChip');
+      const screenEnd = keys.indexOf('battle.log.screen.end');
+      const tailwindEnd = keys.indexOf('battle.log.tailwind.end');
+      const trickRoomEnd = keys.indexOf('battle.log.trickRoom.end');
+      expect(lastChip).toBeGreaterThanOrEqual(0);
+      expect(screenEnd).toBeGreaterThan(lastChip);
+      expect(tailwindEnd).toBeGreaterThan(screenEnd);
+      expect(trickRoomEnd).toBeGreaterThan(tailwindEnd);
+      expect(keys.filter((k) => k === 'battle.log.screen.end').length).toBe(1);
+      expect(keys.filter((k) => k === 'battle.log.tailwind.end').length).toBe(1);
+      expect(keys.filter((k) => k === 'battle.log.trickRoom.end').length).toBe(1);
+      expect(scenario.state.conditionsOf('opponent').reflect).toBe(0);
+      expect(scenario.state.tailwind().player).toBe(0);
+      expect(scenario.state.trickRoom()).toBeNull();
+    });
+
+    // The engine gates every hit on a semi-invulnerable target (no No Guard /
+    // Lock-On is modelled), so the sim's "status connects on a mid-Dig target
+    // and the terrain does not block it" (probed: No Guard Spore sleeps a
+    // mid-Dig Pokémon under Electric Terrain) is pinned at the service seam.
+    it('rollInfliction: a terrain blocks a status on a grounded target but not on a semi-invulnerable one', () => {
+      const status = new StatusService();
+      const wave = move('thunderwave');
+      const spore = move('spore');
+      const grounded = { types: ['normal'], status: freshStatus() } as BattlePokemon;
+      const rolls: number[] = [];
+      const rng = () => {
+        rolls.push(1);
+        return 0.5;
+      };
+      // Misty blocks Thunder Wave on the grounded target - with no rng draw…
+      expect(status.rollInfliction(wave, grounded, 0, rng, { terrain: 'mistyterrain' })).toBeNull();
+      expect(rolls.length).toBe(0);
+      // …but a semi-invulnerable target (mid Dig / Fly) is not protected.
+      expect(status.rollInfliction(wave, grounded, 0, rng, { terrain: 'mistyterrain', targetSemiInvuln: true })).toBe('par');
+      expect(rolls.length).toBe(1);
+      // Same for Electric Terrain's sleep block.
+      expect(status.rollInfliction(spore, grounded, 0, rng, { terrain: 'electricterrain' })).toBeNull();
+      expect(status.rollInfliction(spore, grounded, 0, rng, { terrain: 'electricterrain', targetSemiInvuln: true })).toBe('slp');
+    });
+
+    it('Grassy Terrain does not heal a Pokémon that is mid-Dig at the end of the turn', async () => {
+      const scenario = new ScenarioBuilder()
+        .singles()
+        .rng(
+          ...ties(), // t1: Grassy Terrain + the foe's splash
+          ...ties(), // t2: Dig's charge turn (semi-invulnerable from here)
+          ...ties(), ...hit(), // t3: Dig's release KO
+        )
+        .player({
+          mons: [{ dexId: 143, moves: ['grassyterrain', 'dig', 'splash'], maxHp: 320, currentHp: 100 }],
+          script: [useMove('grassyterrain'), useMove('dig')],
+        })
+        .opponent({
+          mons: [{ dexId: 150, moves: ['splash'], maxHp: 4 }],
+          script: [useMove('splash'), useMove('splash'), useMove('splash')],
+        })
+        .calc(calc)
+        .build();
+
+      await expectAsync(scenario.run()).toBeResolvedTo('win');
+      scenario.assertRngExhausted();
+
+      const snorlax = playerMon(scenario);
+      // Healed once, at the end of turn 1 (+1/16 of 320 = 20); the end of
+      // turn 2 skipped it while mid-Dig (the sim's onResidual guard).
+      expect(snorlax.currentHp).toBe(120);
+      expect(scenario.logKeys.filter((k) => k === 'battle.log.terrain.grassyHeal').length).toBe(1);
+      expect(foeMon(scenario).currentHp).toBe(0);
     });
   });
 

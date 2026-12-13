@@ -10,6 +10,11 @@ import { TerrainKind, terrainBlocksStatus } from '../battle/field-effects';
 export interface StatusField {
   /** The terrain on the field, or null. */
   terrain?: TerrainKind | null;
+  /**
+   * The target is semi-invulnerable right now (mid Fly / Dig / …): the sim's
+   * terrain handlers skip such a target, so the terrain does not block it.
+   */
+  targetSemiInvuln?: boolean;
 }
 
 
@@ -125,17 +130,19 @@ export class StatusService {
     const md = MOVEDEX.moves.get(move.showdownId);
     if (!md?.exists) return null;
     // Terrains (Gen 8): Electric Terrain keeps a grounded target awake, Misty
-    // Terrain shields a grounded target from every status and confusion. The
+    // Terrain shields a grounded target from every status and confusion - but
+    // neither reaches a semi-invulnerable target (mid Fly / Dig / …). The
     // block costs no RNG draw.
     const terrain = field?.terrain ?? null;
+    const semiInvuln = field?.targetSemiInvuln ?? false;
     const secs = secondaries(md);
     if (
       (md.volatileStatus === 'confusion' || secs.some((s) => s.volatileStatus === 'confusion')) &&
-      terrainBlocksStatus(terrain, target, 'confusion')
+      terrainBlocksStatus(terrain, target, 'confusion', semiInvuln)
     )
       return null;
     const pendingStatus = (md.status ?? secs.find((s) => !!s.status)?.status) as MajorStatus | undefined;
-    if (pendingStatus && terrainBlocksStatus(terrain, target, pendingStatus)) return null;
+    if (pendingStatus && terrainBlocksStatus(terrain, target, pendingStatus, semiInvuln)) return null;
     const isStatusMove = md.category === 'Status';
     const connected = isStatusMove || damageDealt > 0;
     if (!connected) return null;

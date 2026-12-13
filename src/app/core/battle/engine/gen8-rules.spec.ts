@@ -62,6 +62,10 @@ class ScriptedSide implements SideController {
   async chooseBatonTaker(_slot: Slot, options: number[]): Promise<number> {
     return options[0];
   }
+
+  async choosePivotTaker(_slot: Slot, options: number[]): Promise<number> {
+    return options[0];
+  }
 }
 
 /** The i18n keys of a log line, flattened over joined lines. */

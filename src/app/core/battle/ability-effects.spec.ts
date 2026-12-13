@@ -164,6 +164,9 @@ describe('BattleEngine abilities (headless)', () => {
     async chooseBatonTaker(_s: Slot, o: number[]): Promise<number> {
       return o[0];
     }
+    async choosePivotTaker(_s: Slot, o: number[]): Promise<number> {
+      return o[0];
+    }
   }
 
   function setup(playerMon: BattlePokemon, oppMon: BattlePokemon, seed = 'abilities'): void {
@@ -176,6 +179,7 @@ describe('BattleEngine abilities (headless)', () => {
         chooseCommands: (r: CommandRequest[]) => player.chooseCommands(r),
         chooseReplacement: (s: Slot, o: number[]) => player.chooseReplacement(s, o),
         chooseBatonTaker: (s: Slot, o: number[]) => player.chooseBatonTaker(s, o),
+        choosePivotTaker: (s: Slot, o: number[]) => player.choosePivotTaker(s, o),
       },
       opponent: ai('opponent'),
     };

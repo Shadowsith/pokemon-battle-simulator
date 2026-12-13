@@ -14,6 +14,11 @@ import { L, LogLine, joinLines, monRef } from '../../log-line';
 export interface HitContext {
   spread: boolean;
   helped: boolean;
+  /**
+   * Multiplier on the move's base power for this whole move; 2 for Pursuit
+   * chasing a switching target, 1 otherwise.
+   */
+  powerMult: number;
   statLogs: LogLine[];
   itemLogs: LogLine[];
   /** The user's own stat changes (Overheat …) apply once, not per target. */

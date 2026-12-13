@@ -27,6 +27,7 @@ import { abilityResidual, entryAbility } from '../ability-effects';
 import { residualItem } from '../item-effects';
 import { L, abilityRef, monRef } from '../log-line';
 import { BattleState } from './battle-state';
+import { fieldCountdownPass } from './field-countdown';
 import { executeBagAction } from './bag-action';
 import { Command, CommandRequest, ItemOffer, STRUGGLE_MOVE, SideController, isValidCommand } from './controller';
 import { NpcController } from './npc-controller';
@@ -388,7 +389,10 @@ export class BattleEngine {
       if (!first) await this.presenter.wait(550);
       first = false;
       if (a.kind === 'switch') {
-        await this.switchSlot(a.slot, a.switchTo!);
+        // Pursuit: a chase on the switching position lands before the switch;
+        // if it faints the target, nobody leaves the field.
+        const fleeing = await this.runPursuitChases(remaining, a.slot);
+        if (fleeing) await this.switchSlot(a.slot, a.switchTo!);
       } else if (a.kind === 'item') {
         await executeBagAction(s, this.presenter, this.damageCalc, a as TurnAction & { kind: 'item' });
       } else {
@@ -425,32 +429,66 @@ export class BattleEngine {
   }
 
   /**
+   * Pursuit (its last rules, Gen 7 - Gen 8 dropped the move): when a Pokémon
+   * that a Pursuit is aimed at switches out, the chase hits it BEFORE it
+   * leaves and at double base power. The chases run first, their actions drop
+   * out of the round, and the caller re-checks whether the position can still
+   * switch at all (a KO cancels the switch). Returns that answer.
+   *
+   * A pivot (U-turn, Volt Switch) and every other move-driven switch happen
+   * after their own move, so they are not chased - only a commanded switch is.
+   */
+  private async runPursuitChases(remaining: TurnAction[], switching: Slot): Promise<boolean> {
+    const s = this.state;
+    const chases = remaining.filter((a) => {
+      if (a.kind !== 'move' || a.move?.showdownId !== 'pursuit') return false;
+      if (s.partyIdxAt(a.slot) !== a.partyIdx || !s.alive(a.slot)) return false;
+      const aimed = this.chaseTargetOf(a);
+      return !!aimed && slotKey(aimed) === slotKey(switching);
+    });
+    for (const chase of chases) {
+      remaining.splice(remaining.indexOf(chase), 1);
+      const target = this.chaseTargetOf(chase)!;
+      s.log.set(
+        L('battle.log.pursuit', {
+          name: monRef(s.monAt(chase.slot)!),
+          target: monRef(s.monAt(target)!),
+        }),
+      );
+      await this.presenter.wait(650);
+      await this.resolver.performMove(chase.move!, chase.slot, target, true);
+      s.moved.add(slotKey(chase.slot));
+    }
+    return s.alive(switching);
+  }
+
+  /**
+   * The slot a Pursuit action is aimed at: its chosen target, or the only
+   * living foe (a target-less command in singles). Doubles without a chosen
+   * target is ambiguous and chases nobody.
+   */
+  private chaseTargetOf(a: TurnAction): Slot | null {
+    if (a.target) return a.target;
+    const foes = livingFoes(a.slot, this.state.field());
+    return foes.length === 1 ? foes[0] : null;
+  }
+
+  /**
    * The end of the round, following @pkmn/sim's Residual event order (Gen 8,
-   * `docs/battle-logic-check.md` §5.6): side-condition countdowns (screens)
-   * sort first (they carry no `onSideResidualOrder`), then the weather upkeep
-   * with its chip damage and the weather abilities (order 1), Future Sight /
-   * Doom Desire (3), Grassy Terrain's heal (5, sub-order 2), Leftovers /
-   * Black Sludge (5, sub-order 4), poison / toxic (9), burn (10), a Ghost's
-   * Curse (12), the Encore countdown (16), and the Tailwind (26), Trick Room
-   * (27, sub-order 1) and terrain (27, sub-order 7) countdowns. Within one
-   * step the Pokémon go in Speed order - inverted under Trick Room, like the
-   * sim's `speedSort` over the residual handlers.
+   * `docs/battle-logic-check.md` §5.6): the weather upkeep with its chip
+   * damage and the weather abilities (order 1), Future Sight / Doom Desire
+   * (3), Grassy Terrain's heal (5, sub-order 2), Leftovers / Black Sludge
+   * (5, sub-order 4), poison / toxic (9), burn (10), a Ghost's Curse (12),
+   * the Encore countdown (16), and the order-26/27 countdowns
+   * (field-countdown.ts): the screens (26, sub-orders 1/2), Tailwind
+   * (26, sub-order 5), Trick Room (27, sub-order 1) and the terrain (27,
+   * sub-order 7). Within one step the Pokémon go in Speed order - inverted
+   * under Trick Room, like the sim's `speedSort` over the residual handlers.
    */
   private async finishRound(): Promise<boolean> {
     const s = this.state;
     await this.settleFaints();
     if (await this.checkEnd()) return true;
-
-    // Screens count down at the very front of the end-of-turn sequence.
-    for (const ended of s.tickScreens()) {
-      s.log.set(
-        L('battle.log.screen.end', {
-          screen: L(`battle.screenName.${ended.screen}`),
-          team: L(ended.side === 'player' ? 'battle.log.teamPlayer' : 'battle.log.teamOpponent'),
-        }),
-      );
-      await this.presenter.wait(800);
-    }
 
     // Weather upkeep: chip damage and the weather abilities (Rain Dish, Ice
     // Body, Dry Skin), then the weather's own countdown.
@@ -474,10 +512,10 @@ export class BattleEngine {
     await this.cursePass();
     await this.settleFaints();
     if (await this.checkEnd()) return true;
-    // Encore countdown (16), then the field-effect countdowns: Tailwind (26)
-    // ends before Trick Room (27), which ends before a terrain (27).
+    // Encore countdown (16), then the order-26/27 countdowns (screens,
+    // Tailwind, Trick Room, terrain) in field-countdown.ts.
     await this.tickEncores();
-    await this.fieldCountdownPass();
+    await fieldCountdownPass(s, this.presenter);
     return false;
   }
 
@@ -523,7 +561,11 @@ export class BattleEngine {
     }
   }
 
-  /** Grassy Terrain restores 1/16 max HP to every grounded Pokémon (order 5.2). */
+  /**
+   * Grassy Terrain restores 1/16 max HP to every grounded Pokémon (order
+   * 5.2) - except one that is semi-invulnerable right now (mid Fly / Dig / …),
+   * which the sim's `onResidual` skips as well.
+   */
   private async grassyHealPass(): Promise<void> {
     const s = this.state;
     if (s.terrain()?.kind !== 'grassyterrain') return;
@@ -531,7 +573,9 @@ export class BattleEngine {
     for (const slot of this.residualOrder()) {
       const mon = s.monAt(slot);
       if (!mon || mon.currentHp <= 0 || !isGrounded(mon) || mon.currentHp >= mon.maxHp) continue;
-      s.applyHp(slot, grassyTerrainHeal(mon));
+      const heal = grassyTerrainHeal(mon, !!s.chargeOf(slot)?.semiInvuln);
+      if (heal <= 0) continue;
+      s.applyHp(slot, heal);
       s.log.set(
         L('battle.log.terrain.grassyHeal', {
           name: monRef(mon),
@@ -598,32 +642,6 @@ export class BattleEngine {
       touched.push(slot);
     }
     await this.resolver.runBerryChecks(touched);
-  }
-
-  /**
-   * The field effects count down at the end of the turn, in the reference's
-   * order: Tailwind (26) per side, then Trick Room (27, sub-order 1), then
-   * the terrain (27, sub-order 7).
-   */
-  private async fieldCountdownPass(): Promise<void> {
-    const s = this.state;
-    for (const side of s.tickTailwind()) {
-      s.log.set(
-        L('battle.log.tailwind.end', {
-          team: L(side === 'player' ? 'battle.log.teamPlayer' : 'battle.log.teamOpponent'),
-        }),
-      );
-      await this.presenter.wait(800);
-    }
-    if (s.tickTrickRoom()) {
-      s.log.set(L('battle.log.trickRoom.end'));
-      await this.presenter.wait(800);
-    }
-    const endedTerrain = s.tickTerrain();
-    if (endedTerrain) {
-      s.log.set(L('battle.log.terrain.end', { terrain: L(`battle.terrainName.${endedTerrain}`) }));
-      await this.presenter.wait(800);
-    }
   }
 
   private async checkEnd(): Promise<boolean> {
@@ -781,7 +799,7 @@ export class BattleEngine {
       await this.presenter.wait(700);
     } else if (
       toxic.status &&
-      !terrainBlocksStatus(s.terrain()?.kind ?? null, s.monAt(slot)!, toxic.status)
+      !terrainBlocksStatus(s.terrain()?.kind ?? null, s.monAt(slot)!, toxic.status, !!s.chargeOf(slot)?.semiInvuln)
     ) {
       const now = s.monAt(slot)!;
       s.patchSlot(slot, { status: this.status.applyInfliction(now, toxic.status) });
@@ -850,7 +868,9 @@ export class BattleEngine {
    * Switches a move asked for: Pokémon blown / dragged out (Whirlwind …) are
    * replaced by a random healthy reserve (their sprite is already off-screen);
    * a Baton Pass user is recalled and a reserve - the player's pick, the
-   * NPC's best matchup - takes over its stat stages, confusion and Substitute.
+   * NPC's best matchup - takes over its stat stages, confusion and Substitute;
+   * a pivot (U-turn, Volt Switch) is simply recalled and a reserve of its
+   * owner's choice takes the position over.
    */
   async switchOutsAfterMove(): Promise<void> {
     const s = this.state;
@@ -893,6 +913,21 @@ export class BattleEngine {
         await this.presenter.substitute(slot, () => s.setSubstitute(slot, passed.sub));
       }
       s.log.set(L('battle.log.batonPass', { name: monRef(taker) }));
+      await this.presenter.wait(700);
+    }
+
+    const pivots = s.pivotOuts;
+    s.pivotOuts = [];
+    for (const slot of pivots) {
+      const out = s.monAt(slot);
+      const bench = s.bench(slot.side, slot.pos);
+      if (!out || out.currentHp <= 0 || !bench.length) continue;
+      const picked = await this.controllers[slot.side].choosePivotTaker(slot, bench);
+      const to = bench.includes(picked) ? picked : bench[0];
+      await this.leaveField(slot);
+      s.log.set(L('battle.log.recall', { name: monRef(out) }));
+      await this.presenter.recall(slot);
+      await this.sendIn(slot, to);
       await this.presenter.wait(700);
     }
   }

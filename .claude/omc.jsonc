@@ -13,8 +13,8 @@
       "critic": { "provider": "vibe", "model": "mistral-large-4-0" },
       "code-reviewer": { "provider": "vibe", "model": "mistral-large-4-0" },
       "security-reviewer": { "provider": "vibe", "model": "zai-glm-5-3" },
-      "code-simplifier": { "provider": "claude", "model": "claude-sonnet-5-5" },
-      "designer": { "provider": "claude", "model": "claude-sonnet-5-5" },
+      "code-simplifier": { "provider": "vibe", "model": "deepseek-v4-1-flash-1017" },
+      "designer": { "provider": "vibe", "model": "deepseek-v4-1-flash-1017" },
       "test-engineer": { "provider": "vibe", "model": "mistral-large-4-0" },
       "document-specialist": { "provider": "vibe", "model": "mistral-large-4-0" },
       // Implementation: GLM 5.3 through the Vibe CLI (built-in Vibe alias).

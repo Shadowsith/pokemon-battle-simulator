@@ -680,6 +680,8 @@
       "recall": "{{name}}, come back!",
       "batonPass": "{{name}} took over the baton!",
       "batonPassAsk": "Who should take over the baton?",
+      "pivotAsk": "Who comes in after the hit?",
+      "pursuit": "{{name}} chases {{target}}!",
       "bothReset": "Both Pokémon were reset.",
       "usesMove": "{{name}} used {{move}}...",
       "failed": "But it failed!",

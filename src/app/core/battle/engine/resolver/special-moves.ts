@@ -95,7 +95,17 @@ export class SpecialMoveResolver extends ResolverBase {
 
     const dm = defenseMods(defender, move, eff);
     const adm = abilityDefenseMods(defender, move, eff);
-    const terrain = terrainPowerMult(s.terrain()?.kind ?? null, move, attacker, defender);
+    // A semi-invulnerable Pokémon (mid Fly / Dig / …) sits the terrain
+    // modifiers out, like @pkmn/sim's onBasePower handlers.
+    const attackerSlot = userPos !== undefined ? { side: attack.side, pos: userPos } : null;
+    const terrain = terrainPowerMult(
+      s.terrain()?.kind ?? null,
+      move,
+      attacker,
+      defender,
+      !!(attackerSlot && s.chargeOf(attackerSlot)?.semiInvuln),
+      !!s.chargeOf(t)?.semiInvuln,
+    );
     const raw = this.damageCalc.calculateDamage(attacker, defender, move, {
       powerMult: terrain,
       atkStatMult: adm.atkStatMult,
