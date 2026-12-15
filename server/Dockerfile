@@ -39,7 +39,12 @@ RUN npm ci --omit=dev --ignore-scripts --prefix server \
 
 # ---- 3. runtime: small, non-root, no build tools ----
 FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
-RUN apk add --no-cache tini
+# The runtime only runs `node`: the npm / corepack copies bundled with the base
+# image are removed (their vendored dependencies, e.g. tar, carry the image's
+# only HIGH findings in the Trivy scan).
+RUN apk add --no-cache tini \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ENV NODE_ENV=production \
     PORT=8787 \
     LOG_LEVEL=info \

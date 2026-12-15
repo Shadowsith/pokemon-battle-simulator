@@ -308,10 +308,17 @@ export abstract class MultiplayerSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    // Tell the other side we are leaving, so it does not wait out the grace period.
-    this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'leave' });
+    // The keepalive stops first: a farewell over an already closed transport
+    // may throw, and must not leave the interval running (a leaked session
+    // kept pinging and kept a Node process alive).
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.subs.unsubscribe();
+    // Tell the other side we are leaving, so it does not wait out the grace period.
+    try {
+      this.broadcastMsg({ v: PROTOCOL_VERSION, t: 'leave' });
+    } catch {
+      // the transport is gone already; nobody is left to tell
+    }
     await this.transport.close();
     for (const s of [
       this.lobbySub,
@@ -559,7 +566,7 @@ export class HostSession extends MultiplayerSession {
         return;
       }
       seat = {
-        seat: this.seats.size,
+        seat: this.freeSeatNumber(),
         peer: from,
         name: msg.name,
         avatarId: msg.avatarId,
@@ -580,6 +587,43 @@ export class HostSession extends MultiplayerSession {
     this.broadcastLobby();
     if (this.tournamentState !== null) this.sendMsg(from, { v: PROTOCOL_VERSION, t: 'tournament', state: this.tournamentState });
     if (this.started && reattached) this.sendCatchUp(from);
+  }
+
+  /** The lowest unused seat number (a released seat leaves a hole that the next guest fills). */
+  private freeSeatNumber(): number {
+    let seat = 1;
+    while (this.seats.has(seat)) seat++;
+    return seat;
+  }
+
+  /**
+   * Frees a guest seat before the battle started (the online room: a guest
+   * left the waiting room for good). The seat number becomes free again;
+   * a started session keeps its seats (drops are handled by the battle).
+   */
+  releaseSeat(seatNo: number): boolean {
+    const seat = this.seats.get(seatNo);
+    if (seatNo === 0 || !seat || this.started) return false;
+    if (seat.peer) this.lastPong.delete(seat.peer);
+    this.seats.delete(seatNo);
+    this.rematchVotes.delete(seatNo);
+    this.broadcastLobby();
+    return true;
+  }
+
+  /**
+   * Stores a team the caller already validated (the online room validates
+   * strictly first) synchronously, unreadies the seat and broadcasts the
+   * lobby, so a `ready` that follows in the same burst is never undone by a
+   * still running asynchronous validation.
+   */
+  assignTeam(seatNo: number, team: TeamPokemon[]): boolean {
+    const seat = this.seats.get(seatNo);
+    if (!seat) return false;
+    seat.team = team;
+    seat.ready = false;
+    this.broadcastLobby();
+    return true;
   }
 
   /** A reattached guest's old connection: forget its watchdog entry, keep its last ack for the catch-up. */

@@ -144,6 +144,8 @@ export class LobbyService implements LobbyEvents {
   private readonly rooms = new Map<string, RoomRecord>();
   private readonly subscribers = new Map<string, Connection>();
   private readonly queueCounts = new Map<string, number>();
+  /** Room code → the player ids seated (and connected) in it, for the player status. */
+  private readonly roomMembers = new Map<string, Set<string>>();
   /** Coalesced, not yet flushed player ops, in occurrence order. */
   private readonly pendingPlayers = new Map<string, { kind: 'add' | 'update'; player: LobbyPlayer }>();
   private readonly pendingPlayersRemoved = new Set<string>();
@@ -178,20 +180,17 @@ export class LobbyService implements LobbyEvents {
   addPlayer(conn: Connection): LobbyPlayer {
     const existing = this.players.get(conn.id);
     if (existing) return existing.player;
-    // Reconcile by `clientId` on re-hello (REVIEW-OS-W2-code M1): a reconnect
-    // with the same device id replaces the old connection's player record
-    // instead of leaving a ghost.
-    if (conn.clientId !== undefined) {
-      for (const [id, record] of this.players) {
-        if (id !== conn.id && record.clientId === conn.clientId) this.playerRemoved(id);
-      }
-    }
+    // No reconcile by `clientId` here: a live connection is never removed
+    // for another one with the same device id (a duplicated browser tab
+    // shares it, and the first tab would silently lose the lobby). A stale
+    // connection of a reconnecting device is probed and dropped by the
+    // gateway (`Gateway.probeTwins`), which removes its player.
     const name = this.uniqueDisplayName(conn.profile.name);
     const avatarId = validateAvatarId(conn.profile.avatarId).ok
       ? conn.profile.avatarId
       : DEFAULT_TRAINER_AVATAR;
     const record: PlayerRecord = {
-      player: { id: conn.id, name, avatarId, guest: conn.profile.guest, status: 'lobby' },
+      player: { id: conn.id, name, avatarId, guest: conn.profile.guest, status: this.memberStatus(conn.id) },
       folded: foldName(name),
       clientId: conn.clientId,
     };
@@ -255,6 +254,7 @@ export class LobbyService implements LobbyEvents {
   // --- LobbyEvents (room manager W2-B; player events from the router) --------
 
   roomAdded(summary: RoomSummary): void {
+    this.syncMembers(summary);
     if (!isListedSummary(summary)) return;
     const listed = listable(summary);
     const addedAt = this.scheduler.now();
@@ -269,6 +269,7 @@ export class LobbyService implements LobbyEvents {
   }
 
   roomChanged(summary: RoomSummary): void {
+    this.syncMembers(summary);
     if (!isListedSummary(summary)) return;
     const record = this.rooms.get(summary.code);
     if (!record) return;
@@ -287,6 +288,7 @@ export class LobbyService implements LobbyEvents {
   }
 
   roomRemoved(code: string): void {
+    this.dropMembers(code);
     const record = this.rooms.get(code);
     if (!record) return;
     this.rooms.delete(code);
@@ -312,6 +314,57 @@ export class LobbyService implements LobbyEvents {
     this.pendingPlayers.delete(playerId);
     this.pendingPlayersRemoved.add(playerId);
     LobbyService.log.debug('playerRemoved', 'player offline', { players: this.players.size });
+  }
+
+  // --- player status from room membership ------------------------------------
+
+  /**
+   * Keeps the players' status in step with the rooms (private ones included):
+   * a seated, connected player is 'room' while the room waits and 'battle'
+   * while it fights; whoever is no longer seated goes back to 'lobby'.
+   */
+  private syncMembers(summary: RoomSummary): void {
+    const status: LobbyPlayer['status'] = summary.status === 'running' ? 'battle' : 'room';
+    const now = new Set(summary.seats.filter((seat) => seat.connected).map((seat) => seat.playerId));
+    const before = this.roomMembers.get(summary.code) ?? new Set<string>();
+    for (const id of before) {
+      if (!now.has(id)) this.memberLeft(id, summary.code);
+    }
+    if (now.size === 0) this.roomMembers.delete(summary.code);
+    else this.roomMembers.set(summary.code, now);
+    for (const id of now) this.setStatusById(id, status);
+  }
+
+  /** The status of a player that (re)appears: seated somewhere, or in the lobby. */
+  private memberStatus(playerId: string): LobbyPlayer['status'] {
+    for (const [code, members] of this.roomMembers) {
+      if (members.has(playerId)) return this.rooms.get(code)?.room.state === 'running' ? 'battle' : 'room';
+    }
+    return 'lobby';
+  }
+
+  private dropMembers(code: string): void {
+    const members = this.roomMembers.get(code);
+    this.roomMembers.delete(code);
+    for (const id of members ?? []) this.memberLeft(id, code);
+  }
+
+  /** A player left the room `code`: back to 'lobby' unless another room seats them. */
+  private memberLeft(playerId: string, code: string): void {
+    for (const [other, members] of this.roomMembers) {
+      if (other !== code && members.has(playerId)) return;
+    }
+    const record = this.players.get(playerId);
+    if (record && (record.player.status === 'room' || record.player.status === 'battle')) {
+      this.setStatusById(playerId, 'lobby');
+    }
+  }
+
+  private setStatusById(playerId: string, status: LobbyPlayer['status']): void {
+    const record = this.players.get(playerId);
+    if (!record || record.player.status === status) return;
+    record.player = { ...record.player, status, search: undefined };
+    this.publishPlayer(record.player, 'update');
   }
 
   // --- queue counts (matchmaking service) -------------------------------------

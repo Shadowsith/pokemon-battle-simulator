@@ -119,6 +119,8 @@ export class Room implements RoomHandle {
   private readonly tokens = new Map<number, string>();
   private readonly conns = new Map<string, { conn: Connection; seat: number }>();
   private readonly rematchVotes = new Set<number>();
+  /** Per seat: the strict team validation still running (a `ready` waits for it). */
+  private readonly pendingTeams = new Map<number, Promise<void>>();
   /** The server-rolled NPC of a coop room, fixed at creation (`matchFound.npc`). */
   private readonly rolledNpc: NpcTrainer | null;
   private battle: HeadlessBattle | null = null;
@@ -173,7 +175,9 @@ export class Room implements RoomHandle {
     const seats: RoomSeatSummary[] = guests.map((s) => ({
       // Per-connection lobby id (the transport peer id), never the public
       // clientId (REVIEW-OS-A-security #2).
-      playerId: s.peer ?? `seat-${s.seat}`,
+      // The transport peer id is `w-<connection id>`; the lobby lists players
+      // by the bare connection id, so the room reports that one.
+      playerId: s.peer !== null ? connIdOfPeer(s.peer) : `seat-${s.seat}`,
       name: s.name,
       avatarId: s.avatarId,
       connected: s.connected,
@@ -211,7 +215,9 @@ export class Room implements RoomHandle {
   attach(conn: Connection, resumeToken?: string): boolean {
     if (this.phase === 'closed') return false;
     if (this.conns.has(conn.id)) return true; // already seated here
-    const peer = this.transport.attach(conn);
+    // The connection only joins the room's transport once it is admitted: a
+    // rejected joiner must not receive the room's broadcasts (pings, lobby,
+    // battle events of a running room).
     if (resumeToken !== undefined) {
       const seat = this.seatByToken(resumeToken);
       if (seat === undefined) {
@@ -219,13 +225,14 @@ export class Room implements RoomHandle {
         conn.send({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'notFound' });
         return false;
       }
-      // A second live connection must not take over a seat that is still
-      // connected (REVIEW-OS-W2-code m2).
+      // The token is the seat's secret: whoever presents it owns the seat. A
+      // connection still holding the seat is a stale one (a dropped socket
+      // the heartbeat has not noticed yet), so it is released instead of
+      // refusing the reconnect until the server notices the drop.
       const occupant = [...this.conns.values()].find((e) => e.seat === seat.seat && e.conn.id !== conn.id);
-      if (occupant && seat.connected) {
-        this.log.warn('attach', 'reattach rejected: seat still connected elsewhere');
-        conn.send({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'notFound' });
-        return false;
+      if (occupant) {
+        this.log.info('attach', 'reattach takes the seat over from a stale connection', { seat: seat.seat });
+        this.detach(occupant.conn);
       }
       this.pushHello(conn, seat.clientId ?? conn.id);
     } else {
@@ -251,14 +258,32 @@ export class Room implements RoomHandle {
       }
       this.pushHello(conn, conn.id);
     }
-    const seat = this.session.seatOfPeer(peer);
-    if (seat === null) return false; // the session rejected the hello itself
+    const peer = this.transport.peerOf(conn);
+    const seat = peer === undefined ? null : this.session.seatOfPeer(peer);
+    if (seat === null) {
+      // The session rejected the hello itself: stop routing room traffic to it.
+      this.transport.detach(conn);
+      return false;
+    }
     this.conns.set(conn.id, { conn, seat });
     this.log.info('attach', 'player seated', { seat, code: this.code });
     if (this.guestSeats().length >= 2) this.everFull = true;
     this.scheduleIdle();
     this.changed();
     return true;
+  }
+
+  /**
+   * A graceful leave (the player left the room, the socket stays open for the
+   * lobby): the session learns it at once — a waiting room frees the seat, a
+   * running battle handles the seat as lost (forfeit / NPC per the drop
+   * rules) without waiting out the reconnect grace.
+   */
+  leave(conn: Connection): void {
+    const entry = this.conns.get(conn.id);
+    if (!entry) return;
+    this.forward(entry.seat, { v: PROTOCOL_VERSION, t: 'leave' });
+    this.detach(conn);
   }
 
   /** The connection left (the gateway closed it); its seat waits out its grace. */
@@ -288,16 +313,26 @@ export class Room implements RoomHandle {
           this.forward(entry.seat, msg);
           this.maybeRematch();
           return;
-        case 'ready':
-          this.forward(entry.seat, msg);
-          this.maybeStart();
+        case 'ready': {
+          // A `ready` right behind a `setTeam` waits for that team's
+          // validation; otherwise storing the team would unready the seat
+          // again and the battle would never start.
+          const pending = this.pendingTeams.get(entry.seat);
+          const apply = () => {
+            if (this.phase === 'closed' || this.conns.get(conn.id)?.seat !== entry.seat) return;
+            this.forward(entry.seat, msg);
+            this.maybeStart();
+          };
+          if (pending) void pending.then(apply).catch((err) => this.failRoom('ready', err));
+          else apply();
           return;
+        }
         // A graceful `leave` is a drop with grace (REPORT-OS-W3-B open issue):
         // detach the connection, so the session's grace watchdog runs and a
         // running battle forfeits / NPCs the seat per the existing drop rules.
         // The manager frees the connection's room + one-open-room slot.
         case 'leave':
-          this.detach(conn);
+          this.leave(conn);
           return;
         // Session traffic the host relays as-is.
         case 'command':
@@ -440,17 +475,32 @@ export class Room implements RoomHandle {
 
   // --- teams and start ----------------------------------------------------------
 
-  private async onSetTeam(conn: Connection, msg: Extract<InboundMessage, { t: 'setTeam' }>): Promise<void> {
+  private onSetTeam(conn: Connection, msg: Extract<InboundMessage, { t: 'setTeam' }>): Promise<void> {
     const entry = this.conns.get(conn.id);
-    if (!entry) return;
+    if (!entry) return Promise.resolve();
+    const seat = entry.seat;
+    // Teams of one seat are applied in arrival order, and a `ready` sent
+    // behind them waits (see `handle`).
+    const previous = this.pendingTeams.get(seat) ?? Promise.resolve();
+    const run = previous.then(() => this.applyTeam(conn, seat, msg.team));
+    this.pendingTeams.set(seat, run);
+    void run.finally(() => {
+      if (this.pendingTeams.get(seat) === run) this.pendingTeams.delete(seat);
+    });
+    return run;
+  }
+
+  /** Validates one team strictly and stores it on the seat (synchronously, see `assignTeam`). */
+  private async applyTeam(conn: Connection, seat: number, raw: unknown): Promise<void> {
     try {
-      const res = await validateTeam(msg.team, { strict: true, dex: this.opts.dex });
+      const res = await validateTeam(raw, { strict: true, dex: this.opts.dex });
+      if (this.phase === 'closed' || this.conns.get(conn.id)?.seat !== seat) return;
       if (!res.ok) {
         conn.send({ v: PROTOCOL_VERSION, t: 'teamRejected', reason: res.reason });
-        this.log.info('onSetTeam', 'team rejected', { seat: entry.seat });
+        this.log.info('onSetTeam', 'team rejected', { seat });
         return;
       }
-      this.forward(entry.seat, msg); // the session stores the sanitized team
+      this.session.assignTeam(seat, res.team);
       this.maybeStart();
     } catch (err) {
       this.failRoom('onSetTeam', err);
@@ -586,10 +636,38 @@ export class Room implements RoomHandle {
   private onSeatLost(peer: string): void {
     const seat = this.session.seatOfPeer(peer);
     if (seat === null || seat === 0) return;
-    this.log.info('onSeatLost', 'seat lost after grace', { seat });
+    this.log.info('onSeatLost', 'seat lost', { seat });
+    if (this.phase === 'lobby' && !this.sessionStarted) {
+      this.releaseSeat(seat);
+      return;
+    }
     if (this.battle && this.phase === 'battle') this.battle.seatLost(seat);
     // A room that once was full re-arms its idle timer when it empties again.
     if (this.everFull) this.scheduleIdle();
+    this.changed();
+  }
+
+  /**
+   * A waiting room frees a lost seat (left, or dropped past the grace): the
+   * room no longer shows as full, the next player can take the seat, and the
+   * old resume token is void. An emptied room closes.
+   */
+  private releaseSeat(seat: number): void {
+    for (const [connId, entry] of this.conns) {
+      if (entry.seat === seat) {
+        this.conns.delete(connId);
+        this.transport.detach(entry.conn);
+      }
+    }
+    this.session.releaseSeat(seat);
+    this.tokens.delete(seat);
+    this.rematchVotes.delete(seat);
+    this.pendingTeams.delete(seat);
+    if (this.guestSeats().length === 0) {
+      this.close('empty');
+      return;
+    }
+    this.scheduleIdle();
     this.changed();
   }
 
@@ -639,6 +717,11 @@ export class Room implements RoomHandle {
   private changed(): void {
     if (this.phase !== 'closed') this.opts.callbacks.changed(this.summary());
   }
+}
+
+/** The connection id behind a room transport peer id (`w-<connection id>`). */
+function connIdOfPeer(peer: string): string {
+  return peer.startsWith('w-') ? peer.slice(2) : peer;
 }
 
 /** Fresh engine services (plan D1: `@Injectable` classes with `new`). */

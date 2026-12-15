@@ -5,6 +5,7 @@ import { PROTOCOL_VERSION } from '../../src/app/core/multiplayer/protocol';
 import { closeAllHarnesses, startHarness, type Harness } from './helpers/harness';
 import { connect, helloMessage, type TestClient } from './helpers/ws-client';
 import { RawWsClient } from './helpers/raw-ws-client';
+import { WebSocket } from 'ws';
 
 after(closeAllHarnesses);
 
@@ -263,5 +264,36 @@ describe('gateway: heartbeat', () => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     assert.equal(alive.ws.readyState, alive.ws.OPEN);
     alive.close();
+  });
+});
+
+describe('gateway: a device says hello again', () => {
+  it('terminates the older connection of the same clientId only when it no longer answers pings', async () => {
+    const harness = await startHarness({
+      env: { HELLO_TIMEOUT_MS: '5000' },
+      gateway: { pingIntervalMs: 60_000, twinProbeMs: 200 },
+    });
+    // A stale socket of the device (it never answers pings) …
+    const stale = new WebSocket(harness.url, { autoPong: false });
+    await new Promise((resolve, reject) => {
+      stale.once('open', resolve);
+      stale.once('error', reject);
+    });
+    stale.send(encode(helloMessage({ clientId: 'device-twin' }), 'msgpack'));
+    await until(() => harness.gateway.connectionCount === 1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const closed = new Promise((resolve) => stale.once('close', resolve));
+    // … is dropped once the device reconnects, within the probe window.
+    const reconnect = await connect(harness.url);
+    reconnect.send(helloMessage({ clientId: 'device-twin' }));
+    await closed;
+    // A second live tab of the device (ws answers pings) does not drop the first.
+    const secondTab = await connect(harness.url);
+    secondTab.send(helloMessage({ clientId: 'device-twin' }));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(reconnect.ws.readyState, reconnect.ws.OPEN);
+    assert.equal(secondTab.ws.readyState, secondTab.ws.OPEN);
+    reconnect.close();
+    secondTab.close();
   });
 });

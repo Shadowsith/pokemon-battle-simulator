@@ -41,16 +41,6 @@ after(async () => {
   await closeOnlineApps();
 });
 
-// TEMPORARY DEBUG: log long timers with their creation site.
-const origSetTimeout = globalThis.setTimeout.bind(globalThis);
-(globalThis as { setTimeout: unknown }).setTimeout = ((fn: unknown, ms: unknown, ...args: unknown[]) => {
-  const handle = origSetTimeout(fn as () => void, ms as number, ...args);
-  if (typeof ms === 'number' && ms >= 1000) {
-    console.error('LONGTIMER', ms, String(new Error().stack).split('\n').slice(2, 5).join(' // '));
-  }
-  return handle;
-}) as unknown as typeof globalThis.setTimeout;
-
 describe('online integration: createApp + two ServerTransport/ClientSession clients', () => {
   it('plays a full seeded PvP battle to a result', async () => {
     const { app, url } = await startOnlineApp();
@@ -146,6 +136,8 @@ describe('online integration: createApp + two ServerTransport/ClientSession clie
     assert.deepEqual(localGuestClient.signature(), onlineGuest.signature());
     assert.equal(localHostClient.requests.length, onlineHost.requests.length, 'same request count for seat 1');
     assert.equal(localGuestClient.requests.length, onlineGuest.requests.length, 'same request count for seat 2');
+    await localHostClient.session.close();
+    await localGuestClient.session.close();
     await host.close();
     await onlineHost.close();
     await onlineGuest.close();
