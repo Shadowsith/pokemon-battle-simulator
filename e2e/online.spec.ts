@@ -21,9 +21,9 @@ import {
  * once started, under "Running games".
  */
 
-/** The online lobby route behind the "Online" entry of the multiplayer page. */
+/** The online lobby route behind the "Online" entry of the main menu. */
 async function openOnlineLobby(page: Page): Promise<void> {
-  await page.goto('/multiplayer');
+  await page.goto('/');
   await page.getByRole('button', { name: 'Online', exact: true }).click();
   await page.waitForURL('**/multiplayer/online');
   // The lobby needs the server: wait for the "Connected" status text.

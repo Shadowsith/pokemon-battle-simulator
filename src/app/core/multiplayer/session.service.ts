@@ -240,6 +240,22 @@ export class SessionService implements OnDestroy {
     return isDevMode() || Capacitor.isNativePlatform() || WebHostContext.active || onlineServerConfigured(environment.serverUrl);
   }
 
+  /**
+   * Local multiplayer (LAN / two tabs): native apps, dev builds and web guests
+   * served by a LAN host. A plain web build has no local transport.
+   */
+  static localAvailable(): boolean {
+    return isDevMode() || Capacitor.isNativePlatform() || WebHostContext.active;
+  }
+
+  /**
+   * The online lobby (plan online-server.md, W3-B): a web feature that needs a
+   * configured server; native apps play over the LAN plugin instead.
+   */
+  static onlineAvailable(): boolean {
+    return onlineServerConfigured(environment.serverUrl) && !SessionService.usesLan();
+  }
+
   /** Native apps (Android, iOS, Electron) play over the LAN plugin. */
   static usesLan(): boolean {
     return Capacitor.isNativePlatform() || Capacitor.getPlatform() === 'electron';

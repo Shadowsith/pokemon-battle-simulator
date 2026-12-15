@@ -87,6 +87,9 @@
           'teamSelect.multiplayer' | translate
         }}</ion-button>
       }
+      @if (onlineAvailable) {
+        <ion-button expand="block" (click)="goToOnline()">{{ 'teamSelect.online' | translate }}</ion-button>
+      }
       <ion-button expand="block" fill="outline" (click)="goToTeams()">{{
         'teamSelect.teamBuilder' | translate
       }}</ion-button>

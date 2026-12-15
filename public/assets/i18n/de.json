@@ -152,6 +152,7 @@
     "mastersEight": "Masters-8-Herausforderung",
     "cups": "Cups",
     "multiplayer": "Mehrspieler (lokales Netzwerk)",
+    "online": "Online",
     "teamBuilder": "Team-Builder",
     "debugBattle": "Debug-Kampf",
     "settings": "Einstellungen"
@@ -492,6 +493,7 @@
     "title": "Mehrspieler",
     "connTitle": "Verbindungsstatus",
     "idleNote": "Lokales Netzwerk (gleiches WLAN oder Hotspot) – es wird kein Server und kein Internet benötigt.",
+    "localUnavailable": "Der lokale Mehrspieler ist nur in der App verfügbar. Online-Kämpfe findest du im Hauptmenü unter „Online“.",
     "format": "Format",
     "host": "Spiel erstellen",
     "found": "Gefundene Spiele",
@@ -1210,8 +1212,6 @@
   },
   "onlineLobby": {
     "title": "Online-Lobby",
-    "entry": "Online",
-    "entryNote": "Online-Kämpfe laufen über den Server – hier ist das die einzige Mehrspieler-Option.",
     "profile": {
       "name": "Name",
       "nameHint": "3 bis 16 Zeichen. Gäste tragen immer den Gast-Marker.",

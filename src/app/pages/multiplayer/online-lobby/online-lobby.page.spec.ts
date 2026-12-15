@@ -266,14 +266,14 @@ describe('OnlineLobbyPage', () => {
     discardPeriodicTasks();
   }));
 
-  it('navigates back to the multiplayer page', fakeAsync(() => {
+  it('navigates back to the main menu', fakeAsync(() => {
     render();
     tick();
     const back = Array.from(
       render().querySelectorAll('ion-button[expand="block"]')
     ).pop() as HTMLElement;
     back.click();
-    expect(navigateByUrl).toHaveBeenCalledWith('/multiplayer');
+    expect(navigateByUrl).toHaveBeenCalledWith('/start');
     discardPeriodicTasks();
   }));
 });

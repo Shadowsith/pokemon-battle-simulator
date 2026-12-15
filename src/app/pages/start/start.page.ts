@@ -23,8 +23,10 @@ export class StartPage {
   private readonly gn = inject(GameNameService);
   readonly teamService = inject(TeamService);
 
-  /** Local multiplayer exists in the native apps and in dev builds (two tabs). */
-  readonly multiplayerAvailable = SessionService.available();
+  /** Local multiplayer exists in the native apps, in dev builds (two tabs) and for web guests. */
+  readonly multiplayerAvailable = SessionService.localAvailable();
+  /** The online lobby: web builds with a configured server (separate from local multiplayer). */
+  readonly onlineAvailable = SessionService.onlineAvailable();
 
   /** Which menu the hub shows: the main menu or the "Herausforderungen" submenu. */
   readonly menu = signal<'main' | 'challenges'>('main');
@@ -92,6 +94,10 @@ export class StartPage {
 
   goToMultiplayer(): void {
     this.router.navigateByUrl('/multiplayer');
+  }
+
+  goToOnline(): void {
+    this.router.navigateByUrl('/multiplayer/online');
   }
 
   goToSettings(): void {
