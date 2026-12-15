@@ -33,6 +33,12 @@ export interface GatewayOptions {
   maxMissedPings?: number;
   /** Injectable clock for the per-connection rate limiters (specs). */
   now?: () => number;
+  /**
+   * How long an older connection with the same `clientId` gets to answer a
+   * ws ping once the device says hello again, before it is terminated as a
+   * stale socket (default 5 s).
+   */
+  twinProbeMs?: number;
 }
 
 interface ConnectionState {
@@ -64,6 +70,7 @@ export class Gateway implements UpgradeHandler {
   private readonly pingIntervalMs: number;
   private readonly maxMissedPings: number;
   private readonly now: () => number;
+  private readonly twinProbeMs: number;
   private readonly connections = new Map<string, ConnectionState>();
   private readonly perIp = new Map<string, number>();
   private nextId = 0;
@@ -78,6 +85,7 @@ export class Gateway implements UpgradeHandler {
     this.pingIntervalMs = options.pingIntervalMs ?? 15_000;
     this.maxMissedPings = options.maxMissedPings ?? 2;
     this.now = options.now ?? (() => Date.now());
+    this.twinProbeMs = options.twinProbeMs ?? 5_000;
     this.wss = new WebSocketServer({
       noServer: true,
       maxPayload: config.limits.maxPayload,
@@ -255,12 +263,42 @@ export class Gateway implements UpgradeHandler {
       guest: true,
     };
     state.conn.completeHello(hello.clientId, profile);
+    if (hello.clientId !== undefined) this.probeTwins(state, hello.clientId);
     this.log.info('onHello', 'hello accepted', {
       ip: state.conn.ip,
       id: state.conn.id,
       protocol: hello.protocol,
       appVersion: stripControls(hello.appVersion),
     });
+  }
+
+  /**
+   * A device said hello again while an older connection with its `clientId`
+   * is still open: usually that one is a dead socket the heartbeat has not
+   * caught yet (a reconnect after a network change), sometimes a second tab.
+   * The older connection is pinged at once; a dead one is terminated after
+   * `twinProbeMs` (its close removes the ghost from lobby, queue and room),
+   * a live one keeps running as a separate player.
+   */
+  private probeTwins(fresh: ConnectionState, clientId: string): void {
+    for (const state of this.connections.values()) {
+      if (state === fresh || state.closed || !state.helloDone || state.conn.clientId !== clientId) continue;
+      state.awaitingPong = true;
+      try {
+        state.ws.ping();
+      } catch {
+        continue; // dying already; its close event cleans up
+      }
+      const timer = setTimeout(() => {
+        if (state.closed || !state.awaitingPong) return;
+        this.log.info('probeTwins', 'terminating stale connection of a reconnected device', {
+          ip: state.conn.ip,
+          id: state.conn.id,
+        });
+        state.ws.terminate();
+      }, this.twinProbeMs);
+      timer.unref();
+    }
   }
 
   private close(state: ConnectionState, code: number, reason: string): void {

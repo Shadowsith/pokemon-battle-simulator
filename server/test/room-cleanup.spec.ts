@@ -49,6 +49,7 @@ describe('room cleanup with fake timers', () => {
         events: spy,
       });
       const owner = new FakeConnection('Anna');
+      scriptClient(owner, manager.route.bind(manager)); // answers pings: the seat stays alive
       manager.route(owner, { v: PROTOCOL_VERSION, t: 'createRoom', mode: 'pvp-1v1', format: 'singles', visibility: 'public' });
       await settle(() => manager.summaries().some((room) => room.status === 'open'));
       const code = (owner.last('roomCreated') as { code: string }).code;
@@ -86,13 +87,15 @@ describe('room cleanup with fake timers', () => {
       await settle(() => guest.saw('welcome'));
       mock.timers.tick(IDLE_ROOM_MS + 60_000);
       assert.equal(manager.summaries().length, 1, 'a full room is not idle');
-      // Both leave: the room re-arms its idle window (the seats keep their
-      // reconnect grace, but the room itself no longer has two players).
+      // Both sockets drop: the seats keep their reconnect grace (120 s), the
+      // room waits meanwhile …
       manager.detach(owner);
       manager.detach(guest);
-      mock.timers.tick(130_000); // the seats' grace (120 s) runs out meanwhile
-      assert.equal(manager.summaries().length, 1, 'within the idle window the room waits');
-      mock.timers.tick(IDLE_ROOM_MS);
+      mock.timers.tick(60_000);
+      assert.equal(manager.summaries().length, 1, 'within the seats\' grace the room waits');
+      // … and once the grace ran out the seats are released and the emptied
+      // waiting room closes (it no longer waits out the idle window full).
+      mock.timers.tick(70_000);
       assert.equal(manager.summaries().length, 0, 'the emptied room closed');
       await manager.shutdown();
     } finally {

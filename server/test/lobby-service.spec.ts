@@ -404,3 +404,58 @@ describe('lobby profile and queue counts', () => {
     lobby.dispose();
   });
 });
+
+describe('lobby: two connections of one device', () => {
+  it('a second tab with the same clientId does not remove or mute the first one', async () => {
+    const scheduler = new ManualScheduler();
+    const lobby = new LobbyService({}, scheduler);
+    const tabA = new FakeConnection({ name: 'Ash', clientId: 'dev-1' });
+    const tabB = new FakeConnection({ name: 'Ash', clientId: 'dev-1' });
+    lobby.enterLobby(tabA);
+    lobby.enterLobby(tabB);
+    const other = new FakeConnection({ name: 'Misty' });
+    lobby.enterLobby(other);
+    await scheduler.advance(500);
+    const model = new LobbyClientModel();
+    feed(model, tabA);
+    assert.deepEqual(
+      model.sortedPlayers().map((p) => p.id).sort(),
+      [tabA.id, tabB.id, other.id].sort(),
+      'tab A still lists everyone, itself included, and keeps receiving deltas',
+    );
+    lobby.dispose();
+  });
+});
+
+describe('lobby: player status follows the rooms', () => {
+  it('room while waiting, battle while fighting, lobby again once the room is gone', async () => {
+    const scheduler = new ManualScheduler();
+    const lobby = new LobbyService({}, scheduler);
+    const anna = new FakeConnection({ name: 'Anna' });
+    const ben = new FakeConnection({ name: 'Ben' });
+    lobby.enterLobby(anna);
+    lobby.enterLobby(ben);
+    const seats = (connected = true): RoomSummary['seats'] => [
+      { playerId: anna.id, name: 'Anna', avatarId: 'red', connected },
+      { playerId: ben.id, name: 'Ben', avatarId: 'red', connected: true },
+    ];
+    const status = (conn: FakeConnection) => lobby.playerOf(conn)?.status;
+    lobby.roomAdded({ ...makeSummary({ code: 'ROOM01', visibility: 'private' }), seats: seats().slice(0, 1) });
+    assert.equal(status(anna), 'room');
+    assert.equal(status(ben), 'lobby');
+    lobby.roomChanged({ ...makeSummary({ code: 'ROOM01', visibility: 'private', seatsTaken: 2 }), seats: seats() });
+    assert.equal(status(ben), 'room');
+    lobby.roomChanged({ ...makeSummary({ code: 'ROOM01', visibility: 'private', seatsTaken: 2, status: 'running' }), seats: seats() });
+    assert.equal(status(anna), 'battle');
+    assert.equal(status(ben), 'battle');
+    lobby.roomChanged({ ...makeSummary({ code: 'ROOM01', visibility: 'private', seatsTaken: 2, status: 'running' }), seats: seats(false) });
+    assert.equal(status(anna), 'lobby', 'a seat that is no longer connected is back in the lobby');
+    lobby.roomRemoved('ROOM01');
+    assert.equal(status(ben), 'lobby');
+    await scheduler.advance(500);
+    const model = new LobbyClientModel();
+    feed(model, anna);
+    assert.ok(model.sortedPlayers().every((p) => p.status === 'lobby'), 'the deltas carried the status changes');
+    lobby.dispose();
+  });
+});

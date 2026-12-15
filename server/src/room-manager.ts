@@ -101,6 +101,8 @@ export class RoomManager implements RoomFactory, MessageRouter {
       this.log.warn('createRoom', 'player already has an open room', { conn: owner.id });
       throw new RoomRequestError('limit', 'one open room per player');
     }
+    // Creating a room leaves the room the connection sat in so far.
+    this.leaveCurrent(owner);
     const room = await this.newRoom(owner, {
       mode: opts.mode,
       format: opts.format,
@@ -112,17 +114,16 @@ export class RoomManager implements RoomFactory, MessageRouter {
   }
 
   async createPrivateMatch(a: Connection, b: Connection, opts: PrivateMatchOptions): Promise<RoomHandle> {
-    // Neither matched player may sit in another room or own an open one
-    // (REVIEW-OS-W2-code m4, REVIEW-OS-W2-security m6): detach first, then
-    // refuse the match when a player still owns an open room.
+    // A matched player leaves the room they sat in and gives up a waiting
+    // room of their own (REVIEW-OS-W2-code m4, REVIEW-OS-W2-security m6).
+    // Refusing the match instead would requeue both at the front and fail the
+    // same pair again on every tick, blocking the whole queue.
     for (const conn of [a, b]) {
-      if (this.openRoomByPlayer.has(playerKey(conn))) {
-        throw new RoomRequestError('limit', 'player already has an open room');
-      }
-      const current = this.roomByConn.get(conn.id);
-      if (current) {
-        this.roomByConn.delete(conn.id);
-        current.detach(conn);
+      this.leaveCurrent(conn);
+      const open = this.openRoomByPlayer.get(playerKey(conn));
+      if (open) {
+        open.leave(conn);
+        this.openRoomByPlayer.delete(playerKey(conn));
       }
     }
     const room = await this.newRoom(a, {
@@ -148,10 +149,7 @@ export class RoomManager implements RoomFactory, MessageRouter {
     // Joining another room releases the connection's previous room
     // (REVIEW-OS-W2-code m3).
     const current = this.roomByConn.get(conn.id);
-    if (current && current !== room) {
-      this.roomByConn.delete(conn.id);
-      current.detach(conn);
-    }
+    if (current && current !== room) this.leaveCurrent(conn);
     if (room.attach(conn, resumeToken)) this.roomByConn.set(conn.id, room);
   }
 
@@ -214,6 +212,18 @@ export class RoomManager implements RoomFactory, MessageRouter {
     } catch (err) {
       this.log.error('route', 'routing failed', { err });
     }
+  }
+
+  /**
+   * The connection moves on to another room: it leaves its current one for
+   * good (a waiting room frees the seat at once instead of holding it for a
+   * reconnect that never comes).
+   */
+  private leaveCurrent(conn: Connection): void {
+    const current = this.roomByConn.get(conn.id);
+    if (!current) return;
+    current.leave(conn);
+    this.leaveRoom(conn, current);
   }
 
   /** A graceful `leave`: free the connection's room membership and one-open-room slot. */

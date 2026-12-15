@@ -102,15 +102,25 @@ describe('seat identity is the resumeToken only', () => {
     manager.shutdown();
   });
 
-  it('a second live connection with the same valid token is rejected while the seat is connected', async () => {
+  it('the token holder takes the seat over from a stale connection that still looks connected', async () => {
+    // A reconnect after a network change arrives before the heartbeat has
+    // noticed the dead socket: the token proves the seat, so the reconnect
+    // wins instead of being refused until the server notices the drop.
     const { manager, route, client } = setup();
     const owner = client('Anna', { clientId: 'dev-anna' });
     const code = await createRoom(manager, owner, { mode: 'pvp-1v1' });
     const token = resumeTokenOf(owner);
     const second = client('Anna', { clientId: 'dev-anna' });
     route(second, { v: PROTOCOL_VERSION, t: 'joinRoom', code, resumeToken: token });
-    await until(() => second.saw('roomError'));
-    assert.ok(!second.saw('welcome'), 'no takeover of a connected seat');
+    await until(() => second.saw('welcome') || second.saw('roomError'));
+    assert.ok(!second.saw('roomError'), 'the reconnect is not refused');
+    assert.equal((second.last('welcome') as WelcomeMessage).seat, 1, 'it gets the same seat back');
+    const pingsBefore = owner.of('ping').length;
+    route(owner, { v: PROTOCOL_VERSION, t: 'ready', on: true });
+    const summary = manager.summaries()[0]!;
+    assert.equal(summary.seatsTaken, 1, 'still one seat');
+    assert.equal(summary.seats[0]!.connected, true);
+    assert.equal(owner.of('ping').length, pingsBefore, 'the stale connection no longer gets room traffic');
     manager.shutdown();
   });
 });
@@ -169,10 +179,10 @@ describe('app-level pong keeps a healthy seat alive past the grace window', () =
 
       mock.timers.tick(121_000); // past WEB_GRACE_MS
       await flush(50);
+      // A waiting room frees a lost seat: the room no longer looks full.
       const summary = manager.summaries()[0]!;
-      const guestSeat = summary.seats.find((s) => s.name === 'Ben');
-      assert.ok(guestSeat, 'the guest seat is still listed');
-      assert.equal(guestSeat!.connected, false, 'the seat without pongs is lost');
+      assert.ok(!summary.seats.some((s) => s.name === 'Ben'), 'the lost guest seat is released');
+      assert.equal(summary.seatsTaken, 1);
       await manager.shutdown();
     } finally {
       mock.timers.reset();

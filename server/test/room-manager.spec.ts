@@ -245,10 +245,9 @@ describe('room manager: graceful leave', () => {
     const code2 = await createRoom(manager, owner, { mode: 'coop' });
     assert.notEqual(code2, code);
     assert.equal(owner.of('roomError').length, 0, 'no limit error after a graceful leave');
-    // The seat went through the drop path: disconnected now, grace running
-    // (a running battle would forfeit/NPC it after the grace window).
-    const oldRoom = manager.summaries().find((s) => s.code === code);
-    assert.equal(oldRoom?.seats[0]?.connected, false, 'the seat is marked disconnected');
+    // The waiting room freed the seat at once and, now empty, closed.
+    assert.ok(!manager.summaries().some((s) => s.code === code), 'the emptied waiting room closed');
+    assert.ok(spy.removed.includes(code), 'the lobby dropped it');
     // Membership is freed: later session messages no longer reach the old room.
     manager.route(owner, { v: PROTOCOL_VERSION, t: 'pong' });
     await flush();

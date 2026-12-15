@@ -4,7 +4,7 @@ import { PROTOCOL_VERSION } from '../../src/app/core/multiplayer/protocol';
 import type { LobbyEvents } from '../src/contracts';
 import { RoomManager } from '../src/room-manager';
 import { FakeConnection } from './helpers/fake-connection';
-import { flush, learnsetTable } from './helpers/fixtures';
+import { flush, learnsetTable, scriptClient } from './helpers/fixtures';
 
 /**
  * Fifty rooms in parallel (plan online-server.md, W2-B AC) on fake timers: the
@@ -39,7 +39,9 @@ describe('fifty rooms in parallel', () => {
         limits: { idleRoomMs: IDLE_ROOM_MS, finishedRoomMs: 120_000, maxRooms: 100 },
         events: spy,
       });
+      const route = manager.route.bind(manager);
       const owners = Array.from({ length: ROOMS }, (_, i) => new FakeConnection(`Owner${i}`));
+      for (const owner of owners) scriptClient(owner, route); // live seats answer pings
       const codes: string[] = [];
       for (const owner of owners) {
         manager.route(owner, {
@@ -64,6 +66,7 @@ describe('fifty rooms in parallel', () => {
         if (index % 2 !== 0) continue;
         const code = codes[index];
         const guest = new FakeConnection(`Guest${index}`);
+        scriptClient(guest, route);
         manager.route(guest, { v: PROTOCOL_VERSION, t: 'joinRoom', code });
         for (let i = 0; i < 200 && !guest.saw('welcome'); i++) await Promise.resolve();
         assert.ok(guest.saw('welcome'), `guest ${index} joined ${code}`);

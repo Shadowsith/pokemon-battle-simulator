@@ -21,7 +21,11 @@ export class SystemClock implements RoomClock {
   }
 
   schedule(ms: number, fn: () => void): unknown {
-    return globalThis.setTimeout(fn, ms);
+    const handle = globalThis.setTimeout(fn, ms);
+    // Room cleanup timers never keep the process alive on their own (the
+    // HTTP server does); otherwise a finished test run waits for them.
+    (handle as { unref?: () => void }).unref?.();
+    return handle;
   }
 
   cancel(handle: unknown): void {
