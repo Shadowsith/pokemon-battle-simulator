@@ -36,8 +36,8 @@
   @if (!nicknameValid()) {
   <p class="mp-error">{{ 'multiplayer.webServer.nicknameInvalid' | translate }}</p>
   } } @else {
-  @if (onlineOnly) {
-  <p class="mp-note">{{ 'onlineLobby.entryNote' | translate }}</p>
+  @if (!localAvailable) {
+  <p class="mp-note">{{ 'multiplayer.localUnavailable' | translate }}</p>
   } @else {
   <p class="mp-note">
     {{ 'multiplayer.idleNote' | translate }}
@@ -166,16 +166,9 @@
 
   @if (webServerAvailable) {
   <app-web-server-card />
-  } }
+  } } }
 
-  @if (onlineAvailable) {
-  <ion-button data-pad-autofocus expand="block" (click)="openOnlineLobby()">{{
-    'onlineLobby.entry' | translate
-  }}</ion-button>
-  }
-  }
-
-  @if (!onlineOnly) {
+  @if (localAvailable) {
   <h2>{{ 'multiplayer.found' | translate }}</h2>
   @if (session.discovered().length === 0) {
   <p class="mp-note">

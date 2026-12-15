@@ -32,8 +32,6 @@ describe('onlineLobby i18n keys', () => {
     const paths = new Set(keyPaths(de['onlineLobby'] as Tree, 'onlineLobby'));
     const required = [
       'onlineLobby.title',
-      'onlineLobby.entry',
-      'onlineLobby.entryNote',
       'onlineLobby.guestBadge',
       'onlineLobby.playersTitle',
       'onlineLobby.searchTooltip',

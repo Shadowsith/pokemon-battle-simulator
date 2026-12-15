@@ -152,6 +152,7 @@
     "mastersEight": "Masters 8 challenge",
     "cups": "Cups",
     "multiplayer": "Multiplayer (local network)",
+    "online": "Online",
     "teamBuilder": "Team builder",
     "debugBattle": "Debug battle",
     "settings": "Settings"
@@ -492,6 +493,7 @@
     "title": "Multiplayer",
     "connTitle": "Connection status",
     "idleNote": "Local network (same Wi-Fi or hotspot) – no server and no internet needed.",
+    "localUnavailable": "Local multiplayer is only available in the app. Online battles are in the main menu under \"Online\".",
     "format": "Format",
     "host": "Create game",
     "found": "Found games",
@@ -1210,8 +1212,6 @@
   },
   "onlineLobby": {
     "title": "Online lobby",
-    "entry": "Online",
-    "entryNote": "Online battles run through the server – here it is the only multiplayer option.",
     "profile": {
       "name": "Name",
       "nameHint": "3 to 16 characters. Guests always carry the guest marker.",

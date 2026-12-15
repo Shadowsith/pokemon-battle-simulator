@@ -196,7 +196,8 @@ export class OnlineLobbyPage implements OnInit {
     this.profileEditing.set(false);
   }
 
+  /** Back to the main menu: the online lobby is its own entry there, not part of local multiplayer. */
   back(): void {
-    void this.router.navigateByUrl('/multiplayer');
+    void this.router.navigateByUrl('/start');
   }
 }
