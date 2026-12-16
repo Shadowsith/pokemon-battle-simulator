@@ -156,7 +156,8 @@
     "online": "Online",
     "teamBuilder": "Team builder",
     "debugBattle": "Debug battle",
-    "settings": "Settings"
+    "settings": "Settings",
+    "stats": "Statistics"
   },
   "intro": {
     "skip": "Skip",
@@ -1455,5 +1456,67 @@
       "endedHere": "Knocked out",
       "kosPerFight": "KOs per battle"
     }
+  },
+  "stats": {
+    "title": "Statistics",
+    "intro": "Every battle fought on this device (since {{date}}). The numbers are stored locally in the app.",
+    "empty": "No battles recorded yet. Fight a battle and your statistics show up here.",
+    "emptyScope": "No battles recorded for this selection yet.",
+    "scope": "Show for",
+    "scopeTotal": "All battles",
+    "scopeTeams": "Teams",
+    "scopeChallenges": "Cups & challenges",
+    "all": "Battles in total",
+    "npc": "NPC battles",
+    "pvp": "PvP battles",
+    "record": "{{w}} won · {{l}} lost · {{rate}}",
+    "won": "Won",
+    "lost": "Lost",
+    "runs": "Finished runs",
+    "runsHint": "A run is won when every fight of a cup or challenge was won.",
+    "recordChart": "Wins and losses",
+    "teamRecord": "Record per team",
+    "rankBy": "Rank by",
+    "metricToggle": {
+      "uses": "Popularity",
+      "hits": "Efficiency"
+    },
+    "metricHint": {
+      "uses": "Every deployment counts once: a battle for a team, a switch-in for a Pokémon and its types, a use for a move.",
+      "hits": "How often a team, Pokémon, type or move dealt damage to an opponent."
+    },
+    "metric": {
+      "uses": "Uses",
+      "hits": "Damaging hits",
+      "switches": "Switch-outs",
+      "items": "Uses"
+    },
+    "chart": {
+      "teams": {
+        "uses": "Most popular teams",
+        "hits": "Most efficient teams"
+      },
+      "mons": {
+        "uses": "Most popular Pokémon",
+        "hits": "Most efficient Pokémon"
+      },
+      "combos": {
+        "uses": "Most popular type combinations",
+        "hits": "Most efficient type combinations"
+      },
+      "moveTypes": {
+        "uses": "Most popular move types",
+        "hits": "Most efficient move types"
+      },
+      "moves": {
+        "uses": "Most popular moves",
+        "hits": "Most efficient moves"
+      },
+      "switchMons": "Most switched-out Pokémon",
+      "switchTypes": "Most switched-out types",
+      "items": "Most used bag items"
+    },
+    "reset": "Reset statistics",
+    "resetConfirm": "Really delete all statistics?"
   }
 }

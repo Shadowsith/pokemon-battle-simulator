@@ -62,7 +62,7 @@ The report (`simulation-report`) shows headline tiles (win / clear rate with a
 95 % Wilson interval), ECharts charts (outcome donut, running win rate, win
 rate per fight, where runs end, battle length, K.O.s per Pokémon) and tables
 as the charts' table view. ECharts is loaded lazily from a tree-shaken build
-(`echarts-setup.ts`) through `ngx-echarts`; colours come from the validated
+(`shared/charts/echarts-setup.ts`, shared with the statistics page) through `ngx-echarts`; colours come from the validated
 reference palette, with separate light and dark steps.
 
 ## Storing and files

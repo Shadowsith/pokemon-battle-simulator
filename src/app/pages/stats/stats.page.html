@@ -1,0 +1,163 @@
+<ion-content class="ion-padding">
+  <header class="cb-head">
+    <ion-button fill="clear" class="back-link" routerLink="/start">
+      <ion-icon slot="start" name="arrow-back" />
+      {{ 'common.back' | translate }}
+    </ion-button>
+    <h1>{{ 'stats.title' | translate }}</h1>
+  </header>
+  <p class="cb-hint intro">{{ 'stats.intro' | translate: { date: since() } }}</p>
+
+  @if (empty()) {
+    <section class="cb-section">
+      <p class="cb-hint" data-testid="stats-empty">{{ 'stats.empty' | translate }}</p>
+    </section>
+  } @else {
+    @let b = bucket();
+    @let t = totals();
+    <section class="cb-section">
+      <label class="cb-label" for="stats-scope">{{ 'stats.scope' | translate }}</label>
+      <select id="stats-scope" class="cb-select scope-select" [value]="scope()" (change)="setScope($any($event.target).value)">
+        <option value="total">{{ 'stats.scopeTotal' | translate }}</option>
+        @if (teamScopes().length) {
+          <optgroup [label]="'stats.scopeTeams' | translate">
+            @for (t of teamScopes(); track t.value) {
+              <option [value]="t.value">{{ t.name }}</option>
+            }
+          </optgroup>
+        }
+        @if (challengeScopes().length) {
+          <optgroup [label]="'stats.scopeChallenges' | translate">
+            @for (c of challengeScopes(); track c.value) {
+              <option [value]="c.value">{{ c.name }}</option>
+            }
+          </optgroup>
+        }
+      </select>
+
+      <div class="tiles">
+        <div class="tile hero">
+          <span class="tile-label">{{ 'stats.all' | translate }}</span>
+          <span class="tile-value" data-testid="stats-total">{{ t.total }}</span>
+          <span class="tile-sub">{{ 'stats.record' | translate: { w: t.won, l: t.lost, rate: winRate(t.won, t.total) } }}</span>
+        </div>
+        <div class="tile">
+          <span class="tile-label">{{ 'stats.npc' | translate }}</span>
+          <span class="tile-value">{{ b.npc.won + b.npc.lost }}</span>
+          <span class="tile-sub">{{
+            'stats.record' | translate: { w: b.npc.won, l: b.npc.lost, rate: winRate(b.npc.won, b.npc.won + b.npc.lost) }
+          }}</span>
+        </div>
+        <div class="tile">
+          <span class="tile-label">{{ 'stats.pvp' | translate }}</span>
+          <span class="tile-value">{{ b.pvp.won + b.pvp.lost }}</span>
+          <span class="tile-sub">{{
+            'stats.record' | translate: { w: b.pvp.won, l: b.pvp.lost, rate: winRate(b.pvp.won, b.pvp.won + b.pvp.lost) }
+          }}</span>
+        </div>
+      </div>
+    </section>
+
+    @if (runRows().length) {
+      <section class="cb-section">
+        <h3>{{ 'stats.runs' | translate }}</h3>
+        <div echarts class="chart" [style.height.px]="height(runRows().length)" [options]="runOptions()"></div>
+        <p class="cb-hint">{{ 'stats.runsHint' | translate }}</p>
+      </section>
+    }
+
+    @if (t.total) {
+      <div class="chart-grid">
+        <section class="cb-section chart-card">
+          <h3>{{ 'stats.recordChart' | translate }}</h3>
+          <div echarts class="chart" [style.height.px]="height(2)" [options]="recordOptions()"></div>
+        </section>
+        @if (!isTeamScope() && teamRecordRows().length) {
+          <section class="cb-section chart-card">
+            <h3>{{ 'stats.teamRecord' | translate }}</h3>
+            <div echarts class="chart" [style.height.px]="height(teamRecordRows().length)" [options]="teamRecordOptions()"></div>
+          </section>
+        }
+      </div>
+
+      <section class="cb-section metric-bar">
+        <span class="cb-label">{{ 'stats.rankBy' | translate }}</span>
+        <div class="cb-segment">
+          @for (m of metrics; track m) {
+            <button type="button" class="seg-btn" [class.active]="metric() === m" (click)="setMetric(m)">
+              {{ 'stats.metricToggle.' + m | translate }}
+            </button>
+          }
+        </div>
+        <p class="cb-hint">{{ 'stats.metricHint.' + metric() | translate }}</p>
+      </section>
+
+      <div class="chart-grid">
+        @if (!isTeamScope() && teamRows().length) {
+          <section class="cb-section chart-card">
+            <h3>{{ 'stats.chart.teams.' + metric() | translate }}</h3>
+            <div echarts class="chart" [style.height.px]="height(teamRows().length)" [options]="teamOptions()"></div>
+          </section>
+        }
+        @if (monRows().length) {
+          <section class="cb-section chart-card">
+            <h3>{{ 'stats.chart.mons.' + metric() | translate }}</h3>
+            <div echarts class="chart" [style.height.px]="height(monRows().length)" [options]="monOptions()"></div>
+          </section>
+        }
+        @if (comboRows().length) {
+          <section class="cb-section chart-card">
+            <h3>{{ 'stats.chart.combos.' + metric() | translate }}</h3>
+            <div echarts class="chart radar" [options]="comboOptions()"></div>
+          </section>
+        }
+        @if (hasMoveTypes()) {
+          <section class="cb-section chart-card">
+            <h3>{{ 'stats.chart.moveTypes.' + metric() | translate }}</h3>
+            <div echarts class="chart radar" [options]="moveTypeOptions()"></div>
+          </section>
+        }
+        @if (moveRows().length) {
+          <section class="cb-section chart-card">
+            <h3>{{ 'stats.chart.moves.' + metric() | translate }}</h3>
+            <div echarts class="chart" [style.height.px]="height(moveRows().length)" [options]="moveOptions()"></div>
+          </section>
+        }
+      </div>
+
+      <div class="chart-grid">
+        @if (switchMonRows().length) {
+          <section class="cb-section chart-card">
+            <h3>{{ 'stats.chart.switchMons' | translate }}</h3>
+            <div echarts class="chart" [style.height.px]="height(switchMonRows().length)" [options]="switchMonOptions()"></div>
+          </section>
+        }
+        @if (hasSwitchTypes()) {
+          <section class="cb-section chart-card">
+            <h3>{{ 'stats.chart.switchTypes' | translate }}</h3>
+            <div echarts class="chart radar" [options]="switchTypeOptions()"></div>
+          </section>
+        }
+        @if (itemRows().length) {
+          <section class="cb-section chart-card">
+            <h3>{{ 'stats.chart.items' | translate }}</h3>
+            <div echarts class="chart" [style.height.px]="height(itemRows().length)" [options]="itemOptions()"></div>
+          </section>
+        }
+      </div>
+    } @else {
+      <section class="cb-section">
+        <p class="cb-hint">{{ 'stats.emptyScope' | translate }}</p>
+      </section>
+    }
+
+    <section class="cb-section reset">
+      <button type="button" class="cb-btn ghost" (click)="reset()" data-testid="stats-reset">
+        {{ (confirmReset() ? 'stats.resetConfirm' : 'stats.reset') | translate }}
+      </button>
+      @if (confirmReset()) {
+        <button type="button" class="cb-btn" (click)="confirmReset.set(false)">{{ 'common.cancel' | translate }}</button>
+      }
+    </section>
+  }
+</ion-content>

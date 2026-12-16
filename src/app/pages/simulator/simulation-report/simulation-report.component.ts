@@ -51,7 +51,7 @@ const OPPONENT_ROWS = 12;
   selector: 'app-simulation-report',
   standalone: true,
   imports: [NgxEchartsDirective, TranslatePipe],
-  providers: [provideEchartsCore({ echarts: () => import('./echarts-setup').then((m) => m.echarts) })],
+  providers: [provideEchartsCore({ echarts: () => import('../../../shared/charts/echarts-setup').then((m) => m.echarts) })],
   templateUrl: './simulation-report.component.html',
   styleUrl: './simulation-report.component.scss',
 })

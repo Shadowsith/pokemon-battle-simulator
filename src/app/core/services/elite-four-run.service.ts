@@ -11,6 +11,10 @@ export class EliteFourRunService extends TrainerRunService<EliteFourMember> {
   readonly route = '/elite-four';
   readonly musicTheme = 'elite4' as const;
 
+  override statsKey(): string {
+    return 'elite-four';
+  }
+
   protected storageKey(): string {
     return 'pbs.eliteFourRun';
   }

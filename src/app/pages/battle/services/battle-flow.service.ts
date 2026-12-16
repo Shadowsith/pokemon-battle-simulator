@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { Side, Slot, SlotPos } from '../../../core/battle/battle-format';
 import { BattleEngine } from '../../../core/battle/engine/battle-engine';
@@ -22,6 +22,9 @@ import { DamageCalcService } from '../../../core/services/damage-calc.service';
 import { GameNameService } from '../../../core/services/game-name.service';
 import { StatChangeService } from '../../../core/services/stat-change.service';
 import { StatusService } from '../../../core/services/status.service';
+import { BattleStatsService } from '../../../core/services/battle-stats.service';
+import { TeamService } from '../../../core/services/team.service';
+import { StatsRecordingPresenter, type StatsContext } from '../../../core/stats/battle-stats-recorder';
 import { BattleSetupService } from './battle-setup.service';
 import { BATTLE_PRESENTER } from './dom-presenter.service';
 import { BattleStateService } from './battle-state.service';
@@ -50,6 +53,10 @@ export class BattleFlowService {
   private readonly spectator = inject(SpectatorFlow);
   private readonly session = inject(SessionService);
   private readonly gn = inject(GameNameService);
+  private readonly battleStats = inject(BattleStatsService);
+  private readonly teams = inject(TeamService);
+  /** The screen's presenter, counting the local statistics of each battle on the way. */
+  private readonly shown = new StatsRecordingPresenter(this.dom, this.state);
 
   engine!: BattleEngine;
 
@@ -89,6 +96,15 @@ export class BattleFlowService {
 
   constructor() {
     this.wire();
+    // A decided battle goes into the local statistics (host, single player and guest alike).
+    effect(() => {
+      const outcome = this.state.outcome();
+      if (this.state.phase() !== 'result' || !outcome) return;
+      untracked(() => {
+        const record = this.shown.end(outcome === 'win');
+        if (record) this.battleStats.recordBattle(record);
+      });
+    });
     // A rematch: the host started a second battle; rebuild the wiring and play it on this page.
     this.subs.add(this.session.rematch$.subscribe(() => void this.onRematch()));
   }
@@ -145,7 +161,7 @@ export class BattleFlowService {
     this.local.turnMs = (this.link?.config.turnSeconds ?? 0) * 1000;
     this.engine = new BattleEngine(
       this.state,
-      this.broadcast ? new FanOutPresenter(this.dom, this.broadcast) : this.dom,
+      this.broadcast ? new FanOutPresenter(this.shown, this.broadcast) : this.shown,
       controllers,
       this.calc,
       this.statusSvc,
@@ -221,6 +237,7 @@ export class BattleFlowService {
   async startBattle(): Promise<void> {
     if (this.introTimer) clearTimeout(this.introTimer);
     const introMs = await this.setup.prepare();
+    this.shown.begin(this.statsContext());
     this.introTimer = setTimeout(() => this.beginFight(), introMs);
     // A spectator replays the battle too, minus the questions; a guest starts
     // right away, so it catches up with the host during the intro.
@@ -261,6 +278,37 @@ export class BattleFlowService {
       this.broadcast?.flush(); // the result itself is no presenter call
     }
     if (s.phase() === 'result') this.finish();
+  }
+
+  /**
+   * What the statistics file this battle under; null = not counted (debug
+   * battle, spectator, minigame).
+   */
+  private statsContext(): StatsContext | null {
+    const link = this.link;
+    if (this.state.debug || link?.spectator) return null;
+    if (!link) {
+      const team = this.teams.activeTeam();
+      const challenge = this.setup.tournament ? 'tournament' : (this.setup.challenge?.svc.statsKey() ?? null);
+      return { kind: 'npc', team: team && { id: team.id, name: team.name }, challenge, myPos: null };
+    }
+    const { config } = link;
+    const multi = isCoopMode(config.mode) || isTeamMode(config.mode);
+    return {
+      kind: isCoopMode(config.mode) ? 'npc' : 'pvp',
+      team: this.multiplayerTeam(config.teams[link.me.seat] ?? []),
+      challenge: config.run ? config.run.challenge : config.tournament ? 'tournament' : null,
+      myPos: multi ? (link.me.pos ?? 0) : null,
+    };
+  }
+
+  /** The saved team a multiplayer party came from (same species in the same order), else the active team. */
+  private multiplayerTeam(party: readonly { speciesNum: number }[]): { id: string; name: string } | null {
+    const species = party.map((m) => m.speciesNum).join(',');
+    const team =
+      this.teams.teams().find((t) => t.pokemon.map((m) => m.speciesNum).join(',') === species) ??
+      this.teams.activeTeam();
+    return team && { id: team.id, name: team.name };
   }
 
   /** Who the menu waits for: the other trainer, or in 2 vs 2 every other player. */
@@ -355,7 +403,7 @@ export class BattleFlowService {
     const view = new Perspective(link.me.side, () => this.state.npcName(), partner);
     const player = new EventPlayer(
       this.state,
-      this.dom,
+      this.shown,
       view,
       (id) => this.moveFor(id),
       (dexId, name) => this.gn.species(dexId, name),

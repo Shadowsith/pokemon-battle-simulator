@@ -130,6 +130,11 @@ export abstract class RunProgressService<
     return null;
   }
 
+  /** Key of this mode in the battle statistics (`core/stats`); null = not counted as a challenge. */
+  statsKey(): string | null {
+    return null;
+  }
+
   // --- run lifecycle ------------------------------------------------
 
   /**

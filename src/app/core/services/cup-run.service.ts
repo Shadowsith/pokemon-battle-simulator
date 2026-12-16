@@ -8,6 +8,7 @@ import { RunProgress, RunProgressService } from './run-progress.service';
 import { CLASSIC_RUN_RULES, type RunRecoveryRules } from '../models/run-recovery-rules.model';
 import { DEFAULT_RUN_OPTIONS, type RunOptions } from '../models/run-options.model';
 import type { CupRuleset } from '../cups/cup-ruleset';
+import { cupChallengeKey } from '../stats/battle-stats.model';
 
 /**
  * The state of a cup run (docs/cups-concept.md, 4): rolled stages, the
@@ -68,6 +69,12 @@ export class CupRunService extends RunProgressService<CupStage, CupRun> {
 
   override entryTeam(): TeamPokemon[] | null {
     return this._run()?.entry ?? null;
+  }
+
+  /** `cup:<rulesetId>` of the active run. */
+  override statsKey(): string | null {
+    const id = this._run()?.config.rulesetId;
+    return id ? cupChallengeKey(id) : null;
   }
 
   protected storageKey(): string {

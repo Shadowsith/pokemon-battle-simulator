@@ -42,6 +42,8 @@ import {
   targetChoices,
 } from '../../core/battle/battle-format';
 import { GameNameService } from '../../core/services/game-name.service';
+import { BattleStatsService } from '../../core/services/battle-stats.service';
+import { TournamentService } from '../../core/services/tournament.service';
 import { ItemIconComponent } from '../../shared/item-icon/item-icon.component';
 import { BattleBackground, backgroundUrl } from '../../core/battle/battle-background';
 import { DebugPanelComponent } from './debug-panel/debug-panel.component';
@@ -133,6 +135,8 @@ export class BattlePage implements OnInit, OnDestroy {
   private readonly session = inject(SessionService);
   private readonly lang = inject(LanguageService);
   private readonly gn = inject(GameNameService);
+  private readonly battleStats = inject(BattleStatsService);
+  private readonly tournaments = inject(TournamentService);
   private readonly logTexts = inject(LogTextService);
   private readonly local = inject(LocalController);
   private readonly pad = inject(BattlePad);
@@ -543,6 +547,10 @@ export class BattlePage implements OnInit, OnDestroy {
     const fight = this.setup.tournament;
     if (fight) {
       fight.report(won);
+      // The single-player tournament: a decided bracket is one finished run for the statistics.
+      if (fight.returnRoute === this.tournaments.route) {
+        this.battleStats.recordRunStatus('tournament', this.tournaments.tournament()?.status);
+      }
       this.router.navigateByUrl(fight.returnRoute);
       return;
     }
@@ -553,6 +561,7 @@ export class BattlePage implements OnInit, OnDestroy {
     // show the prize money on the result screen.
     const bag = won ? this.setup.snapshotRunBag() : undefined;
     this.runPrize.set(svc.recordOutcome(won, won ? this.setup.snapshotRunCarry() : null, bag ? { bag } : undefined));
+    this.battleStats.recordRunStatus(svc.statsKey(), svc.run()?.status);
     this.router.navigate([svc.route], { queryParams: { resume: 1 } });
   }
 
