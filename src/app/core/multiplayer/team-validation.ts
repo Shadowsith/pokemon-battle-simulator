@@ -26,7 +26,25 @@ const DEX = Dex.forGen(6);
  */
 export interface TeamProblem {
   index: number;
+  /** The German sentence (server logs, protocol reasons). */
   reason: string;
+  /**
+   * Strict mode: the i18n key of the same sentence, so the app can show it
+   * in the viewer's language (`teamProblemText`). Its params hold raw ids —
+   * `moveId`, `abilityId`, `speciesNum` — that the app names per language.
+   */
+  key?: string;
+  params?: TeamProblemParams;
+}
+
+/** Raw params of a {@link TeamProblem} key (resolved per language by `teamProblemText`). */
+export interface TeamProblemParams {
+  /** The Pokémon's name as it stands in the team. */
+  name?: string;
+  speciesNum?: number;
+  moveId?: string;
+  abilityId?: string;
+  max?: number;
 }
 
 export type TeamValidation =

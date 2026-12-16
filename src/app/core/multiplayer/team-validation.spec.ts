@@ -159,7 +159,9 @@ describe('validateTeam strict', () => {
     expect(res.ok).toBeFalse();
     if (!res.ok) {
       expect(res.reason).toBe('Ein Pokémon im Team ist ungültig.');
-      expect(res.problems).toEqual([{ index: 0, reason: 'Ein Pokémon im Team ist ungültig.' }]);
+      expect(res.problems).toEqual([
+        { index: 0, reason: 'Ein Pokémon im Team ist ungültig.', key: 'multiplayer.validation.invalidMon' }
+      ]);
     }
   });
 
@@ -208,8 +210,18 @@ describe('validateTeam strict', () => {
     if (!res.ok) {
       expect(res.reason).toBe('Glurak kann Surfer nicht erlernen.');
       expect(res.problems).toEqual([
-        { index: 0, reason: 'Glurak kann Surfer nicht erlernen.' },
-        { index: 1, reason: 'Unbekanntes Wesen bei Pummeluff.' }
+        {
+          index: 0,
+          reason: 'Glurak kann Surfer nicht erlernen.',
+          key: 'multiplayer.validation.notLearnable',
+          params: { name: 'Glurak', moveId: 'surf' }
+        },
+        {
+          index: 1,
+          reason: 'Unbekanntes Wesen bei Pummeluff.',
+          key: 'multiplayer.validation.unknownNature',
+          params: { name: 'Pummeluff' }
+        }
       ]);
     }
   });

@@ -246,9 +246,9 @@ describe('OnlineLobbyPage', () => {
     fixture.componentInstance.saveProfile();
     expect(online.calls.profiles).toEqual([{ name: 'Misty', avatarId: 'misty' }]);
 
-    online.lastError.set('Keine Verbindung zum Server.');
+    online.lastError.set({ key: 'onlineLobby.error.noConnection' });
     const el = render();
-    expect(el.querySelector('.ol-error')?.textContent).toContain('Keine Verbindung zum Server.');
+    expect(el.querySelector('.ol-error')?.textContent).toContain('onlineLobby.error.noConnection');
     discardPeriodicTasks();
   }));
 

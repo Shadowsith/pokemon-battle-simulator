@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import {
+  NO_INTRO_INIT,
   SEED_TEAM_INIT,
   beginFight,
   commitFirstMove,
@@ -219,5 +220,62 @@ test.describe('online battles over the dedicated server', () => {
     await contextA.close();
     await contextB.close();
     await contextC.close();
+  });
+
+  test('each player sees their own Pokémon in front and the foe across (teams differ)', async ({ browser }) => {
+    // Distinct one-Pokémon teams: with the shared seed team both sides look
+    // alike, which hid a server bug that showed one player the battle mirrored.
+    const teamInit = (team: object) => `
+      localStorage.setItem('pbs.teams', JSON.stringify([{ id: 'e2e', name: 'E2E', pokemon: [${JSON.stringify(team)}] }]));
+      localStorage.setItem('pbs.activeTeamId', 'e2e');
+      ${NO_INTRO_INIT}
+    `;
+    const contextA = await browser.newContext();
+    const contextB = await browser.newContext();
+    await contextA.addInitScript(
+      teamInit({ speciesNum: 6, speciesId: 'charizard', name: 'Glurak', types: ['Fire', 'Flying'], moves: ['flamethrower', 'ember'], item: null })
+    );
+    await contextB.addInitScript(
+      teamInit({ speciesNum: 9, speciesId: 'blastoise', name: 'Turtok', types: ['Water'], moves: ['surf', 'watergun'], item: null })
+    );
+    const a = await contextA.newPage();
+    const b = await contextB.newPage();
+
+    await openOnlineLobby(a);
+    const code = await createRoom(a, 'private');
+    await openOnlineLobby(b);
+    await joinByCode(b, code);
+    await a.waitForURL('**/battle');
+    await b.waitForURL('**/battle');
+    await beginFight(a);
+    await beginFight(b);
+
+    await expect(a.locator('.player-hud .mon-label')).toHaveText(/Glurak|Charizard/);
+    await expect(a.locator('.opponent-hud .mon-label')).toHaveText(/Turtok|Blastoise/);
+    await expect(b.locator('.player-hud .mon-label')).toHaveText(/Turtok|Blastoise/);
+    await expect(b.locator('.opponent-hud .mon-label')).toHaveText(/Glurak|Charizard/);
+    // The fight menu offers the moves of the Pokémon in front.
+    const openFight = (page: Page) =>
+      expect(async () => {
+        await page.locator('.action-panel .menu-btn:not([disabled])').first().click();
+        await page.locator('.move-btn').first().waitFor({ timeout: 2000 });
+      }).toPass({ timeout: 30_000 });
+    await openFight(a);
+    await expect(a.locator('.move-btn-name').first()).toHaveText(/Flamethrower|Flammenwurf/);
+    await openFight(b);
+    await expect(b.locator('.move-btn-name').first()).toHaveText('Surf');
+
+    await contextA.close();
+    await contextB.close();
+  });
+
+  test('lobby errors show in the UI language', async ({ browser }) => {
+    const context = await browser.newContext();
+    await context.addInitScript(SEED_TEAM_INIT);
+    const page = await context.newPage();
+    await openOnlineLobby(page);
+    await joinByCode(page, 'ZZZZZZ');
+    await expect(page.locator('.ol-error')).toHaveText('Room not found.');
+    await context.close();
   });
 });

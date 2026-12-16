@@ -13,6 +13,15 @@ import type { LobbyPlayer, LobbyRoom, OnlineMode } from '../../../core/multiplay
 
 export type OnlineStatus = 'offline' | 'connecting' | 'online' | 'reconnecting' | 'outdated';
 
+/**
+ * A lobby error to show: an i18n key (`onlineLobby.error.*`) with its params,
+ * translated by the page in the UI language.
+ */
+export interface OnlineError {
+  key: string;
+  params?: Record<string, string>;
+}
+
 /** The active random battle search (null while idle). */
 export interface OnlineQueueState {
   mode: OnlineMode;
@@ -39,8 +48,8 @@ export interface OnlineSessionApi {
   profile: Signal<OnlineProfile | null>;
   /** This device's own entry in `players` (null until it is listed). */
   selfId: Signal<string | null>;
-  /** German text or an i18n key (decided in W3-B); shown as-is. */
-  lastError: Signal<string | null>;
+  /** The last error as an i18n key + params; the page translates it. */
+  lastError: Signal<OnlineError | null>;
   connect(): Promise<void>;
   disconnect(): void;
   /** Stores name + sprite in the settings (the guest profile) and sends them. */

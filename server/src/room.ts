@@ -572,6 +572,18 @@ export class Room implements RoomHandle {
         // The seat assignment spreads seats over both sides in multi battles;
         // coop needs both humans on the player side (the NPC is the opponent).
         sides = new Map(seats.map((seat) => [seat, 'player']));
+      } else {
+        // PvP: the 1 vs 1 seat assignment puts seat 0 (the server, no guest)
+        // on the player side and every other seat on the opponent side, so
+        // both guests would see themselves as 'opponent' and the one the
+        // engine runs on the player side would watch the battle mirrored —
+        // its foe's Pokémon in front of it. Name each guest's side explicitly,
+        // the same order the headless battle uses (see onStart).
+        const [first, second] = [...seats].sort((a, b) => a - b);
+        sides = new Map<number, Side>([
+          [first, 'player'],
+          [second, 'opponent'],
+        ]);
       }
       this.cancelIdle();
       this.phase = 'battle';
@@ -600,8 +612,16 @@ export class Room implements RoomHandle {
       this.failRoom('onStart', new Error('coop battle without NPC'));
       return;
     } else {
-      const guests = this.guestSeats().map((s) => s.seat).sort((a, b) => a - b);
-      this.battle = new PvpBattle(battle, guests[0], guests[1], deps, emit, sendRequest, () =>
+      // The engine sides follow the start config (startBattle names them), so
+      // every guest's view and the requests it gets name the same side.
+      const seatOn = (side: Side) => config.seats.find((s) => s.side === side)?.seat;
+      const playerSeat = seatOn('player');
+      const opponentSeat = seatOn('opponent');
+      if (playerSeat === undefined || opponentSeat === undefined) {
+        this.failRoom('onStart', new Error('PvP battle without a seat on each side'));
+        return;
+      }
+      this.battle = new PvpBattle(battle, playerSeat, opponentSeat, deps, emit, sendRequest, () =>
         this.onBattleEnd(),
       );
     }
