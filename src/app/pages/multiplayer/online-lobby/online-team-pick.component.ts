@@ -1,7 +1,9 @@
-import { Component, effect, inject, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, output, signal } from '@angular/core';
 import { IonSelect, IonSelectOption } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
-import { validateTeam } from '../../../core/multiplayer/team-validation';
+import { teamProblemText } from '../../../core/multiplayer/team-problem-text';
+import { TeamProblem, validateTeam } from '../../../core/multiplayer/team-validation';
+import { LanguageService } from '../../../core/services/language.service';
 import { DexDataService } from '../../../core/services/dex-data.service';
 import { TeamService } from '../../../core/services/team.service';
 import type { SavedTeam } from '../../../core/models/team.model';
@@ -15,8 +17,8 @@ export interface TeamPickSelection {
 /**
  * Team choice for the online dialogs (doc §F): one of the saved teams (the
  * active one preselected), validated with the shared strict validator before
- * anything is sent — an illegal team never reaches the server. The German
- * `problems` of the validation are listed below the selector.
+ * anything is sent — an illegal team never reaches the server. The
+ * validation's problems are listed below the selector in the UI language.
  */
 @Component({
   selector: 'app-online-team-pick',
@@ -28,12 +30,19 @@ export interface TeamPickSelection {
 export class OnlineTeamPickComponent {
   private readonly teamsService = inject(TeamService);
   private readonly dexData = inject(DexDataService);
+  private readonly lang = inject(LanguageService);
+  /** The raw problems of the last validation (translated by {@link problems}). */
+  private readonly rawProblems = signal<TeamProblem[]>([]);
   /** Counts validation runs so a stale async result cannot overwrite a newer one. */
   private run = 0;
 
   readonly teams = this.teamsService.teams;
   readonly selectedId = signal<string | null>(this.teamsService.activeTeamId());
-  readonly problems = signal<string[]>([]);
+  /** The problems as sentences in the UI language (follows a language switch). */
+  readonly problems = computed(() => {
+    const lang = this.lang.current();
+    return this.rawProblems().map((p) => teamProblemText(p, lang, (key, params) => this.lang.t(key, params)));
+  });
   readonly validating = signal(false);
   readonly selectionChange = output<TeamPickSelection>();
 
@@ -64,7 +73,7 @@ export class OnlineTeamPickComponent {
     const run = ++this.run;
     const team = this.selected();
     if (!team) {
-      this.problems.set([]);
+      this.rawProblems.set([]);
       this.selectionChange.emit({ team: null, valid: false });
       return;
     }
@@ -76,15 +85,17 @@ export class OnlineTeamPickComponent {
       });
       if (run !== this.run) return;
       if (result.ok) {
-        this.problems.set([]);
+        this.rawProblems.set([]);
         this.selectionChange.emit({ team, valid: true });
       } else {
-        this.problems.set(result.problems.map((p) => p.reason));
+        this.rawProblems.set(result.problems);
         this.selectionChange.emit({ team, valid: false });
       }
     } catch {
       if (run === this.run) {
-        this.problems.set(['Das Team konnte nicht geprüft werden.']);
+        this.rawProblems.set([
+          { index: -1, reason: 'Das Team konnte nicht geprüft werden.', key: 'onlineLobby.team.checkFailed' },
+        ]);
         this.selectionChange.emit({ team, valid: false });
       }
     } finally {

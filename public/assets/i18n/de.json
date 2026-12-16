@@ -535,7 +535,16 @@
       "unknownItem": "Unbekanntes Item bei {{name}}.",
       "noMoves": "{{name}} hat keine Attacken.",
       "unknownMove": "Unbekannte Attacke: {{move}}.",
-      "notLearnable": "{{move}} ist nicht im Lernset von {{name}}."
+      "notLearnable": "{{move}} ist nicht im Lernset von {{name}}.",
+      "notInBuilder": "{{name}} ist im Team-Bau nicht verfügbar.",
+      "numberMismatch": "{{name}}: Pokédex-Nummer und Art passen nicht zusammen.",
+      "nameTooLong": "{{name}}: Der Name ist zu lang.",
+      "nameChars": "{{name}}: Der Name enthält unzulässige Zeichen.",
+      "tooManyMoves": "{{name}} hat mehr als {{max}} Attacken.",
+      "invalidMove": "{{name}} hat eine ungültige Attacke.",
+      "duplicateMove": "{{name}} hat {{move}} doppelt.",
+      "badAbility": "{{name}} kann die Fähigkeit {{ability}} nicht haben.",
+      "unknownNature": "Unbekanntes Wesen bei {{name}}."
     },
     "connectionLost": "Die Verbindung zu {{npc}} ist abgebrochen.",
     "reconnecting": "Verbindung verloren – warte …",
@@ -1288,10 +1297,29 @@
     "team": {
       "label": "Team",
       "problems": "Dieses Team ist online nicht erlaubt:",
-      "none": "Kein Team vorhanden – erst im Team-Bau eines erstellen."
+      "none": "Kein Team vorhanden – erst im Team-Bau eines erstellen.",
+      "checkFailed": "Das Team konnte nicht geprüft werden."
     },
     "roomCreated": "Raum erstellt: {{code}}",
-    "youBadge": "Du"
+    "youBadge": "Du",
+    "error": {
+      "noConnection": "Keine Verbindung zum Server.",
+      "timeout": "Der Server antwortet nicht.",
+      "outdated": "Die App ist veraltet – bitte aktualisieren.",
+      "notFound": "Raum nicht gefunden.",
+      "full": "Der Raum ist voll.",
+      "started": "Der Kampf läuft bereits.",
+      "roomLimit": "Du hast bereits einen offenen Raum.",
+      "roomFailed": "Der Raum konnte nicht geändert werden.",
+      "team": "Das Team ist online nicht erlaubt.",
+      "teamDetails": "Das Team ist online nicht erlaubt: {{details}}",
+      "busy": "Du suchst bereits einen Kampf oder sitzt in einem Raum.",
+      "unsupportedMode": "Dieser Modus wird gerade nicht unterstützt.",
+      "serverFull": "Der Server ist voll.",
+      "shutdown": "Der Server wird gerade heruntergefahren.",
+      "searchTimeout": "Die Suche wurde nach zehn Minuten beendet.",
+      "generic": "Etwas ist schiefgelaufen."
+    }
   },
   "teamLegality": {
     "illegalBadge": "Nicht online-legal",
