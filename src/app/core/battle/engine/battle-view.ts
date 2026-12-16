@@ -6,6 +6,8 @@ const VIEW_KEYS: (keyof BattleView)[] = [
   'format',
   'phase',
   'outcome',
+  // Before the log, so a guest records each line with its round.
+  'turn',
   'log',
   'playerTeam',
   'opponentTeam',
@@ -40,6 +42,7 @@ export function viewOf(state: BattleState): BattleView {
     format: state.format(),
     phase: state.phase(),
     outcome: state.outcome(),
+    turn: state.turnCount,
     log: state.log(),
     playerTeam: wireTeam(state.playerTeam()),
     opponentTeam: wireTeam(state.opponentTeam()),
@@ -65,6 +68,7 @@ export function applyView(state: BattleState, patch: ViewPatch): void {
   if (patch.format !== undefined) state.format.set(patch.format);
   if (patch.phase !== undefined) state.phase.set(patch.phase);
   if (patch.outcome !== undefined) state.outcome.set(patch.outcome);
+  if (patch.turn !== undefined) state.turnCount = patch.turn;
   if (patch.log !== undefined) state.log.set(patch.log);
   if (patch.playerTeam !== undefined) state.playerTeam.set(patch.playerTeam);
   if (patch.opponentTeam !== undefined) state.opponentTeam.set(patch.opponentTeam);
