@@ -550,6 +550,9 @@
       "minigame": "Minispiel"
     },
     "coopNote": "Ihr kämpft zu zweit im Doppelkampf gegen einen NPC-Trainer. Jeder bringt die ersten 3 Pokémon seines Teams mit.",
+    "teamNote": "Zwei Teams mit je zwei Spielern treten im Doppelkampf gegeneinander an. Jeder steuert die ersten 3 Pokémon seines Teams; die ersten beiden Plätze bilden Team 1, die nächsten beiden Team 2.",
+    "teamPlayers": "Spieler: {{count}} / {{max}}",
+    "teamTag": "Team {{n}}",
     "partnerTakenOver": "Die Verbindung zu {{name}} ist abgebrochen – die KI übernimmt.",
     "challengeLabel": "Herausforderung",
     "regionLabel": "Region",
@@ -832,6 +835,7 @@
         "upStrong": "steigt stark"
       },
       "forfeitOther": "{{npc}} hat aufgegeben.",
+      "forfeitBy": "{{name}} hat für das Team aufgegeben.",
       "waitingFor": "Warte auf {{npc}} …",
       "bag": {
         "useSelf": "Du setzt {{item}} ein.",

@@ -10,7 +10,8 @@ import {
 } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import { BattleFormat } from '../../core/battle/battle-format';
-import { CoopChallenge, CoopRunChoice } from '../../core/battle/engine/events';
+import { CoopChallenge, CoopRunChoice, isTeamMode } from '../../core/battle/engine/events';
+import type { LobbyMessage } from '../../core/multiplayer/protocol';
 import { coopRunRegions } from '../../core/multiplayer/coop-run';
 import { frontSpritePath } from '../../core/models/pokemon.model';
 import type { RandomOpponentRules } from '../../core/models/custom-battle.model';
@@ -77,7 +78,7 @@ export class MultiplayerPage implements OnInit {
   readonly spritePath = frontSpritePath;
   readonly format = signal<BattleFormat>('singles');
   /** PvP 1 vs 1, coop (both players together against an NPC / through a run), a knockout tournament, or a minigame. */
-  readonly mode = signal<'pvp-1v1' | 'coop' | 'coop-run' | 'tournament' | 'minigame'>('pvp-1v1');
+  readonly mode = signal<'pvp-1v1' | 'pvp-2v2' | 'coop' | 'coop-run' | 'tournament' | 'minigame'>('pvp-1v1');
   /** Minigame mode: the game and the NPC difficulty (the host's lobby choices). */
   readonly mgGame = signal('dynamo');
   readonly mgDifficulty = signal<MinigameDifficulty>('normal');
@@ -208,6 +209,7 @@ export class MultiplayerPage implements OnInit {
     const value = (ev as CustomEvent<{ value: string }>).detail.value;
     if (
       value === 'pvp-1v1' ||
+      value === 'pvp-2v2' ||
       value === 'coop' ||
       value === 'coop-run' ||
       value === 'tournament' ||
@@ -278,6 +280,18 @@ export class MultiplayerPage implements OnInit {
         count: c.opponentCount,
       }
     )}`;
+  }
+
+  /**
+   * 2 vs 2 lobby: which team a seat plays for (1 or 2), by its place among the
+   * players in seat order — the first two against the next two. Null in the
+   * other modes and for an online room's server seat.
+   */
+  teamOf(lobby: LobbyMessage, seat: number): number | null {
+    if (!isTeamMode(lobby.mode)) return null;
+    const players = lobby.seats.filter((s) => !(this.session.onlineRoom() && s.seat === 0));
+    const rank = players.findIndex((s) => s.seat === seat);
+    return rank < 0 ? null : rank < 2 ? 1 : 2;
   }
 
   toggleReady(): void {

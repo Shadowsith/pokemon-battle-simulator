@@ -17,15 +17,38 @@ export function battleIdOf(config: EngineConfig): string {
   return config.tournament ? matchKey(config.tournament.round, config.tournament.index) : 'main';
 }
 
-/** Where seat `seat` fights for a mode (1 vs 1: one owner per side, pos null). */
-export function assignmentFor(mode: MultiplayerMode, seat: number, name: string, avatarId: string): SeatAssignment {
+/**
+ * Where seat `seat` fights for a mode (1 vs 1: one owner per side, pos null).
+ * `rank` is the seat's place among the battle's seats in seat order (default:
+ * the seat number): an online room has no player on seat 0, so its four 2 vs 2
+ * players sit on seats 1–4 and still split 2 + 2.
+ */
+export function assignmentFor(
+  mode: MultiplayerMode,
+  seat: number,
+  name: string,
+  avatarId: string,
+  rank: number = seat,
+): SeatAssignment {
   if (isOneVsOneMode(mode)) {
     return { seat, side: seat === 0 ? 'player' : 'opponent', pos: null, name, avatarId, npc: false };
   }
-  // Multi battles: seats 0/1 on the player side, 2/3 on the opponent side.
-  const side: Side = seat < 2 ? 'player' : 'opponent';
-  const pos = (seat % 2) as SlotPos;
+  // Multi battles: the first two seats on the player side, the next two on the opponent side.
+  const side: Side = rank < 2 ? 'player' : 'opponent';
+  const pos = (rank % 2) as SlotPos;
   return { seat, side, pos, name, avatarId, npc: false };
+}
+
+/** The seats standing on `side`, ordered by position (a multi battle's party order). */
+export function seatsOnSide(config: Pick<EngineConfig, 'seats'>, side: Side): SeatAssignment[] {
+  return config.seats.filter((s) => s.side === side).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || a.seat - b.seat);
+}
+
+/** A side's trainers as one name ("A & B"), for the 2 vs 2 screens. */
+export function teamName(config: Pick<EngineConfig, 'seats'>, side: Side): string {
+  return seatsOnSide(config, side)
+    .map((s) => s.name)
+    .join(' & ');
 }
 
 /** What {@link buildStartConfig} needs from the host session. */
@@ -46,6 +69,7 @@ export interface StartConfigInput {
 /** Builds the `start` payload for a battle from the host's session state. */
 export function buildStartConfig(input: StartConfigInput): EngineConfig {
   const { sessionId, mode, format, turnSeconds, extras } = input;
+  const ranked = [...input.seats].sort((a, b) => a.seat - b.seat);
   return {
     sessionId,
     mode,
@@ -54,8 +78,8 @@ export function buildStartConfig(input: StartConfigInput): EngineConfig {
     // The host rolls the field once, so both devices show the same background.
     background: extras.background ?? background(randomOutdoorScene(), timeOfDay(new Date())),
     ...(turnSeconds > 0 ? { turnSeconds } : {}),
-    seats: input.seats.map((s) => {
-      const a = assignmentFor(mode, s.seat, s.name, s.avatarId);
+    seats: ranked.map((s, rank) => {
+      const a = assignmentFor(mode, s.seat, s.name, s.avatarId, rank);
       const side = input.sides?.get(s.seat);
       return side ? { ...a, side } : a;
     }),
@@ -71,8 +95,8 @@ export function buildStartConfig(input: StartConfigInput): EngineConfig {
       ? {
           items: {
             bags: Object.fromEntries(
-              input.seats
-                .map((s) => assignmentFor(mode, s.seat, s.name, s.avatarId))
+              ranked
+                .map((s, rank) => assignmentFor(mode, s.seat, s.name, s.avatarId, rank))
                 .filter((a) => !a.npc)
                 .map((a) => [a.seat, extras.items!.bag!]),
             ),

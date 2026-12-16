@@ -128,7 +128,11 @@ describe('client message schemas', () => {
     expect(
       parseClientMessage({ v, t: 'command', requestId: 'r1', answer: { kind: 'commands', cmds: [{ kind: 'dance' }] } }).ok
     ).toBeFalse();
-    expect(parseClientMessage({ v, t: 'queueJoin', mode: 'pvp-2v2', format: 'singles', team: [] }).ok).toBeFalse();
+    expect(parseClientMessage({ v, t: 'queueJoin', mode: 'pvp-3v3', format: 'singles', team: [] }).ok).toBeFalse();
+  });
+
+  it('accepts the 2 vs 2 online mode for rooms', () => {
+    expect(parseClientMessage({ v, t: 'createRoom', mode: 'pvp-2v2', format: 'doubles', visibility: 'public' }).ok).toBeTrue();
   });
 
   it('rejects fractional and out-of-range numbers', () => {

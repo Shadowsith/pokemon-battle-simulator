@@ -3,7 +3,16 @@ import { Capacitor } from '@capacitor/core';
 import { Subject, Subscription, first, firstValueFrom, timeout } from 'rxjs';
 import { BattleFormat } from '../battle/battle-format';
 import { background, randomOutdoorScene, timeOfDay } from '../battle/battle-background';
-import { CoopRunChoice, EngineConfig, MULTI_TEAM_SIZE, MultiplayerMode, NpcTrainer, WireAnswer } from '../battle/engine/events';
+import {
+  CoopRunChoice,
+  EngineConfig,
+  MULTI_TEAM_SIZE,
+  MultiplayerMode,
+  NpcTrainer,
+  TEAM_BATTLE_SEATS,
+  WireAnswer,
+  isTeamMode,
+} from '../battle/engine/events';
 import { TournamentBracket } from '../battle/tournament-bracket';
 import type { TeamPokemon } from '../models/team.model';
 import {
@@ -134,6 +143,8 @@ export class SessionService implements OnDestroy {
   readonly lobby = signal<LobbyMessage | null>(null);
   readonly seat = signal(-1);
   readonly isHost = signal(false);
+  /** An online room: seat 0 is the server's own and plays no part. */
+  readonly onlineRoom = signal(false);
   readonly myReady = signal(false);
   readonly error = signal<string | null>(null);
   readonly startConfig = signal<EngineConfig | null>(null);
@@ -196,7 +207,7 @@ export class SessionService implements OnDestroy {
     }
     return (
       this.isHost() &&
-      lobby.seats.length >= 2 &&
+      lobby.seats.length >= (isTeamMode(lobby.mode) ? TEAM_BATTLE_SEATS : 2) &&
       lobby.seats.every((s) => s.connected && s.ready && s.teamPreview)
     );
   });
@@ -232,6 +243,7 @@ export class SessionService implements OnDestroy {
     this.session = session;
     this.seat.set(seat);
     this.lockedTeam = (team as TeamPokemon[]) ?? [];
+    this.onlineRoom.set(true);
     this.phase.set('lobby');
   }
 
@@ -411,13 +423,14 @@ export class SessionService implements OnDestroy {
   }
 
   /**
-   * Host a session: PvP 1 vs 1 (singles or doubles), coop against an NPC, or a
+   * Host a session: PvP 1 vs 1 (singles or doubles), PvP 2 vs 2 (four players,
+   * doubles), coop against an NPC, or a
    * coop run through `run` (coop is always doubles), or a tournament with the
    * settings `tournament`; `turnSeconds` enables the optional turn timer.
    * Minigame mode: the game and the NPC difficulty instead of teams.
    */
   async host(
-    mode: 'pvp-1v1' | 'coop' | 'coop-run' | 'tournament' | 'minigame',
+    mode: 'pvp-1v1' | 'pvp-2v2' | 'coop' | 'coop-run' | 'tournament' | 'minigame',
     format: BattleFormat,
     turnSeconds?: number,
     run?: CoopRunChoice,
@@ -439,8 +452,8 @@ export class SessionService implements OnDestroy {
       run: coopRun?.choice,
       tournament: tournamentConfig ?? undefined,
       minigame: mode === 'minigame' ? minigame : undefined,
-      // A tournament seats up to its bracket size; the other modes keep their two seats.
-      maxSeats: tournamentConfig ? tournamentConfig.size : 2,
+      // A tournament seats up to its bracket size, 2 vs 2 four players; the other modes keep their two seats.
+      maxSeats: tournamentConfig ? tournamentConfig.size : isTeamMode(mode) ? TEAM_BATTLE_SEATS : 2,
       turnSeconds,
       legalMoves: (speciesId) => this.dex.legalMoves(speciesId),
     });
@@ -878,6 +891,7 @@ export class SessionService implements OnDestroy {
     this.lobby.set(null);
     this.seat.set(-1);
     this.isHost.set(false);
+    this.onlineRoom.set(false);
     this.myReady.set(false);
     this.error.set(null);
     this.startConfig.set(null);

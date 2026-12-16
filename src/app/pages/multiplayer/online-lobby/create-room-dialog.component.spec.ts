@@ -63,7 +63,7 @@ describe('CreateRoomDialogComponent', () => {
     fixture.detectChanges();
     tick();
 
-    segButton(0, 1).click(); // Koop gegen NPC
+    segButton(0, 2).click(); // Koop gegen NPC
     segButton(1, 1).click(); // Doppel
     segButton(2, 1).click(); // Privat
     fixture.detectChanges();
@@ -72,6 +72,17 @@ describe('CreateRoomDialogComponent', () => {
     expect(requests).toEqual([
       { mode: 'coop', format: 'doubles', visibility: 'private', team: legalTeam },
     ]);
+  }));
+
+  it('offers the 2 vs 2 mode', fakeAsync(() => {
+    const requests: { mode: string }[] = [];
+    fixture.componentInstance.confirmed.subscribe((r) => requests.push(r));
+    fixture.detectChanges();
+    tick();
+    segButton(0, 1).click(); // PvP 2 gegen 2
+    fixture.detectChanges();
+    confirmButton().click();
+    expect(requests.map((r) => r.mode)).toEqual(['pvp-2v2']);
   }));
 
   it('keeps confirm disabled while the picked team fails the strict validation', fakeAsync(() => {

@@ -265,6 +265,14 @@ export function isCoopMode(mode: MultiplayerMode): boolean {
   return mode === 'coop' || mode === 'coop-run';
 }
 
+/** PvP 2 vs 2: two teams of two players, each player owns one position of their side. */
+export function isTeamMode(mode: MultiplayerMode): boolean {
+  return mode === 'pvp-2v2';
+}
+
+/** Players a 2 vs 2 battle needs (two per side). */
+export const TEAM_BATTLE_SEATS = 4;
+
 /** A compact, serialisable view of a seat's team for the lobby list. */
 export interface TeamPreview {
   count: number;

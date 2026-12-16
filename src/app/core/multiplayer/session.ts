@@ -6,8 +6,10 @@ import {
   CoopRunChoice,
   EngineConfig,
   MultiplayerMode,
+  TEAM_BATTLE_SEATS,
   WireAnswer,
-  WireRequest
+  WireRequest,
+  isTeamMode
 } from '../battle/engine/events';
 import { TeamPokemon } from '../models/team.model';
 import type { TournamentConfig } from '../models/tournament.model';
@@ -441,9 +443,9 @@ export class HostSession extends MultiplayerSession {
     };
   }
 
-  /** Spectators may join the 1 vs 1 and coop modes (tournaments and minigames stay seat-only). */
+  /** Spectators may join the PvP and coop modes (tournaments and minigames stay seat-only). */
   get spectatable(): boolean {
-    return this.mode === 'pvp-1v1' || this.mode === 'coop' || this.mode === 'coop-run';
+    return this.mode === 'pvp-1v1' || this.mode === 'pvp-2v2' || this.mode === 'coop' || this.mode === 'coop-run';
   }
 
   get seatList(): SeatState[] {
@@ -828,6 +830,9 @@ export class HostSession extends MultiplayerSession {
   /** Start the battle: every seat needs a validated team and must be ready. Coop passes the NPC (and a run's leg). */
   start(extras: StartExtras = {}): EngineConfig {
     if (this.started) throw new Error('Die Session hat bereits begonnen.');
+    if (isTeamMode(this.mode) && this.seatList.length !== TEAM_BATTLE_SEATS) {
+      throw new Error(`2 gegen 2 braucht ${TEAM_BATTLE_SEATS} Spieler.`);
+    }
     for (const seat of this.seatList) {
       if (!seat.team) throw new Error(`${seat.name} hat noch kein gültiges Team.`);
       if (!seat.ready) throw new Error(`${seat.name} ist noch nicht bereit.`);
