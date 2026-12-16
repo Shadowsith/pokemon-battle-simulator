@@ -19,6 +19,8 @@ Pkmn-Clash: a local Pokémon battle simulator app with animated battles against 
 - `minigames` – minigame corner (main menu, no team needed): list page `/minigames` and play page `/minigames/:id` (intro with species pick and NPC difficulty → countdown → round → podium), lane views per game in `games/`, `DomMinigameSink` (sounds + lane effects) and `MinigameRunner` (requestAnimationFrame loop) in `services/`. Highscores in `core/services/minigame-score.service`. Concept: `docs/minigames-concept.md`.
 - `settings` – app settings (`settings.service`).
 
+- `agent-mcp/` – MCP server for AI agents (stdio or Streamable HTTP): each agent plays as an ordinary online player over WebSocket against the game server (`AgentClient`, `BattleTracker` with the guest's `Perspective`, `TeamBuilder`, tools in `agent-tools`). Tests start the real server in-process (`npm --prefix agent-mcp test`); see `agent-mcp/README.md`.
+
 ## Code layout (`src/app/`)
 
 - `core/models/` – data shapes and static data: `pokemon`, `move`, `item`, `team`, `trainer`, `battle-pokemon` (`toBattlePokemon` turns a team slot into a battle-ready mon), `trainer-run.model` (shared shapes for run modes: `RunRegion`, `RunMember`, `RunMon`), authored rosters `elite-four.model` and `gym-leader.model` (split per region under `gym-leader/`), generated tables (`item-table`, `species-names.de`).

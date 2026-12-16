@@ -52,4 +52,5 @@ Thumbs.db
 
 # dedicated server package
 /server/node_modules
+/agent-mcp/node_modules
 /server/dist

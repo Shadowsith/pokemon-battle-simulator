@@ -577,16 +577,13 @@ export class Room implements RoomHandle {
         // coop needs both humans on the player side (the NPC is the opponent).
         sides = new Map(seats.map((seat) => [seat, 'player']));
       } else {
-        // PvP: the 1 vs 1 seat assignment puts seat 0 (the server, no guest)
-        // on the player side and every other seat on the opponent side, so
-        // both guests would see themselves as 'opponent' and the one the
-        // engine runs on the player side would watch the battle mirrored —
-        // its foe's Pokémon in front of it. Name each guest's side explicitly,
-        // the same order the headless battle uses (see onStart).
-        const [first, second] = [...seats].sort((a, b) => a - b);
-        sides = new Map<number, Side>([
-          [first, 'player'],
-          [second, 'opponent'],
+        // PvP: the seat assignment puts every seat but 0 on the opponent side,
+        // yet `PvpBattle` runs the lower guest seat on the engine's player side.
+        // The start config must say the same, or that guest replays mirrored.
+        const [playerSeat, opponentSeat] = [...seats].sort((a, b) => a - b);
+        sides = new Map([
+          [playerSeat, 'player'],
+          [opponentSeat, 'opponent'],
         ]);
       }
       this.cancelIdle();

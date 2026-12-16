@@ -72,6 +72,29 @@ describe('room lobby: setTeam and ready in one burst', () => {
     assert.notEqual(summaryOf(manager, code)?.status, 'open', 'the room left the waiting state');
     await manager.shutdown();
   });
+
+  it('puts the two PvP seats on opposite sides in the start config (the engine runs seat 1 as player)', async () => {
+    const { manager, client } = setup();
+    const table = await learnsetTable();
+    const owner = client('Anna');
+    const guest = client('Ben');
+    const code = await createRoom(manager, owner, { mode: 'pvp-1v1' });
+    await join(manager, guest, code);
+    for (const [conn, species] of [
+      [owner, 'blastoise'],
+      [guest, 'charizard'],
+    ] as const) {
+      manager.route(conn, { v: PROTOCOL_VERSION, t: 'setTeam', team: [legalMon(table, species)] });
+      manager.route(conn, { v: PROTOCOL_VERSION, t: 'ready', on: true });
+    }
+    await until(() => owner.saw('start'));
+    const start = owner.received.find((m) => m.t === 'start') as unknown as {
+      config: { seats: { seat: number; side: string }[] };
+    };
+    const sides = Object.fromEntries(start.config.seats.map((s) => [s.seat, s.side]));
+    assert.deepEqual(sides, { 1: 'player', 2: 'opponent' });
+    await manager.shutdown();
+  });
 });
 
 describe('room lobby: leaving a waiting room', () => {
