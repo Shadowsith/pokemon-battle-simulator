@@ -292,11 +292,14 @@ describe('OnlineSessionService', () => {
     await service.connect();
     service.reply({ v: PROTOCOL_VERSION, t: 'queueStatus', state: 'timeout' });
     expect(service.queue()).toBeNull();
-    expect(service.lastError()).toBe('Die Suche wurde nach zehn Minuten beendet.');
+    expect(service.lastError()).toEqual({ key: 'onlineLobby.error.searchTimeout' });
     service.reply({ v: PROTOCOL_VERSION, t: 'queueError', reason: 'team', details: 'Glurak kann Surfer nicht erlernen.' });
-    expect(service.lastError()).toBe('Glurak kann Surfer nicht erlernen.');
+    expect(service.lastError()).toEqual({
+      key: 'onlineLobby.error.teamDetails',
+      params: { details: 'Glurak kann Surfer nicht erlernen.' },
+    });
     service.reply({ v: PROTOCOL_VERSION, t: 'queueError', reason: 'busy' });
-    expect(service.lastError()).toBe('Du suchst bereits einen Kampf oder sitzt in einem Raum.');
+    expect(service.lastError()).toEqual({ key: 'onlineLobby.error.busy' });
   });
 
   it('creates a room, sends the team, readies up and hands the room over', async () => {
@@ -387,13 +390,13 @@ describe('OnlineSessionService', () => {
     const service = new TestOnlineSession();
     await service.connect();
     service.reply({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'full' });
-    expect(service.lastError()).toBe('Der Raum ist voll.');
+    expect(service.lastError()).toEqual({ key: 'onlineLobby.error.full' });
     // A failing createRoom surfaces through its promise too.
     const created = service.createRoom({ mode: 'pvp-1v1', format: 'singles', visibility: 'public' }, TEAM);
     await untilSent(service, 'createRoom');
     service.reply({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'limit' });
     await expectAsync(created).toBeRejected();
-    expect(service.lastError()).toBe('Du hast bereits einen offenen Raum.');
+    expect(service.lastError()).toEqual({ key: 'onlineLobby.error.roomLimit' });
   });
 
   it('reconnects after a drop and re-enters the lobby', async () => {
@@ -504,7 +507,7 @@ describe('OnlineSessionService', () => {
     const service = new TestOnlineSession();
     service.failDials = true; // the server is down
     await expectAsync(service.connect()).toBeRejected();
-    expect(service.lastError()).toBe('Keine Verbindung zum Server.');
+    expect(service.lastError()).toEqual({ key: 'onlineLobby.error.noConnection' });
     // The transport keeps its own retry loop (status, not a dead end).
     expect(service.status()).toBe('reconnecting');
     // It comes back: the next attempt succeeds and the lobby re-subscribes.

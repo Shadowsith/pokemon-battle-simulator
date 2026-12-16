@@ -10,7 +10,7 @@
   </header>
 
   @if (online.lastError(); as err) {
-  <p class="ol-error">{{ err }}</p>
+  <p class="ol-error">{{ err.key | translate: err.params }}</p>
   }
 
   <section class="ol-profile" [attr.aria-label]="'onlineLobby.profile.title' | translate">

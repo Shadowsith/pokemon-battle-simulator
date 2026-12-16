@@ -303,9 +303,9 @@ export class RoomManager implements RoomFactory, MessageRouter {
     const room = new Room({
       code,
       mode: info.mode,
-      // The app's lobby host forces doubles for coop (two trainers per side);
-      // the room mirrors that, whatever the create message claimed.
-      format: info.mode === 'coop' ? 'doubles' : info.format,
+      // The app's lobby host forces doubles for coop and 2 vs 2 (two trainers
+      // per side); the room mirrors that, whatever the create message claimed.
+      format: info.mode === 'coop' || info.mode === 'pvp-2v2' ? 'doubles' : info.format,
       visibility: info.visibility,
       owner,
       appVersion: this.opts.appVersion ?? DEFAULT_APP_VERSION,

@@ -2,7 +2,7 @@
 
 **Status:** milestone 1 (guest-mode online PvP / coop vs NPC) in progress on branch `online-server` · **Scope:** native apps and the web build · **Connection:** internet, WebSocket (`wss://`) to one dedicated server · **Builds on:** [multiplayer-concept.md](multiplayer-concept.md) (local multiplayer, implemented)
 
-This document describes how the modes from the local multiplayer concept (PvP 1 vs 1, 2 vs 2, coop vs NPC, coop runs, tournament) and the minigames ([minigames-concept.md](minigames-concept.md); see [G. Minigames online](#g-minigames-online)) can be played over the internet through a dedicated server, and how much work that server is. Online 2 vs 2 waits for the local 2 vs 2 mode, which is not implemented yet; everything else is reachable in guest mode.
+This document describes how the modes from the local multiplayer concept (PvP 1 vs 1, 2 vs 2, coop vs NPC, coop runs, tournament) and the minigames ([minigames-concept.md](minigames-concept.md); see [G. Minigames online](#g-minigames-online)) can be played over the internet through a dedicated server, and how much work that server is. Online 2 vs 2 is playable as a room (four guest seats 1–4, guests 1 + 2 against 3 + 4, run headless by `server/src/room/team-battle.ts`); the 2 vs 2 random queue (section F) is not implemented yet. Everything else is reachable in guest mode.
 
 ## Context
 

@@ -52,6 +52,10 @@ export class BattleLink {
   readonly snapshots$: Observable<SnapshotMessage>;
   /** Host: a disconnected guest of this battle reattached. */
   readonly reattach$: Observable<PeerId>;
+  /** Host: each guest answer with the seat it came from (2 vs 2: three guests answer). */
+  readonly seatAnswers$: Observable<{ seat: number; requestId: string; answer: WireAnswer }>;
+  /** Host: the seat of this battle whose device is gone for good. */
+  readonly lostSeat$: Observable<number>;
 
   private readonly events = new ReplaySubject<BattleEvent>();
   private readonly requests = new ReplaySubject<WireRequest>();
@@ -86,6 +90,21 @@ export class BattleLink {
       }),
       map(() => undefined),
     );
+    this.seatAnswers$ =
+      session instanceof HostSession
+        ? session.seatCommands$.pipe(
+            filter(({ msg }) => mine(msg.battle)),
+            map(({ seat, msg }) => ({ seat, requestId: msg.requestId, answer: msg.answer })),
+          )
+        : EMPTY;
+    this.lostSeat$ =
+      session instanceof HostSession
+        ? session.peerEvents$.pipe(
+            filter((e) => e.state === 'lost'),
+            map((e) => session.seatOfPeer(e.peer)),
+            filter((seat): seat is number => seat !== null && this.config.seats.some((s) => s.seat === seat)),
+          )
+        : EMPTY;
     this.snapshots$ = this.snapshots.asObservable();
     this.reattach$ = session instanceof HostSession ? session.battleReattach$(this.battleId) : EMPTY;
     this.subs.add(
@@ -119,6 +138,34 @@ export class BattleLink {
       return this.config.seats.find((s) => s.seat !== this.me.seat) ?? this.me;
     }
     return this.config.seats.find((s) => s.seat !== this.seat)!;
+  }
+
+  /** Multi battles: the trainer next to this device's seat on the same side, if any. */
+  get partner(): SeatAssignment | undefined {
+    const me = this.me;
+    return this.config.seats.find((s) => s.side === me.side && s.seat !== me.seat);
+  }
+
+  /** The trainers on the other side (2 vs 2: both foes), in position order. */
+  get foes(): SeatAssignment[] {
+    const side = this.me.side;
+    return this.config.seats.filter((s) => s.side !== side).sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0));
+  }
+
+  /** Every other player of this battle (whom this device may wait for). */
+  get others(): SeatAssignment[] {
+    return this.config.seats.filter((s) => s.seat !== this.me.seat && !s.npc);
+  }
+
+  /** Host: the seat a guest's peer holds, or null. */
+  seatOf(peer: PeerId): number | null {
+    return this.session instanceof HostSession ? this.session.seatOfPeer(peer) : null;
+  }
+
+  /** Host: ask the device in `seat` to decide something (2 vs 2: one of three guests). */
+  sendRequestTo(seat: number, request: WireRequest): void {
+    if (this.spectator) throw new Error('Ein Zuschauer kann keine Anfragen senden.');
+    (this.session as HostSession).sendRequest(seat, request, this.battleId);
   }
 
   /** Host: send one event to this battle's guests. */

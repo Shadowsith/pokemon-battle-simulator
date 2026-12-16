@@ -20,6 +20,7 @@ import type {
   LobbySnapshotMessage,
   OnlineMode,
 } from '../../src/app/core/multiplayer/protocol-online';
+import { ONLINE_MODES, onlineSideOf } from '../../src/app/core/multiplayer/protocol-online';
 import type {
   Connection,
   LobbyEvents,
@@ -87,7 +88,7 @@ interface PlayerRecord {
 }
 
 /** Online modes the lobby can list (`LobbyRoom.mode` is `OnlineMode`). */
-const LISTED_MODES: readonly OnlineMode[] = ['pvp-1v1', 'coop'];
+const LISTED_MODES: readonly OnlineMode[] = ONLINE_MODES;
 
 /** Type guard: only rooms with an `OnlineMode` mode can be listed (M1). */
 function isListedSummary(summary: RoomSummary): summary is RoomSummary & { mode: OnlineMode } {
@@ -122,7 +123,7 @@ function lobbyRoomOf(
             playerId: seat.playerId,
             name: seat.name,
             avatarId: seat.avatarId,
-            side: (summary.mode === 'coop' || index === 0 ? 'player' : 'opponent') as 'player' | 'opponent',
+            side: onlineSideOf(summary.mode, index),
           })),
           startedAt: runningSince ?? addedAt,
         }

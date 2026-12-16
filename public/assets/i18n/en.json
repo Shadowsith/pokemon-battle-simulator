@@ -535,7 +535,16 @@
       "unknownItem": "Unknown item on {{name}}.",
       "noMoves": "{{name}} has no moves.",
       "unknownMove": "Unknown move: {{move}}.",
-      "notLearnable": "{{move}} is not in {{name}}'s learnset."
+      "notLearnable": "{{move}} is not in {{name}}'s learnset.",
+      "notInBuilder": "{{name}} is not available in the team builder.",
+      "numberMismatch": "{{name}}: Pokédex number and species do not match.",
+      "nameTooLong": "{{name}}: the name is too long.",
+      "nameChars": "{{name}}: the name contains invalid characters.",
+      "tooManyMoves": "{{name}} has more than {{max}} moves.",
+      "invalidMove": "{{name}} has an invalid move.",
+      "duplicateMove": "{{name}} knows {{move}} twice.",
+      "badAbility": "{{name}} cannot have the ability {{ability}}.",
+      "unknownNature": "Unknown nature on {{name}}."
     },
     "connectionLost": "The connection to {{npc}} was lost.",
     "reconnecting": "Connection lost – waiting …",
@@ -550,6 +559,9 @@
       "minigame": "Minigame"
     },
     "coopNote": "You team up in a double battle against an NPC trainer. Each of you brings the first 3 Pokémon of your team.",
+    "teamNote": "Two teams of two players face off in a double battle. Each player controls the first 3 Pokémon of their team; the first two seats form team 1, the next two team 2.",
+    "teamPlayers": "Players: {{count}} / {{max}}",
+    "teamTag": "Team {{n}}",
     "partnerTakenOver": "The connection to {{name}} was lost – the AI takes over.",
     "challengeLabel": "Challenge",
     "regionLabel": "Region",
@@ -832,6 +844,7 @@
         "upStrong": "rose sharply!"
       },
       "forfeitOther": "{{npc}} forfeited the battle.",
+      "forfeitBy": "{{name}} forfeited for the team.",
       "waitingFor": "Waiting for {{npc}} …",
       "bag": {
         "useSelf": "You use {{item}}.",
@@ -1288,10 +1301,29 @@
     "team": {
       "label": "Team",
       "problems": "This team is not allowed online:",
-      "none": "No team available – create one in the team builder first."
+      "none": "No team available – create one in the team builder first.",
+      "checkFailed": "The team could not be checked."
     },
     "roomCreated": "Room created: {{code}}",
-    "youBadge": "You"
+    "youBadge": "You",
+    "error": {
+      "noConnection": "No connection to the server.",
+      "timeout": "The server is not responding.",
+      "outdated": "The app is outdated – please update.",
+      "notFound": "Room not found.",
+      "full": "The room is full.",
+      "started": "The battle is already running.",
+      "roomLimit": "You already have an open room.",
+      "roomFailed": "The room could not be changed.",
+      "team": "This team is not allowed online.",
+      "teamDetails": "This team is not allowed online: {{details}}",
+      "busy": "You are already searching for a battle or sitting in a room.",
+      "unsupportedMode": "This mode is currently not supported.",
+      "serverFull": "The server is full.",
+      "shutdown": "The server is shutting down.",
+      "searchTimeout": "The search ended after ten minutes.",
+      "generic": "Something went wrong."
+    }
   },
   "teamLegality": {
     "illegalBadge": "Not legal online",

@@ -7,8 +7,26 @@ import { BattleFormat } from '../battle/battle-format';
  * protocol.ts; that file re-exports this one.
  */
 
-/** Online modes of milestone 1 (a subset of MultiplayerMode). */
-export type OnlineMode = 'pvp-1v1' | 'coop';
+/** Online modes (a subset of MultiplayerMode). */
+export type OnlineMode = 'pvp-1v1' | 'pvp-2v2' | 'coop';
+
+/** Every online mode, in the order the dialogs offer them. */
+export const ONLINE_MODES: readonly OnlineMode[] = ['pvp-1v1', 'pvp-2v2', 'coop'];
+
+/** Players an online room of `mode` seats (2 vs 2: four, else two). */
+export function onlineRoomSeats(mode: OnlineMode): number {
+  return mode === 'pvp-2v2' ? 4 : 2;
+}
+
+/**
+ * The side the `index`-th player of a room (in seat order) fights on: coop
+ * keeps both on the player side, 2 vs 2 puts the first two against the next two.
+ */
+export function onlineSideOf(mode: OnlineMode, index: number): 'player' | 'opponent' {
+  if (mode === 'coop') return 'player';
+  if (mode === 'pvp-2v2') return index < 2 ? 'player' : 'opponent';
+  return index === 0 ? 'player' : 'opponent';
+}
 
 /** Doc: the server rejects older apps with this reason. */
 export type RejectReason = 'outdated' | (string & {});

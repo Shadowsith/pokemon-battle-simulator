@@ -18,6 +18,7 @@ import { ResumeTokenStore } from './resume-token-store';
 import { ServerTransport, ServerTransportView, serverTransportDefaults } from './server-transport';
 import { environment } from '../../../environments/environment';
 import type {
+  OnlineError,
   OnlineProfile,
   OnlineQueueState,
   OnlineSessionApi,
@@ -38,30 +39,41 @@ import type {
  * facade through {@link registerHandoff} — `SessionService` adopts it, and
  * the battle page starts exactly like a LAN guest battle.
  *
- * `lastError` carries **German source text** (not i18n keys): the page
- * shows it as-is, like the protocol's own German reasons, and the service is
- * framework-free shared code that cannot translate. Decided per the W3-B
- * brief and documented in REPORT-OS-W3-B.md.
+ * `lastError` carries an i18n key (`onlineLobby.error.*`) plus params, not
+ * text: the service stays free of the translation service, the page shows
+ * the key in the UI language.
  */
 
 /** Matches package.json / `SessionService`; the room checks it against its own. */
 const APP_VERSION = '0.0.0';
 
-/** German texts of the protocol's `roomError` reasons. */
+/** i18n keys of the protocol's `roomError` reasons. */
 const ROOM_ERRORS: Record<string, string> = {
-  notFound: 'Raum nicht gefunden.',
-  full: 'Der Raum ist voll.',
-  started: 'Der Kampf läuft bereits.',
-  limit: 'Du hast bereits einen offenen Raum.',
+  notFound: 'onlineLobby.error.notFound',
+  full: 'onlineLobby.error.full',
+  started: 'onlineLobby.error.started',
+  limit: 'onlineLobby.error.roomLimit',
 };
 
-/** German texts of the protocol's `queueError` reasons. */
+/** i18n keys of the protocol's `queueError` reasons. */
 const QUEUE_ERRORS: Record<QueueErrorMessage['reason'], string> = {
-  team: 'Das Team ist online nicht erlaubt.',
-  busy: 'Du suchst bereits einen Kampf oder sitzt in einem Raum.',
-  unsupportedMode: 'Dieser Modus wird gerade nicht unterstützt.',
-  limit: 'Der Server ist voll.',
+  team: 'onlineLobby.error.team',
+  busy: 'onlineLobby.error.busy',
+  unsupportedMode: 'onlineLobby.error.unsupportedMode',
+  limit: 'onlineLobby.error.serverFull',
 };
+
+/** i18n keys of the transport's own (German) failure messages. */
+const TRANSPORT_ERRORS: Record<string, string> = {
+  'Keine Verbindung zum Server.': 'onlineLobby.error.noConnection',
+  'Verbindung zum Server fehlgeschlagen.': 'onlineLobby.error.noConnection',
+  'Verbindung zum Server geschlossen.': 'onlineLobby.error.noConnection',
+  'Der Server antwortet nicht.': 'onlineLobby.error.timeout',
+  'Die App ist veraltet.': 'onlineLobby.error.outdated',
+  'Transport geschlossen.': 'onlineLobby.error.noConnection',
+};
+
+const err = (key: string, params?: Record<string, string>): OnlineError => (params ? { key, params } : { key });
 
 /**
  * What the service hands to the app's session facade after a room join or a
@@ -94,7 +106,7 @@ export class OnlineSessionService implements OnlineSessionApi {
     const avatarId = this.settings.trainerAvatar();
     return { name: effectiveOnlineName(this.settings.onlineName(), avatarId), avatarId };
   });
-  readonly lastError = signal<string | null>(null);
+  readonly lastError = signal<OnlineError | null>(null);
   /** The id the server gave this player in the lobby (snapshot `selfId`). */
   private readonly serverSelfId = signal<string | null>(null);
   /**
@@ -141,7 +153,7 @@ export class OnlineSessionService implements OnlineSessionApi {
     try {
       await transport.open();
     } catch (e) {
-      this.lastError.set('Keine Verbindung zum Server.');
+      this.lastError.set(err('onlineLobby.error.noConnection'));
       throw e;
     }
     this.lastError.set(null);
@@ -379,14 +391,16 @@ export class OnlineSessionService implements OnlineSessionApi {
       case 'queueError':
         this.queue.set(null);
         this.lastError.set(
-          msg.reason === 'team' && msg.details ? msg.details : QUEUE_ERRORS[msg.reason]
+          msg.reason === 'team' && msg.details
+            ? err('onlineLobby.error.teamDetails', { details: msg.details })
+            : err(QUEUE_ERRORS[msg.reason] ?? 'onlineLobby.error.generic')
         );
         return;
       case 'roomError':
-        this.lastError.set(ROOM_ERRORS[msg.reason] ?? 'Der Raum konnte nicht geändert werden.');
+        this.lastError.set(err(ROOM_ERRORS[msg.reason] ?? 'onlineLobby.error.roomFailed'));
         return;
       case 'serverShutdown':
-        this.lastError.set('Der Server wird gerade heruntergefahren.');
+        this.lastError.set(err('onlineLobby.error.shutdown'));
         return;
     }
   }
@@ -434,7 +448,7 @@ export class OnlineSessionService implements OnlineSessionApi {
     }
     this.queue.set(null);
     if (msg.state === 'timeout') {
-      this.lastError.set('Die Suche wurde nach zehn Minuten beendet.');
+      this.lastError.set(err('onlineLobby.error.searchTimeout'));
     }
   }
 
@@ -447,11 +461,12 @@ export class OnlineSessionService implements OnlineSessionApi {
     this.runningRooms.set(rooms.filter((r) => r.state === 'running'));
   }
 
-  /** Maps a failed room request to its German text (a `roomError` from the transport). */
+  /** Maps a failed room request to its i18n key (a `roomError` or a transport failure). */
   private surfaceRoomError(error: unknown): void {
     const text = error instanceof Error ? error.message : String(error);
     const reason = text.startsWith('roomError:') ? text.slice('roomError:'.length) : null;
-    this.lastError.set(reason !== null ? (ROOM_ERRORS[reason] ?? text) : text);
+    const key = reason !== null ? ROOM_ERRORS[reason] : TRANSPORT_ERRORS[text];
+    this.lastError.set(err(key ?? 'onlineLobby.error.roomFailed'));
   }
 }
 

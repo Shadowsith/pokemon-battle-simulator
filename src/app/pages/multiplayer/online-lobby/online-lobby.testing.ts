@@ -1,11 +1,13 @@
 import { signal } from '@angular/core';
 import type { BattleFormat } from '../../../core/battle/battle-format';
+import type { Language } from '../../../core/models/language.model';
 import type {
   LobbyPlayer,
   LobbyRoom,
   OnlineMode,
 } from '../../../core/multiplayer/protocol-online';
 import type {
+  OnlineError,
   OnlineProfile,
   OnlineQueueState,
   OnlineSessionApi,
@@ -28,7 +30,7 @@ export class FakeOnlineSession implements OnlineSessionApi {
   readonly queue = signal<OnlineQueueState | null>(null);
   readonly profile = signal<OnlineProfile | null>({ name: 'Testo', avatarId: 'red' });
   readonly selfId = signal<string | null>(null);
-  readonly lastError = signal<string | null>(null);
+  readonly lastError = signal<OnlineError | null>(null);
 
   readonly calls = {
     connect: 0,
@@ -107,6 +109,9 @@ export class FakeLanguageService {
       'onlineLobby.queue.banner': 'Suche Kampf: {{mode}} · {{format}} … {{time}}',
     }
   ) {}
+
+  /** The UI language (the team pick names moves in it). */
+  readonly current = signal<Language>('de');
 
   t(key: string, params?: Record<string, unknown>): string {
     let out = this.strings[key] ?? key;

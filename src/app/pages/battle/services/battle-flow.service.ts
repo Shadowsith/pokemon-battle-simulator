@@ -4,7 +4,7 @@ import { Side, Slot, SlotPos } from '../../../core/battle/battle-format';
 import { BattleEngine } from '../../../core/battle/engine/battle-engine';
 import { BroadcastPresenter, FanOutPresenter } from '../../../core/battle/engine/broadcast-presenter';
 import { EventPlayer } from '../../../core/battle/engine/event-player';
-import { BattleView, WireAnswer, WireRequest, isCoopMode } from '../../../core/battle/engine/events';
+import { BattleView, WireAnswer, WireRequest, isCoopMode, isTeamMode } from '../../../core/battle/engine/events';
 import { viewOf } from '../../../core/battle/engine/battle-view';
 import { SideController } from '../../../core/battle/engine/controller';
 import { NpcController } from '../../../core/battle/engine/npc-controller';
@@ -16,6 +16,8 @@ import { L } from '../../../core/battle/log-line';
 import { MOVE_LIBRARY, Move } from '../../../core/models/move.model';
 import { BattleLink } from '../../../core/multiplayer/battle-link';
 import { SessionService } from '../../../core/multiplayer/session.service';
+import { teamName } from '../../../core/multiplayer/start-config';
+import { TeamSeats } from '../../../core/multiplayer/team-seats';
 import { DamageCalcService } from '../../../core/services/damage-calc.service';
 import { GameNameService } from '../../../core/services/game-name.service';
 import { StatChangeService } from '../../../core/services/stat-change.service';
@@ -59,6 +61,8 @@ export class BattleFlowService {
   private remote: RemoteController | null = null;
   /** Coop host: the player side split by position (this device / the guest). */
   private split: SplitController | null = null;
+  /** 2 vs 2 host: both sides split by position, one controller per player. */
+  private team: TeamSeats | null = null;
   /** Coop host: the guest is gone and the AI plays its position (no "waiting" banner then). */
   readonly partnerReplaced = signal(false);
   /** Multiplayer guest: the question the menu is answering right now. */
@@ -102,8 +106,12 @@ export class BattleFlowService {
     const npc = new NpcController(this.state, this.calc, 'opponent', (ms) => this.dom.wait(ms));
     let controllers: Record<Side, SideController> = { player: this.local, opponent: npc };
     this.split = null;
+    this.team?.abandonAll();
+    this.team = null;
     this.partnerReplaced.set(false);
-    if (host) {
+    if (host && isTeamMode(host.config.mode)) {
+      controllers = this.wireTeamHost(host);
+    } else if (host) {
       const turnMs = (host.config.turnSeconds ?? 0) * 1000;
       const broadcast = new BroadcastPresenter(this.state, (e) => host.sendEvent(e));
       const remote = new RemoteController(
@@ -143,6 +151,58 @@ export class BattleFlowService {
       this.statusSvc,
       this.statSvc,
     );
+  }
+
+  /**
+   * 2 vs 2 host: this device plays its own position, the three guests theirs
+   * (one {@link RemoteController} each, split by position on both sides).
+   */
+  private wireTeamHost(host: BattleLink): Record<Side, SideController> {
+    const broadcast = new BroadcastPresenter(this.state, (e) => host.sendEvent(e));
+    const team = new TeamSeats({
+      config: host.config,
+      state: this.state,
+      calc: this.calc,
+      local: { seat: host.seat, controller: this.local },
+      sendRequest: (seat, r) => host.sendRequestTo(seat, r),
+      settledSeq: () => broadcast.settledSeq(),
+      onForfeit: (seat) => {
+        const who = team.seat(seat);
+        if (who) this.endBy(who.side, who.name);
+      },
+      turnMs: (host.config.turnSeconds ?? 0) * 1000,
+      pause: (ms) => this.dom.wait(ms),
+    });
+    this.broadcast = broadcast;
+    this.remote = null;
+    this.team = team;
+    host.setSnapshotProvider(() => viewOf(this.state));
+    this.battleSubs.add(host.seatAnswers$.subscribe(({ seat, requestId, answer }) => team.answer(seat, requestId, answer)));
+    this.battleSubs.add(host.lostSeat$.subscribe((seat) => this.teamSeatLost(seat)));
+    this.battleSubs.add(
+      host.reattach$.subscribe((peer) => {
+        const seat = host.seatOf(peer);
+        if (seat !== null) team.resendPending(seat);
+      }),
+    );
+    return team.controllers;
+  }
+
+  /** 2 vs 2 host: a guest is gone for good - the AI plays its position; a team without players is out. */
+  private teamSeatLost(seat: number): void {
+    const team = this.team;
+    if (this.state.phase() !== 'fight' || !team || !this.link) return;
+    const who = team.seat(seat);
+    const out = team.seatLost(seat);
+    if (out) {
+      this.engine.forfeit(out);
+      this.state.log.set(L('multiplayer.connectionLost', { npc: teamName(this.link.config, out) }));
+      this.broadcast?.flush();
+      this.finish();
+      return;
+    }
+    if (who?.side === this.link.me.side) this.partnerReplaced.set(true);
+    if (who) this.state.setPrompt(L('multiplayer.partnerTakenOver', { name: who.name }));
   }
 
   /** The host started a rematch: play the new battle on this page. */
@@ -191,7 +251,7 @@ export class BattleFlowService {
 
     s.isAnimating.set(true);
     s.phase.set('fight');
-    if (this.link) this.local.waitingPrompt = L('battle.log.waitingFor', { npc: this.link.other.name });
+    if (this.link) this.local.waitingPrompt = L('battle.log.waitingFor', { npc: this.waitingName(this.link) });
     if (this.link && !this.link.host) {
       if (this.link.spectator) this.spectator.start(this.link, () => this.hostLost()); // idempotent
       else if (!this.mirroring) void this.mirror(this.link); // playback normally already runs since startBattle
@@ -203,9 +263,15 @@ export class BattleFlowService {
     if (s.phase() === 'result') this.finish();
   }
 
+  /** Who the menu waits for: the other trainer, or in 2 vs 2 every other player. */
+  private waitingName(link: BattleLink): string {
+    if (!isTeamMode(link.config.mode) || link.spectator) return link.other.name;
+    return link.others.map((s) => s.name).join(', ');
+  }
+
   /** Multiplayer host: true while the turn waits for the guest's answer, so the host may still forfeit. */
   waitingForGuest(): boolean {
-    return !!this.remote?.waiting;
+    return !!this.remote?.waiting || !!this.team?.waiting;
   }
 
   /** The player gives up: the battle is lost on the spot (a guest asks the host to end it). */
@@ -243,6 +309,11 @@ export class BattleFlowService {
     if (by && side === 'player' && this.link && isCoopMode(this.link.config.mode)) {
       this.state.log.set(L('battle.log.forfeitOther', { npc: by }));
     }
+    // 2 vs 2: one player gives up for the whole team; every device names them.
+    if (this.link && isTeamMode(this.link.config.mode)) {
+      this.state.log.set(L('battle.log.forfeitBy', { name: by ?? this.link.me.name }));
+    }
+    this.team?.abandonAll();
     this.broadcast?.flush();
     this.finish();
   }
@@ -279,7 +350,9 @@ export class BattleFlowService {
   private async mirror(link: BattleLink): Promise<void> {
     this.mirroring = true;
     const coop = isCoopMode(link.config.mode);
-    const view = new Perspective(link.me.side, () => this.state.npcName(), coop ? () => link.other.name : null);
+    const team = isTeamMode(link.config.mode);
+    const partner = coop ? () => link.other.name : team ? () => link.partner?.name ?? '' : null;
+    const view = new Perspective(link.me.side, () => this.state.npcName(), partner);
     const player = new EventPlayer(
       this.state,
       this.dom,

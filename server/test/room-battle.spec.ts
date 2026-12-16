@@ -85,6 +85,34 @@ describe('a full seeded PvP battle through the room', () => {
     await manager.shutdown();
   });
 
+  it('puts each guest on the engine side whose requests it gets (no mirrored own team)', async () => {
+    const { manager, client } = setup();
+    const { owner, guest } = await filledRoom(manager, client, 'pvp-1v1', ['blastoise', 'charizard']);
+    for (const conn of [owner, guest]) {
+      manager.route(conn, { v: PROTOCOL_VERSION, t: 'ready', on: true });
+    }
+    await until(() => owner.saw('request') && guest.saw('request'), 20_000);
+    type Start = { config: { seats: { seat: number; side: string }[]; teams: Record<string, { moves: string[] }[]> } };
+    type Req = { request: { kind: string; requests?: { slot: string }[]; slot?: string } };
+    const sideOfRef = (ref: string) => (ref.startsWith('p') ? 'player' : 'opponent');
+    const sides = new Set<string>();
+    for (const conn of [owner, guest]) {
+      const seat = (conn.last('welcome') as { seat: number }).seat;
+      const start = conn.last('start') as Start;
+      const mine = start.config.seats.find((s) => s.seat === seat);
+      assert.ok(mine, `seat ${seat} is in its start config`);
+      sides.add(mine.side);
+      const foe = start.config.seats.find((s) => s.seat !== seat)!;
+      assert.ok(start.config.teams[seat][0].moves.length > 0, 'the own team arrives whole');
+      assert.deepEqual(start.config.teams[foe.seat][0].moves, [], "the foe's moves stay hidden");
+      const req = (conn.of('request') as unknown as Req[])[0].request;
+      const asked = sideOfRef(req.kind === 'commands' ? req.requests![0].slot : req.slot!);
+      assert.equal(asked, mine.side, `seat ${seat} is asked for the side its start config names`);
+    }
+    assert.equal(sides.size, 2, 'the two guests stand on different sides');
+    await manager.shutdown();
+  });
+
   it('starts a rematch once both seats confirmed it', async () => {
     const { manager, client } = setup();
     const { owner, guest } = await filledRoom(manager, client, 'pvp-1v1', ['blastoise', 'charizard']);

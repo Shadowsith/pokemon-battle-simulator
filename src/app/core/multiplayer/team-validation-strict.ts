@@ -9,7 +9,7 @@ import { knownNatureId } from '../models/nature.model';
 import { SPECIES_NAMES_DE, germanSpeciesName } from '../models/species-names.de';
 import { MAX_TEAM_SIZE, MOVES_PER_POKEMON, sanitizeMon, TeamPokemon } from '../models/team.model';
 import type { DexSource } from './dex-source';
-import type { StrictTeamOptions, TeamProblem, TeamValidation } from './team-validation';
+import type { StrictTeamOptions, TeamProblem, TeamProblemParams, TeamValidation } from './team-validation';
 
 /**
  * Strict team validation for the dedicated server (plan online-server.md,
@@ -67,8 +67,13 @@ function cupIssueText(issue: CupIssue): string {
     .replaceAll('{{move}}', issue.moveId ? moveNameFor(issue.moveId, 'de') : '');
 }
 
-function failure(reason: string, index: number, problems: TeamProblem[] = []): TeamValidation {
-  const all = problems.length ? problems : [{ index, reason }];
+/** One problem: the German sentence plus its i18n key (`multiplayer.validation.*`) and raw params. */
+function problem(index: number, reason: string, key: string, params?: TeamProblemParams): TeamProblem {
+  return { index, reason, key: `multiplayer.validation.${key}`, ...(params ? { params } : {}) };
+}
+
+function failure(reason: string, index: number, problems: TeamProblem[] = [], key?: string, params?: TeamProblemParams): TeamValidation {
+  const all = problems.length ? problems : [key ? problem(index, reason, key, params) : { index, reason }];
   return { ok: false, reason, problems: all };
 }
 
@@ -80,59 +85,59 @@ function failure(reason: string, index: number, problems: TeamProblem[] = []): T
 function monProblems(entry: unknown, index: number, dex: DexSource): { mon: TeamPokemon | null; problems: TeamProblem[] } {
   const mon = sanitizeMon(entry);
   if (!mon) {
-    return { mon: null, problems: [{ index, reason: 'Ein Pokémon im Team ist ungültig.' }] };
+    return { mon: null, problems: [problem(index, 'Ein Pokémon im Team ist ungültig.', 'invalidMon')] };
   }
   const problems: TeamProblem[] = [];
   const raw = entry as Record<string, unknown>;
 
   const species = DEX.species.get(mon.speciesId);
   if (!species.exists) {
-    problems.push({ index, reason: `${mon.name} ist kein bekanntes Pokémon.` });
+    problems.push(problem(index, `${mon.name} ist kein bekanntes Pokémon.`, 'unknownSpecies', { name: mon.name }));
     return { mon: null, problems };
   }
   if (!inTeamBuilderScope(species)) {
-    problems.push({ index, reason: `${mon.name} ist im Team-Bau nicht verfügbar.` });
+    problems.push(problem(index, `${mon.name} ist im Team-Bau nicht verfügbar.`, 'notInBuilder', { name: mon.name }));
     return { mon: null, problems };
   }
   if (species.num !== mon.speciesNum) {
-    problems.push({ index, reason: `${mon.name}: Pokédex-Nummer und Art passen nicht zusammen.` });
+    problems.push(problem(index, `${mon.name}: Pokédex-Nummer und Art passen nicht zusammen.`, 'numberMismatch', { name: mon.name }));
     return { mon: null, problems };
   }
 
   const rawName = raw['name'];
   if (typeof rawName === 'string') {
     if (rawName.length > MAX_MON_NAME) {
-      problems.push({ index, reason: `${mon.name}: Der Name ist zu lang.` });
+      problems.push(problem(index, `${mon.name}: Der Name ist zu lang.`, 'nameTooLong', { name: mon.name }));
     }
     if (CONTROL_CHARS.test(rawName)) {
-      problems.push({ index, reason: `${mon.name}: Der Name enthält unzulässige Zeichen.` });
+      problems.push(problem(index, `${mon.name}: Der Name enthält unzulässige Zeichen.`, 'nameChars', { name: mon.name }));
     }
   }
 
   const rawMoves = raw['moves'];
   if (!Array.isArray(rawMoves) || rawMoves.length === 0) {
-    problems.push({ index, reason: `${mon.name} hat keine Attacken.` });
+    problems.push(problem(index, `${mon.name} hat keine Attacken.`, 'noMoves', { name: mon.name }));
   } else if (rawMoves.length > MOVES_PER_POKEMON) {
-    problems.push({ index, reason: `${mon.name} hat mehr als ${MOVES_PER_POKEMON} Attacken.` });
+    problems.push(problem(index, `${mon.name} hat mehr als ${MOVES_PER_POKEMON} Attacken.`, 'tooManyMoves', { name: mon.name, max: MOVES_PER_POKEMON }));
   } else {
     const learnset = new Set(dex.learnset(mon.speciesId));
     const seen = new Set<string>();
     for (const move of rawMoves) {
       if (typeof move !== 'string') {
-        problems.push({ index, reason: `${mon.name} hat eine ungültige Attacke.` });
+        problems.push(problem(index, `${mon.name} hat eine ungültige Attacke.`, 'invalidMove', { name: mon.name }));
         continue;
       }
       if (!DEX.moves.get(move)?.exists) {
-        problems.push({ index, reason: `Unbekannte Attacke: ${move}.` });
+        problems.push(problem(index, `Unbekannte Attacke: ${move}.`, 'unknownMove', { moveId: move }));
         continue;
       }
       if (seen.has(move)) {
-        problems.push({ index, reason: `${mon.name} hat ${moveNameFor(move, 'de')} doppelt.` });
+        problems.push(problem(index, `${mon.name} hat ${moveNameFor(move, 'de')} doppelt.`, 'duplicateMove', { name: mon.name, moveId: move }));
         continue;
       }
       seen.add(move);
       if (!learnset.has(move)) {
-        problems.push({ index, reason: `${mon.name} kann ${moveNameFor(move, 'de')} nicht erlernen.` });
+        problems.push(problem(index, `${mon.name} kann ${moveNameFor(move, 'de')} nicht erlernen.`, 'notLearnable', { name: mon.name, moveId: move }));
       }
     }
   }
@@ -140,17 +145,22 @@ function monProblems(entry: unknown, index: number, dex: DexSource): { mon: Team
   const rawAbility = raw['ability'];
   if (rawAbility != null && (typeof rawAbility !== 'string' || !speciesAbilities(mon.speciesId).includes(rawAbility))) {
     const label = typeof rawAbility === 'string' ? germanAbilityName(rawAbility) : String(rawAbility);
-    problems.push({ index, reason: `${mon.name} kann die Fähigkeit ${label} nicht haben.` });
+    problems.push(
+      problem(index, `${mon.name} kann die Fähigkeit ${label} nicht haben.`, 'badAbility', {
+        name: mon.name,
+        abilityId: String(rawAbility),
+      }),
+    );
   }
 
   const rawItem = raw['item'];
   if (rawItem != null && knownItemId(rawItem) === null) {
-    problems.push({ index, reason: `Unbekanntes Item bei ${mon.name}.` });
+    problems.push(problem(index, `Unbekanntes Item bei ${mon.name}.`, 'unknownItem', { name: mon.name }));
   }
 
   const rawNature = raw['nature'];
   if (rawNature != null && !knownNatureId(rawNature)) {
-    problems.push({ index, reason: `Unbekanntes Wesen bei ${mon.name}.` });
+    problems.push(problem(index, `Unbekanntes Wesen bei ${mon.name}.`, 'unknownNature', { name: mon.name }));
   }
 
   return { mon: problems.length ? null : mon, problems };
@@ -158,10 +168,10 @@ function monProblems(entry: unknown, index: number, dex: DexSource): { mon: Team
 
 /** Strict `validateTeam` (see team-validation.ts for the options). */
 export function validateTeamStrict(raw: unknown, opts: StrictTeamOptions): TeamValidation {
-  if (!Array.isArray(raw)) return failure('Kein Team empfangen.', -1);
-  if (raw.length < 1) return failure('Das Team braucht mindestens 1 Pokémon.', -1);
+  if (!Array.isArray(raw)) return failure('Kein Team empfangen.', -1, [], 'noTeam');
+  if (raw.length < 1) return failure('Das Team braucht mindestens 1 Pokémon.', -1, [], 'minOne');
   const maxSize = opts.maxSize ?? MAX_TEAM_SIZE;
-  if (raw.length > maxSize) return failure(`Maximal ${maxSize} Pokémon pro Team.`, -1);
+  if (raw.length > maxSize) return failure(`Maximal ${maxSize} Pokémon pro Team.`, -1, [], 'maxTeam', { max: maxSize });
 
   const problems: TeamProblem[] = [];
   const team: TeamPokemon[] = [];
@@ -175,7 +185,12 @@ export function validateTeamStrict(raw: unknown, opts: StrictTeamOptions): TeamV
   if (opts.cup) {
     const cupProblems = opts.cup.teamIssues(team, opts.cupDex).map((issue) => ({
       index: -1,
-      reason: cupIssueText(issue)
+      reason: cupIssueText(issue),
+      key: issue.key,
+      params: {
+        ...(issue.speciesNum !== undefined ? { speciesNum: issue.speciesNum } : {}),
+        ...(issue.moveId ? { moveId: issue.moveId } : {}),
+      },
     }));
     if (cupProblems.length) return failure(cupProblems[0].reason, -1, cupProblems);
   }

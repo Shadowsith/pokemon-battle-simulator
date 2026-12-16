@@ -8,7 +8,7 @@ import { Dex } from '@pkmn/sim';
 import { MOVE_DEX } from '../../../src/app/core/battle/move-dex';
 import { MOVE_LIBRARY } from '../../../src/app/core/models/move.model';
 import { PROTOCOL_VERSION } from '../../../src/app/core/multiplayer/protocol';
-import type { Connection, InboundMessage } from '../../src/contracts';
+import type { Connection, InboundMessage, OnlineMode } from '../../src/contracts';
 import { loadLearnsets } from '../../src/room/room-dex';
 import type { FakeConnection, Router } from './fake-connection';
 
@@ -122,7 +122,7 @@ export function codeOf(conn: FakeConnection): string {
 export async function createRoom(
   manager: { route(conn: Connection, msg: InboundMessage): void },
   conn: FakeConnection,
-  opts: { mode: 'pvp-1v1' | 'coop'; visibility?: 'public' | 'private'; format?: 'singles' | 'doubles' },
+  opts: { mode: OnlineMode; visibility?: 'public' | 'private'; format?: 'singles' | 'doubles' },
 ): Promise<string> {
   const before = conn.of('roomCreated').length;
   manager.route(conn, {
