@@ -35,13 +35,17 @@ export const INTRO_TIMELINE: readonly { beat: IntroBeat; bar: number }[] = [
 ];
 
 /** One-shot events of the intro. */
-export type IntroCueId = 'cryA' | 'cryB' | 'move' | 'shake' | 'flash' | 'logo' | 'end';
+export type IntroCueId = 'cryA' | 'cryB' | 'attackA' | 'attackB' | 'shake' | 'flash' | 'logo' | 'end';
 
-/** Every cue with its time in ms, in order. `move` is the opponent's attack. */
+/**
+ * Every cue with its time in ms, in order. `attackA` is the attack of the
+ * Pokémon seen from behind, `attackB` the opponent's answer on the lunge bar.
+ */
 export const INTRO_CUES: readonly { id: IntroCueId; at: number }[] = [
   { id: 'cryA', at: barMs(2) },
   { id: 'cryB', at: barMs(2, 2) },
-  { id: 'move', at: barMs(5) },
+  { id: 'attackA', at: barMs(3, 2) },
+  { id: 'attackB', at: barMs(5) },
   { id: 'shake', at: barMs(5, 2) },
   { id: 'flash', at: barMs(6) },
   { id: 'logo', at: barMs(7) },
@@ -71,7 +75,8 @@ export interface IntroMon {
   /**
    * Showdown id of the move this Pokémon attacks with in the intro: a strong
    * (base power >= 80) damaging move of its primary type (`types[0]`) that it
-   * can learn. `intro-timeline.spec.ts` checks every entry against the dex.
+   * can learn and that has a hand-made battle animation, played on the intro's
+   * stage. `intro-timeline.spec.ts` checks every entry against the dex.
    */
   readonly attack: string;
 }

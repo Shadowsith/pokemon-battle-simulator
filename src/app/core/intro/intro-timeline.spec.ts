@@ -1,4 +1,5 @@
 import { MOVE_LIBRARY } from '../models/move.model';
+import { CUSTOM_MOVE_ANIMATIONS } from '../services/move-animation/moves';
 import {
   INTRO_BARS,
   INTRO_BPM,
@@ -56,7 +57,8 @@ describe('intro timeline', () => {
     expect(at).toEqual({
       cryA: 3000,
       cryB: 3750,
-      move: 7500,
+      attackA: 5250,
+      attackB: 7500,
       shake: 8250,
       flash: 9000,
       logo: 10_500,
@@ -100,7 +102,7 @@ describe('intro timeline', () => {
     }
   });
 
-  it('lets every Pokémon attack with a strong move of its primary type that it can learn', async () => {
+  it('lets every Pokémon attack with a strong, animated move of its primary type that it can learn', async () => {
     const [speciesRes, movesRes, learnsetsRes] = await Promise.all([
       fetch('assets/data/species-gen6.json'),
       fetch('assets/data/moves-gen6.json'),
@@ -122,6 +124,7 @@ describe('intro timeline', () => {
       expect(move!.type).withContext(where).toBe(pokemon.types[0]);
       expect(learnsets[entry!.id] ?? []).withContext(where).toContain(pokemon.attack);
       expect(moves[pokemon.attack]?.bp ?? 0).withContext(where).toBeGreaterThanOrEqual(80);
+      expect(CUSTOM_MOVE_ANIMATIONS[pokemon.attack]).withContext(`${where}: hand-made animation`).toBeDefined();
     }
   });
 });

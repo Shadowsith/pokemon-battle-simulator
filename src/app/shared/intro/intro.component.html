@@ -22,22 +22,28 @@
       <div class="half half-b" [style.background]="band(pair.b)">
         <img class="mon close-b" [src]="front(pair.b)" alt="" />
       </div>
+      <span class="vs" aria-hidden="true">VS</span>
     </div>
 
-    <!-- Bars 4-8: over the shoulder, the foe charges its move and attacks -->
+    <!-- Bars 4-8: over the shoulder, both attack with their move. The stage is a
+         battle-sized `.field` (the move animations measure through it), scaled up. -->
     <div class="shot shoulder">
-      <div class="tufts">
-        <span class="tuft t1"></span>
-        <span class="tuft t2"></span>
-        <span class="tuft t3"></span>
-      </div>
-      <img class="mon foe" [src]="front(pair.b)" [alt]="pair.b.name" (error)="onSpriteError()" />
-      <span class="dust"></span>
-      <img class="mon own" [src]="back(pair.a)" alt="" (error)="onSpriteError()" />
-      <div class="attack" [style.--attack-color]="attackColor">
-        <span class="charge"></span>
-        <span class="blast"></span>
-        <span class="impact"></span>
+      <div
+        #stageField
+        class="field stage"
+        [style.width.px]="stage().w"
+        [style.height.px]="stage().h"
+        [style.scale]="stage().k"
+      >
+        <div class="tufts">
+          <span class="tuft t1"></span>
+          <span class="tuft t2"></span>
+          <span class="tuft t3"></span>
+        </div>
+        <img #foe class="mon sprite foe" [src]="front(pair.b)" [alt]="pair.b.name" (error)="onSpriteError()" />
+        <img #own class="mon sprite own" [src]="back(pair.a)" alt="" (error)="onSpriteError()" />
+        <div #fx class="fx-layer"></div>
+        <div #screenFx class="screen-fx-layer"></div>
       </div>
     </div>
 
@@ -55,10 +61,10 @@
 
   <div class="controls" (pointerdown)="keep($event)">
     <label class="dont-show">
-      <input type="checkbox" [checked]="dontShowAgain()" (change)="onDontShowAgain($event)" />
+      <input #checkbox type="checkbox" [checked]="dontShowAgain()" (change)="onDontShowAgain($event)" />
       <span>{{ 'intro.dontShowAgain' | translate }}</span>
     </label>
-    <button type="button" class="skip-btn" (click)="onSkipButton($event)">
+    <button #skipButton type="button" class="skip-btn" (click)="onSkipButton($event)">
       {{ 'intro.skip' | translate }}
     </button>
   </div>
