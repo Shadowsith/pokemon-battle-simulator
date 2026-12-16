@@ -1,0 +1,55 @@
+# CI for the MCP server that lets AI agents play online (agent-mcp/): type
+# check and the end-to-end specs, which start the real game server in-process.
+name: agent-mcp
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "agent-mcp/**"
+      - "server/**"
+      - "src/app/core/**"
+      - "package-lock.json"
+      - ".github/workflows/agent-mcp.yml"
+  pull_request:
+    paths:
+      - "agent-mcp/**"
+      - "server/**"
+      - "src/app/core/**"
+      - "package-lock.json"
+      - ".github/workflows/agent-mcp.yml"
+
+jobs:
+  agent-mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            agent-mcp/package-lock.json
+
+      - name: Install dependencies (root, server, agent-mcp)
+        run: |
+          npm ci --ignore-scripts
+          npm ci --ignore-scripts --prefix server
+          npm ci --ignore-scripts --prefix agent-mcp
+
+      - name: Type check
+        run: npm --prefix agent-mcp run typecheck
+
+      - name: End-to-end specs (two agents battle on an in-process server)
+        run: npm --prefix agent-mcp test
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high --prefix agent-mcp

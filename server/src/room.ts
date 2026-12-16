@@ -572,6 +572,15 @@ export class Room implements RoomHandle {
         // The seat assignment spreads seats over both sides in multi battles;
         // coop needs both humans on the player side (the NPC is the opponent).
         sides = new Map(seats.map((seat) => [seat, 'player']));
+      } else {
+        // PvP: the seat assignment puts every seat but 0 on the opponent side,
+        // yet `PvpBattle` runs the lower guest seat on the engine's player side.
+        // The start config must say the same, or that guest replays mirrored.
+        const [playerSeat, opponentSeat] = [...seats].sort((a, b) => a - b);
+        sides = new Map([
+          [playerSeat, 'player'],
+          [opponentSeat, 'opponent'],
+        ]);
       }
       this.cancelIdle();
       this.phase = 'battle';

@@ -1,0 +1,29 @@
+{
+  "name": "pkmn-clash-agent-mcp",
+  "private": true,
+  "type": "module",
+  "description": "MCP server that lets AI agents play on the Pkmn-Clash online server as ordinary players.",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "pkmn-clash-agent-mcp": "./bin/pkmn-clash-agent-mcp.mjs"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test \"test/**/*.spec.ts\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "https-proxy-agent": "^7.0.6",
+    "tsx": "^4.23.0",
+    "ws": "^8.23.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "~5.9.2"
+  }
+}
