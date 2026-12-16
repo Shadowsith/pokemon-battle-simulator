@@ -44,6 +44,12 @@ export interface ServerConfig {
    * in the bundled build. Undefined = auto-detect.
    */
   readonly dataDir: string | undefined;
+  /**
+   * Sends every client a `serverDebug` message after its `hello` (origin,
+   * IP / proxy resolution, limits, counts). Off by default; for debugging a
+   * deployment only, it reveals the server's configuration to every client.
+   */
+  readonly debugClient: boolean;
   readonly limits: Readonly<ServerLimits>;
 }
 
@@ -71,6 +77,16 @@ function intRange(min: number, max: number) {
   );
 }
 
+/** Boolean flag: `true` / `1` / `yes` / `on` or `false` / `0` / `no` / `off` (any case). */
+function flag() {
+  return v.pipe(
+    v.string(),
+    v.transform((raw) => raw.trim().toLowerCase()),
+    v.picklist(['true', '1', 'yes', 'on', 'false', '0', 'no', 'off'], 'must be true or false'),
+    v.transform((word) => ['true', '1', 'yes', 'on'].includes(word)),
+  );
+}
+
 /** Comma-separated list: trimmed, empty entries dropped. */
 function csvList() {
   return v.pipe(
@@ -93,6 +109,7 @@ const EnvSchema = v.object({
   ALLOWED_ORIGINS: csvList(),
   TRUSTED_PROXIES: csvList(),
   DATA_DIR: v.optional(v.pipe(v.string(), v.transform((raw) => raw.trim()))),
+  DEBUG_CLIENT: flag(),
   LIMITS: v.object({
     MAX_PAYLOAD: intRange(1, 16 * 1024 * 1024),
     MAX_CONNECTIONS: intRange(1, 1_000_000),
@@ -129,6 +146,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ALLOWED_ORIGINS: env['ALLOWED_ORIGINS'] ?? '',
     TRUSTED_PROXIES: env['TRUSTED_PROXIES'] ?? '',
     DATA_DIR: env['DATA_DIR']?.trim() === '' ? undefined : env['DATA_DIR'],
+    DEBUG_CLIENT: env['DEBUG_CLIENT']?.trim() ? env['DEBUG_CLIENT'] : 'false',
     LIMITS: {
       MAX_PAYLOAD: env['MAX_PAYLOAD'] ?? '65536',
       MAX_CONNECTIONS: env['MAX_CONNECTIONS'] ?? '1000',
@@ -156,6 +174,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     allowedOrigins: [...value.ALLOWED_ORIGINS],
     trustedProxies: [...value.TRUSTED_PROXIES],
     dataDir: value.DATA_DIR,
+    debugClient: value.DEBUG_CLIENT,
     limits: {
       maxPayload: value.LIMITS.MAX_PAYLOAD,
       maxConnections: value.LIMITS.MAX_CONNECTIONS,

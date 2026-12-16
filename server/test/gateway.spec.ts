@@ -297,3 +297,40 @@ describe('gateway: a device says hello again', () => {
     secondTab.close();
   });
 });
+
+describe('gateway: DEBUG_CLIENT report', () => {
+  it('sends one serverDebug report after an accepted hello when DEBUG_CLIENT is on', async () => {
+    const harness = await startHarness({
+      env: { DEBUG_CLIENT: 'true', ALLOWED_ORIGINS: 'http://good.example' },
+      gateway: { roomCount: () => 3 },
+    });
+    const client = await connect(harness.url, { headers: { Origin: 'http://good.example', 'User-Agent': 'spec-agent' } });
+    client.send(helloMessage({ clientId: 'device-debug', appVersion: 'spec-1.2' }));
+    const frame = await client.nextMessage();
+    const msg = frame.value as { v: number; t: string; info: Record<string, Record<string, unknown>> };
+    assert.equal(msg.t, 'serverDebug');
+    assert.equal(msg.v, PROTOCOL_VERSION);
+    assert.equal(msg.info['server']['protocol'], PROTOCOL_VERSION);
+    assert.equal(msg.info['server']['wireFormat'], 'msgpack');
+    assert.equal(msg.info['connection']['origin'], 'http://good.example');
+    assert.equal(msg.info['connection']['userAgent'], 'spec-agent');
+    assert.equal(msg.info['connection']['clientId'], 'device-debug');
+    assert.equal(msg.info['connection']['appVersion'], 'spec-1.2');
+    assert.equal(msg.info['connection']['viaTrustedProxy'], false);
+    assert.deepEqual(msg.info['config']['allowedOrigins'], ['http://good.example']);
+    assert.deepEqual(msg.info['stats'], { connections: 1, connectionsFromIp: 1, rooms: 3 });
+    // Only once: a repeated hello sends no second report.
+    client.send(helloMessage({ clientId: 'device-debug' }));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(client.received.length, 1);
+    client.close();
+  });
+
+  it('sends nothing after hello when DEBUG_CLIENT is off (default)', async () => {
+    const harness = await startHarness();
+    const client = await workingClient(harness);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(client.received.length, 0);
+    client.close();
+  });
+});

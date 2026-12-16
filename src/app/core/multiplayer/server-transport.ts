@@ -6,6 +6,7 @@ import type {
   JoinRoomMessage,
   OnlineClientMessage,
   OnlineHostMessage,
+  ServerDebugInfo,
 } from './protocol-online';
 import type { MultiplayerTransport, PeerEvent, PeerId, PeerMessage, SessionInfo } from './transport';
 import { ResumeTokenStore } from './resume-token-store';
@@ -218,6 +219,7 @@ export class ServerTransport implements MultiplayerTransport {
   private roomWaiter: RoomWaiter | null = null;
   /** `joinRoom` send time of the current code (a clock sample on the welcome). */
   private joinSentAt: { code: string; at: number } | null = null;
+  private debugInfo: ServerDebugInfo | null = null;
   private name: string;
   private avatarId: string;
   /**
@@ -584,6 +586,9 @@ export class ServerTransport implements MultiplayerTransport {
       case 'welcome':
         this.onWelcome(msg as unknown as WelcomeMessage);
         return;
+      case 'serverDebug':
+        this.onServerDebug(msg['info'] as ServerDebugInfo);
+        return;
       case 'roomCreated': {
         const waiter = this.roomWaiter;
         if (waiter !== null) {
@@ -634,6 +639,22 @@ export class ServerTransport implements MultiplayerTransport {
         if (SESSION_TYPES.has(t)) this.forwardSession(msg);
         // Everything else is unknown to this build: dropped.
     }
+  }
+
+  /**
+   * The server's diagnostics report (server runs with `DEBUG_CLIENT=true`),
+   * once per connection after `hello`: logged to the console and kept as
+   * `globalThis.__pkmnClashServerDebug` for inspection (devtools, Playwright).
+   */
+  private onServerDebug(info: ServerDebugInfo): void {
+    this.debugInfo = info;
+    console.info('[online] serverDebug', info);
+    (globalThis as { __pkmnClashServerDebug?: ServerDebugInfo }).__pkmnClashServerDebug = info;
+  }
+
+  /** The last `serverDebug` report of this transport (null: server debug is off). */
+  get serverDebug(): ServerDebugInfo | null {
+    return this.debugInfo;
   }
 
   private onWelcome(welcome: WelcomeMessage): void {

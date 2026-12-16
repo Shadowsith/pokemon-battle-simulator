@@ -59,6 +59,26 @@ and `ALLOWED_ORIGINS` are comma-separated lists.
 | `TRUSTED_PROXIES` | *(empty)* | Proxy IPs whose `X-Real-IP` header is trusted |
 | `DATA_DIR` | *(auto-detected)* | Directory holding `assets/data/learnsets-gen6.json` |
 | `LEARNSETS_PATH` | *(auto-detected)* | Explicit path of the learnsets JSON file |
+| `DEBUG_CLIENT` | `false` | `true`: send each client a `serverDebug` report after `hello` (debugging only, see below) |
+
+### Client debug report (`DEBUG_CLIENT`)
+
+With `DEBUG_CLIENT=true` (also `1` / `yes` / `on`) the gateway sends every
+connection one `serverDebug` message right after its accepted `hello`
+(`ServerDebugInfo` in `src/app/core/multiplayer/protocol-online.ts`, built by
+`src/debug-info.ts`): server (Node / protocol version, wire format, log level,
+start time, uptime, clock), connection (id, resolved IP, TCP peer, whether that
+peer is a trusted proxy, `Origin`, `User-Agent`, `X-Forwarded-For`,
+`X-Real-IP`, `Host`, client id, app version, validated name / avatar), config
+(allowed origins, number of trusted proxies, limits) and counts (connections,
+connections from this IP, rooms). No tokens or secrets.
+
+The client (`ServerTransport`) logs it as `[online] serverDebug` to the
+browser console and keeps it as `window.__pkmnClashServerDebug`. Devtools,
+Playwright or an assistant can read it from there. The report goes to every
+player and reveals the configuration, so leave the flag off in normal
+operation. A 403 on the upgrade (origin not allowed) happens before `hello`,
+so no report comes; the server logs the rejected origin instead.
 
 Limits (all plain non-negative integers):
 

@@ -13,6 +13,7 @@ describe('config defaults', () => {
     assert.deepEqual(config.allowedOrigins, []);
     assert.deepEqual(config.trustedProxies, []);
     assert.equal(config.dataDir, undefined);
+    assert.equal(config.debugClient, false);
     assert.deepEqual(config.limits, {
       maxPayload: 65536,
       maxConnections: 1000,
@@ -95,6 +96,12 @@ describe('config validation', () => {
 
   it('rejects an unknown wire format', () => {
     assert.throws(() => loadConfig({ WIRE_FORMAT: 'xml' }), ConfigError);
+  });
+
+  it('parses DEBUG_CLIENT as a boolean flag', () => {
+    for (const on of ['true', 'TRUE', '1', 'yes', ' on ']) assert.equal(loadConfig({ DEBUG_CLIENT: on }).debugClient, true, on);
+    for (const off of ['false', '0', 'no', 'off', '', '  ']) assert.equal(loadConfig({ DEBUG_CLIENT: off }).debugClient, false, off);
+    assert.throws(() => loadConfig({ DEBUG_CLIENT: 'maybe' }), /DEBUG_CLIENT/);
   });
 
   it('rejects a non-numeric limit', () => {

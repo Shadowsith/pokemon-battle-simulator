@@ -26,6 +26,7 @@ import { parseClientMessage } from '../../src/app/core/multiplayer/schemas';
 import { PROTOCOL_VERSION, type HelloMessage } from '../../src/app/core/multiplayer/protocol';
 import { DEFAULT_TRAINER_AVATAR } from '../../src/app/core/models/trainer.model';
 import { DEFAULT_NAME_RULES, validateAvatarId, validateProfileName } from './names';
+import { ClientDebugReport, type UpgradeDetails } from './debug-info';
 
 /** ws heartbeat: ping every 15 s, terminate after two missed pongs. */
 export interface GatewayOptions {
@@ -39,6 +40,8 @@ export interface GatewayOptions {
    * stale socket (default 5 s).
    */
   twinProbeMs?: number;
+  /** Live room count for the `DEBUG_CLIENT` report (the app passes the room manager's). */
+  roomCount?: () => number;
 }
 
 interface ConnectionState {
@@ -50,6 +53,8 @@ interface ConnectionState {
   awaitingPong: boolean;
   missedPings: number;
   closed: boolean;
+  /** Upgrade request details, kept only while `DEBUG_CLIENT` is on. */
+  readonly upgrade: UpgradeDetails | undefined;
 }
 
 const CLOSE_MALFORMED = 1007;
@@ -71,6 +76,8 @@ export class Gateway implements UpgradeHandler {
   private readonly maxMissedPings: number;
   private readonly now: () => number;
   private readonly twinProbeMs: number;
+  private readonly roomCount: (() => number) | undefined;
+  private readonly debugReport: ClientDebugReport | undefined;
   private readonly connections = new Map<string, ConnectionState>();
   private readonly perIp = new Map<string, number>();
   private nextId = 0;
@@ -86,6 +93,8 @@ export class Gateway implements UpgradeHandler {
     this.maxMissedPings = options.maxMissedPings ?? 2;
     this.now = options.now ?? (() => Date.now());
     this.twinProbeMs = options.twinProbeMs ?? 5_000;
+    this.roomCount = options.roomCount;
+    this.debugReport = config.debugClient ? new ClientDebugReport(config) : undefined;
     this.wss = new WebSocketServer({
       noServer: true,
       maxPayload: config.limits.maxPayload,
@@ -94,6 +103,9 @@ export class Gateway implements UpgradeHandler {
     this.wss.on('error', (err) => this.log.error('wss', 'websocket server error', { err }));
     if (config.allowedOrigins.length === 0) {
       this.log.warn('ctor', 'ALLOWED_ORIGINS is empty; accepting every origin (dev only)');
+    }
+    if (this.debugReport !== undefined) {
+      this.log.warn('ctor', 'DEBUG_CLIENT is on; every client receives a serverDebug report (debugging only)');
     }
     this.heartbeat = setInterval(() => this.pingAll(), this.pingIntervalMs);
     this.heartbeat.unref();
@@ -129,7 +141,11 @@ export class Gateway implements UpgradeHandler {
       rejectUpgrade(socket, 503, 'Service Unavailable');
       return;
     }
-    this.wss.handleUpgrade(request, socket, head, (ws) => this.onConnection(ws, ip));
+    const upgrade: UpgradeDetails | undefined =
+      this.debugReport === undefined
+        ? undefined
+        : { headers: request.headers, remoteAddress: request.socket.remoteAddress ?? 'unknown' };
+    this.wss.handleUpgrade(request, socket, head, (ws) => this.onConnection(ws, ip, upgrade));
   }
 
   private originAllowed(origin: string | string[] | undefined): boolean {
@@ -139,7 +155,7 @@ export class Gateway implements UpgradeHandler {
     return this.config.allowedOrigins.some((allowed) => allowed.toLowerCase() === lowered);
   }
 
-  private onConnection(ws: WebSocket, ip: string): void {
+  private onConnection(ws: WebSocket, ip: string, upgrade: UpgradeDetails | undefined): void {
     const conn = new Connection(ws, `c-${++this.nextId}`, ip, this.config.wireFormat, this.config.limits.maxBufferedBytes);
     const limiter = new ConnectionRateLimiter(undefined, this.now);
     const state: ConnectionState = {
@@ -154,6 +170,7 @@ export class Gateway implements UpgradeHandler {
       awaitingPong: false,
       missedPings: 0,
       closed: false,
+      upgrade,
     };
     state.helloTimer.unref();
     ws.on('message', (data, isBinary) => this.onFrame(state, data, isBinary));
@@ -270,6 +287,31 @@ export class Gateway implements UpgradeHandler {
       protocol: hello.protocol,
       appVersion: stripControls(hello.appVersion),
     });
+    this.sendDebugReport(state, stripControls(hello.appVersion));
+  }
+
+  /** `DEBUG_CLIENT`: the diagnostics report right after an accepted hello. */
+  private sendDebugReport(state: ConnectionState, appVersion: string): void {
+    if (this.debugReport === undefined || state.upgrade === undefined) return;
+    const { conn } = state;
+    let rooms: number | null = null;
+    try {
+      rooms = this.roomCount?.() ?? null;
+    } catch {
+      rooms = null; // diagnostics must never break a connection
+    }
+    conn.send(
+      this.debugReport.build(
+        state.upgrade,
+        { id: conn.id, ip: conn.ip, clientId: conn.clientId, profile: conn.profile, appVersion },
+        {
+          connections: this.connections.size,
+          connectionsFromIp: this.perIp.get(conn.ip) ?? 0,
+          rooms,
+        },
+      ),
+    );
+    this.log.debug('sendDebugReport', 'serverDebug sent', { ip: conn.ip, id: conn.id });
   }
 
   /**

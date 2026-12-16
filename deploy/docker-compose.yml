@@ -75,15 +75,27 @@ services:
       # port the global proxy upgrades the WebSocket to.
       PORT: "4040"
       # Browser origins allowed to open the WebSocket; any other origin is
-      # rejected on upgrade. The default is the public https origin behind the
-      # reverse proxy; empty would accept every origin (dev only). Behind
-      # deploy/nginx/proxy.conf it has to name that site's host.
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://clash.devmay.de}
+      # rejected on upgrade; empty would accept every origin (dev only). The
+      # default lists the public https origin behind the reverse proxy (behind
+      # deploy/nginx/proxy.conf it has to name that site's host), the app
+      # shells and a local production serve:
+      #   https://localhost              Android (Capacitor, androidScheme https)
+      #   capacitor://localhost          iOS (Capacitor, iosScheme capacitor)
+      #   capacitor-electron://localhost Electron (@capawesome/capacitor-electron)
+      #   http://localhost:8100          `ionic serve --configuration=production`
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://clash.devmay.de,https://localhost,capacitor://localhost,capacitor-electron://localhost,http://localhost:8100}
       # Only a peer listed here may set X-Real-IP / X-Forwarded-For, which the
       # proxy does. Exact IPs, no CIDR: pin the proxy container's address on the
       # `proxy` network and list it, or every player shares the proxy's IP for
       # the per-IP connection cap (server/src/client-ip.ts).
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # Debugging only: true sends every client a `serverDebug` report right
+      # after its hello (origin as received, client IP / proxy resolution,
+      # allowed origins, limits, counts). The client logs it to the browser
+      # console and keeps it as `window.__pkmnClashServerDebug`. Reveals the
+      # server configuration to every player, so switch it off again:
+      #   DEBUG_CLIENT=true docker compose -f deploy/docker-compose.yml up -d server
+      DEBUG_CLIENT: ${DEBUG_CLIENT:-false}
       LOG_FORMAT: json              # one JSON line per record, collected by Docker
       LOG_LEVEL: info
       NODE_OPTIONS: --max-old-space-size=256   # V8 heap below the container limit

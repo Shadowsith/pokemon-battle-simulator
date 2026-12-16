@@ -89,6 +89,11 @@ export class RoomManager implements RoomFactory, MessageRouter {
   /** The room a connection currently sits in. */
   private readonly roomByConn = new Map<string, Room>();
 
+  /** Number of live rooms (diagnostics: `DEBUG_CLIENT`). */
+  get roomCount(): number {
+    return this.rooms.size;
+  }
+
   constructor(private readonly opts: RoomManagerOptions) {
     this.log = opts.log ?? ServerLogger.for('RoomManager');
   }

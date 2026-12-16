@@ -249,11 +249,14 @@ export class SessionService implements OnDestroy {
   }
 
   /**
-   * The online lobby (plan online-server.md, W3-B): a web feature that needs a
-   * configured server; native apps play over the LAN plugin instead.
+   * The online lobby (plan online-server.md, W3-B): needs a configured server.
+   * Web builds and the native apps (Android, iOS, Electron) alike; it has its
+   * own WebSocket session (`OnlineSessionService`), independent of the LAN
+   * transport. The server must list each shell's origin in `ALLOWED_ORIGINS`
+   * (deploy/docker-compose.yml).
    */
   static onlineAvailable(): boolean {
-    return onlineServerConfigured(environment.serverUrl) && !SessionService.usesLan();
+    return onlineServerConfigured(environment.serverUrl);
   }
 
   /** Native apps (Android, iOS, Electron) play over the LAN plugin. */

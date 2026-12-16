@@ -419,6 +419,24 @@ describe('ServerTransport', () => {
     expect(h.states.at(-1)).toBe('online');
   });
 
+  it('keeps and logs a serverDebug report without passing it on', async () => {
+    const h = makeHarness();
+    await h.transport.open();
+    const inbound: import('./transport').PeerMessage[] = [];
+    const online: OnlineHostMessage[] = [];
+    h.transport.messages().subscribe((m) => inbound.push(m));
+    h.transport.online$.subscribe((m) => online.push(m));
+    spyOn(console, 'info');
+    const info = { server: { protocol: PROTOCOL_VERSION }, connection: { id: 'c-1' } };
+    h.reply({ v: PROTOCOL_VERSION, t: 'serverDebug', info });
+    expect(h.transport.serverDebug as unknown).toEqual(info);
+    expect(console.info).toHaveBeenCalledWith('[online] serverDebug', info);
+    expect((globalThis as { __pkmnClashServerDebug?: unknown }).__pkmnClashServerDebug).toEqual(info);
+    expect(inbound.length).toBe(0);
+    expect(online.length).toBe(0);
+    delete (globalThis as { __pkmnClashServerDebug?: unknown }).__pkmnClashServerDebug;
+  });
+
   it('rejects inbound frames above 64 KiB before decoding (json and msgpack)', async () => {
     for (const format of ['json', 'msgpack'] as const) {
       const h = makeHarness(format);

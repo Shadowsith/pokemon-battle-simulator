@@ -193,7 +193,64 @@ export interface ServerShutdownMessage {
   t: 'serverShutdown';
 }
 
+/**
+ * Diagnostics the server sends once after an accepted `hello`, only when it
+ * runs with `DEBUG_CLIENT=true` (server/README.md). Meant for debugging a
+ * deployment (origin, proxy, IP resolution, limits) from the client side; the
+ * client only logs it. Never carries tokens or secrets.
+ */
+export interface ServerDebugInfo {
+  server: {
+    node: string;
+    protocol: number;
+    wireFormat: 'msgpack' | 'json';
+    logLevel: string;
+    /** ISO time the server process started. */
+    startedAt: string;
+    uptimeSec: number;
+    /** Server clock at the time of the message (ISO), for clock skew checks. */
+    now: string;
+  };
+  connection: {
+    id: string;
+    /** Client IP after the trusted proxy rules. */
+    ip: string;
+    /** TCP peer address (the proxy when there is one). */
+    remoteAddress: string;
+    /** Whether the TCP peer is listed in `TRUSTED_PROXIES`. */
+    viaTrustedProxy: boolean;
+    origin: string | null;
+    userAgent: string | null;
+    forwardedFor: string | null;
+    realIp: string | null;
+    host: string | null;
+    clientId: string | null;
+    appVersion: string;
+    /** Name / avatar after the server's validation (guest fallbacks applied). */
+    name: string;
+    avatarId: string;
+  };
+  config: {
+    /** Empty: every origin is accepted. */
+    allowedOrigins: string[];
+    trustedProxyCount: number;
+    limits: Record<string, number>;
+  };
+  stats: {
+    connections: number;
+    connectionsFromIp: number;
+    rooms: number | null;
+  };
+}
+
+export interface ServerDebugMessage {
+  v: number;
+  t: 'serverDebug';
+  info: ServerDebugInfo;
+}
+
 export type OnlineHostMessage =
+  | ServerDebugMessage
   | LobbySnapshotMessage
   | LobbyDeltaMessage
   | QueueStatusMessage

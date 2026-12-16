@@ -119,7 +119,7 @@ export async function createApp(config: ServerConfig, options: AppOptions = {}):
     options.matchmaking,
   );
   const router = new AppRouter(rooms, lobby, matchmaking);
-  const gateway = new Gateway(config, router);
+  const gateway = new Gateway(config, router, { roomCount: () => rooms.roomCount });
   const running = await startServer(config, gateway);
   registerShutdownHook(() => rooms.shutdown());
   log.info('createApp', 'server composed', { port: running.port });
