@@ -1,0 +1,123 @@
+@use '../../shared/styles/config-form';
+
+.intro {
+  max-width: 720px;
+  margin: 8px auto 0;
+}
+
+.cb-label.sub {
+  margin-top: 14px;
+}
+
+.saved-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+
+  li {
+    display: flex;
+    gap: 6px;
+    align-items: stretch;
+    border: 1px solid var(--app-border);
+    border-radius: 10px;
+
+    &.current {
+      border-color: var(--ion-color-primary);
+    }
+  }
+}
+
+.saved-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: none;
+  background: none;
+  color: var(--app-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.saved-name {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.saved-meta {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+.import-btn {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.cup-steppers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.runs-row {
+  flex-wrap: wrap;
+}
+
+.runs-input {
+  width: 110px;
+}
+
+.cb-btn.active {
+  border-color: var(--ion-color-primary);
+  color: var(--ion-color-primary);
+}
+
+.cb-row.wrap {
+  flex-wrap: wrap;
+}
+
+.cb-actions {
+  margin-top: 14px;
+}
+
+.blockers {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--ion-color-danger);
+
+  p {
+    margin: 0;
+  }
+
+  ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+  }
+}
+
+.progress {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--app-border);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ion-color-primary);
+  transition: width 0.2s linear;
+}
+
+.progress-text {
+  margin: 8px 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-label);
+}

@@ -80,6 +80,10 @@ export class StartPage {
     this.router.navigateByUrl('/cups');
   }
   
+  goToSimulator(): void {
+    this.router.navigateByUrl('/simulator');
+  }
+
   goToMinigames(): void {
     this.router.navigateByUrl('/minigames');
   }
