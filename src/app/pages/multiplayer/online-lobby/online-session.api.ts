@@ -37,11 +37,16 @@ export interface OnlineSessionApi {
   queueCounts: Signal<Record<string, number>>;
   queue: Signal<OnlineQueueState | null>;
   profile: Signal<OnlineProfile | null>;
+  /** This device's own entry in `players` (null until it is listed). */
+  selfId: Signal<string | null>;
   /** German text or an i18n key (decided in W3-B); shown as-is. */
   lastError: Signal<string | null>;
   connect(): Promise<void>;
   disconnect(): void;
+  /** Stores name + sprite in the settings (the guest profile) and sends them. */
   setProfile(name: string, avatarId: string): void;
+  /** Sends the settings' profile if it changed since it was last sent. */
+  syncProfile(): void;
   createRoom(
     opts: { mode: OnlineMode; format: BattleFormat; visibility: 'public' | 'private' },
     team: unknown

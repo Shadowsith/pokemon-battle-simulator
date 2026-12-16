@@ -1,5 +1,6 @@
 import type { BattleFormat } from '../battle/battle-format';
 import { trainerLabel } from '../models/trainer.model';
+import { SettingsService } from '../services/settings.service';
 import type { LobbyPlayer, LobbyRoom } from './protocol-online';
 import { PROTOCOL_VERSION } from './protocol';
 import { MemoryTokenStorage, ResumeTokenStore } from './resume-token-store';
@@ -173,7 +174,24 @@ async function untilSent(service: TestOnlineSession, t: string, tries = 50): Pro
   for (let i = 0; i < tries && !service.sentTypes().includes(t); i++) await tick();
 }
 
+/** The settings keys the profile reads; each spec starts without them. */
+const PROFILE_KEYS = ['pbs.settings.onlineName', 'pbs.settings.trainerAvatar'];
+
 describe('OnlineSessionService', () => {
+  const saved = new Map<string, string | null>();
+  beforeEach(() => {
+    for (const key of PROFILE_KEYS) {
+      saved.set(key, localStorage.getItem(key));
+      localStorage.removeItem(key);
+    }
+  });
+  afterEach(() => {
+    for (const [key, value] of saved) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    }
+  });
+
   it('satisfies the page contract (compile-time check)', () => {
     const api: OnlineSessionApi = new OnlineSessionService();
     expect(typeof api.connect).toBe('function');
@@ -403,6 +421,67 @@ describe('OnlineSessionService', () => {
     const setProfile = service.sentAll().find((m) => m['t'] === 'setProfile')!;
     expect(setProfile['name']).toBe('Erika');
     expect(setProfile['avatarId']).toBe('erika');
+  });
+
+  it('takes the profile from the settings: own online name, else the sprite label', () => {
+    const settings = new SettingsService();
+    settings.setTrainerAvatar('cynthia');
+    const service = new TestOnlineSession(settings);
+    expect(service.profile()).toEqual({ name: trainerLabel('cynthia'), avatarId: 'cynthia' });
+    settings.setOnlineName('Champ_99');
+    expect(service.profile()).toEqual({ name: 'Champ_99', avatarId: 'cynthia' });
+    settings.setOnlineName('');
+    expect(service.profile().name).toBe(trainerLabel('cynthia'));
+  });
+
+  it('setProfile stores name and sprite in the settings', async () => {
+    const settings = new SettingsService();
+    const service = new TestOnlineSession(settings);
+    await service.connect();
+    service.setProfile('Erika', 'erika');
+    expect(settings.onlineName()).toBe('Erika');
+    expect(settings.trainerAvatar()).toBe('erika');
+  });
+
+  it('syncProfile sends only a profile that changed since it was last sent', async () => {
+    const settings = new SettingsService();
+    const service = new TestOnlineSession(settings);
+    await service.connect();
+    settings.setOnlineName('Neuer Name');
+    service.syncProfile();
+    service.syncProfile();
+    const sent = service.sentAll().filter((m) => m['t'] === 'setProfile');
+    expect(sent.length).toBe(1);
+    expect(sent[0]['name']).toBe('Neuer Name');
+  });
+
+  it('marks the own lobby entry by the snapshot selfId', async () => {
+    const service = new TestOnlineSession();
+    await service.connect();
+    service.reply({
+      v: PROTOCOL_VERSION,
+      t: 'lobbySnapshot',
+      players: [player('p1', { name: 'Red' }), player('p2', { name: 'Red 2' })],
+      rooms: [],
+      rev: 1,
+      queueCounts: {},
+      selfId: 'p2',
+    });
+    expect(service.selfId()).toBe('p2');
+  });
+
+  it('without selfId it matches the own entry by sprite and (suffixed) name', async () => {
+    const service = new TestOnlineSession();
+    await service.connect();
+    service.reply({
+      v: PROTOCOL_VERSION,
+      t: 'lobbySnapshot',
+      players: [player('p1', { name: 'Red', avatarId: 'blue' }), player('p2', { name: 'Red 2' })],
+      rooms: [],
+      rev: 1,
+      queueCounts: {},
+    });
+    expect(service.selfId()).toBe('p2');
   });
 
   it('disconnect closes the connection and clears the lobby state', async () => {

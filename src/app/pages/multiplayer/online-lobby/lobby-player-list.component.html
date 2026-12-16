@@ -2,10 +2,13 @@
 
 <ul class="ol-player-list">
   @for (p of sorted(); track p.id) {
-  <li class="ol-player" [class.self]="p.name === selfName()">
+  <li class="ol-player" [class.self]="p.id === selfId()">
     <img class="ol-avatar" [appTrainerImage]="p.avatarId" [alt]="p.name" width="40" height="40" />
     <div class="ol-player-main">
       <strong>{{ p.name }}</strong>
+      @if (p.id === selfId()) {
+      <span class="ol-you">{{ 'onlineLobby.youBadge' | translate }}</span>
+      }
       @if (p.guest) {
       <span class="ol-guest">{{ 'onlineLobby.guestBadge' | translate }}</span>
       }

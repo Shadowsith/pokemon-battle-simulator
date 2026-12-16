@@ -200,6 +200,26 @@
   </section>
 
   <section class="setting">
+    <h2>{{ 'settings.onlineName' | translate }}</h2>
+    <p class="hint">{{ 'settings.onlineNameHint' | translate: { fallback: onlineNameFallback() } }}</p>
+    <ion-input
+      class="online-name"
+      data-testid="settings-online-name"
+      [attr.aria-label]="'settings.onlineName' | translate"
+      [value]="onlineNameDraft()"
+      [placeholder]="onlineNameFallback()"
+      [class.ion-invalid]="!onlineNameValid()"
+      [class.ion-touched]="!onlineNameValid()"
+      [errorText]="'settings.onlineNameInvalid' | translate"
+      fill="outline"
+      maxlength="16"
+      autocapitalize="off"
+      autocomplete="off"
+      (ionInput)="onOnlineName($event)"
+    ></ion-input>
+  </section>
+
+  <section class="setting">
     <h2>{{ 'settings.avatar' | translate }}</h2>
     <p class="hint">{{ 'settings.avatarHint' | translate }}</p>
 

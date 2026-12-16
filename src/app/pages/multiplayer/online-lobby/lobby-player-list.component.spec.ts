@@ -55,9 +55,12 @@ describe('LobbyPlayerListComponent', () => {
       lobbyPlayer({ id: 'p-a', name: 'Anna' }),
       lobbyPlayer({ id: 'p-self', name: 'Ich' }),
     ]);
-    fixture.componentRef.setInput('selfName', 'Ich');
+    fixture.componentRef.setInput('selfId', 'p-self');
     const names = rows().map((r) => r.querySelector('strong')?.textContent?.trim());
     expect(names).toEqual(['Ich', 'Anna', 'Zora']);
+    expect(rows()[0].classList).toContain('self');
+    expect(rows()[0].querySelector('.ol-you')).not.toBeNull();
+    expect(rows()[1].querySelector('.ol-you')).toBeNull();
   });
 
   it('shows the status text per state and the Gast marker for guests', () => {

@@ -12,6 +12,7 @@ import { IonButton, IonContent, IonInput } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import { TRAINER_AVATARS } from '../../../core/models/trainer.model';
 import type { LobbyRoom } from '../../../core/multiplayer/protocol-online';
+import { isValidOnlineName } from '../../../core/multiplayer/online-name';
 import { SessionService } from '../../../core/multiplayer/session.service';
 import { SettingsService } from '../../../core/services/settings.service';
 import { TrainerImageDirective } from '../../../shared/trainer-image/trainer-image.directive';
@@ -92,10 +93,22 @@ export class OnlineLobbyPage implements OnInit {
   readonly profileEditing = signal(false);
   readonly profileName = signal('');
   readonly profileAvatar = signal(this.settings.trainerAvatar());
-  readonly profileNameValid = computed(() => this.profileName().trim().length >= 3);
+  readonly profileNameValid = computed(() => isValidOnlineName(this.profileName().trim()));
 
-  /** The own entry of the player list (names are unique among players online). */
-  readonly selfName = computed(() => this.online.profile()?.name ?? null);
+  /** The own entry of the player list (the server may have shortened / suffixed the name). */
+  readonly selfPlayer = computed(() => {
+    const id = this.online.selfId();
+    return id === null ? null : (this.online.players().find((p) => p.id === id) ?? null);
+  });
+  /** What the "Du" card at the top shows: the listed entry, else the guest profile. */
+  readonly selfDisplay = computed(() => {
+    const listed = this.selfPlayer();
+    const profile = this.online.profile();
+    return {
+      name: listed?.name ?? profile?.name ?? '',
+      avatarId: listed?.avatarId ?? profile?.avatarId ?? this.settings.trainerAvatar(),
+    };
+  });
 
   constructor() {
     // A joined room or found match starts the battle through the session.
@@ -117,15 +130,26 @@ export class OnlineLobbyPage implements OnInit {
   }
 
   ngOnInit(): void {
-    const profile = this.online.profile();
-    if (profile) {
-      this.profileName.set(profile.name);
-      this.profileAvatar.set(profile.avatarId);
-    }
+    this.resetProfileEdit();
     if (this.online.status() === 'offline') {
       // Errors surface through lastError; the page stays usable offline.
       this.online.connect().catch(() => undefined);
+    } else {
+      // Name or sprite may have changed on the settings page meanwhile.
+      this.online.syncProfile();
     }
+  }
+
+  /** "Bearbeiten" toggles the guest profile editor, starting from the current profile. */
+  toggleProfileEdit(): void {
+    if (!this.profileEditing()) this.resetProfileEdit();
+    this.profileEditing.set(!this.profileEditing());
+  }
+
+  private resetProfileEdit(): void {
+    const profile = this.online.profile();
+    this.profileName.set(profile?.name ?? '');
+    this.profileAvatar.set(profile?.avatarId ?? this.settings.trainerAvatar());
   }
 
   openDialog(kind: Exclude<LobbyDialog, null>): void {
@@ -191,7 +215,7 @@ export class OnlineLobbyPage implements OnInit {
 
   saveProfile(): void {
     const name = this.profileName().trim();
-    if (name.length < 3) return;
+    if (!isValidOnlineName(name)) return;
     this.online.setProfile(name, this.profileAvatar());
     this.profileEditing.set(false);
   }

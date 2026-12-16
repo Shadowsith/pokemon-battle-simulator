@@ -217,7 +217,10 @@
     "intro": "Intro",
     "showIntro": "Show intro on start",
     "avatar": "Trainer avatar",
-    "avatarHint": "Choose the picture that represents your trainer."
+    "avatarHint": "Choose the picture that represents your trainer.",
+    "onlineName": "Online name",
+    "onlineNameHint": "Your name in the online lobby (3 to 16 characters: letters, digits, spaces, - and _). Leave it empty to play as \"{{fallback}}\", the name of your trainer avatar.",
+    "onlineNameInvalid": "3 to 16 characters: letters, digits, spaces, - and _."
   },
   "teams": {
     "random": {
@@ -1217,7 +1220,9 @@
       "nameHint": "3 to 16 characters. Guests always carry the guest marker.",
       "change": "Edit",
       "avatar": "Sprite",
-      "save": "Apply"
+      "save": "Apply",
+      "title": "Your guest profile",
+      "cancel": "Cancel"
     },
     "status": {
       "offline": "Not connected",
@@ -1285,7 +1290,8 @@
       "problems": "This team is not allowed online:",
       "none": "No team available – create one in the team builder first."
     },
-    "roomCreated": "Room created: {{code}}"
+    "roomCreated": "Room created: {{code}}",
+    "youBadge": "You"
   },
   "teamLegality": {
     "illegalBadge": "Not legal online",

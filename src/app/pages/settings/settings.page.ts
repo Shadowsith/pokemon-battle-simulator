@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IonButton, IonContent, IonFab, IonFabButton, IonIcon, IonRange } from '@ionic/angular/standalone';
+import { IonButton, IonContent, IonFab, IonFabButton, IonIcon, IonInput, IonRange } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
 import '../../shared/icons';
 import {
@@ -10,6 +10,7 @@ import {
 import { Language } from '../../core/models/language.model';
 import { MusicSource, isFreeMusicSource } from '../../core/models/music-source.model';
 import { TRAINER_AVATARS } from '../../core/models/trainer.model';
+import { guestOnlineName, isValidOnlineName } from '../../core/multiplayer/online-name';
 import { ButtonColorService } from '../../core/services/button-color.service';
 import { LanguageService } from '../../core/services/language.service';
 import { SettingsService } from '../../core/services/settings.service';
@@ -24,6 +25,7 @@ import { TrainerImageDirective } from '../../shared/trainer-image/trainer-image.
     TrainerImageDirective,
     IonContent,
     IonRange,
+    IonInput,
     IonButton,
     IonIcon,
     IonFab,
@@ -132,6 +134,20 @@ export class SettingsPage {
 
   choose(id: string): void {
     this.settings.setTrainerAvatar(id);
+  }
+
+  /** The online name field: '' (play under the avatar's name) or a valid name. */
+  readonly onlineNameDraft = signal(this.settings.onlineName());
+  readonly onlineNameValid = computed(() => {
+    const name = this.onlineNameDraft().trim();
+    return name === '' || isValidOnlineName(name);
+  });
+  /** The name used online while the field is empty. */
+  readonly onlineNameFallback = computed(() => guestOnlineName(this.settings.trainerAvatar()));
+
+  onOnlineName(ev: Event): void {
+    this.onlineNameDraft.set((ev as CustomEvent<{ value?: string | null }>).detail.value ?? '');
+    if (this.onlineNameValid()) this.settings.setOnlineName(this.onlineNameDraft());
   }
 
   onVolume(ev: Event): void {

@@ -341,6 +341,18 @@ describe('lobby batching, caps and visibility', () => {
 });
 
 describe('lobby profile and queue counts', () => {
+  it('tells each subscriber its own player id in the snapshot', () => {
+    const lobby = new LobbyService({}, new ManualScheduler());
+    const ash = new FakeConnection({ name: 'Ash' });
+    const misty = new FakeConnection({ name: 'Misty' });
+    lobby.enterLobby(ash);
+    lobby.enterLobby(misty);
+    const snapshotOf = (conn: FakeConnection) =>
+      conn.sent.find((msg) => (msg as { t?: string }).t === 'lobbySnapshot') as { selfId?: string };
+    assert.equal(snapshotOf(ash).selfId, ash.id);
+    assert.equal(snapshotOf(misty).selfId, misty.id);
+  });
+
   it('uniquifies display names and validates profile changes', () => {
     const scheduler = new ManualScheduler();
     const lobby = new LobbyService({}, scheduler);

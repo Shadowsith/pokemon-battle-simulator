@@ -1,7 +1,8 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import type { BattleFormat } from '../battle/battle-format';
-import { DEFAULT_TRAINER_AVATAR, trainerLabel } from '../models/trainer.model';
+import { SettingsService } from '../services/settings.service';
+import { effectiveOnlineName } from './online-name';
 import type {
   LobbyDeltaMessage,
   LobbyPlayer,
@@ -84,8 +85,34 @@ export class OnlineSessionService implements OnlineSessionApi {
   readonly runningRooms = signal<LobbyRoom[]>([]);
   readonly queueCounts = signal<Record<string, number>>({});
   readonly queue = signal<OnlineQueueState | null>(null);
-  readonly profile = signal<OnlineProfile | null>(null);
+  /**
+   * Guest mode M1: the profile follows the settings — the own online name,
+   * or without one the label of the current trainer sprite, plus that
+   * sprite. The server may still suffix the name to keep it unique.
+   */
+  readonly profile = computed<OnlineProfile>(() => {
+    const avatarId = this.settings.trainerAvatar();
+    return { name: effectiveOnlineName(this.settings.onlineName(), avatarId), avatarId };
+  });
   readonly lastError = signal<string | null>(null);
+  /** The id the server gave this player in the lobby (snapshot `selfId`). */
+  private readonly serverSelfId = signal<string | null>(null);
+  /**
+   * This device's own entry in {@link players}: the server's `selfId`, or —
+   * on a server without it — the one entry with the own sprite whose name is
+   * the profile name, possibly shortened / suffixed by the server.
+   */
+  readonly selfId = computed<string | null>(() => {
+    const players = this.players();
+    const id = this.serverSelfId();
+    if (id !== null) return players.some((p) => p.id === id) ? id : null;
+    const { name, avatarId } = this.profile();
+    const own = players.filter((p) => p.avatarId === avatarId);
+    const exact = own.filter((p) => p.name === name);
+    if (exact.length === 1) return exact[0].id;
+    const loose = own.filter((p) => serverFormOf(name, p.name));
+    return loose.length === 1 ? loose[0].id : null;
+  });
 
   /** The online session bits (resume token, client id) on the platform storage. */
   private readonly tokens = new ResumeTokenStore(environment.tokenStorage());
@@ -101,11 +128,11 @@ export class OnlineSessionService implements OnlineSessionApi {
   /** Send time of the last `enterLobby` (a clock sample on the snapshot). */
   private enterSentAt: number | null = null;
 
-  constructor() {
-    // Guest mode M1: the profile starts as the default trainer's label; the
-    // lobby page edits it (setProfile), and the server may suffix the name.
-    this.profile.set({ name: trainerLabel(DEFAULT_TRAINER_AVATAR), avatarId: DEFAULT_TRAINER_AVATAR });
-  }
+  /** The profile the transport last said (hello or setProfile). */
+  private sentProfile: OnlineProfile | null = null;
+
+  /** Specs construct the service with `new`; Angular injects the app's settings. */
+  constructor(private readonly settings: SettingsService = new SettingsService()) {}
 
   // --- connection ----------------------------------------------------------
 
@@ -135,13 +162,29 @@ export class OnlineSessionService implements OnlineSessionApi {
     this.runningRooms.set([]);
     this.queueCounts.set({});
     this.queue.set(null);
+    this.serverSelfId.set(null);
+    this.sentProfile = null;
     this.status.set('offline');
     this.lastError.set(null); // no stale error on screen after a deliberate disconnect (REVIEW-OS-A-code #7)
   }
 
+  /** Lobby profile edit: stored in the settings (online name + trainer sprite), then sent. */
   setProfile(name: string, avatarId: string): void {
-    this.profile.set({ name, avatarId });
-    this.transport?.updateProfile(name, avatarId);
+    this.settings.setOnlineName(name);
+    this.settings.setTrainerAvatar(avatarId);
+    this.syncProfile();
+  }
+
+  /**
+   * Sends the profile if the settings changed it since the last hello /
+   * setProfile (e.g. a new sprite picked on the settings page meanwhile).
+   */
+  syncProfile(): void {
+    if (this.transport === null) return;
+    const { name, avatarId } = this.profile();
+    if (this.sentProfile?.name === name && this.sentProfile.avatarId === avatarId) return;
+    this.sentProfile = { name, avatarId };
+    this.transport.updateProfile(name, avatarId);
   }
 
   // --- rooms ----------------------------------------------------------------
@@ -208,11 +251,13 @@ export class OnlineSessionService implements OnlineSessionApi {
 
   /** Creates and wires the transport (specs override this to inject fakes). */
   protected createTransport(): ServerTransport {
+    const { name, avatarId } = this.profile();
+    this.sentProfile = { name, avatarId };
     return new ServerTransport({
       ...serverTransportDefaults(),
       appVersion: APP_VERSION,
-      name: this.profile()?.name ?? trainerLabel(DEFAULT_TRAINER_AVATAR),
-      avatarId: this.profile()?.avatarId ?? DEFAULT_TRAINER_AVATAR,
+      name,
+      avatarId,
       tokens: this.tokens,
       onState: (state) => this.status.set(state),
       onReconnected: () => this.enterLobby(),
@@ -278,8 +323,8 @@ export class OnlineSessionService implements OnlineSessionApi {
     const session = new ClientSession({
       transport: new ServerTransportView(transport),
       role: 'client',
-      name: this.profile()?.name ?? trainerLabel(DEFAULT_TRAINER_AVATAR),
-      avatarId: this.profile()?.avatarId ?? DEFAULT_TRAINER_AVATAR,
+      name: this.profile().name,
+      avatarId: this.profile().avatarId,
       appVersion: APP_VERSION,
       target: {
         sessionId: code,
@@ -348,6 +393,7 @@ export class OnlineSessionService implements OnlineSessionApi {
 
   private applySnapshot(msg: LobbySnapshotMessage): void {
     this.rev = msg.rev;
+    this.serverSelfId.set(msg.selfId ?? null);
     this.playerMap.clear();
     for (const player of msg.players) this.playerMap.set(player.id, player);
     this.roomMap.clear();
@@ -407,4 +453,14 @@ export class OnlineSessionService implements OnlineSessionApi {
     const reason = text.startsWith('roomError:') ? text.slice('roomError:'.length) : null;
     this.lastError.set(reason !== null ? (ROOM_ERRORS[reason] ?? text) : text);
   }
+}
+
+/**
+ * True if `listed` is how the server may show the profile name `name`:
+ * the name itself, cut to make room for a uniqueness suffix, and/or with
+ * " <n>" appended (`uniqueName` in server/src/names.ts).
+ */
+function serverFormOf(name: string, listed: string): boolean {
+  const base = listed.replace(/ \d{1,3}$/, '');
+  return base.length >= 1 && (name === base || (name.startsWith(base) && [...base].length >= 12));
 }

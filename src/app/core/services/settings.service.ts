@@ -20,6 +20,7 @@ const LANGUAGE_KEY = 'pbs.settings.language';
 const THEME_KEY = 'pbs.settings.theme';
 const BUTTON_COLOR_KEY = 'pbs.settings.buttonColor';
 const SHOW_INTRO_KEY = 'pbs.settings.showIntro';
+const ONLINE_NAME_KEY = 'pbs.settings.onlineName';
 const DEFAULT_VOLUME = 0.5;
 
 /**
@@ -40,6 +41,7 @@ export class SettingsService {
   private readonly _theme = signal<Theme>(this.loadTheme());
   private readonly _buttonColor = signal<ButtonColor>(this.loadButtonColor());
   private readonly _showIntro = signal<boolean>(this.loadFlag(SHOW_INTRO_KEY, true));
+  private readonly _onlineName = signal<string>(this.loadOnlineName());
 
   /** Showdown sprite id of the player's chosen trainer avatar. */
   readonly trainerAvatar = this._trainerAvatar.asReadonly();
@@ -73,6 +75,12 @@ export class SettingsService {
 
   /** Whether the opening intro plays on a cold start of the start screen. */
   readonly showIntro = this._showIntro.asReadonly();
+
+  /**
+   * The player's own online lobby name ('' = none: the lobby then shows the
+   * label of the trainer sprite, see `core/multiplayer/online-name`).
+   */
+  readonly onlineName = this._onlineName.asReadonly();
 
   setLanguage(value: Language): void {
     if (!isLanguage(value)) return;
@@ -152,6 +160,27 @@ export class SettingsService {
   setShowIntro(value: boolean): void {
     this._showIntro.set(value);
     this.persistFlag(SHOW_INTRO_KEY, value);
+  }
+
+  /** Stores the online name trimmed; an empty value clears it. Callers validate. */
+  setOnlineName(name: string): void {
+    const trimmed = name.trim();
+    if (trimmed === this._onlineName()) return;
+    this._onlineName.set(trimmed);
+    try {
+      if (trimmed) localStorage.setItem(ONLINE_NAME_KEY, trimmed);
+      else localStorage.removeItem(ONLINE_NAME_KEY);
+    } catch {
+      /* storage unavailable - keep the choice in memory for this session */
+    }
+  }
+
+  private loadOnlineName(): string {
+    try {
+      return localStorage.getItem(ONLINE_NAME_KEY)?.trim() ?? '';
+    } catch {
+      return '';
+    }
   }
 
   private persistFlag(key: string, value: boolean): void {

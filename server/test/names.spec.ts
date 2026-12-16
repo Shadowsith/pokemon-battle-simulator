@@ -85,6 +85,9 @@ describe('validateProfileName', () => {
 describe('uniqueName', () => {
   it('returns a free name unchanged', () => {
     assert.equal(uniqueName('Ash', new Set(['misty'])), 'Ash');
+    // A free long name is not cut; only a suffixed one makes room.
+    assert.equal(uniqueName('Sechzehn Zeichen', new Set(['misty'])), 'Sechzehn Zeichen');
+    assert.equal(uniqueName('Sechzehn Zeichen', new Set(['sechzehn zeichen'])), 'Sechzehn Zei');
   });
 
   it('appends " 2", " 3", … when the folded name is taken', () => {

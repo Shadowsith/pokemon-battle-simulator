@@ -243,7 +243,9 @@ export class LobbyService implements LobbyEvents {
   enterLobby(conn: Connection): void {
     this.addPlayer(conn);
     this.subscribers.set(conn.id, conn);
-    conn.send(this.snapshot());
+    // selfId: the client marks its own entry ("Du") even when the server
+    // shortened or suffixed its name.
+    conn.send({ ...this.snapshot(), selfId: conn.id });
   }
 
   /** `leaveLobby`: stop the deltas; the player stays listed with its status. */

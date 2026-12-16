@@ -121,6 +121,11 @@ export interface LobbySnapshotMessage {
   rev: number;
   /** How many players are searching per queue, keyed `"<mode>/<format>"`. */
   queueCounts: Record<string, number>;
+  /**
+   * The receiving player's own id in `players` (optional: older servers
+   * omit it, and the client then matches its entry by name and sprite).
+   */
+  selfId?: string;
 }
 
 /** One batched lobby change; rev increases by one per delta. */

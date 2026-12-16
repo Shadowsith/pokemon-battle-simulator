@@ -217,7 +217,10 @@
     "intro": "Intro",
     "showIntro": "Intro beim Start zeigen",
     "avatar": "Trainer-Avatar",
-    "avatarHint": "Wähle das Bild, das deinen Trainer repräsentiert."
+    "avatarHint": "Wähle das Bild, das deinen Trainer repräsentiert.",
+    "onlineName": "Online-Name",
+    "onlineNameHint": "Dein Name in der Online-Lobby (3 bis 16 Zeichen: Buchstaben, Ziffern, Leerzeichen, - und _). Leer lassen, um als „{{fallback}}“ zu spielen, den Namen deines Trainer-Avatars.",
+    "onlineNameInvalid": "3 bis 16 Zeichen: Buchstaben, Ziffern, Leerzeichen, - und _."
   },
   "teams": {
     "random": {
@@ -1217,7 +1220,9 @@
       "nameHint": "3 bis 16 Zeichen. Gäste tragen immer den Gast-Marker.",
       "change": "Ändern",
       "avatar": "Sprite",
-      "save": "Übernehmen"
+      "save": "Übernehmen",
+      "title": "Dein Gastprofil",
+      "cancel": "Abbrechen"
     },
     "status": {
       "offline": "Nicht verbunden",
@@ -1285,7 +1290,8 @@
       "problems": "Dieses Team ist online nicht erlaubt:",
       "none": "Kein Team vorhanden – erst im Team-Bau eines erstellen."
     },
-    "roomCreated": "Raum erstellt: {{code}}"
+    "roomCreated": "Raum erstellt: {{code}}",
+    "youBadge": "Du"
   },
   "teamLegality": {
     "illegalBadge": "Nicht online-legal",

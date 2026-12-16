@@ -136,6 +136,8 @@ const MAX_SUFFIX = 999;
  * n3); after suffix 999 the colliding base name is returned as-is.
  */
 export function uniqueName(name: string, taken: ReadonlySet<string>, maxLength = DEFAULT_NAME_RULES.maxLength): string {
+  // A free name stays whole; only a suffixed one is cut to make room.
+  if (!taken.has(foldName(name))) return name;
   const suffixRoom = ` ${MAX_SUFFIX}`.length;
   const maxBase = Math.max(1, maxLength - suffixRoom);
   const base = [...name].length > maxBase ? [...name].slice(0, maxBase).join('') : name;

@@ -13,24 +13,29 @@
   <p class="ol-error">{{ err }}</p>
   }
 
-  <section class="ol-profile">
+  <section class="ol-profile" [attr.aria-label]="'onlineLobby.profile.title' | translate">
     <img
       class="ol-avatar"
-      [appTrainerImage]="profileAvatar()"
-      [alt]="profileName() || 'onlineLobby.profile.name'"
+      [appTrainerImage]="selfDisplay().avatarId"
+      [alt]="selfDisplay().name"
       width="40"
       height="40"
     />
     <div class="ol-profile-main">
-      <strong>{{ profileName() }}</strong>
-      <span class="ol-guest">{{ 'onlineLobby.guestBadge' | translate }}</span>
+      <small class="ol-profile-caption">{{ 'onlineLobby.profile.title' | translate }}</small>
+      <div class="ol-profile-line">
+        <strong data-testid="ol-self-name">{{ selfDisplay().name }}</strong>
+        <span class="ol-you">{{ 'onlineLobby.youBadge' | translate }}</span>
+        <span class="ol-guest">{{ 'onlineLobby.guestBadge' | translate }}</span>
+      </div>
     </div>
     <ion-button
       size="small"
       fill="outline"
-      (click)="profileEditing.set(!profileEditing())"
+      [attr.aria-expanded]="profileEditing()"
+      (click)="toggleProfileEdit()"
     >
-      {{ 'onlineLobby.profile.change' | translate }}
+      {{ (profileEditing() ? 'onlineLobby.profile.cancel' : 'onlineLobby.profile.change') | translate }}
     </ion-button>
 
     @if (profileEditing()) {
@@ -113,7 +118,7 @@
       [class.hidden]="narrow() && mobileTab() !== 'players'"
       [attr.aria-hidden]="narrow() && mobileTab() !== 'players' ? 'true' : null"
     >
-      <app-lobby-player-list [players]="online.players()" [selfName]="selfName()" [now]="now()" />
+      <app-lobby-player-list [players]="online.players()" [selfId]="online.selfId()" [now]="now()" />
     </section>
     <section
       class="ol-col"

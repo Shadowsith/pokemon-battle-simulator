@@ -27,12 +27,14 @@ export class FakeOnlineSession implements OnlineSessionApi {
   readonly queueCounts = signal<Record<string, number>>({});
   readonly queue = signal<OnlineQueueState | null>(null);
   readonly profile = signal<OnlineProfile | null>({ name: 'Testo', avatarId: 'red' });
+  readonly selfId = signal<string | null>(null);
   readonly lastError = signal<string | null>(null);
 
   readonly calls = {
     connect: 0,
     disconnect: 0,
     profiles: [] as OnlineProfile[],
+    syncProfile: 0,
     createdRooms: [] as {
       opts: { mode: OnlineMode; format: BattleFormat; visibility: 'public' | 'private' };
       team: unknown;
@@ -57,6 +59,10 @@ export class FakeOnlineSession implements OnlineSessionApi {
 
   setProfile(name: string, avatarId: string): void {
     this.calls.profiles.push({ name, avatarId });
+  }
+
+  syncProfile(): void {
+    this.calls.syncProfile++;
   }
 
   createRoom(

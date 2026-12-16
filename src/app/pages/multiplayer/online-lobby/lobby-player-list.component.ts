@@ -24,8 +24,8 @@ export class LobbyPlayerListComponent {
   private readonly lang = inject(LanguageService);
 
   readonly players = input.required<LobbyPlayer[]>();
-  /** The local player's nickname; names are unique among the players online. */
-  readonly selfName = input<string | null>(null);
+  /** The local player's id in `players` (marked "Du" and listed first). */
+  readonly selfId = input<string | null>(null);
   /** Ticking clock (page-owned) so "seit 0:42" advances without a delta. */
   readonly now = input.required<number>();
 
@@ -35,11 +35,11 @@ export class LobbyPlayerListComponent {
   readonly openInfo = signal<string | null>(null);
 
   readonly sorted = computed(() => {
-    const self = this.selfName();
+    const self = this.selfId();
     const list = [...this.players()];
     list.sort((a, b) => {
-      const aSelf = self !== null && a.name === self;
-      const bSelf = self !== null && b.name === self;
+      const aSelf = self !== null && a.id === self;
+      const bSelf = self !== null && b.id === self;
       if (aSelf !== bSelf) return aSelf ? -1 : 1;
       return a.name.localeCompare(b.name, 'de');
     });
