@@ -1,0 +1,162 @@
+@let s = stats();
+@let sum = sim().summary;
+<section class="cb-section report">
+  <p class="report-meta">
+    {{ sum.modeKey | translate }} · {{ sum.title }} · {{ 'format.' + sum.format + 'Short' | translate }} ·
+    {{ 'simulator.report.team' | translate: { team: sum.playerTeamName } }}
+  </p>
+  @if (sim().cancelled) {
+    <p class="report-note">{{ 'simulator.report.cancelled' | translate: { done: s.runs, total: sum.runs } }}</p>
+  }
+
+  <div class="tiles">
+    <div class="tile hero">
+      <span class="tile-label">{{ (isRun() ? 'simulator.report.clearRate' : 'simulator.report.winRate') | translate }}</span>
+      <span class="tile-value">{{ pct(winRate()) }}</span>
+      <span class="tile-sub">{{ 'simulator.report.interval' | translate: { low: pct(interval()[0]), high: pct(interval()[1]) } }}</span>
+    </div>
+    <div class="tile">
+      <span class="tile-label">{{ 'simulator.report.runs' | translate }}</span>
+      <span class="tile-value">{{ s.runs }}</span>
+      <span class="tile-sub">{{ 'simulator.report.record' | translate: { w: s.wins, l: losses(), t: s.timeouts } }}</span>
+    </div>
+    <div class="tile">
+      <span class="tile-label">{{ 'simulator.report.avgTurns' | translate }}</span>
+      <span class="tile-value">{{ fixed(avgTurns()) }}</span>
+      <span class="tile-sub">{{ 'simulator.report.battles' | translate: { n: s.battles } }}</span>
+    </div>
+    @if (isRun()) {
+      <div class="tile">
+        <span class="tile-label">{{ 'simulator.report.avgFightsWon' | translate }}</span>
+        <span class="tile-value">{{ fixed(avgFightsWon()) }}</span>
+        <span class="tile-sub">{{ 'simulator.report.ofFights' | translate: { n: s.stages.length } }}</span>
+      </div>
+    }
+    <div class="tile">
+      <span class="tile-label">{{ 'simulator.report.duration' | translate }}</span>
+      <span class="tile-value">{{ duration(sim().durationMs) }}</span>
+      <span class="tile-sub">{{ 'simulator.report.variants' | translate: { n: sum.variants } }}</span>
+    </div>
+  </div>
+</section>
+
+<div class="chart-grid">
+  <section class="cb-section chart-card">
+    <h3>{{ 'simulator.report.outcomes' | translate }}</h3>
+    <div echarts class="chart" [options]="outcomeOptions()"></div>
+  </section>
+  <section class="cb-section chart-card">
+    <h3>{{ 'simulator.report.convergence' | translate }}</h3>
+    <div echarts class="chart" [options]="convergenceOptions()"></div>
+    <p class="cb-hint">{{ 'simulator.report.convergenceHint' | translate }}</p>
+  </section>
+</div>
+
+@if (isRun()) {
+  <div class="chart-grid">
+    <section class="cb-section chart-card">
+      <h3>{{ 'simulator.report.stageRate' | translate }}</h3>
+      <div echarts class="chart" [options]="stageOptions()"></div>
+    </section>
+    <section class="cb-section chart-card">
+      <h3>{{ 'simulator.report.runEnds' | translate }}</h3>
+      <div echarts class="chart" [options]="runEndOptions()"></div>
+    </section>
+  </div>
+  <section class="cb-section">
+    <h3>{{ 'simulator.report.stageTable' | translate }}</h3>
+    <div class="table-wrap">
+      <table class="sim-table">
+        <thead>
+          <tr>
+            <th>{{ 'simulator.report.fight' | translate }}</th>
+            <th class="num">{{ 'simulator.report.reached' | translate }}</th>
+            <th class="num">{{ 'simulator.report.won' | translate }}</th>
+            <th class="num">{{ 'simulator.report.rate' | translate }}</th>
+            <th class="num">{{ 'simulator.report.avgTurnsShort' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (st of s.stages; track $index) {
+            <tr>
+              <td>{{ stageLabel($index) }}</td>
+              <td class="num">{{ st.reached }}</td>
+              <td class="num">{{ st.won }}</td>
+              <td class="num">{{ st.reached ? pct(st.won / st.reached) : '–' }}</td>
+              <td class="num">{{ st.reached ? fixed(st.turns / st.reached) : '–' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+
+<section class="cb-section chart-card">
+  <h3>{{ 'simulator.report.turns' | translate }}</h3>
+  <div echarts class="chart" [options]="turnsOptions()"></div>
+</section>
+
+<section class="cb-section">
+  <h3>{{ 'simulator.report.monTable' | translate }}</h3>
+  <div echarts class="chart" [style.height]="kosHeight()" [options]="kosOptions()"></div>
+  <div class="table-wrap">
+    <table class="sim-table">
+      <thead>
+        <tr>
+          <th>{{ 'common.pokemon' | translate }}</th>
+          <th class="num">{{ 'simulator.report.kosPerFight' | translate }}</th>
+          <th class="num">{{ 'simulator.report.faintRate' | translate }}</th>
+          <th class="num">{{ 'simulator.report.hpLeft' | translate }}</th>
+          <th>{{ 'simulator.report.topMoves' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (m of monRows(); track m.key) {
+          <tr>
+            <td>
+              <span class="mon-cell"><img [src]="spritePath(m.dexId)" alt="" width="32" height="32" />{{ m.name }}</span>
+            </td>
+            <td class="num">{{ fixed(m.kosPerFight, 2) }}</td>
+            <td class="num">{{ pct(m.faintRate) }}</td>
+            <td class="num">{{ pct(m.hpLeft) }}</td>
+            <td class="moves-cell">
+              @for (mv of m.topMoves; track mv.name) {
+                <span>{{ mv.name }} ({{ pct(mv.share) }})</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+@if (opponentRows().length) {
+  <section class="cb-section">
+    <h3>{{ 'simulator.report.opponentTable' | translate }}</h3>
+    <p class="cb-hint">{{ 'simulator.report.opponentHint' | translate }}</p>
+    <div class="table-wrap">
+      <table class="sim-table">
+        <thead>
+          <tr>
+            <th>{{ 'common.pokemon' | translate }}</th>
+            <th class="num">{{ 'simulator.report.fights' | translate }}</th>
+            <th class="num">{{ 'simulator.report.defeated' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (o of opponentRows(); track o.dexId) {
+            <tr>
+              <td>
+                <span class="mon-cell"><img [src]="spritePath(o.dexId)" alt="" width="32" height="32" />{{ o.name }}</span>
+              </td>
+              <td class="num">{{ o.fights }}</td>
+              <td class="num">{{ pct(o.faintRate) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}

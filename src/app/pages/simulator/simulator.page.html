@@ -1,0 +1,279 @@
+<ion-content class="ion-padding">
+  <header class="cb-head">
+    <ion-button fill="clear" class="back-link" routerLink="/start">
+      <ion-icon slot="start" name="arrow-back" />
+      {{ 'common.back' | translate }}
+    </ion-button>
+    <h1>{{ 'simulator.title' | translate }}</h1>
+  </header>
+  <p class="cb-hint intro">{{ 'simulator.intro' | translate }}</p>
+
+  <!-- ---------- saved results / import ---------- -->
+  <section class="cb-section">
+    <span class="cb-label">{{ 'simulator.saved.title' | translate }}</span>
+    @if (store.saved().length) {
+      <ul class="saved-list">
+        @for (s of store.saved(); track s.id) {
+          <li [class.current]="result()?.id === s.id">
+            <button type="button" class="saved-open" (click)="load(s.id)" [disabled]="sim.running()">
+              <span class="saved-name">{{ s.name }}</span>
+              <span class="saved-meta"
+                >{{ s.summary.modeKey | translate }} · {{ s.stats.runs }} · {{ pct(s.stats.runs ? s.stats.wins / s.stats.runs : 0) }} ·
+                {{ formatDate(s.createdAt) }}</span
+              >
+            </button>
+            <button type="button" class="cb-btn ghost" (click)="remove(s.id)" [attr.aria-label]="'common.remove' | translate">
+              ×
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="cb-hint">{{ 'simulator.saved.none' | translate }}</p>
+    }
+    <label class="cb-btn ghost import-btn">
+      {{ 'simulator.saved.import' | translate }}
+      <input type="file" accept="application/json,.json" (change)="importFile($any($event.target))" hidden />
+    </label>
+    @if (importFailed()) {
+      <p class="blockers">{{ 'simulator.saved.importFailed' | translate }}</p>
+    }
+  </section>
+
+  <!-- ---------- own team ---------- -->
+  <section class="cb-section">
+    <label class="cb-label" for="sim-player">{{ 'simulator.playerTeam' | translate }}</label>
+    <select
+      id="sim-player"
+      class="cb-select"
+      [value]="setup().playerTeamId"
+      (change)="setPlayerTeam($any($event.target).value)"
+    >
+      @for (t of teamService.teams(); track t.id) {
+        <option [value]="t.id" [selected]="t.id === setup().playerTeamId">{{ t.name }} ({{ t.pokemon.length }})</option>
+      }
+    </select>
+  </section>
+
+  <!-- ---------- opponent ---------- -->
+  <section class="cb-section">
+    <span class="cb-label">{{ 'simulator.opponent' | translate }}</span>
+    <div class="cb-segment">
+      @for (src of sources; track src) {
+        <button type="button" class="seg-btn" [class.active]="setup().source === src" (click)="setSource(src)">
+          {{ 'simulator.source.' + src | translate }}
+        </button>
+      }
+    </div>
+
+    @switch (setup().source) {
+      @case ('team') {
+        <label class="cb-label sub" for="sim-opp-team">{{ 'simulator.opponentTeam' | translate }}</label>
+        <select
+          id="sim-opp-team"
+          class="cb-select"
+          [value]="setup().opponentTeamId"
+          (change)="setOpponentTeam($any($event.target).value)"
+        >
+          @for (t of teamService.teams(); track t.id) {
+            <option [value]="t.id" [selected]="t.id === setup().opponentTeamId">{{ t.name }} ({{ t.pokemon.length }})</option>
+          }
+        </select>
+      }
+      @case ('preset') {
+        <label class="cb-label sub" for="sim-preset">{{ 'simulator.preset' | translate }}</label>
+        <div class="cb-row">
+          <select
+            id="sim-preset"
+            class="cb-select grow"
+            [value]="setup().presetId"
+            (change)="setPreset($any($event.target).value)"
+          >
+            @for (p of presets.saved(); track p.id) {
+              <option [value]="p.id" [selected]="p.id === setup().presetId">{{ p.name }}</option>
+            }
+          </select>
+          <a class="cb-btn ghost" routerLink="/custom-battle">{{ 'simulator.newPreset' | translate }}</a>
+        </div>
+        <p class="cb-hint">{{ 'simulator.presetHint' | translate }}</p>
+      }
+      @case ('challenge') {
+        <label class="cb-label sub" for="sim-kind">{{ 'simulator.challenge' | translate }}</label>
+        <select id="sim-kind" class="cb-select" (change)="setKind($any($event.target).value)">
+          @for (k of kinds; track k) {
+            <option [value]="k" [selected]="k === setup().challenge.kind">{{ 'simulator.mode.' + k | translate }}</option>
+          }
+        </select>
+
+        @if (regions().length) {
+          <label class="cb-label sub" for="sim-region">{{ 'simulator.region' | translate }}</label>
+          <select id="sim-region" class="cb-select" (change)="setRegion($any($event.target).value)">
+            @for (r of regions(); track r.id) {
+              <option [value]="r.id" [selected]="r.id === setup().challenge.regionId">
+                {{ r.label }} ({{ r.members.length }})
+              </option>
+            }
+          </select>
+        }
+
+        @if (setup().challenge.kind === 'tournament') {
+          <span class="cb-label sub">{{ 'simulator.tournamentSize' | translate }}</span>
+          <div class="cb-segment">
+            @for (n of tournamentSizes; track n) {
+              <button
+                type="button"
+                class="seg-btn"
+                [class.active]="setup().challenge.tournamentSize === n"
+                (click)="setTournamentSize(n)"
+              >
+                {{ n }}
+              </button>
+            }
+          </div>
+          <p class="cb-hint">{{ 'simulator.tournamentHint' | translate }}</p>
+        }
+
+        @if (setup().challenge.kind === 'cup') {
+          <label class="cb-label sub" for="sim-cup">{{ 'simulator.cupRuleset' | translate }}</label>
+          <select id="sim-cup" class="cb-select" (change)="setCupRuleset($any($event.target).value)">
+            @for (r of cupRulesets; track r.id) {
+              <option [value]="r.id" [selected]="r.id === setup().challenge.cup?.rulesetId">{{ r.nameKey | translate }}</option>
+            }
+          </select>
+          @if (cupRuleset(); as r) {
+            <p class="cb-hint">{{ r.descriptionKey | translate }}</p>
+          }
+          @if (setup().challenge.cup; as c) {
+            <div class="cup-steppers">
+              @if (cupRuleset()?.fixed?.teamSize === undefined) {
+                <div>
+                  <span class="cb-label sub">{{ 'cups.teamSize' | translate }}</span>
+                  <div class="cb-stepper">
+                    <button type="button" class="cb-btn" [disabled]="c.teamSize <= 1" (click)="stepCupTeamSize(-1)">−</button>
+                    <span class="cb-count">{{ c.teamSize }}</span>
+                    <button type="button" class="cb-btn" [disabled]="c.teamSize >= 6" (click)="stepCupTeamSize(1)">+</button>
+                  </div>
+                </div>
+              }
+              <div>
+                <span class="cb-label sub">{{ 'cups.stages' | translate }}</span>
+                <div class="cb-stepper">
+                  <button type="button" class="cb-btn" [disabled]="c.stageCount <= minStages" (click)="stepCupStages(-1)">−</button>
+                  <span class="cb-count">{{ c.stageCount }}</span>
+                  <button type="button" class="cb-btn" [disabled]="c.stageCount >= maxStages" (click)="stepCupStages(1)">+</button>
+                </div>
+              </div>
+            </div>
+            <label class="check-row">
+              <input type="checkbox" [checked]="c.champion" (change)="setCupChampion($any($event.target).checked)" />
+              <span>{{ 'cups.champion' | translate }}</span>
+            </label>
+            @if (cupRuleset(); as r) {
+              @for (opt of r.options; track opt.key) {
+                <app-cup-option-field [def]="opt" [value]="c.options[opt.key]" (valueChange)="setCupOption(opt.key, $event)" />
+              }
+              @if (r.rollsEntry) {
+                <p class="cb-hint">{{ 'simulator.cupRolledEntry' | translate }}</p>
+              } @else if ((playerTeam()?.pokemon?.length ?? 0) > c.teamSize) {
+                <p class="cb-hint">{{ 'simulator.cupFirstMembers' | translate: { count: c.teamSize } }}</p>
+              }
+            }
+          }
+        }
+
+        @if (usesRunOptions()) {
+          <app-run-options [value]="setup().challenge.options" (valueChange)="setRunOptions($event)" />
+          <p class="cb-hint">{{ 'simulator.noShopHint' | translate }}</p>
+        }
+      }
+    }
+
+    @if (formatEditable()) {
+      <span class="cb-label sub">{{ 'simulator.format' | translate }}</span>
+      <div class="cb-segment">
+        <button type="button" class="seg-btn" [class.active]="format() === 'singles'" (click)="setFormat('singles')">
+          {{ 'format.singles' | translate }}
+        </button>
+        <button type="button" class="seg-btn" [class.active]="format() === 'doubles'" (click)="setFormat('doubles')">
+          {{ 'format.doubles' | translate }}
+        </button>
+      </div>
+    }
+  </section>
+
+  <!-- ---------- runs + start ---------- -->
+  <section class="cb-section">
+    <label class="cb-label" for="sim-runs">{{ 'simulator.runs' | translate }}</label>
+    <div class="cb-row runs-row">
+      <input
+        id="sim-runs"
+        class="cb-input runs-input"
+        type="number"
+        min="1"
+        [max]="maxRuns"
+        step="1"
+        inputmode="numeric"
+        [value]="setup().runs"
+        (change)="setRuns($any($event.target).valueAsNumber); $any($event.target).value = setup().runs"
+      />
+      @for (n of runPresets; track n) {
+        <button type="button" class="cb-btn ghost" [class.active]="setup().runs === n" (click)="setRuns(n)">{{ n }}</button>
+      }
+    </div>
+    <p class="cb-hint">{{ 'simulator.runsHint' | translate: { max: maxRuns } }}</p>
+
+    <div class="cb-actions">
+      @if (problemLines().length) {
+        <div class="blockers">
+          <p>{{ 'simulator.blocked' | translate }}</p>
+          <ul>
+            @for (line of problemLines(); track line) {
+              <li>{{ line }}</li>
+            }
+          </ul>
+        </div>
+      }
+      @if (prepareFailed()) {
+        <p class="blockers">{{ 'simulator.prepareFailed' | translate }}</p>
+      }
+      @if (sim.error(); as err) {
+        <p class="blockers">{{ 'simulator.error' | translate: { message: err } }}</p>
+      }
+      @if (sim.running()) {
+        <div class="progress" role="progressbar" [attr.aria-valuenow]="sim.done()" aria-valuemin="0" [attr.aria-valuemax]="sim.total()">
+          <div class="progress-fill" [style.width.%]="sim.progress() * 100"></div>
+        </div>
+        <p class="progress-text">
+          {{ 'simulator.progress' | translate: { done: sim.done(), total: sim.total(), rate: pct(liveWinRate()) } }}
+          @if (eta(); as s) {
+            · {{ 'simulator.eta' | translate: { s: s } }}
+          }
+        </p>
+        <ion-button expand="block" color="medium" (click)="cancel()">{{ 'simulator.cancel' | translate }}</ion-button>
+      } @else {
+        <ion-button expand="block" data-sim-start [disabled]="!canStart()" (click)="start()">
+          {{ (preparing() ? 'simulator.preparing' : 'simulator.start') | translate }}
+        </ion-button>
+      }
+    </div>
+  </section>
+
+  <!-- ---------- result ---------- -->
+  @if (!sim.running() && result(); as r) {
+    <section class="cb-section result-actions">
+      <label class="cb-label" for="sim-name">{{ 'simulator.result.name' | translate }}</label>
+      <div class="cb-row wrap">
+        <input id="sim-name" class="cb-input grow" type="text" maxlength="80" [value]="saveName()" (input)="saveName.set($any($event.target).value)" />
+        <button type="button" class="cb-btn" data-sim-save (click)="save()">
+          {{ (isSaved() ? 'simulator.result.saved' : 'simulator.result.save') | translate }}
+        </button>
+        <button type="button" class="cb-btn ghost" (click)="exportResult()">{{ 'simulator.result.export' | translate }}</button>
+        <button type="button" class="cb-btn ghost" (click)="close()">{{ 'common.close' | translate }}</button>
+      </div>
+      @if (!store.persisted()) {
+        <p class="blockers">{{ 'simulator.result.storageFull' | translate }}</p>
+      }
+    </section>
+    <app-simulation-report [sim]="r" />
+  }
+</ion-content>

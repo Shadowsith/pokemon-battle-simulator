@@ -1,0 +1,126 @@
+@use '../../../shared/styles/config-form';
+
+:host {
+  display: block;
+}
+
+h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.report-meta {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--app-muted);
+}
+
+.report-note {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-label);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+
+  &.hero .tile-value {
+    font-size: 28px;
+  }
+}
+
+.tile-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-label);
+}
+
+.tile-value {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-sub {
+  font-size: 11px;
+  color: var(--app-muted);
+}
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 0 18px;
+  max-width: 720px;
+  margin: 0 auto;
+
+  .cb-section {
+    width: 100%;
+  }
+}
+
+.chart {
+  width: 100%;
+  height: 240px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+
+.sim-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th,
+  td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--app-border);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  th {
+    font-size: 12px;
+    color: var(--app-label);
+  }
+
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.mon-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  img {
+    image-rendering: pixelated;
+  }
+}
+
+.sim-table td {
+  vertical-align: middle;
+}
+
+.moves-cell span {
+  display: block;
+  font-size: 12px;
+  color: var(--app-muted);
+}

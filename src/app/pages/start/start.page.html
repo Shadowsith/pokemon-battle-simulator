@@ -79,6 +79,9 @@
       <ion-button expand="block" (click)="openChallenges()">
         {{ 'teamSelect.challenges' | translate }}
       </ion-button>
+      <ion-button expand="block" [disabled]="!teamService.teams().length" (click)="goToSimulator()">
+        {{ 'teamSelect.simulator' | translate }}
+      </ion-button>
       <ion-button expand="block" (click)="goToMinigames()">
         {{ 'teamSelect.minigames' | translate }}
       </ion-button>
