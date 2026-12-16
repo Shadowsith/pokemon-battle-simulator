@@ -156,7 +156,8 @@
     "online": "Online",
     "teamBuilder": "Team-Builder",
     "debugBattle": "Debug-Kampf",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "stats": "Statistiken"
   },
   "intro": {
     "skip": "Überspringen",
@@ -1455,5 +1456,67 @@
       "endedHere": "Ausgeschieden",
       "kosPerFight": "K.O.s pro Kampf"
     }
+  },
+  "stats": {
+    "title": "Statistiken",
+    "intro": "Alle Kämpfe, die auf diesem Gerät ausgetragen wurden (seit {{date}}). Die Zahlen bleiben lokal in der App gespeichert.",
+    "empty": "Noch keine Kämpfe aufgezeichnet. Bestreite einen Kampf, dann erscheinen hier deine Statistiken.",
+    "emptyScope": "In dieser Auswahl wurden noch keine Kämpfe aufgezeichnet.",
+    "scope": "Anzeigen für",
+    "scopeTotal": "Alle Kämpfe",
+    "scopeTeams": "Teams",
+    "scopeChallenges": "Cups & Herausforderungen",
+    "all": "Kämpfe gesamt",
+    "npc": "NPC-Kämpfe",
+    "pvp": "PvP-Kämpfe",
+    "record": "{{w}} gewonnen · {{l}} verloren · {{rate}}",
+    "won": "Gewonnen",
+    "lost": "Verloren",
+    "runs": "Abgeschlossene Durchläufe",
+    "runsHint": "Ein Durchlauf ist gewonnen, wenn jeder Kampf eines Cups oder einer Herausforderung gewonnen wurde.",
+    "recordChart": "Siege und Niederlagen",
+    "teamRecord": "Bilanz pro Team",
+    "rankBy": "Ranglisten nach",
+    "metricToggle": {
+      "uses": "Beliebtheit",
+      "hits": "Effizienz"
+    },
+    "metricHint": {
+      "uses": "Jeder Einsatz zählt einmal: ein Kampf für ein Team, ein Einwechseln für ein Pokémon und seine Typen, ein Einsatz für eine Attacke.",
+      "hits": "Wie oft ein Team, Pokémon, Typ oder eine Attacke einem Gegner Schaden zugefügt hat."
+    },
+    "metric": {
+      "uses": "Einsätze",
+      "hits": "Schadenstreffer",
+      "switches": "Auswechslungen",
+      "items": "Verwendungen"
+    },
+    "chart": {
+      "teams": {
+        "uses": "Beliebteste Teams",
+        "hits": "Effizienteste Teams"
+      },
+      "mons": {
+        "uses": "Beliebteste Pokémon",
+        "hits": "Effizienteste Pokémon"
+      },
+      "combos": {
+        "uses": "Beliebteste Typkombinationen",
+        "hits": "Effizienteste Typkombinationen"
+      },
+      "moveTypes": {
+        "uses": "Beliebteste Attackentypen",
+        "hits": "Effizienteste Attackentypen"
+      },
+      "moves": {
+        "uses": "Beliebteste Attacken",
+        "hits": "Effizienteste Attacken"
+      },
+      "switchMons": "Am häufigsten ausgewechselte Pokémon",
+      "switchTypes": "Am häufigsten ausgewechselte Typen",
+      "items": "Am häufigsten genutzte Beutel-Items"
+    },
+    "reset": "Statistiken zurücksetzen",
+    "resetConfirm": "Wirklich alle Statistiken löschen?"
   }
 }

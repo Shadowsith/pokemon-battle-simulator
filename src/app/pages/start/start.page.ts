@@ -88,6 +88,10 @@ export class StartPage {
     this.router.navigateByUrl('/minigames');
   }
 
+  goToStats(): void {
+    this.router.navigateByUrl('/stats');
+  }
+
   goToTeams(): void {
     this.router.navigateByUrl('/teams');
   }

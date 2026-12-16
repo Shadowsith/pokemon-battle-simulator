@@ -23,6 +23,10 @@ export class MastersEightRunService extends TrainerRunService<MasterMember> {
   /** Date of the first full Masters 8 win; the start view shows it as a mark. */
   readonly wonAt = signal<string | null>(this.readWonMark());
 
+  override statsKey(): string {
+    return 'masters-eight';
+  }
+
   protected storageKey(): string {
     return 'pbs.mastersEightRun';
   }

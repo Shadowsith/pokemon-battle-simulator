@@ -9,6 +9,10 @@ export class GymRunService extends TrainerRunService<GymLeader> {
   readonly route = '/gym-challenge';
   readonly musicTheme = 'arena' as const;
 
+  override statsKey(): string {
+    return 'gyms';
+  }
+
   protected storageKey(): string {
     return 'pbs.gymRun';
   }
