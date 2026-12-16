@@ -576,7 +576,7 @@ export class Room implements RoomHandle {
         // The seat assignment spreads seats over both sides in multi battles;
         // coop needs both humans on the player side (the NPC is the opponent).
         sides = new Map(seats.map((seat) => [seat, 'player']));
-      } else {
+      } else if (this.mode === 'pvp-1v1') {
         // PvP: the seat assignment puts every seat but 0 on the opponent side,
         // yet `PvpBattle` runs the lower guest seat on the engine's player side.
         // The start config must say the same, or that guest replays mirrored.
@@ -586,6 +586,8 @@ export class Room implements RoomHandle {
           [opponentSeat, 'opponent'],
         ]);
       }
+      // 2 vs 2 needs no override: the seat assignment (rank order) already puts
+      // guests 1+2 on the player side and 3+4 on the opponent side.
       this.cancelIdle();
       this.phase = 'battle';
       this.session.startBattle('main', seats, extras, sides);
