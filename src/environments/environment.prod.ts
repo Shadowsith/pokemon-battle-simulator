@@ -30,8 +30,9 @@ export const environment = {
    * deployment on another host (or a plain `ws://` stack, see
    * deploy/docker-compose.yml) sets it there instead; an empty value disables
    * online play (SessionService.available() is false, the multiplayer page
-   * hides its "Online" entry) rather than failing quietly in a client. Dev
-   * keeps `ws://localhost:8787` in environment.ts.
+   * hides its "Online" entry) rather than failing quietly in a client. Only
+   * `--configuration development` uses `ws://localhost:8787`
+   * (environment.development.ts).
    */
   serverUrl: 'wss://clash.devmay.de',
   /** Wire format of the online protocol; `json` is the debugging mode (D6). */

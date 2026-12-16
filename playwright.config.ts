@@ -20,7 +20,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'node node_modules/@angular/cli/bin/ng.js serve --port 4200',
+      command: 'node node_modules/@angular/cli/bin/ng.js serve --configuration development --port 4200',
       url: 'http://localhost:4200',
       reuseExistingServer: true,
       timeout: 240_000

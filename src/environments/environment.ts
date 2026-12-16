@@ -22,11 +22,12 @@ function tokenStorage(): TokenStorage {
 export const environment = {
   production: false,
   /**
-   * WebSocket endpoint of the dedicated online server (plan W3-B / decision D6):
-   * the local dev server. Shipped builds use the production file's
-   * `wss://clash.devmay.de`.
+   * WebSocket endpoint of the dedicated online server: the public host, so a
+   * plain `ng serve` / `ionic serve` (default configuration `online`) plays on
+   * clash.devmay.de. Only `--configuration development` swaps in
+   * environment.development.ts with the local server `ws://localhost:8787`.
    */
-  serverUrl: 'ws://localhost:8787',
+  serverUrl: 'wss://clash.devmay.de',
   /** Wire format of the online protocol; `json` is the debugging mode (D6). */
   wireFormat: 'msgpack' as WireFormat,
   /** Platform storage of the online resume token / client id. */
