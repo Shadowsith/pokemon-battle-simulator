@@ -4,7 +4,8 @@ import { Side, otherSide } from '../../../core/battle/battle-format';
 import { EventPlayer } from '../../../core/battle/engine/event-player';
 import { BattlePresenter } from '../../../core/battle/engine/presenter';
 import { SpectatorPerspective } from '../../../core/battle/engine/spectator-perspective';
-import { BattleView, ViewPatch, isCoopMode } from '../../../core/battle/engine/events';
+import { BattleView, ViewPatch, isCoopMode, isTeamMode } from '../../../core/battle/engine/events';
+import { teamName } from '../../../core/multiplayer/start-config';
 import { LogLine } from '../../../core/battle/log-line';
 import { MOVE_LIBRARY, Move } from '../../../core/models/move.model';
 import { BattleLink } from '../../../core/multiplayer/battle-link';
@@ -218,11 +219,15 @@ export class SpectatorFlow {
     this.subs.unsubscribe();
     this.subs = new Subscription();
     const coop = isCoopMode(link.config.mode);
+    // 2 vs 2: both sides are teams of two, named "A & B".
+    const team = isTeamMode(link.config.mode);
+    const watchedName = team ? teamName(link.config, link.watchSide) : link.me.name;
+    const otherName = team ? teamName(link.config, otherSide(link.watchSide)) : link.other.name;
     const view = new RetirableSpectatorView(
       link.me.side,
       () => this.state.npcName(),
       coop ? () => link.other.name : null,
-      () => link.me.name,
+      () => watchedName,
     );
     const presenter = new RetirablePresenter(this.dom);
     const player = new EventPlayer(
@@ -235,14 +240,14 @@ export class SpectatorFlow {
     this.view = view;
     this.presenter = presenter;
     this.player = player;
-    this.watched.set(link.me.name);
-    this.other.set(coop ? this.state.npcName() : link.other.name);
+    this.watched.set(watchedName);
+    this.other.set(coop ? this.state.npcName() : otherName);
     this.watchedAvatar.set(link.me.avatarId);
     this.canSwitch.set(link.config.seats.some((s) => s.side !== link.watchSide));
     // PvP: the trainer facing the field's bottom changes with the side.
     if (!coop) {
       this.state.npcAvatarId.set(link.other.avatarId);
-      this.state.npcNameOverride.set(link.other.name);
+      this.state.npcNameOverride.set(otherName);
     }
     // The buffered snapshot must arrive before the buffered events, so the
     // reset comes first and the newer buffered events replay after it.

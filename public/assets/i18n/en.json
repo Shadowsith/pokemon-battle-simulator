@@ -559,6 +559,9 @@
       "minigame": "Minigame"
     },
     "coopNote": "You team up in a double battle against an NPC trainer. Each of you brings the first 3 Pokémon of your team.",
+    "teamNote": "Two teams of two players face off in a double battle. Each player controls the first 3 Pokémon of their team; the first two seats form team 1, the next two team 2.",
+    "teamPlayers": "Players: {{count}} / {{max}}",
+    "teamTag": "Team {{n}}",
     "partnerTakenOver": "The connection to {{name}} was lost – the AI takes over.",
     "challengeLabel": "Challenge",
     "regionLabel": "Region",
@@ -841,6 +844,7 @@
         "upStrong": "rose sharply!"
       },
       "forfeitOther": "{{npc}} forfeited the battle.",
+      "forfeitBy": "{{name}} forfeited for the team.",
       "waitingFor": "Waiting for {{npc}} …",
       "bag": {
         "useSelf": "You use {{item}}.",

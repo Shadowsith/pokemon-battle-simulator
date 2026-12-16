@@ -28,7 +28,7 @@ import { MOVE_LIBRARY, type Move } from '../../../src/app/core/models/move.model
 import type { HeadlessBattle } from './headless-battle';
 
 /** @pkmn/sim move ids resolved against MOVE_LIBRARY; unknown ids are dropped. */
-function movesOf(ids: string[]): Move[] {
+export function movesOf(ids: string[]): Move[] {
   const moves = ids
     .map((id) => MOVE_LIBRARY.find((m) => m.showdownId === id))
     .filter((m): m is Move => !!m);

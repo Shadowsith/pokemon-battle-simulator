@@ -1,8 +1,8 @@
 /**
  * One room (plan online-server.md, D5 / W2-B): a headless, non-playing
  * `HostSession` on a {@link RoomTransport}. Seat 0 stays with the server
- * itself — `HostSession` always owns it — so the two humans are guests on
- * seats 1 and 2; the room starts the battle with `begin()` + `startBattle`
+ * itself — `HostSession` always owns it — so the humans are guests on
+ * seats 1 and 2 (2 vs 2: seats 1–4, guests 1+2 against 3+4); the room starts the battle with `begin()` + `startBattle`
  * (explicit seats), which never involves seat 0's team or ready flag.
  * `resumeToken` reattach maps onto the session's `clientId` reattach: the
  * room synthesizes the `hello` from the connection's profile plus the seat's
@@ -19,7 +19,7 @@ import {
   type NpcTrainer,
   type WireRequest,
 } from '../../src/app/core/battle/engine/events';
-import type { OnlineMode } from '../../src/app/core/multiplayer/protocol-online';
+import { onlineRoomSeats, type OnlineMode } from '../../src/app/core/multiplayer/protocol-online';
 import { HostSession, type SeatState } from '../../src/app/core/multiplayer/session';
 import type { StartExtras } from '../../src/app/core/multiplayer/coop-run';
 import { validateTeam } from '../../src/app/core/multiplayer/team-validation';
@@ -44,6 +44,7 @@ import { SystemClock } from './room/clock';
 import type { HeadlessBattle } from './room/headless-battle';
 import { PvpBattle } from './room/headless-battle';
 import { CoopBattle } from './room/coop-battle';
+import { TeamBattle } from './room/team-battle';
 
 /** Name and sprite of the room's unoccupied seat 0 (shown in the lobby list). */
 const SERVER_SEAT_NAME = 'Server';
@@ -74,7 +75,7 @@ export interface RoomCallbacks {
 
 export interface RoomOptions {
   readonly code: string;
-  /** Online mode of M1: `pvp-1v1` or `coop`. */
+  /** Online mode: `pvp-1v1`, `pvp-2v2` or `coop`. */
   readonly mode: OnlineMode;
   readonly format: BattleFormat;
   readonly visibility: RoomVisibility;
@@ -112,6 +113,8 @@ export class Room implements RoomHandle {
   readonly owner: Connection;
 
   private readonly opts: RoomOptions;
+  /** Guest seats of this room: four in 2 vs 2, else two. */
+  private readonly capacity: number;
   private readonly log: ServerLogger;
   private readonly clock: RoomClock;
   private readonly transport: RoomTransport;
@@ -137,6 +140,7 @@ export class Room implements RoomHandle {
     this.format = opts.format;
     this.visibility = opts.visibility;
     this.owner = opts.owner;
+    this.capacity = onlineRoomSeats(opts.mode);
     this.log = opts.log ?? ServerLogger.for('Room');
     this.clock = opts.clock ?? new SystemClock();
     this.rolledNpc = opts.mode === 'coop' ? (opts.npc ?? defaultNpcRoll)(2 * MULTI_TEAM_SIZE) : null;
@@ -150,8 +154,8 @@ export class Room implements RoomHandle {
       sessionId: opts.code,
       mode: opts.mode,
       format: opts.format,
-      // Seat 0 is the server's own; the two humans sit on 1 and 2.
-      maxSeats: 3,
+      // Seat 0 is the server's own; the humans sit on 1 and 2 (2 vs 2: 1–4).
+      maxSeats: this.capacity + 1,
       legalMoves: (speciesId) => Promise.resolve([...opts.dex.learnset(speciesId)]),
     });
     this.wireSession();
@@ -189,7 +193,7 @@ export class Room implements RoomHandle {
       visibility: this.visibility,
       status: this.phase === 'lobby' ? 'open' : this.phase === 'battle' ? 'running' : 'finished',
       seatsTaken: seats.length,
-      seatsTotal: 2,
+      seatsTotal: this.capacity,
       seats,
     };
   }
@@ -252,7 +256,7 @@ export class Room implements RoomHandle {
         conn.send({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'notFound' });
         return false;
       }
-      if (this.guestSeats().length >= 2) {
+      if (this.guestSeats().length >= this.capacity) {
         conn.send({ v: PROTOCOL_VERSION, t: 'roomError', reason: 'full' });
         return false;
       }
@@ -267,7 +271,7 @@ export class Room implements RoomHandle {
     }
     this.conns.set(conn.id, { conn, seat });
     this.log.info('attach', 'player seated', { seat, code: this.code });
-    if (this.guestSeats().length >= 2) this.everFull = true;
+    if (this.guestSeats().length >= this.capacity) this.everFull = true;
     this.scheduleIdle();
     this.changed();
     return true;
@@ -507,11 +511,11 @@ export class Room implements RoomHandle {
     }
   }
 
-  /** Both guest seats validated a team and readied up: start the battle. */
+  /** Every guest seat validated a team and readied up: start the battle. */
   private maybeStart(): void {
     if (this.phase !== 'lobby' || this.sessionStarted) return;
     const guests = this.guestSeats();
-    if (guests.length < 2) return;
+    if (guests.length < this.capacity) return;
     if (!guests.every((s) => s.connected && s.team && s.ready)) return;
     this.startBattle();
   }
@@ -604,7 +608,10 @@ export class Room implements RoomHandle {
       this.session.sendEvents(fromSeq, events, 'main');
     const sendRequest = (seat: number, request: WireRequest) =>
       this.session.sendRequest(seat, request, 'main');
-    if (this.mode === 'coop' && config.npc) {
+    if (this.mode === 'pvp-2v2') {
+      // The seat assignment (rank order) puts guests 1+2 against 3+4.
+      this.battle = new TeamBattle(battle, config, deps, emit, sendRequest, () => this.onBattleEnd());
+    } else if (this.mode === 'coop' && config.npc) {
       this.battle = new CoopBattle(battle, config, config.npc, deps, emit, sendRequest, () =>
         this.onBattleEnd(),
       );
@@ -643,7 +650,7 @@ export class Room implements RoomHandle {
     this.changed();
   }
 
-  /** Both guests confirmed a rematch: a fresh battle, as in the LAN lobby. */
+  /** Every guest confirmed a rematch: a fresh battle, as in the LAN lobby. */
   private maybeRematch(): void {
     if (this.phase !== 'finished') return;
     const guests = this.guestSeats().map((s) => s.seat);
@@ -693,10 +700,10 @@ export class Room implements RoomHandle {
 
   // --- cleanup ----------------------------------------------------------------
 
-  /** Waiting rooms without both players close after `idleRoomMs`. */
+  /** Waiting rooms that are not full close after `idleRoomMs`. */
   private scheduleIdle(): void {
     this.cancelIdle();
-    if (this.phase !== 'lobby' || this.connectedGuests() >= 2) return;
+    if (this.phase !== 'lobby' || this.connectedGuests() >= this.capacity) return;
     // Scheduler callbacks run guarded (REVIEW-OS-W2-security n2): a throw must
     // end this room, never the process.
     this.idleTimer = this.clock.schedule(this.opts.limits.idleRoomMs, () => {

@@ -1,7 +1,7 @@
 import { Component, computed, inject, output, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import type { BattleFormat } from '../../../core/battle/battle-format';
-import type { OnlineMode } from '../../../core/multiplayer/protocol-online';
+import { ONLINE_MODES, type OnlineMode } from '../../../core/multiplayer/protocol-online';
 import type { SavedTeam } from '../../../core/models/team.model';
 import { OnlineTeamPickComponent } from './online-team-pick.component';
 
@@ -35,7 +35,8 @@ export class CreateRoomDialogComponent {
   readonly teamValid = signal(false);
   readonly team = signal<SavedTeam | null>(null);
 
-  readonly modes: OnlineMode[] = ['pvp-1v1', 'coop'];
+  /** PvP 1 vs 1, PvP 2 vs 2 (four players, always doubles) and coop vs NPC. */
+  readonly modes: readonly OnlineMode[] = ONLINE_MODES;
   readonly formats: BattleFormat[] = ['singles', 'doubles'];
 
   readonly canConfirm = computed(() => this.teamValid() && this.team() !== null);

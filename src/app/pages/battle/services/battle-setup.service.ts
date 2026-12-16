@@ -16,7 +16,8 @@ import { STANDARD_START_BAG } from '../../../core/models/run-recovery-rules.mode
 import { Bag } from '../../../core/battle/bag';
 import type { GymLeader, RunMember } from '../../../core/models/trainer-run.model';
 import { AudioService, BattleMusicTheme } from '../../../core/services/audio.service';
-import { isCoopMode } from '../../../core/battle/engine/events';
+import { isCoopMode, isTeamMode } from '../../../core/battle/engine/events';
+import { setTeamParties } from '../../../core/multiplayer/team-seats';
 import { coopRunRegions } from '../../../core/multiplayer/coop-run';
 import { CustomBattleService } from '../../../core/services/custom-battle.service';
 import { EliteFourRunService } from '../../../core/services/elite-four-run.service';
@@ -267,6 +268,11 @@ export class BattleSetupService {
     const sets = (seat: number) => party(seat).map((m) => movesByIds(m.moves, this.moveNameFor));
     if (isCoopMode(config.mode)) {
       this.setCoopParties(link, mons, sets);
+      return;
+    }
+    if (isTeamMode(config.mode)) {
+      // 2 vs 2: this device's team at the bottom, each player on their own position.
+      setTeamParties(s, config, link.me.side, mons, sets);
       return;
     }
     s.playerTeam.set(mons(link.me.seat));

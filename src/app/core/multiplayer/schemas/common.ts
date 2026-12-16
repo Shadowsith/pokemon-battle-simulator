@@ -25,8 +25,8 @@ export function boundedIndex(max: number) {
 /** Battle format on the wire ('singles' | 'doubles'). */
 export const battleFormatSchema = v.picklist(['singles', 'doubles']);
 
-/** Online modes of milestone 1. */
-export const onlineModeSchema = v.picklist(['pvp-1v1', 'coop']);
+/** Online modes (protocol-online.ts, `OnlineMode`). */
+export const onlineModeSchema = v.picklist(['pvp-1v1', 'pvp-2v2', 'coop']);
 
 /**
  * A team as it travels in `setTeam` / `queueJoin`: structural only (array

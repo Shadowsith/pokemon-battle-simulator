@@ -53,6 +53,9 @@
     <ion-select-option value="pvp-1v1">{{
       'multiplayer.mode.pvp-1v1' | translate
     }}</ion-select-option>
+    <ion-select-option value="pvp-2v2">{{
+      'multiplayer.mode.pvp-2v2' | translate
+    }}</ion-select-option>
     <ion-select-option value="coop">{{ 'multiplayer.mode.coop' | translate }}</ion-select-option>
     <ion-select-option value="coop-run">{{
       'multiplayer.mode.coop-run' | translate
@@ -143,6 +146,8 @@
     [countLabel]="'tournament.perTeam' | translate"
     (rulesChange)="setTournamentRules($event)"
   />
+  } @else if (mode() === 'pvp-2v2') {
+  <p class="mp-note">{{ 'multiplayer.teamNote' | translate }}</p>
   } @else if (mode() !== 'pvp-1v1' && mode() !== 'minigame') {
   <p class="mp-note">
     {{ (mode() === 'coop-run' ? 'multiplayer.coopRunNote' : 'multiplayer.coopNote') | translate }}
@@ -232,6 +237,11 @@
     {{ 'multiplayer.tournament.players' | translate : { count: lobby.seats.length, max: tc.size } }}
   </p>
   <p class="mp-note">{{ 'multiplayer.tournament.note' | translate }}</p>
+  } @if (lobby.mode === 'pvp-2v2') {
+  <p class="mp-note">{{ 'multiplayer.teamNote' | translate }}</p>
+  <p class="mp-note">
+    {{ 'multiplayer.teamPlayers' | translate : { count: lobby.seats.length - (session.onlineRoom() ? 1 : 0), max: 4 } }}
+  </p>
   } @if (lobby.mode === 'coop' || lobby.mode === 'coop-run') {
   <p class="mp-note">
     {{
@@ -253,6 +263,10 @@
         <strong>{{ seat.name }}</strong>
         @if (seat.seat === 0) {
         <small>{{ 'multiplayer.hostTag' | translate }}</small>
+        } @if (teamOf(lobby, seat.seat); as team) {
+        <small class="mp-team-tag" [class.second]="team === 2">{{
+          'multiplayer.teamTag' | translate : { n: team }
+        }}</small>
         } @if (lobby.mode === 'minigame') { @if (seat.species; as sp) {
         <img
           class="mp-mon"
