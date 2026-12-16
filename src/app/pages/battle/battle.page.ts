@@ -51,6 +51,7 @@ import { bagItem } from '../../core/models/bag-item.model';
 import { ItemOffer } from '../../core/battle/engine/controller';
 import { PartyBallsComponent } from './party-balls/party-balls.component';
 import { TrainerPanelComponent } from './trainer-panel/trainer-panel.component';
+import { BattleLogDialogComponent } from './battle-log-dialog/battle-log-dialog.component';
 import { AudioService } from '../../core/services/audio.service';
 import { DamageCalcService } from '../../core/services/damage-calc.service';
 import { LanguageService } from '../../core/services/language.service';
@@ -89,6 +90,7 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     DebugPanelComponent,
     PartyBallsComponent,
     TrainerPanelComponent,
+    BattleLogDialogComponent,
     TrainerImageDirective,
     SpectatorBarComponent,
     TranslatePipe,
@@ -201,6 +203,10 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly log = this.state.log;
   /** The prompt or log line, in the player's UI language. */
   readonly logText = computed(() => this.logTexts.render(this.state.shownLine()));
+  /** Every line the battle wrote so far, for the event log dialog. */
+  readonly logEntries = this.state.logBook.entries;
+  /** The event log dialog is open. */
+  readonly eventLogOpen = signal(false);
   readonly isAnimating = this.state.isAnimating;
   readonly menuState = this.state.menuState;
   readonly phase = this.state.phase;
@@ -839,6 +845,16 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly forfeitEnabled = computed(() => !this.isAnimating() || this.flow.waitingForGuest());
 
   /** "Aufgeben": ask first; only allowed between turns, never mid-animation. */
+  /** Opens the event log dialog (the "Log" badge, or Start / M on a pad / keyboard). */
+  openEventLog(): void {
+    this.eventLogOpen.set(true);
+  }
+
+  closeEventLog(): void {
+    this.eventLogOpen.set(false);
+    this.pad.refocus();
+  }
+
   openForfeit(): void {
     if (this.phase() !== 'fight' || !this.forfeitEnabled()) return;
     this.menuState.set('forfeit');

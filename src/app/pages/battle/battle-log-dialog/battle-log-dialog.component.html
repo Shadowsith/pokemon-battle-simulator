@@ -1,0 +1,30 @@
+<div class="log-overlay" role="dialog" aria-modal="true" [attr.aria-label]="'battle.eventLog.title' | translate" (click)="close()">
+  <div class="log-sheet" (click)="$event.stopPropagation()">
+    <div class="log-bar">
+      <h2 class="log-title">{{ 'battle.eventLog.title' | translate }}</h2>
+      <button type="button" class="log-close" data-pad-back (click)="close()">
+        {{ 'common.close' | translate }}
+      </button>
+    </div>
+    <div #list class="log-list" (scroll)="onScroll()">
+      @for (round of rounds(); track $index) {
+        <section class="log-round">
+          <h3 class="log-round-title">
+            @if (round.turn === 0) {
+              {{ 'battle.eventLog.start' | translate }}
+            } @else {
+              {{ 'battle.eventLog.round' | translate: { n: round.turn } }}
+            }
+          </h3>
+          <ol class="log-lines">
+            @for (text of round.lines; track $index) {
+              <li class="log-line">{{ text }}</li>
+            }
+          </ol>
+        </section>
+      } @empty {
+        <p class="log-empty">{{ 'battle.eventLog.empty' | translate }}</p>
+      }
+    </div>
+  </div>
+</div>

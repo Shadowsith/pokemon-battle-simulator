@@ -954,7 +954,15 @@
     "turnTime": "{{s}} s left",
     "bagNone": "No items are allowed in this battle.",
     "bagTargetAsk": "Which Pokémon should get the item?",
-    "bagMoveAsk": "Which move should get PP?"
+    "bagMoveAsk": "Which move should get PP?",
+    "eventLog": {
+      "badge": "Log",
+      "open": "Open event log",
+      "title": "Event log",
+      "start": "Battle start",
+      "round": "Round {{n}}",
+      "empty": "No events yet."
+    }
   },
   "debug": {
     "side": {

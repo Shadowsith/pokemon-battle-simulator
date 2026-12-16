@@ -38,7 +38,7 @@ describe('BattlePad', () => {
       isAnimating: signal(false),
       replacingPos: signal<0 | 1 | null>(null),
     };
-    actions = jasmine.createSpyObj<BattlePadActions>('actions', ['backToMain', 'closeBag', 'beginFight']);
+    actions = jasmine.createSpyObj<BattlePadActions>('actions', ['backToMain', 'closeBag', 'beginFight', 'openEventLog']);
     TestBed.configureTestingModule({
       providers: [
         BattlePad,
@@ -48,6 +48,22 @@ describe('BattlePad', () => {
     });
     pad = TestBed.inject(BattlePad);
     pad.attach(actions);
+  });
+
+  it('Start / M opens the event log, except on the intro', () => {
+    expect(press('menu')).toBeTrue();
+    expect(actions.openEventLog).toHaveBeenCalledTimes(1);
+    expect(press('menu', 'repeat')).toBeTrue();
+    expect(actions.openEventLog).toHaveBeenCalledTimes(1);
+    state.isAnimating.set(true);
+    expect(press('menu')).toBeTrue();
+    expect(actions.openEventLog).toHaveBeenCalledTimes(2);
+    state.phase.set('result');
+    expect(press('menu')).toBeTrue();
+    expect(actions.openEventLog).toHaveBeenCalledTimes(3);
+    state.phase.set('intro');
+    expect(press('menu')).toBeTrue();
+    expect(actions.openEventLog).toHaveBeenCalledTimes(3);
   });
 
   it('registers a handler on attach', () => {

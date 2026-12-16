@@ -954,7 +954,15 @@
     "turnTime": "Noch {{s}} s",
     "bagNone": "In diesem Kampf sind keine Items erlaubt.",
     "bagTargetAsk": "Welches Pokémon soll das Item erhalten?",
-    "bagMoveAsk": "Welche Attacke soll AP erhalten?"
+    "bagMoveAsk": "Welche Attacke soll AP erhalten?",
+    "eventLog": {
+      "badge": "Log",
+      "open": "Ereignislog öffnen",
+      "title": "Ereignislog",
+      "start": "Kampfbeginn",
+      "round": "Runde {{n}}",
+      "empty": "Noch keine Ereignisse."
+    }
   },
   "debug": {
     "side": {

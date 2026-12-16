@@ -40,6 +40,7 @@ import { blocksStatusMoves, isChoiceItem } from '../item-effects';
 import { PERISH_TURNS } from '../volatiles';
 import { Bag } from '../bag';
 import { LogLine } from '../log-line';
+import { BattleLogBook } from './battle-log-book';
 import { Rng, randomSeed, seededRng } from './rng';
 import { BattlePhase, ChargeState } from './types';
 
@@ -67,8 +68,13 @@ export class BattleState {
    */
   readonly debug: boolean = false;
 
-  /** The current battle log line; rendered in the viewer's language by the page. */
-  readonly log = signal<LogLine | null>(null);
+  /** Every line written to {@link log} this battle, for the event log dialog. */
+  readonly logBook = new BattleLogBook();
+  /**
+   * The current battle log line; rendered in the viewer's language by the page.
+   * Every line written here is also recorded in {@link logBook}.
+   */
+  readonly log = this.logBook.attach(signal<LogLine | null>(null), () => this.turnCount);
   /** True while the battle plays out; false while it waits for a decision. */
   readonly isAnimating = signal(false);
 
@@ -376,6 +382,7 @@ export class BattleState {
     this.pivotOuts = [];
     this.itemUses = { player: [], opponent: [] };
     this.turnCount = 0;
+    this.logBook.clear();
     this.flinches = new Set();
     this.clearTurnVolatiles();
     this.isAnimating.set(false);

@@ -9,6 +9,7 @@ export interface BattlePadActions {
   backToMain(): void;
   closeBag(): void;
   beginFight(): void;
+  openEventLog(): void;
 }
 
 /** A bag view whose pockets L1 / R1 cycle through (`BagMenuComponent`). */
@@ -62,6 +63,11 @@ export class BattlePad {
     this.destroyRef.onDestroy(unregister);
   }
 
+  /** Puts the focus back on the menu (after a dialog over it closed). */
+  refocus(): void {
+    this.nav.refocusSoon();
+  }
+
   /** The fight menu remembers this move for the next turn. */
   rememberMove(moveId: string): void {
     this.lastMoveId.set(moveId);
@@ -75,6 +81,11 @@ export class BattlePad {
   private onAction(ev: InputEvent): boolean {
     if (ev.kind === 'release') return false;
     const phase = this.state.phase();
+    // Start / M opens the event log (it then takes the input until it closes).
+    if (ev.action === 'menu') {
+      if (ev.kind === 'press' && phase !== 'intro') this.actions?.openEventLog();
+      return true;
+    }
     if (phase === 'intro') {
       if (ev.action === 'confirm' && ev.kind === 'press') void this.actions?.beginFight();
       return true;

@@ -277,7 +277,18 @@
       <div class="field-caption">
         <app-party-balls class="party-indicator" [emblems]="playerEmblems()" />
 
-        <p class="battle-log">{{ logText() }}</p>
+        <div class="log-row">
+          <p class="battle-log">{{ logText() }}</p>
+          <button
+            type="button"
+            class="log-badge"
+            data-pad-ignore
+            [attr.aria-label]="'battle.eventLog.open' | translate"
+            (click)="openEventLog()"
+          >
+            {{ 'battle.eventLog.badge' | translate }}
+          </button>
+        </div>
         @if (commandPrompt(); as prompt) {
           <p class="command-prompt">{{ prompt }}</p>
         }
@@ -607,3 +618,7 @@
     </div>
   </div>
 </ion-content>
+
+@if (eventLogOpen()) {
+  <app-battle-log-dialog [entries]="logEntries()" (closed)="closeEventLog()" />
+}

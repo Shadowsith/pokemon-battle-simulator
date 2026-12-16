@@ -59,7 +59,7 @@ Handlers form a stack, the latest one is asked first. Used by `search-select` (w
 
 ## Battle page
 
-`BattlePad` (`pages/battle/services/battle-pad.service.ts`) registers a handler: `back` returns to the main menu from fight / target / bag / bagTarget / bagMove / pokemon / forfeit (not during a forced replacement); `confirm` on the intro starts the fight; all input is swallowed while `isAnimating()` so a queued press cannot fire into the next menu. After every menu change focus goes to the remembered option (the fight menu remembers the last move), else the first enabled one.
+`BattlePad` (`pages/battle/services/battle-pad.service.ts`) registers a handler: `back` returns to the main menu from fight / target / bag / bagTarget / bagMove / pokemon / forfeit (not during a forced replacement); `confirm` on the intro starts the fight; all input is swallowed while `isAnimating()` so a queued press cannot fire into the next menu. `menu` (Start / M) opens the event log dialog (`battle-log-dialog`) from any phase but the intro; while it is open the dialog takes every input (up / down scroll, back / confirm close). After every menu change focus goes to the remembered option (the fight menu remembers the last move), else the first enabled one.
 
 ## Minigames
 

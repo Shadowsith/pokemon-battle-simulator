@@ -68,6 +68,8 @@ export interface BattleView {
   phase: BattlePhase;
   outcome: 'win' | 'loss' | null;
   log: LogLine | null;
+  /** The current round (1-based once the first round runs), for the event log. Older hosts leave it out. */
+  turn?: number;
   playerTeam: BattlePokemon[];
   opponentTeam: BattlePokemon[];
   activePlayer: number[];
