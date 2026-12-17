@@ -149,6 +149,42 @@ export function uniqueName(name: string, taken: ReadonlySet<string>, maxLength =
   return base;
 }
 
+/**
+ * The marker every AI player's display name carries ("Ahsoka (AI)"). The
+ * server appends it, never the client, so an AI cannot hide behind a human
+ * name; the name validation rejects parentheses, so a human cannot fake it
+ * either.
+ */
+export const AI_NAME_SUFFIX = ' (AI)';
+
+/** Longest accepted AI model label (`AiPlayer.model`). */
+export const AI_MODEL_MAX_LENGTH = 48;
+
+/** A name without a trailing " (AI)" marker (the uniqueness base). */
+export function stripAiMarker(name: string): string {
+  return name.replace(/ \(ai\)$/i, '').trimEnd();
+}
+
+/** The display name of a player: the AI marker is appended for AI players. */
+export function withAiMarker(name: string, ai: boolean): string {
+  const base = stripAiMarker(name);
+  return ai ? `${base}${AI_NAME_SUFFIX}` : base;
+}
+
+/**
+ * Cleans a reported model label: control characters and repeated whitespace
+ * collapse to single spaces, the length is capped. Returns null when nothing
+ * usable is left — a connection without a model is refused as AI player.
+ */
+export function cleanAiModel(raw: string): string | null {
+  // eslint-disable-next-line no-control-regex
+  const model = [...raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/gu, ' ').trim()]
+    .slice(0, AI_MODEL_MAX_LENGTH)
+    .join('')
+    .trim();
+  return model.length >= 2 ? model : null;
+}
+
 export interface AvatarRules {
   /** Bound of the raw id string before the membership check. */
   maxIdLength: number;

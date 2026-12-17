@@ -12,6 +12,9 @@
       @if (p.guest) {
       <span class="ol-guest">{{ 'onlineLobby.guestBadge' | translate }}</span>
       }
+      @if (p.ai) {
+      <span class="ol-ai" [title]="aiTitle(p)">{{ p.ai.model }}</span>
+      }
       @if (p.status === 'searching') {
       <button
         type="button"

@@ -26,6 +26,8 @@ describe('protocol codec', () => {
     const msgs: Message[] = [
       { v: PROTOCOL_VERSION, t: 'hello', protocol: 1, appVersion: '1.0.0', name: 'Ash', avatarId: 'red' },
       { v: PROTOCOL_VERSION, t: 'hello', protocol: 1, appVersion: '1.0.0', name: 'Ash', avatarId: 'red', role: 'player' },
+      // An AI agent (agent-mcp) declares its model.
+      { v: PROTOCOL_VERSION, t: 'hello', protocol: 1, appVersion: '1.0.0', name: 'Ahsoka', avatarId: 'red', ai: { model: 'Claude Opus 4.5' } },
       {
         v: PROTOCOL_VERSION,
         t: 'hello',

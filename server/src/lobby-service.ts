@@ -31,9 +31,11 @@ import {
   foldName,
   NameRules,
   DEFAULT_NAME_RULES,
+  stripAiMarker,
   uniqueName,
   validateAvatarId,
   validateProfileName,
+  withAiMarker,
 } from './names';
 import { Scheduler, SystemScheduler } from './lobby/clock';
 
@@ -82,6 +84,7 @@ interface RoomRecord {
 /** One tracked player: the wire view plus the folded name (uniqueness). */
 interface PlayerRecord {
   player: LobbyPlayer;
+  /** Folded uniqueness base, i.e. the name without the AI marker. */
   folded: string;
   /** The device id from `hello`; reconnects with the same id replace the old record. */
   clientId: string | undefined;
@@ -186,13 +189,21 @@ export class LobbyService implements LobbyEvents {
     // shares it, and the first tab would silently lose the lobby). A stale
     // connection of a reconnecting device is probed and dropped by the
     // gateway (`Gateway.probeTwins`), which removes its player.
-    const name = this.uniqueDisplayName(conn.profile.name);
+    const name = this.uniqueDisplayName(conn.profile.name, conn.profile.ai !== undefined);
     const avatarId = validateAvatarId(conn.profile.avatarId).ok
       ? conn.profile.avatarId
       : DEFAULT_TRAINER_AVATAR;
+    const ai = conn.profile.ai;
     const record: PlayerRecord = {
-      player: { id: conn.id, name, avatarId, guest: conn.profile.guest, status: this.memberStatus(conn.id) },
-      folded: foldName(name),
+      player: {
+        id: conn.id,
+        name,
+        avatarId,
+        guest: conn.profile.guest,
+        status: this.memberStatus(conn.id),
+        ...(ai === undefined ? {} : { ai }),
+      },
+      folded: foldName(stripAiMarker(name)),
       clientId: conn.clientId,
     };
     this.players.set(conn.id, record);
@@ -210,13 +221,19 @@ export class LobbyService implements LobbyEvents {
   setProfile(conn: Connection, name: string, avatarId: string): SetProfileResult {
     const record = this.players.get(conn.id);
     if (!record) return { ok: false, reason: 'name', details: 'Spieler ist nicht angemeldet' };
-    const nameCheck = validateProfileName(name, this.options.nameRules);
+    // The AI marker belongs to the server (protocol-online.ts, AiPlayer): a
+    // rename of an AI player keeps it, a human cannot send one at all.
+    const ai = conn.profile.ai !== undefined;
+    const nameCheck = validateProfileName(stripAiMarker(name), this.options.nameRules);
     if (!nameCheck.ok) return { ok: false, reason: 'name', details: nameCheck.details };
     const avatarCheck = validateAvatarId(avatarId);
     if (!avatarCheck.ok) return { ok: false, reason: 'avatar', details: avatarCheck.details };
-    const unique = uniqueName(nameCheck.name, this.takenFolded(record.player.id), this.options.nameRules.maxLength);
+    const unique = withAiMarker(
+      uniqueName(nameCheck.name, this.takenFolded(record.player.id), this.options.nameRules.maxLength),
+      ai,
+    );
     record.player = { ...record.player, name: unique, avatarId };
-    record.folded = foldName(unique);
+    record.folded = foldName(stripAiMarker(unique));
     this.publishPlayer(record.player, 'update');
     return { ok: true, name: unique, avatarId };
   }
@@ -302,7 +319,7 @@ export class LobbyService implements LobbyEvents {
     const record = this.players.get(player.id);
     if (!record) return;
     record.player = { ...player };
-    record.folded = foldName(player.name);
+    record.folded = foldName(stripAiMarker(player.name));
     this.publishPlayer(record.player, 'update');
   }
 
@@ -464,10 +481,18 @@ export class LobbyService implements LobbyEvents {
     return taken;
   }
 
-  /** A validated, unique display name for a freshly connected player. */
-  private uniqueDisplayName(rawName: string): string {
-    const check = validateProfileName(rawName, this.options.nameRules);
+  /**
+   * A validated, unique display name for a freshly connected player. The
+   * uniqueness base never contains the AI marker, so "Ahsoka" and "Ahsoka
+   * (AI)" cannot coexist; the marker is appended afterwards
+   * (`AI_NAME_SUFFIX`, appended by the server only).
+   */
+  private uniqueDisplayName(rawName: string, ai: boolean): string {
+    const check = validateProfileName(stripAiMarker(rawName), this.options.nameRules);
     const base = check.ok ? check.name : 'Gast';
-    return uniqueName(base, this.takenFolded(), this.options.nameRules.maxLength);
+    return withAiMarker(
+      uniqueName(base, this.takenFolded(), this.options.nameRules.maxLength),
+      ai,
+    );
   }
 }

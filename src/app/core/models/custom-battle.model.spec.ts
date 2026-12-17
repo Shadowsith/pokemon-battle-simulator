@@ -2,7 +2,8 @@ import {
   clampConfig,
   rulesToNpcOptions,
   defaultCustomBattleConfig,
-  defaultOpponentRules
+  defaultOpponentRules,
+  sanitizeConfig
 } from './custom-battle.model';
 
 describe('custom-battle.model', () => {
@@ -78,6 +79,28 @@ describe('custom-battle.model', () => {
     expect(on.randomNatures).toBe(true);
     // The shared opponent rules don't carry it (the tournament stays neutral).
     expect('randomNatures' in defaultOpponentRules()).toBe(false);
+  });
+
+  it('reads stored configs back: junk falls back to defaults, a broken team entry is dropped', () => {
+    const back = sanitizeConfig({
+      format: 'doubles',
+      opponentCount: 2,
+      mode: 'team',
+      team: [
+        { speciesNum: 9, speciesId: 'blastoise', name: 'Turtok', types: ['Water'], moves: ['surf'] },
+        { speciesId: 'no-number' }
+      ],
+      randomNatures: 'yes',
+      unknownField: 1
+    });
+    expect(back.mode).toBe('team');
+    expect(back.format).toBe('doubles');
+    expect(back.team.map((m) => m.speciesId)).toEqual(['blastoise']);
+    expect(back.randomNatures).toBe(false);
+    expect(back.items.player.enabled).toBe(false);
+
+    const fallback = sanitizeConfig(undefined);
+    expect(fallback).toEqual(defaultCustomBattleConfig());
   });
 
   it('new configs have items disabled; a saved config without items loads as disabled (migration)', () => {

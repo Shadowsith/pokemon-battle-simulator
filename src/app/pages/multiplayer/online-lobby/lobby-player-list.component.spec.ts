@@ -75,6 +75,20 @@ describe('LobbyPlayerListComponent', () => {
     expect(rowTexts[1]).toContain('onlineLobby.guestBadge');
   });
 
+  it('shows the model badge of an AI player and its marked name', () => {
+    create();
+    fixture.componentRef.setInput('players', [
+      lobbyPlayer({ id: 'p-ai', name: 'Ahsoka (AI)', ai: { model: 'Claude Opus 4.5' } }),
+      lobbyPlayer({ id: 'p-human', name: 'Anna' }),
+    ]);
+    const [ai, human] = rows();
+    const badge = ai.querySelector('.ol-ai') as HTMLElement;
+    expect(badge.textContent?.trim()).toBe('Claude Opus 4.5');
+    expect(badge.getAttribute('title')).toBe('KI-Spieler · Modell: Claude Opus 4.5');
+    expect(ai.querySelector('strong')?.textContent).toContain('(AI)');
+    expect(human.querySelector('.ol-ai')).toBeNull();
+  });
+
   it('replaces the status with the search spinner, tooltip and aria-label', () => {
     create();
     const since = Date.now() - 42_000;

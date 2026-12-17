@@ -13,6 +13,7 @@ the work?*
 | Own team | any saved team (default: the active one) |
 | Opponent – **Team** | any saved team, singles or doubles |
 | Opponent – **Kampf-Konfiguration** | a saved Custom Battle configuration (fixed team or random rules, item rules, format); new ones are created on the Custom Battle page ("Neu anlegen" links there) |
+| Opponent – **Eigene Gegner** | the Custom Battle editor right on the simulator page: random pick or a hand-built party (species, moves, items, natures, abilities) with the same format / background / team-size / type rules (the bag rules stay off); nothing is saved |
 | Opponent – **Herausforderung** | Arenaleiter (region), Top-Vier (region), Masters 8, Cup (ruleset + its settings: team size, fights, champion, ruleset options) or Turnier (4 / 8 / 16 entrants); the run modes use the options card (HP / AP refresh, NPC items) |
 | Runs | 1 – 10 000 |
 

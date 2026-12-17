@@ -72,6 +72,48 @@ describe('gateway: hello protocol', () => {
     client.close();
   });
 
+  it('marks an AI hello with the model and the server-side (AI) name', async () => {
+    const harness = await startHarness();
+    const client = await connect(harness.url);
+    client.send(helloMessage({ name: 'Ahsoka', ai: { model: 'Claude Opus 4.5' } }));
+    client.send({ v: PROTOCOL_VERSION, t: 'enterLobby' });
+    await until(() => harness.router.messages.length === 1);
+    assert.deepEqual(harness.router.messages[0].conn.profile, {
+      name: 'Ahsoka (AI)',
+      avatarId: 'red',
+      guest: true,
+      ai: { model: 'Claude Opus 4.5' },
+    });
+    client.close();
+  });
+
+  it('closes an AI hello whose model label is unusable', async () => {
+    const harness = await startHarness();
+    const client = await connect(harness.url);
+    // Passes the schema (two characters, trims to one) but cleans to nothing.
+    client.send(helloMessage({ ai: { model: 'A\u0001' } }));
+    const closed = await client.waitClose();
+    assert.equal(closed.code, 1008);
+    assert.equal(closed.reason, 'ai model required');
+    assert.equal(harness.router.messages.length, 0);
+  });
+
+  it('rejects a human name that tries to fake the AI marker', async () => {
+    const harness = await startHarness();
+    const client = await connect(harness.url);
+    client.send(helloMessage({ name: 'Faker (AI)' }));
+    client.send({ v: PROTOCOL_VERSION, t: 'enterLobby' });
+    await until(() => harness.router.messages.length === 1);
+    // The name rules only allow letters, digits, space, - and _, so the
+    // parentheses fall back to the guest name.
+    assert.deepEqual(harness.router.messages[0].conn.profile, {
+      name: 'Gast',
+      avatarId: 'red',
+      guest: true,
+    });
+    client.close();
+  });
+
   it('rejects an outdated envelope version v and closes 1008', async () => {
     const harness = await startHarness();
     const client = await connect(harness.url);

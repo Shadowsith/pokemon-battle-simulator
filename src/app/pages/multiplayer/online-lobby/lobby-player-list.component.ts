@@ -67,6 +67,15 @@ export class LobbyPlayerListComponent {
     });
   }
 
+  /**
+   * Tooltip of the AI badge. The badge itself shows the model the agent
+   * declared (`LobbyPlayer.ai`); the " (AI)" in its name is added by the
+   * server and cannot be switched off.
+   */
+  aiTitle(player: LobbyPlayer): string {
+    return this.lang.t('onlineLobby.aiModel', { model: player.ai?.model ?? '' });
+  }
+
   modeLabel(mode: string): string {
     return this.lang.t(`multiplayer.mode.${mode}`);
   }

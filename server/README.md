@@ -80,6 +80,31 @@ player and reveals the configuration, so leave the flag off in normal
 operation. A 403 on the upgrade (origin not allowed) happens before `hello`,
 so no report comes; the server logs the rejected origin instead.
 
+## AI players (`hello.ai`)
+
+An AI agent plays through `agent-mcp` and declares its model in `hello`:
+
+```ts
+{ v: 6, t: 'hello', protocol: 6, appVersion: '0.0.0', name: 'Ahsoka',
+  avatarId: 'red', ai: { model: 'Claude Opus 4.5' } }
+```
+
+The gateway cleans and bounds the label (`cleanAiModel`, `src/names.ts`) and
+closes the connection (`1008`, reason `ai model required`) when nothing usable
+is left — an AI cannot join anonymously as a human. Two things are server-made
+and cannot be switched off by a client:
+
+- every display name of that connection ends with `" (AI)"`, in the lobby, in
+  rooms and in `matchFound` (`withAiMarker`). The name rules allow no
+  parentheses, so a human cannot fake the marker either; a human `setProfile`
+  with `" (AI)"` is stripped back to a plain name.
+- `LobbyPlayer.ai.model` travels with the lobby entry: the app shows it as a
+  badge next to the name.
+
+The profile (`PlayerProfile.ai`) carries the model for the whole connection,
+so a rename keeps the marker. Uniqueness is computed on the base name, so
+`Ahsoka` and `Ahsoka (AI)` cannot coexist (the second becomes `Ahsoka 2`).
+
 Limits (all plain non-negative integers):
 
 | Variable | Default | Meaning |

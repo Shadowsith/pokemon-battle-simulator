@@ -9,6 +9,21 @@
   margin-top: 14px;
 }
 
+/* the selected team's sprites, same look as the start page's active-team card */
+.team-sprites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+
+  img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+}
+
 .saved-list {
   list-style: none;
   margin: 0 0 10px;

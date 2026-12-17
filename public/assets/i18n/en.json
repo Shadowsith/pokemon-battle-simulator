@@ -1255,6 +1255,7 @@
       "outdated": "App outdated – please update"
     },
     "guestBadge": "Guest",
+    "aiModel": "AI player · model: {{model}}",
     "playerStatus": {
       "lobby": "In the lobby",
       "room": "In a room",
@@ -1348,6 +1349,7 @@
     "source": {
       "team": "Team",
       "preset": "Battle configuration",
+      "custom": "Custom opponents",
       "challenge": "Challenge"
     },
     "opponentTeam": "Opposing team",
@@ -1377,6 +1379,7 @@
     "mode": {
       "team": "Team battle",
       "preset": "Custom Battle",
+      "custom": "Custom opponents",
       "gyms": "Gym Leader Challenge",
       "elite-four": "Elite Four Challenge",
       "masters": "Masters 8 Challenge",

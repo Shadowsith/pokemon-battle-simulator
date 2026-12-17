@@ -31,8 +31,13 @@ async function startServer(): Promise<{ app: App; url: string }> {
 }
 
 /** One agent: an MCP client talking to its own AgentTools. */
-async function agent(url: string, name: string) {
-  const tools = new AgentTools({ serverUrl: url, teams, defaultName: name });
+async function agent(url: string, name: string, model: string | null = 'Spec Model 1.0') {
+  const tools = new AgentTools({
+    serverUrl: url,
+    teams,
+    defaultName: name,
+    defaultModel: model ?? undefined,
+  });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await tools.server.connect(serverSide);
   const client = new Client({ name: `${name}-client`, version: '1.0.0' });
@@ -79,6 +84,31 @@ describe('agent MCP', () => {
       assert.ok(tools.some((t) => t.name === name), `tool ${name}`);
     }
     assert.match(a.client.getInstructions() ?? '', /wait_for_turn/);
+  });
+
+  it('shows every agent in the lobby as AI with the model it declared', async () => {
+    const { url } = await startServer();
+    const watcher = await agent(url, 'Watcher');
+    const bot = await agent(url, 'Bot');
+    await watcher.call('connect', { name: 'Watcher', model: 'GPT-5.2' });
+    await bot.call('connect', { name: 'Ahsoka', model: 'Claude Opus 4.5' });
+
+    let listed: any;
+    for (let i = 0; i < 20 && listed === undefined; i++) {
+      const lobby = await watcher.call('lobby');
+      listed = lobby['players'].find((p: any) => p.name.startsWith('Ahsoka'));
+      if (listed === undefined) await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(listed, 'the watcher sees the other agent in the lobby');
+    // The server appends the marker itself and keeps the model as badge.
+    assert.equal(listed.name, 'Ahsoka (AI)');
+    assert.equal(listed.ai, 'Claude Opus 4.5');
+  });
+
+  it('refuses to connect when the agent never says which model it is', async () => {
+    const { url } = await startServer();
+    const a = await agent(url, 'Mute', null);
+    await assert.rejects(a.call('connect', { name: 'Mute' }), /declares its model/);
   });
 
   it('validates a team like the server and explains the problems', async () => {

@@ -1,11 +1,12 @@
 import type { BattleFormat } from '../battle/battle-format';
 import type { CupConfig } from '../cups/cup-config';
+import { defaultCustomBattleConfig, type CustomBattleConfig } from '../models/custom-battle.model';
 import { DEFAULT_RUN_OPTIONS, type RunOptions } from '../models/run-options.model';
 import { isTournamentSize, type TournamentSize } from '../models/tournament.model';
 import { SIM_MAX_RUNS } from './simulation.model';
 
 /** Where the opponents of a simulation come from. */
-export type SimOpponentSource = 'team' | 'preset' | 'challenge';
+export type SimOpponentSource = 'team' | 'preset' | 'custom' | 'challenge';
 
 /** The challenges a simulation can play through. */
 export type SimChallengeKind = 'gyms' | 'elite-four' | 'masters' | 'cup' | 'tournament';
@@ -42,6 +43,8 @@ export interface SimulationSetup {
   opponentTeamId: string;
   /** source 'preset': the Custom Battle configuration. */
   presetId: string;
+  /** source 'custom': opponents built right in the simulator. */
+  custom: CustomBattleConfig;
   challenge: SimChallengeSetup;
   runs: number;
 }
@@ -53,6 +56,7 @@ export function defaultSimulationSetup(playerTeamId = ''): SimulationSetup {
     format: 'singles',
     opponentTeamId: '',
     presetId: '',
+    custom: defaultCustomBattleConfig(),
     challenge: {
       kind: 'gyms',
       regionId: 'kanto',

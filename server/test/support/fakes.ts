@@ -98,6 +98,8 @@ export interface FakeConnectionOptions {
   name?: string;
   avatarId?: string;
   clientId?: string;
+  /** Model label: makes the connection an AI player (see `PlayerProfile.ai`). */
+  aiModel?: string;
 }
 
 /** A `Connection` that records everything it receives. */
@@ -117,6 +119,7 @@ export class FakeConnection implements Connection {
       name: options.name ?? 'Gast',
       avatarId: options.avatarId ?? 'red',
       guest: true,
+      ...(options.aiModel === undefined ? {} : { ai: { model: options.aiModel } }),
     };
   }
 

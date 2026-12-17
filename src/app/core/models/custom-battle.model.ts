@@ -3,7 +3,7 @@ import { isSceneId, type SceneId } from '../battle/battle-background';
 import type { NpcTeamOptions } from '../services/npc-team.service';
 import { ItemRules, defaultItemRules, sanitizeItemRules } from './item-rules.model';
 import { POKEMON_TYPES } from './pokemon.model';
-import { MAX_TEAM_SIZE, type TeamPokemon } from './team.model';
+import { MAX_TEAM_SIZE, sanitizeMon, type TeamPokemon } from './team.model';
 
 /** How the Custom Battle opponent is built. */
 export type OpponentMode = 'random' | 'team';
@@ -115,6 +115,26 @@ export function rulesToNpcOptions(c: RandomOpponentRules): NpcTeamOptions {
     return { distinctPrimaryTypes: true, guaranteedTypes: c.distinctTypes };
   }
   return {};
+}
+
+/**
+ * Reads a whole configuration from untrusted (stored) data: an unusable object
+ * or missing fields fall back to the defaults, the hand-built team keeps only
+ * well-formed Pokémon.
+ */
+export function sanitizeConfig(v: unknown): CustomBattleConfig {
+  const c = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return clampConfig({
+    ...sanitizeRules(c),
+    mode: c['mode'] === 'team' ? 'team' : 'random',
+    team: Array.isArray(c['team'])
+      ? (c['team'] as unknown[]).map(sanitizeMon).filter((m): m is TeamPokemon => m !== null)
+      : [],
+    avatarId: typeof c['avatarId'] === 'string' ? (c['avatarId'] as string) : null,
+    randomNatures: c['randomNatures'] === true,
+    // Absent on saves from before the item feature: loads as "no items".
+    items: sanitizeItemRules(c['items'])
+  });
 }
 
 /** Reads opponent rules from untrusted (stored) data; unknown fields fall back to defaults. */

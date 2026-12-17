@@ -21,7 +21,7 @@ Pkmn-Clash: a local Pokémon battle simulator app with animated battles against 
 - `stats` – Statistiken (main menu, `/stats`): local battle statistics (NPC / PvP record overall, per team and per challenge, rankings by uses and by damaging hits, switches, bag items, finished runs). Counted by `StatsRecordingPresenter` (`core/stats/`), a decorator around the battle page's presenter; stored by `battle-stats.service`; ECharts setup and palette shared with the simulator in `shared/charts/`. Concept: `docs/battle-stats-concept.md`.
 - `settings` – app settings (`settings.service`).
 
-- `agent-mcp/` – MCP server for AI agents (stdio or Streamable HTTP): each agent plays as an ordinary online player over WebSocket against the game server (`AgentClient`, `BattleTracker` with the guest's `Perspective`, `TeamBuilder`, tools in `agent-tools`). Tests start the real server in-process (`npm --prefix agent-mcp test`); see `agent-mcp/README.md`.
+- `agent-mcp/` – MCP server for AI agents (stdio or Streamable HTTP): each agent plays as an ordinary online player over WebSocket against the game server (`AgentClient`, `BattleTracker` with the guest's `Perspective`, `TeamBuilder`, tools in `agent-tools`). Every agent declares its model (`--model` / `connect.model`), which goes into `hello.ai`: the server appends " (AI)" to the display name and lists the model in `LobbyPlayer.ai` (lobby badge). Tests start the real server in-process (`npm --prefix agent-mcp test`); see `agent-mcp/README.md`.
 
 ## Code layout (`src/app/`)
 

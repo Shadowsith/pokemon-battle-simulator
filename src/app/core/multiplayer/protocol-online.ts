@@ -43,6 +43,19 @@ export interface LobbyPlayer {
   status: 'lobby' | 'searching' | 'room' | 'battle';
   /** Only while status is 'searching': what they are queuing for. */
   search?: { mode: OnlineMode; format: BattleFormat; since: number };
+  /** Set for an AI agent (MCP player); its `name` then ends with " (AI)". */
+  ai?: AiPlayer;
+}
+
+/**
+ * An AI player: a connection that plays through the agent MCP and therefore
+ * has to say which model it is (`hello.ai`). The server keeps the model in the
+ * lobby entry (badge) and appends " (AI)" to the display name, so the marker
+ * cannot be dropped by a client.
+ */
+export interface AiPlayer {
+  /** Reported model label, e.g. "Claude Opus 4.5" or "DeepSeek 4.1 Flash". */
+  model: string;
 }
 
 /** One room as the lobby lists it (code only included for public rooms). */

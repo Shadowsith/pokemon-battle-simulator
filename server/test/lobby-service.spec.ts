@@ -378,6 +378,31 @@ describe('lobby profile and queue counts', () => {
     lobby.dispose();
   });
 
+  it('lists an AI player with its model and keeps the (AI) marker on renames', () => {
+    const lobby = new LobbyService({}, new ManualScheduler());
+    // The gateway appends the marker to the profile name (ai hello).
+    const agent = new FakeConnection({ name: 'Ahsoka (AI)', aiModel: 'Claude Opus 4.5' });
+    lobby.addPlayer(agent);
+    const listed = lobby.playerOf(agent)!;
+    assert.equal(listed.name, 'Ahsoka (AI)');
+    assert.deepEqual(listed.ai, { model: 'Claude Opus 4.5' });
+
+    // A human with the same base name gets a suffix, never a duplicate row.
+    const human = new FakeConnection({ name: 'Ahsoka' });
+    lobby.addPlayer(human);
+    assert.equal(lobby.playerOf(human)!.name, 'Ahsoka 2');
+    assert.equal(lobby.playerOf(human)!.ai, undefined);
+
+    // A rename of the AI player keeps the marker (the client sends the base).
+    const renamed = lobby.setProfile(agent, 'Ahsoka Tano', 'red');
+    assert.ok(renamed.ok && renamed.name === 'Ahsoka Tano (AI)');
+
+    // … and a human asking for the marker is stripped back to a plain name.
+    const faked = lobby.setProfile(human, 'Misty (AI)', 'red');
+    assert.ok(faked.ok && faked.name === 'Misty');
+    lobby.dispose();
+  });
+
   it('publishes searching status and queue counts in the snapshot', () => {
     const scheduler = new ManualScheduler();
     const lobby = new LobbyService({}, scheduler);

@@ -33,7 +33,7 @@ export const PROTOCOL_VERSION = 6;
 // The online additions (lobby, queue, room, session lifecycle) live in
 // protocol-online.ts and are re-exported here.
 export * from './protocol-online';
-import type { OnlineClientMessage, OnlineHostMessage } from './protocol-online';
+import type { AiPlayer, OnlineClientMessage, OnlineHostMessage } from './protocol-online';
 
 // --- lobby -----------------------------------------------------------------
 
@@ -71,6 +71,12 @@ export interface HelloMessage {
   clientId?: string;
   /** 'spectator' joins without a seat (lobby spectators); default 'player'. */
   role?: 'player' | 'spectator';
+  /**
+   * Declares this connection as an AI agent (agent-mcp). The server then keeps
+   * the model in the lobby entry and appends " (AI)" to the display name;
+   * omitting it means a human player.
+   */
+  ai?: AiPlayer;
 }
 export interface SetTeamMessage {
   v: number;

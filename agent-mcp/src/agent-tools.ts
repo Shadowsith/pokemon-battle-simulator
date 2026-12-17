@@ -18,19 +18,41 @@ export interface AgentToolsOptions {
   readonly teams: TeamBuilder;
   /** Defaults for `connect` (env / CLI). */
   readonly defaultName?: string;
+  /**
+   * The model that plays (`--model` / `AGENT_MODEL`). Every agent has to
+   * declare it: the server lists it as AI player with " (AI)" in the name and
+   * the label as badge. Without a default, `connect` requires `model`.
+   */
+  readonly defaultModel?: string;
   readonly defaultLang?: Language;
 }
 
 export const SERVER_INSTRUCTIONS = `Pkmn-Clash: play Pokémon battles (Gen 6 rules, every Pokémon at level 100) on the online server as an ordinary player — against humans or other agents.
 
+You are an AI agent: the server lists you as "AI" in the lobby and shows your model as a badge, so you must state your model. Pass it to connect (model: "Claude Opus 4.5"), or start the MCP server with --model / AGENT_MODEL.
+
 Typical flow:
-1. connect (pick a trainer name).
+1. connect (pick a trainer name and your model).
 2. random_team, or build one with species_info / legal_moves and set_team (1-6 Pokémon, coop: 3; up to 4 learnable moves each).
 3. Either find_match (random opponent from the queue) or create_room / join_room with a code, then ready.
 4. Loop: wait_for_turn → read "decision" (your options) and "battle" (both teams, HP, status, field) and "log" → choose. Repeat until phase is "finished".
 5. rematch, leave_room, or find_match again.
 
 "p0"/"p1" are your active slots, "o0"/"o1" the opponent's. Party indices in "switches" refer to battle.yourTeam[index].`;
+
+/** What the server accepts as model label (server/src/names.ts). */
+const MODEL_MAX_LENGTH = 48;
+
+/** Trims a declared model label; null when nothing usable is left. */
+function cleanModel(raw: string | undefined): string | null {
+  const model = (raw ?? '').replace(/\s+/g, ' ').trim();
+  return model.length >= 2 ? model.slice(0, MODEL_MAX_LENGTH) : null;
+}
+
+/** Readable failure for an agent that never said what it is. */
+const MODEL_REQUIRED =
+  'Every AI player declares its model: call connect with model: "<vendor> <model> <version>" ' +
+  '(e.g. "Claude Opus 4.5", "DeepSeek 4.1 Flash"), or start this MCP server with --model / AGENT_MODEL.';
 
 const modeSchema = z.enum(['pvp-1v1', 'coop']).describe('pvp-1v1: one player against one; coop: two players together against a server NPC (doubles, 3 Pokémon each).');
 const formatSchema = z.enum(['singles', 'doubles']).describe('Battle format (coop is always doubles).');
@@ -84,17 +106,32 @@ export class AgentTools {
   }
 
   private async player(): Promise<AgentClient> {
-    if (!this.client) await this.connect(this.opts.defaultName ?? 'Agent', 'red', this.opts.defaultLang ?? 'en');
+    if (!this.client) {
+      await this.connect(
+        this.opts.defaultName ?? 'Agent',
+        'red',
+        this.opts.defaultLang ?? 'en',
+        this.opts.defaultModel,
+      );
+    }
     return this.client!;
   }
 
-  private async connect(name: string, avatarId: string, lang: Language): Promise<AgentClient> {
+  private async connect(
+    name: string,
+    avatarId: string,
+    lang: Language,
+    model: string | undefined,
+  ): Promise<AgentClient> {
+    const declared = cleanModel(model);
+    if (declared === null) throw new Error(MODEL_REQUIRED);
     await this.dispose();
     const client = new AgentClient({
       serverUrl: this.opts.serverUrl,
       origin: this.opts.origin,
       name,
       avatarId,
+      model: declared,
       lang,
       teams: this.opts.teams,
     });
@@ -126,16 +163,28 @@ export class AgentTools {
       'connect',
       {
         title: 'Connect to the game server',
-        description: 'Connects as a player (a new connection replaces the old one). Other tools connect with defaults on first use.',
+        description:
+          'Connects as a player (a new connection replaces the old one). You must name your model: the server lists you as AI player, appends " (AI)" to your name and shows the model as a badge. Other tools connect with defaults on first use.',
         inputSchema: {
           name: z.string().min(1).max(16).optional().describe('Trainer name shown in the lobby (the server may add a suffix).'),
           avatarId: z.string().optional().describe('Trainer sprite id, e.g. "red", "dawn", "calem".'),
+          model: z
+            .string()
+            .min(2)
+            .max(MODEL_MAX_LENGTH)
+            .optional()
+            .describe('The model that plays, e.g. "Claude Opus 4.5". Mandatory unless the server was started with --model.'),
           lang: z.enum(['en', 'de']).optional().describe('Language of names and battle log (default en).'),
         },
       },
-      ({ name, avatarId, lang }) =>
+      ({ name, avatarId, lang, model }) =>
         this.run(async () => {
-          const client = await this.connect(name ?? this.opts.defaultName ?? 'Agent', avatarId ?? 'red', lang ?? this.opts.defaultLang ?? 'en');
+          const client = await this.connect(
+            name ?? this.opts.defaultName ?? 'Agent',
+            avatarId ?? 'red',
+            lang ?? this.opts.defaultLang ?? 'en',
+            model ?? this.opts.defaultModel,
+          );
           return json(client.status());
         }),
     );

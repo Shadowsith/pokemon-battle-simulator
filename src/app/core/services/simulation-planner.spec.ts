@@ -80,6 +80,33 @@ describe('SimulationPlannerService', () => {
     expect(keys).toContain('simulator.problem.playerMoves');
   });
 
+  it('plays opponents built in the simulator editor', async () => {
+    const id = teams.createTeam('A');
+    teams.addPokemon(id, { num: 6, id: 'charizard', name: 'Glurak', types: ['Fire', 'Flying'] });
+    teams.setMove(id, 0, 0, 'flamethrower');
+    const setup = defaultSimulationSetup(id);
+    setup.source = 'custom';
+    setup.format = 'singles';
+    setup.custom = {
+      ...setup.custom,
+      mode: 'team',
+      opponentCount: 1,
+      team: [{ speciesNum: 9, speciesId: 'blastoise', name: 'Turtok', types: ['Water'], moves: [] }],
+    };
+    expect(planner.problems(setup, null).map((p) => ('key' in p ? p.key : ''))).toContain(
+      'simulator.problem.opponentMoves',
+    );
+
+    setup.custom.team[0].moves = ['surf'];
+    expect(planner.problems(setup, null)).toEqual([]);
+    expect(planner.formatOf(setup)).toBe('singles');
+
+    const { plan, summary } = await planner.prepare(setup, 'seed');
+    expect(summary.modeKey).toBe('simulator.mode.custom');
+    expect(plan.variants.length).toBe(1);
+    expect(plan.variants[0].fights[0].team.map((m) => m.speciesNum)).toEqual([9]);
+  });
+
   it('builds a gym plan with every leader as a fight', async () => {
     const id = teams.createTeam('A');
     teams.addPokemon(id, { num: 6, id: 'charizard', name: 'Glurak', types: ['Fire', 'Flying'] });

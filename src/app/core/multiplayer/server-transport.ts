@@ -86,6 +86,12 @@ export interface ServerTransportOptions {
   /** The lobby profile (hello); updated through {@link ServerTransport.updateProfile}. */
   readonly name: string;
   readonly avatarId: string;
+  /**
+   * Declares the connection as an AI agent (agent-mcp) with this model; every
+   * hello carries it and the server then marks the player " (AI)". The app
+   * leaves it unset.
+   */
+  readonly aiModel?: string;
   /** Resume token / client id persistence. */
   readonly tokens: ResumeTokenStore;
   /** Injectable for specs: opens the socket. */
@@ -411,6 +417,7 @@ export class ServerTransport implements MultiplayerTransport {
 
   private sayHello(): void {
     const version = this.protocol!.version;
+    const aiModel = this.opts.aiModel;
     this.wireSend({
       v: version,
       t: 'hello',
@@ -419,6 +426,7 @@ export class ServerTransport implements MultiplayerTransport {
       name: this.name,
       avatarId: this.avatarId,
       clientId: this.opts.tokens.clientId(),
+      ...(aiModel === undefined ? {} : { ai: { model: aiModel } }),
     });
   }
 

@@ -53,6 +53,13 @@
         <option [value]="t.id" [selected]="t.id === setup().playerTeamId">{{ t.name }} ({{ t.pokemon.length }})</option>
       }
     </select>
+    @if (playerTeam(); as team) {
+      <div class="team-sprites">
+        @for (mon of team.pokemon; track $index) {
+          <img [src]="spritePath(mon.speciesNum)" [alt]="monName(mon)" [title]="monName(mon)" />
+        }
+      </div>
+    }
   </section>
 
   <!-- ---------- opponent ---------- -->
@@ -200,6 +207,15 @@
       </div>
     }
   </section>
+
+  @if (setup().source === 'custom') {
+    <!-- ---------- opponents built here (same editor as Custom Battle) ---------- -->
+    <app-custom-battle-editor
+      [config]="setup().custom"
+      [canDouble]="canDouble()"
+      (configChange)="setCustomConfig($event)"
+    />
+  }
 
   <!-- ---------- runs + start ---------- -->
   <section class="cb-section">

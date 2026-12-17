@@ -9,6 +9,12 @@ import { MAX_STAGES, MIN_STAGES, clampCupConfig, defaultCupConfig, type CupConfi
 import type { CupDex } from '../../core/cups/cup-ruleset';
 import type { CupOptionValue } from '../../core/cups/cup-options';
 import { MAX_TEAM_SIZE } from '../../core/models/team.model';
+import { frontSpritePath } from '../../core/models/pokemon.model';
+import {
+  clampConfig,
+  sanitizeConfig,
+  type CustomBattleConfig,
+} from '../../core/models/custom-battle.model';
 import { TOURNAMENT_SIZES, type TournamentSize } from '../../core/models/tournament.model';
 import type { RunOptions } from '../../core/models/run-options.model';
 import {
@@ -26,8 +32,10 @@ import { CustomBattleService } from '../../core/services/custom-battle.service';
 import { LanguageService } from '../../core/services/language.service';
 import { SimPlanError, SimulationPlannerService, type SimProblem } from '../../core/services/simulation-planner.service';
 import { SimulationService } from '../../core/services/simulation.service';
+import { GameNameService } from '../../core/services/game-name.service';
 import { SimulationStoreService } from '../../core/services/simulation-store.service';
 import { TeamService } from '../../core/services/team.service';
+import { CustomBattleEditorComponent } from '../../shared/custom-battle-editor/custom-battle-editor.component';
 import { RunOptionsComponent } from '../../shared/run-options/run-options.component';
 import { CupIssueTextService } from '../cups/cup-issue-text.service';
 import { CupOptionFieldComponent } from '../cups/cup-option-field/cup-option-field.component';
@@ -51,6 +59,7 @@ const SETUP_KEY = 'pbs.simulatorSetup';
     RouterLink,
     TranslatePipe,
     RunOptionsComponent,
+    CustomBattleEditorComponent,
     CupOptionFieldComponent,
     SimulationReportComponent,
   ],
@@ -64,9 +73,10 @@ export class SimulatorPage {
   readonly sim = inject(SimulationService);
   readonly store = inject(SimulationStoreService);
   private readonly lang = inject(LanguageService);
+  private readonly gn = inject(GameNameService);
   private readonly issueText = inject(CupIssueTextService);
 
-  readonly sources: SimOpponentSource[] = ['team', 'preset', 'challenge'];
+  readonly sources: SimOpponentSource[] = ['team', 'preset', 'custom', 'challenge'];
   readonly kinds = SIM_CHALLENGE_KINDS;
   readonly cupRulesets = CUP_RULESETS;
   readonly tournamentSizes = TOURNAMENT_SIZES;
@@ -74,6 +84,8 @@ export class SimulatorPage {
   readonly maxRuns = SIM_MAX_RUNS;
   readonly minStages = MIN_STAGES;
   readonly maxStages = MAX_STAGES;
+
+  readonly spritePath = frontSpritePath;
 
   readonly setup = signal<SimulationSetup>(this.initialSetup());
   readonly dex = signal<CupDex | null>(null);
@@ -85,6 +97,8 @@ export class SimulatorPage {
   readonly importFailed = signal(false);
 
   readonly playerTeam = computed(() => this.teamService.team(this.setup().playerTeamId));
+  /** Doubles needs at least two Pokémon in the player's team. */
+  readonly canDouble = computed(() => (this.playerTeam()?.pokemon.length ?? 0) >= 2);
   readonly format = computed<BattleFormat>(() => this.planner.formatOf(this.setup()));
   readonly regions = computed(() => {
     const kind = this.setup().challenge.kind;
@@ -97,7 +111,8 @@ export class SimulatorPage {
   /** The format segment is shown unless a preset or a ruleset pins it. */
   readonly formatEditable = computed(() => {
     const s = this.setup();
-    if (s.source === 'preset') return false;
+    // A preset and the editor bring their own format.
+    if (s.source === 'preset' || s.source === 'custom') return false;
     return !(s.source === 'challenge' && s.challenge.kind === 'cup' && this.cupRuleset()?.fixed.format);
   });
   readonly usesRunOptions = computed(() => {
@@ -151,6 +166,7 @@ export class SimulatorPage {
       const merged: SimulationSetup = {
         ...base,
         ...stored,
+        custom: sanitizeConfig(stored.custom),
         challenge: { ...base.challenge, ...(stored.challenge ?? {}) },
         runs: clampRuns(stored.runs ?? base.runs),
       };
@@ -197,6 +213,16 @@ export class SimulatorPage {
 
   setPreset(id: string): void {
     this.patch({ presetId: id });
+  }
+
+  /** Species name of a team slot in the active UI language (stored name is German). */
+  monName(mon: { speciesNum: number; name: string }): string {
+    return this.gn.species(mon.speciesNum, mon.name);
+  }
+
+  /** Opponents built right here (Custom Battle editor). */
+  setCustomConfig(custom: CustomBattleConfig): void {
+    this.patch({ custom: clampConfig(custom) });
   }
 
   setKind(kind: SimChallengeKind): void {

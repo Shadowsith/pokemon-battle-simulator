@@ -104,8 +104,9 @@ export class SimulationPlannerService {
     } else if (setup.source === 'preset') {
       const preset = this.presets.get(setup.presetId);
       if (!preset) out.push({ key: 'simulator.problem.noPreset' });
-      else if (preset.config.mode === 'team' && (!preset.config.team.length || preset.config.team.some((m) => !m.moves.length)))
-        out.push({ key: 'simulator.problem.opponentMoves' });
+      else if (this.handBuiltProblem(preset.config)) out.push({ key: 'simulator.problem.opponentMoves' });
+    } else if (setup.source === 'custom') {
+      if (this.handBuiltProblem(setup.custom)) out.push({ key: 'simulator.problem.opponentMoves' });
     } else if (setup.challenge.kind === 'cup') {
       out.push(...this.cupProblems(setup, mons, dex));
     } else if (setup.challenge.kind !== 'tournament') {
@@ -113,6 +114,16 @@ export class SimulationPlannerService {
       if (!this.regions(kind).some((r) => r.id === this.regionId(setup))) out.push({ key: 'simulator.problem.noRegion' });
     }
     return out;
+  }
+
+  private handBuiltProblem(cfg: CustomBattleConfig): boolean {
+    return cfg.mode === 'team' && (!cfg.team.length || cfg.team.some((m) => !m.moves.length));
+  }
+
+  /** What the report calls opponents built in the editor: the party, or "random". */
+  private customTitle(cfg: CustomBattleConfig): string {
+    if (cfg.mode !== 'team' || !cfg.team.length) return this.lang.t('customBattle.randomMode');
+    return cfg.team.map((m) => this.gn.species(m.speciesNum, m.name)).join(', ');
   }
 
   private cupProblems(setup: SimulationSetup, mons: TeamPokemon[], dex: CupDex | null): SimProblem[] {
@@ -132,6 +143,7 @@ export class SimulationPlannerService {
   /** The battle format the setup plays in. */
   formatOf(setup: SimulationSetup): BattleFormat {
     if (setup.source === 'preset') return this.presets.get(setup.presetId)?.config.format ?? 'singles';
+    if (setup.source === 'custom') return setup.custom.format;
     if (setup.source === 'challenge' && setup.challenge.kind === 'cup') return setup.challenge.cup?.format ?? 'singles';
     return setup.format;
   }
@@ -169,6 +181,9 @@ export class SimulationPlannerService {
       const preset = this.presets.get(setup.presetId);
       if (!preset) throw new SimPlanError('no preset');
       built = { ...(await this.presetVariants(preset.config, mons, variantsWanted)), modeKey: 'simulator.mode.preset', title: preset.name, stageLabels: [preset.name] };
+    } else if (setup.source === 'custom') {
+      const title = this.customTitle(setup.custom);
+      built = { ...(await this.presetVariants(setup.custom, mons, variantsWanted)), modeKey: 'simulator.mode.custom', title, stageLabels: [title] };
     } else {
       built = await this.challengeVariants(setup, mons, variantsWanted);
     }

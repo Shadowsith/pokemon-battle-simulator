@@ -24,6 +24,7 @@ const { values } = parseArgs({
     server: { type: 'string', default: process.env['GAME_SERVER_URL'] ?? 'wss://clash.devmay.de' },
     origin: { type: 'string', default: process.env['GAME_ORIGIN'] },
     name: { type: 'string', default: process.env['AGENT_NAME'] ?? 'Agent' },
+    model: { type: 'string', default: process.env['AGENT_MODEL'] },
     lang: { type: 'string', default: process.env['AGENT_LANG'] ?? 'en' },
     'max-sessions': { type: 'string', default: process.env['MAX_SESSIONS'] ?? '100' },
   },
@@ -36,6 +37,7 @@ const common = {
   origin: values.origin,
   teams,
   defaultName: values.name,
+  defaultModel: values.model,
   defaultLang: lang,
 } as const;
 

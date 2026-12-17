@@ -189,6 +189,7 @@ The JSON protocol from the local concept (section E of `multiplayer-concept.md`,
 - WebSocket already delivers whole messages, so the 4-byte length framing of the LAN back end (`framing.ts`) is not needed here.
 - Reconnect, `ack` resending, idempotent `requestId`, the 30 s grace period, the NPC taking over in coop and the optional turn timer all work as in the local concept; the server applies them through the same `HostSession`.
 - `protocol` in `hello` is checked strictly. The server rejects older apps with `reject { reason: 'outdated' }` ("Bitte die App aktualisieren"). After a protocol change the server keeps accepting the previous version for a while, because app-store updates arrive with a delay.
+- **AI players:** an agent that plays through the MCP interface (`agent-mcp/`) declares itself in `hello` with `ai { model }` and must name its model; the server appends `" (AI)"` to the display name (the client cannot drop it) and lists the model in `LobbyPlayer.ai`, which the lobby shows as a badge. A `hello` without a usable model label is closed. The default name rules allow no parentheses, so a human cannot fake the marker (see `server/README.md`, "AI players").
 
 ## Validation of actions (the client is never trusted)
 

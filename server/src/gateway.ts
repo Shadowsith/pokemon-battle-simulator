@@ -25,7 +25,13 @@ import { decode } from '../../src/app/core/multiplayer/codec';
 import { parseClientMessage } from '../../src/app/core/multiplayer/schemas';
 import { PROTOCOL_VERSION, type HelloMessage } from '../../src/app/core/multiplayer/protocol';
 import { DEFAULT_TRAINER_AVATAR } from '../../src/app/core/models/trainer.model';
-import { DEFAULT_NAME_RULES, validateAvatarId, validateProfileName } from './names';
+import {
+  cleanAiModel,
+  DEFAULT_NAME_RULES,
+  validateAvatarId,
+  validateProfileName,
+  withAiMarker,
+} from './names';
 import { ClientDebugReport, type UpgradeDetails } from './debug-info';
 
 /** ws heartbeat: ping every 15 s, terminate after two missed pongs. */
@@ -267,6 +273,18 @@ export class Gateway implements UpgradeHandler {
       this.close(state, CLOSE_POLICY, 'outdated');
       return;
     }
+    // An AI agent (agent-mcp) must say which model it is; without a usable
+    // label the connection is refused, so no AI can play as an anonymous
+    // human. A human client never sends `ai`.
+    const aiModel = hello.ai === undefined ? null : cleanAiModel(hello.ai.model);
+    if (hello.ai !== undefined && aiModel === null) {
+      this.log.warn('onHello', 'AI hello without a usable model; closing', {
+        ip: state.conn.ip,
+        id: state.conn.id,
+      });
+      this.close(state, CLOSE_POLICY, 'ai model required');
+      return;
+    }
     clearTimeout(state.helloTimer);
     state.helloDone = true;
     // Validate once at the single entry point (REVIEW-OS-W2-security M2): every
@@ -275,9 +293,12 @@ export class Gateway implements UpgradeHandler {
     const nameCheck = validateProfileName(hello.name, DEFAULT_NAME_RULES);
     const avatarCheck = validateAvatarId(hello.avatarId);
     const profile: PlayerProfile = {
-      name: nameCheck.ok ? nameCheck.name : 'Gast',
+      // The AI marker is added here, not by the client (protocol-online.ts,
+      // AiPlayer): every consumer of the profile shows the same marked name.
+      name: withAiMarker(nameCheck.ok ? nameCheck.name : 'Gast', aiModel !== null),
       avatarId: avatarCheck.ok ? avatarCheck.avatarId : DEFAULT_TRAINER_AVATAR,
       guest: true,
+      ...(aiModel === null ? {} : { ai: { model: aiModel } }),
     };
     state.conn.completeHello(hello.clientId, profile);
     if (hello.clientId !== undefined) this.probeTwins(state, hello.clientId);
@@ -286,6 +307,7 @@ export class Gateway implements UpgradeHandler {
       id: state.conn.id,
       protocol: hello.protocol,
       appVersion: stripControls(hello.appVersion),
+      ai: aiModel === null ? undefined : aiModel,
     });
     this.sendDebugReport(state, stripControls(hello.appVersion));
   }

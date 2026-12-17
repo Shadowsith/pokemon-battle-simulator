@@ -33,6 +33,7 @@ describe('onlineLobby i18n keys', () => {
     const required = [
       'onlineLobby.title',
       'onlineLobby.guestBadge',
+      'onlineLobby.aiModel',
       'onlineLobby.playersTitle',
       'onlineLobby.searchTooltip',
       'onlineLobby.tabs.open',

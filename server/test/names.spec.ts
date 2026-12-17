@@ -1,12 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  AI_MODEL_MAX_LENGTH,
+  cleanAiModel,
   DEFAULT_BLOCK_LIST,
   foldName,
   normalizeName,
+  stripAiMarker,
   uniqueName,
   validateAvatarId,
   validateProfileName,
+  withAiMarker,
 } from '../src/names';
 
 describe('normalizeName / foldName', () => {
@@ -103,6 +107,28 @@ describe('uniqueName', () => {
     const taken = new Set(['rocko', 'rocko 2', 'rocko 3']);
     const result = uniqueName('Rocko', taken);
     assert.ok(!taken.has(result.toLowerCase()));
+  });
+});
+
+describe('AI players: name marker and model label', () => {
+  it('appends the marker only for AI players and strips a client-sent one', () => {
+    assert.equal(withAiMarker('Ahsoka', true), 'Ahsoka (AI)');
+    assert.equal(withAiMarker('Ahsoka', false), 'Ahsoka');
+    // Idempotent: the marker never doubles, whatever the case.
+    assert.equal(withAiMarker('Ahsoka (AI)', true), 'Ahsoka (AI)');
+    assert.equal(withAiMarker('Ahsoka (ai)', true), 'Ahsoka (AI)');
+    // A human cannot keep it.
+    assert.equal(withAiMarker('Ahsoka (AI)', false), 'Ahsoka');
+    assert.equal(stripAiMarker('Ahsoka (AI)'), 'Ahsoka');
+    assert.equal(stripAiMarker('Ahsoka'), 'Ahsoka');
+  });
+
+  it('cleans a reported model label and refuses useless ones', () => {
+    assert.equal(cleanAiModel('  Claude   Opus 4.5 '), 'Claude Opus 4.5');
+    assert.equal(cleanAiModel('DeepSeek\u00004.1\tFlash'), 'DeepSeek 4.1 Flash');
+    assert.equal(cleanAiModel('x'), null);
+    assert.equal(cleanAiModel('   '), null);
+    assert.equal(cleanAiModel('m'.repeat(80)), 'm'.repeat(AI_MODEL_MAX_LENGTH));
   });
 });
 

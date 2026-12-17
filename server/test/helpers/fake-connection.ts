@@ -12,6 +12,8 @@ export interface FakeConnectionOptions {
   clientId?: string;
   avatarId?: string;
   guest?: boolean;
+  /** Model label: makes the connection an AI player (its name gets " (AI)"). */
+  aiModel?: string;
 }
 
 export class FakeConnection implements Connection {
@@ -33,6 +35,7 @@ export class FakeConnection implements Connection {
       name,
       avatarId: opts.avatarId ?? 'red',
       guest: opts.guest ?? true,
+      ...(opts.aiModel === undefined ? {} : { ai: { model: opts.aiModel } }),
     };
   }
 

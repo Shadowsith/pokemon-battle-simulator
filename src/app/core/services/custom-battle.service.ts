@@ -3,12 +3,9 @@ import {
   CustomBattleConfig,
   SavedCustomBattle,
   clampConfig,
-  sanitizeRules
+  sanitizeConfig
 } from '../models/custom-battle.model';
-import { MAX_TEAM_SIZE, MOVES_PER_POKEMON, TeamPokemon } from '../models/team.model';
-import { knownItemId } from '../models/item.model';
-import { sanitizeItemRules } from '../models/item-rules.model';
-import { knownNatureId } from '../models/nature.model';
+import { MAX_TEAM_SIZE } from '../models/team.model';
 
 const STORE_KEY = 'pbs.customBattles';
 
@@ -93,39 +90,7 @@ function sanitize(v: unknown): SavedCustomBattle | null {
   if (!v || typeof v !== 'object') return null;
   const s = v as Record<string, unknown>;
   if (typeof s['id'] !== 'string' || typeof s['name'] !== 'string') return null;
-  const c = (s['config'] ?? {}) as Record<string, unknown>;
-  const config = clampConfig({
-    ...sanitizeRules(c),
-    mode: c['mode'] === 'team' ? 'team' : 'random',
-    team: Array.isArray(c['team'])
-      ? (c['team'] as unknown[]).map(sanitizeMon).filter((m): m is TeamPokemon => m !== null)
-      : [],
-    avatarId: typeof c['avatarId'] === 'string' ? (c['avatarId'] as string) : null,
-    randomNatures: c['randomNatures'] === true,
-    // Absent on saves from before the item feature: loads as "no items".
-    items: sanitizeItemRules(c['items'])
-  });
-  return { id: s['id'], name: s['name'], config };
-}
-
-function sanitizeMon(v: unknown): TeamPokemon | null {
-  if (!v || typeof v !== 'object') return null;
-  const m = v as Record<string, unknown>;
-  if (typeof m['speciesNum'] !== 'number' || typeof m['speciesId'] !== 'string') return null;
-  const nature = knownNatureId(m['nature']);
-  return {
-    speciesNum: m['speciesNum'],
-    speciesId: m['speciesId'],
-    name: typeof m['name'] === 'string' ? m['name'] : m['speciesId'],
-    types: Array.isArray(m['types'])
-      ? (m['types'] as unknown[]).filter((t): t is string => typeof t === 'string')
-      : [],
-    moves: Array.isArray(m['moves'])
-      ? (m['moves'] as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, MOVES_PER_POKEMON)
-      : [],
-    item: knownItemId(m['item']),
-    ...(nature ? { nature } : {})
-  };
+  return { id: s['id'], name: s['name'], config: sanitizeConfig(s['config']) };
 }
 
 /** Exported for the config page to enforce the same slot cap. */

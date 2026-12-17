@@ -1255,6 +1255,7 @@
       "outdated": "App veraltet – bitte aktualisieren"
     },
     "guestBadge": "Gast",
+    "aiModel": "KI-Spieler · Modell: {{model}}",
     "playerStatus": {
       "lobby": "In der Lobby",
       "room": "Im Raum",
@@ -1348,6 +1349,7 @@
     "source": {
       "team": "Team",
       "preset": "Kampf-Konfiguration",
+      "custom": "Eigene Gegner",
       "challenge": "Herausforderung"
     },
     "opponentTeam": "Gegnerisches Team",
@@ -1377,6 +1379,7 @@
     "mode": {
       "team": "Team-Kampf",
       "preset": "Benutzerdefinierter Kampf",
+      "custom": "Eigene Gegner",
       "gyms": "Arenaleiter-Herausforderung",
       "elite-four": "Top-Vier-Herausforderung",
       "masters": "Masters-8-Herausforderung",

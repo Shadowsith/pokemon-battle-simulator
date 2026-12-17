@@ -105,6 +105,7 @@ export class FakeLanguageService {
       'onlineLobby.vs': 'vs',
       'onlineLobby.runningSince': 'seit {{time}}',
       'onlineLobby.searchTooltip': 'Sucht Zufallskampf: {{mode}} · {{format}} · seit {{time}}',
+      'onlineLobby.aiModel': 'KI-Spieler · Modell: {{model}}',
       'onlineLobby.queue.searching': '{{count}} suchen gerade',
       'onlineLobby.queue.banner': 'Suche Kampf: {{mode}} · {{format}} … {{time}}',
     }

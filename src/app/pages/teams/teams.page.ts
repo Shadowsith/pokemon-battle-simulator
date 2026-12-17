@@ -184,14 +184,15 @@ export class TeamsPage implements OnDestroy {
   private async refreshLegality(): Promise<void> {
     const run = ++this.legalityRun;
     const teams = this.teamService.teams();
-    const entries = await Promise.all(
+    const checked = await Promise.all(
       teams.map(
         async (t) =>
           [t.id, (await this.legality.problems(t.pokemon)).map((p) => p.reason)] as const,
       ),
     );
     if (run !== this.legalityRun) return;
-    this.illegal.set(new Map(entries));
+    // A legal team gets no entry at all: the list marks every entry it finds.
+    this.illegal.set(new Map(checked.filter(([, reasons]) => reasons.length > 0)));
   }
 
   ngOnDestroy(): void {

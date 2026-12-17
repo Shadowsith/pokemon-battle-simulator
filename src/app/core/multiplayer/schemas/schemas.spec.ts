@@ -135,6 +135,18 @@ describe('client message schemas', () => {
     expect(parseClientMessage({ v, t: 'createRoom', mode: 'pvp-2v2', format: 'doubles', visibility: 'public' }).ok).toBeTrue();
   });
 
+  it('accepts an AI hello only with a usable model label', () => {
+    const hello = { v, t: 'hello', protocol: v, appVersion: '1.0.0', name: 'Ahsoka', avatarId: 'red' };
+    const parsed = parseClientMessage({ ...hello, ai: { model: '  Claude Opus 4.5 ' } });
+    expect(parsed.ok).toBeTrue();
+    // Trimmed by the schema, so the server sees one clean label.
+    if (parsed.ok) expect((parsed.msg as { ai?: { model: string } }).ai).toEqual({ model: 'Claude Opus 4.5' });
+    expect(parseClientMessage({ ...hello, ai: { model: ' ' } }).ok).toBeFalse();
+    expect(parseClientMessage({ ...hello, ai: { model: 'm'.repeat(49) } }).ok).toBeFalse();
+    expect(parseClientMessage({ ...hello, ai: {} }).ok).toBeFalse();
+    expect(parseClientMessage({ ...hello, ai: 'Claude' }).ok).toBeFalse();
+  });
+
   it('rejects fractional and out-of-range numbers', () => {
     expect(parseClientMessage({ v: 1.5, t: 'pong' }).ok).toBeFalse();
     expect(parseClientMessage({ v, t: 'ack', seq: 1.5 }).ok).toBeFalse();

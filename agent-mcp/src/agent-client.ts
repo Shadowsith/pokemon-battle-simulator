@@ -38,6 +38,11 @@ export interface AgentClientOptions {
   readonly origin?: string;
   readonly name: string;
   readonly avatarId?: string;
+  /**
+   * The model that plays, e.g. "Claude Opus 4.5". Mandatory: the server lists
+   * the agent as AI player with " (AI)" in its name and this label as badge.
+   */
+  readonly model: string;
   /** Language of log lines and names for the agent (default English). */
   readonly lang?: Language;
   readonly teams: TeamBuilder;
@@ -80,6 +85,7 @@ export class AgentClient {
       appVersion: APP_VERSION,
       name: opts.name,
       avatarId: opts.avatarId ?? 'red',
+      aiModel: opts.model,
       tokens: new ResumeTokenStore(new MemoryTokenStorage()),
       // `ws` speaks the browser WebSocket API the transport expects, plus an
       // Origin header and proxy support that Node's global WebSocket lacks.
@@ -112,7 +118,13 @@ export class AgentClient {
   lobby(): Record<string, unknown> {
     const rooms = [...this.rooms.values()];
     return {
-      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, status: p.status, ...(p.search ? { search: p.search } : {}) })),
+      players: [...this.players.values()].map((p) => ({
+        id: p.id,
+        name: p.name,
+        status: p.status,
+        ...(p.search ? { search: p.search } : {}),
+        ...(p.ai ? { ai: p.ai.model } : {}),
+      })),
       openRooms: rooms.filter((r) => r.state !== 'running').map((r) => ({ code: r.code, owner: r.ownerName, mode: r.mode, format: r.format, seats: `${r.seatsTaken}/${r.seatsTotal}`, state: r.state })),
       runningRooms: rooms.filter((r) => r.state === 'running').map((r) => ({ code: r.code, mode: r.mode, participants: r.participants?.map((p) => p.name) })),
       queueCounts: this.queueCounts,
@@ -231,6 +243,7 @@ export class AgentClient {
       phase: this.phase,
       connection: this.connection,
       name: this.opts.name,
+      model: this.opts.model,
       team: this.team?.map((m) => ({ species: m.speciesId, moves: m.moves, item: m.item ?? null })) ?? null,
       ...(this.searching ? { searching: this.searching } : {}),
       ...(this.roomCode

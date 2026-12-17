@@ -13,6 +13,7 @@ import type {
   WelcomeMessage,
 } from '../../src/app/core/multiplayer/protocol';
 import type {
+  AiPlayer,
   LobbyPlayer,
   LobbyRoom,
   OnlineClientMessage,
@@ -39,6 +40,11 @@ export interface PlayerProfile {
   name: string;
   avatarId: string;
   guest: boolean;
+  /**
+   * Set when the connection declared itself an AI agent (`hello.ai`); the name
+   * then already carries the server's " (AI)" marker.
+   */
+  ai?: AiPlayer;
 }
 
 /** One accepted client connection, owned by the gateway (W2-A). */
