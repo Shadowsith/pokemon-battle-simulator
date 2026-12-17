@@ -33,7 +33,7 @@ larger team enters a cup with its first members that are allowed together
    decided instantly by team strength (as in the tournament mode); full heal
    every round.
 2. **Play** (`core/simulator/`, Angular-free): `SimulationRunner` plays each
-   fight with the real `BattleEngine`, both sides driven by `NpcController`,
+   fight with the real `BattleEngine`, both sides driven by `NpcController` (incl. its voluntary switches from `NpcSwitchAdvisor`),
    a headless presenter that counts move uses and credits K.O.s to the last
    attacker. Between fights of a run the recovery rules apply (`nextCarry`,
    same rules as `RunProgressService`); the first lost fight ends the run.

@@ -3,7 +3,7 @@ import { DamageCalcService } from '../services/damage-calc.service';
 import { MOVE_LIBRARY, Move } from '../models/move.model';
 import { BattlePokemon, freshBoosts, freshStatus } from '../models/pokemon.model';
 import { FieldView, Slot, slotKey } from './battle-format';
-import { chooseNpcMove, pickSwitchIn, scoreMove } from './npc-ai';
+import { chooseNpcMove, scoreMove } from './npc-ai';
 
 const move = (id: string): Move => MOVE_LIBRARY.find((m) => m.showdownId === id)!;
 
@@ -98,13 +98,6 @@ describe('NPC AI', () => {
     const mons = { o0: mon(9, ['water']), p0: mon(3, ['grass', 'poison']) };
     const last = chooseNpcMove({ ...ctx(mons, 'singles', O0, ['whirlwind', 'growl']), foeReserves: 0 });
     expect(last.move.showdownId).toBe('growl');
-  });
-
-  it('picks the best switch-in against the remaining foes', () => {
-    const team = [mon(6, ['fire', 'flying'], 0), mon(9, ['water']), mon(3, ['grass', 'poison'])];
-    const sets = [[move('flamethrower')], [move('surf')], [move('gigadrain')]];
-    expect(pickSwitchIn(calc, team, sets, [mon(76, ['rock', 'ground'])], new Set([0]))).toBe(1);
-    expect(pickSwitchIn(calc, team, sets, [mon(76, ['rock', 'ground'])], new Set([0, 1, 2]))).toBe(-1);
   });
 
   it('a Magnet holder prefers its Electric move over an equally strong neutral one', () => {

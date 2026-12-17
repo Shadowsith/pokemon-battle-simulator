@@ -213,32 +213,3 @@ export function chooseNpcMove(ctx: NpcContext): NpcChoice {
     return { move, target: null, score: scoreMove(calc, move, user, foes[0]?.mon ?? user, ctx.field) };
   }
 }
-
-/**
- * Index of the healthy reserve with the best matchup against the given foes,
- * or -1 when nobody is left. `excluded` holds party indices already on the
- * field (or already chosen to come in).
- */
-export function pickSwitchIn(
-  calc: AiCalc,
-  team: BattlePokemon[],
-  movesets: Move[][],
-  foes: BattlePokemon[],
-  excluded: ReadonlySet<number>
-): number {
-  let bestIdx = -1;
-  let best = -Infinity;
-  for (let i = 0; i < team.length; i++) {
-    if (excluded.has(i) || team[i].currentHp <= 0) continue;
-    const set = movesets[i] ?? [];
-    const score = set.reduce(
-      (mx, mv) => Math.max(mx, ...foes.map((f) => scoreMove(calc, mv, team[i], f)), 0),
-      0
-    );
-    if (score > best) {
-      best = score;
-      bestIdx = i;
-    }
-  }
-  return bestIdx;
-}
