@@ -20,7 +20,7 @@ export class FakeConnection implements Connection {
   readonly id: string;
   readonly ip = '127.0.0.1';
   readonly clientId: string | undefined;
-  readonly profile: PlayerProfile;
+  profile: PlayerProfile;
   readonly received: ServerMessage[] = [];
   closed = false;
   closeCode: number | undefined;
@@ -37,6 +37,10 @@ export class FakeConnection implements Connection {
       guest: opts.guest ?? true,
       ...(opts.aiModel === undefined ? {} : { ai: { model: opts.aiModel } }),
     };
+  }
+
+  updateProfile(name: string, avatarId: string): void {
+    this.profile = { ...this.profile, name, avatarId };
   }
 
   send(msg: ServerMessage): void {

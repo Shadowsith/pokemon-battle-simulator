@@ -56,6 +56,12 @@ export interface Connection {
   /** Stable per-device id from `hello`, once known. */
   readonly clientId: string | undefined;
   readonly profile: PlayerProfile;
+  /**
+   * Applies an accepted `setProfile` (validated, unique display name). Rooms
+   * seat a player under `profile`, so a rename must reach it, not only the
+   * lobby's player record.
+   */
+  updateProfile(name: string, avatarId: string): void;
   send(msg: ServerMessage): void;
   close(code: number, reason: string): void;
 }

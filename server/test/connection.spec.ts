@@ -43,6 +43,13 @@ describe('Connection', () => {
     assert.deepEqual(conn.profile, { name: 'Ash', avatarId: 'trainer-3', guest: true });
   });
 
+  it('updateProfile renames and re-skins, keeping guest and ai from the hello', () => {
+    const { conn } = makeConnection();
+    conn.completeHello('device-42', { name: 'Red', avatarId: 'red', guest: true, ai: { model: 'm' } });
+    conn.updateProfile('Leaf', 'leaf');
+    assert.deepEqual(conn.profile, { name: 'Leaf', avatarId: 'leaf', guest: true, ai: { model: 'm' } });
+  });
+
   it('sends msgpack as a binary frame', () => {
     const { conn, socket } = makeConnection('msgpack');
     const msg: ServerMessage = { v: 6, t: 'welcome', sessionId: 's-1', seat: 0 };

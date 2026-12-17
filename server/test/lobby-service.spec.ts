@@ -370,6 +370,13 @@ describe('lobby profile and queue counts', () => {
     assert.ok(!badAvatar.ok && badAvatar.reason === 'avatar');
     const renamed = lobby.setProfile(clone, 'Misty', 'blue');
     assert.ok(renamed.ok && renamed.name === 'Misty' && renamed.avatarId === 'blue');
+    // The connection's profile follows the rename: rooms seat the player
+    // under it (a renamed guest must not fight under the hello's name).
+    assert.equal(clone.profile.name, 'Misty');
+    assert.equal(clone.profile.avatarId, 'blue');
+    // A rejected rename leaves it untouched.
+    lobby.setProfile(clone, 'x!', 'red');
+    assert.equal(clone.profile.name, 'Misty');
 
     // An invalid hello name falls back to a unique guest name.
     const guest = new FakeConnection({ name: 'no' });

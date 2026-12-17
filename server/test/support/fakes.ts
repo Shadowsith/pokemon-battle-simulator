@@ -123,6 +123,10 @@ export class FakeConnection implements Connection {
     };
   }
 
+  updateProfile(name: string, avatarId: string): void {
+    this.profile = { ...this.profile, name, avatarId };
+  }
+
   send(msg: unknown): void {
     this.sent.push(msg);
   }

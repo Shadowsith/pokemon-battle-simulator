@@ -214,3 +214,29 @@ describe('room lobby: matchmaking while waiting in an own room', () => {
     await manager.shutdown();
   });
 });
+
+describe('room lobby: a lobby rename reaches the seat', () => {
+  it('seats a player renamed in the lobby (setProfile) under the new name and sprite, not the hello one', async () => {
+    const { LobbyService } = await import('../src/lobby-service');
+    const { ManualScheduler } = await import('./support/fakes');
+    const { manager, client } = setup();
+    const lobby = new LobbyService({}, new ManualScheduler());
+    const owner = client('Anna');
+    const guest = client('Red');
+    try {
+      lobby.addPlayer(guest);
+      const renamed = lobby.setProfile(guest, 'Leaf', 'leaf-gen3');
+      assert.ok(renamed.ok, 'the rename is accepted');
+      const code = await createRoom(manager, owner, { mode: 'pvp-1v1' });
+      await join(manager, guest, code);
+      const seats = summaryOf(manager, code)?.seats ?? [];
+      const names = seats.map((s) => s.name);
+      assert.ok(names.includes('Leaf'), `the guest sits as Leaf (seats: ${names.join(', ')})`);
+      assert.ok(!names.includes('Red'), 'no seat under the old name');
+      assert.equal(seats.find((s) => s.name === 'Leaf')?.avatarId, 'leaf-gen3');
+    } finally {
+      lobby.dispose();
+      await manager.shutdown();
+    }
+  });
+});

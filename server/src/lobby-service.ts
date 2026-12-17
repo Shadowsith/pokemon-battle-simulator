@@ -234,6 +234,10 @@ export class LobbyService implements LobbyEvents {
     );
     record.player = { ...record.player, name: unique, avatarId };
     record.folded = foldName(stripAiMarker(unique));
+    // Rooms and the queue read the connection's profile (seat name / sprite
+    // in the battle); without this a renamed player kept fighting under the
+    // hello's name.
+    conn.updateProfile(unique, avatarId);
     this.publishPlayer(record.player, 'update');
     return { ok: true, name: unique, avatarId };
   }

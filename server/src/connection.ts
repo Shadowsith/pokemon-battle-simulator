@@ -69,6 +69,11 @@ export class Connection implements ConnectionContract {
     this.currentProfile = profile;
   }
 
+  /** Applies an accepted `setProfile`; `guest` and `ai` stay as the hello set them. */
+  updateProfile(name: string, avatarId: string): void {
+    this.currentProfile = { ...this.currentProfile, name, avatarId };
+  }
+
   /** Encodes with the configured wire format; failures are logged, never thrown. */
   send(msg: ServerMessage): void {
     if (this.overBuffered()) return;
