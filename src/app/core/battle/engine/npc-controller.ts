@@ -1,16 +1,24 @@
 import { Side, Slot, livingAlly, livingFoes, livingSlots, otherSide, positions, slotKey } from '../battle-format';
 import { Command, CommandRequest, STRUGGLE_MOVE, SideController, usableMoves } from './controller';
-import { chooseNpcMove, pickSwitchIn } from '../npc-ai';
+import { chooseNpcMove } from '../npc-ai';
 import { chooseNpcBagItem } from '../npc-bag';
+import { MatchupEstimator, MatchupMon } from '../npc-matchup';
+import { NpcSwitchAdvisor, SwitchCandidate } from '../npc-switch';
 import { DamageCalcService } from '../../services/damage-calc.service';
 import { BattleState } from './battle-state';
 
 /**
  * The NPC trainer driving one side: bag items from the bag scorer when they
- * make sense, else moves from the battle AI; replacements and Baton Pass
- * takers by best matchup against the other side.
+ * make sense, a voluntary switch when the active Pokémon loses its matchup
+ * clearly and a reserve wins it ({@link NpcSwitchAdvisor}), else moves from
+ * the battle AI; replacements, Baton Pass and pivot takers by best duel
+ * against the other side. The simulator drives both sides with this class.
  */
 export class NpcController implements SideController {
+  private readonly advisor = new NpcSwitchAdvisor();
+  /** Turn number of each position's last voluntary switch (slot key → turn). */
+  private readonly lastSwitch = new Map<string, number>();
+
   constructor(
     private readonly state: BattleState,
     private readonly calc: DamageCalcService,
@@ -23,7 +31,20 @@ export class NpcController implements SideController {
 
   async chooseCommands(requests: CommandRequest[]): Promise<(Command | null)[]> {
     const cmds: (Command | null)[] = [];
-    for (const req of requests) cmds[req.slot.pos] = this.chooseMove(req);
+    // Two positions must not switch to the same reserve.
+    const taken = new Set<number>();
+    for (const req of requests) {
+      // A bag item the scorer wants (a heal in danger …) goes first, then a
+      // voluntary switch, else the best move.
+      const item = this.allowItems ? this.chooseItem(req) : null;
+      if (item) {
+        cmds[req.slot.pos] = item;
+        continue;
+      }
+      const sw = this.chooseSwitch(req, taken);
+      if (sw !== null) taken.add(sw);
+      cmds[req.slot.pos] = sw !== null ? { kind: 'switch', to: sw } : this.attack(req);
+    }
     return cmds;
   }
 
@@ -42,12 +63,17 @@ export class NpcController implements SideController {
 
   /** The AI's action for the request's slot: a bag item when sensible, else a move (Struggle when nothing is usable). */
   chooseMove(req: CommandRequest): Command {
-    const s = this.state;
-    const slot = req.slot;
     if (this.allowItems) {
       const item = this.chooseItem(req);
       if (item) return item;
     }
+    return this.attack(req);
+  }
+
+  /** The battle AI's move for the request's slot (Struggle when nothing is usable). */
+  private attack(req: CommandRequest): Command {
+    const s = this.state;
+    const slot = req.slot;
     const ally = livingAlly(slot, s.field());
     const usable = usableMoves(req).map((o) => o.move);
     const choice = chooseNpcMove({
@@ -123,21 +149,56 @@ export class NpcController implements SideController {
     return { kind: 'item', itemId: choice.itemId, target: choice.target, moveId: choice.moveId };
   }
 
-  /** The offered reserve with the best matchup against the foes on the field. */
+  /** The reserve this position switches to voluntarily this turn, or null to stay and act. */
+  private chooseSwitch(req: CommandRequest, taken: ReadonlySet<number>): number | null {
+    const s = this.state;
+    const slot = req.slot;
+    const user = s.monAt(slot);
+    if (!user || !req.switches.length) return null;
+    const usable = usableMoves(req).map((o) => o.move);
+    const candidates = this.candidates(req.switches.filter((i) => !taken.has(i)));
+    const key = slotKey(slot);
+    const last = this.lastSwitch.get(key);
+    const verdict = this.advisor.decide({
+      estimator: this.estimator(),
+      user: { mon: user, side: this.side, moves: usable.length ? usable : [STRUGGLE_MOVE] },
+      foes: this.foesOnField(),
+      candidates,
+      turnsSinceSwitch: last === undefined ? Infinity : s.turnCount - last,
+      hasSubstitute: s.substituteOf(slot) > 0,
+      rng: s.rng,
+    });
+    if (verdict.to === null) return null;
+    this.lastSwitch.set(key, s.turnCount);
+    return verdict.to;
+  }
+
+  /** The offered reserve with the best duel against the foes on the field. */
   private bestMatchup(options: number[]): number {
+    const best = this.advisor.bestReplacement(this.estimator(), this.candidates(options), this.foesOnField());
+    return best >= 0 ? best : options[0];
+  }
+
+  private estimator(): MatchupEstimator {
+    return new MatchupEstimator(this.calc, { field: this.state.field(), weather: this.state.weather()?.kind ?? null });
+  }
+
+  /** The living foes on the field with their movesets. */
+  private foesOnField(): MatchupMon[] {
+    const s = this.state;
+    const foeSide = otherSide(this.side);
+    return livingSlots(foeSide, s.field()).map((x) => ({
+      mon: s.monAt(x)!,
+      side: foeSide,
+      moves: s.movesFor(foeSide, s.partyIdxAt(x)),
+    }));
+  }
+
+  private candidates(options: readonly number[]): SwitchCandidate[] {
     const s = this.state;
     const team = s.teamOf(this.side);
-    const foeSide = otherSide(this.side);
-    const foes = livingSlots(foeSide, s.field()).map((x) => s.monAt(x)!);
-    const fallbackFoe = s.teamOf(foeSide)[s.activeOf(foeSide)[0]] ?? s.teamOf(foeSide)[0];
-    const excluded = new Set(team.map((_, i) => i).filter((i) => !options.includes(i)));
-    const best = pickSwitchIn(
-      this.calc,
-      team,
-      team.map((_, i) => s.movesFor(this.side, i)),
-      foes.length ? foes : [fallbackFoe],
-      excluded,
-    );
-    return best >= 0 ? best : options[0];
+    return options
+      .filter((i) => (team[i]?.currentHp ?? 0) > 0)
+      .map((i) => ({ idx: i, mon: team[i], side: this.side, moves: s.movesFor(this.side, i) }));
   }
 }
