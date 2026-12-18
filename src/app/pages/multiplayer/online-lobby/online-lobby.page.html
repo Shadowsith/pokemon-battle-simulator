@@ -26,7 +26,13 @@
       <div class="ol-profile-line">
         <strong data-testid="ol-self-name">{{ selfDisplay().name }}</strong>
         <span class="ol-you">{{ 'onlineLobby.youBadge' | translate }}</span>
+        @if (auth.signedIn()) {
+        <span class="ol-registered" data-testid="ol-registered-badge">
+          {{ 'onlineLobby.registeredBadge' | translate }}
+        </span>
+        } @else {
         <span class="ol-guest">{{ 'onlineLobby.guestBadge' | translate }}</span>
+        }
       </div>
     </div>
     <ion-button
@@ -36,6 +42,15 @@
       (click)="toggleProfileEdit()"
     >
       {{ (profileEditing() ? 'onlineLobby.profile.cancel' : 'onlineLobby.profile.change') | translate }}
+    </ion-button>
+    <ion-button
+      size="small"
+      fill="outline"
+      data-testid="ol-auth-button"
+      [attr.aria-expanded]="authDialog()"
+      (click)="openAuth()"
+    >
+      {{ (auth.signedIn() ? 'auth.account.button' : 'auth.button') | translate }}
     </ion-button>
 
     @if (profileEditing()) {
@@ -164,6 +179,8 @@
     (confirmed)="onQueued($event)"
     (closed)="closeDialog()"
   />
+  } @if (authDialog()) {
+  <app-auth-dialog (closed)="authDialog.set(false)" />
   }
 
   <ion-button expand="block" fill="clear" color="medium" (click)="back()">

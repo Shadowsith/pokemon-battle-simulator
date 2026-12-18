@@ -60,6 +60,20 @@ jobs:
       - name: Server unit tests
         run: npm --prefix server test
 
+      - name: Migrations folder is consistent
+        run: npm --prefix server run db:check
+
+      # Enforces the rule that the schema is only changed through migrations:
+      # a table in src/db/schema.ts without a generated migration fails here.
+      - name: Every schema change has a migration
+        run: |
+          npm --prefix server run db:generate -- --name=ci_drift_check
+          if [ -n "$(git status --porcelain -- server/drizzle)" ]; then
+            echo "server/src/db/schema.ts has changes without a migration — run 'npm run db:generate -- --name=…' in server/ and commit the result."
+            git status --porcelain -- server/drizzle
+            exit 1
+          fi
+
       - name: Shared code stays framework-free
         run: npm run check:shared
 

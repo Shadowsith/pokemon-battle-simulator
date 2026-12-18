@@ -91,7 +91,7 @@ Variant A is a cheap first step; B replaces it later without changing the client
 - **D6 Wire format: MessagePack** (`@msgpack/msgpack`, decoder limits) from day one, `WIRE_FORMAT=json` for debugging; Valibot schemas for every client → server message.
 - **D7 Protocol:** the online additions live in `protocol-online.ts` (re-exported from `protocol.ts`); `PROTOCOL_VERSION` becomes **6** and the server accepts only 6.
 - **D8 Branch:** `online-server`; the lead commits per verified wave.
-- **D9 Not in milestone 1:** PostgreSQL / Drizzle, statistics, login, minigames online, coop runs / tournament online, 2 vs 2 (waits for the local mode), the actual VPS deployment.
+- **D9 Not in milestone 1:** statistics, minigames online, coop runs / tournament online, 2 vs 2 (waits for the local mode), the actual VPS deployment. PostgreSQL is deferred as well: milestone 1 stores via Drizzle in SQLite (see B).
 
 ## Architecture
 
@@ -116,7 +116,7 @@ Variant A is a cheap first step; B replaces it later without changing the client
 
 ```
 server/
-  package.json        # ws, drizzle-orm, pg, pino, pino-pretty, @angular/core (signals, D1), @msgpack/msgpack, valibot; drizzle-kit (dev), tsx / esbuild
+  package.json        # ws, drizzle-orm, better-sqlite3, jose, pino, pino-pretty, @angular/core (signals, D1), @msgpack/msgpack, valibot; drizzle-kit (dev), tsx / esbuild
   tsconfig.json       # path alias to ../src/app/core/battle/engine and ../src/app/core/multiplayer
   src/
     main.ts           # HTTP server, /healthz, WebSocket upgrade
@@ -124,17 +124,20 @@ server/
     room-manager.ts   # create / join / leave, room codes, cleanup of idle rooms
     room.ts           # seats, lobby state, wraps HostSession with a WebSocket fan-out transport (RoomTransport, D5)
     logger.ts         # ServerLogger: pino root + per-class child loggers
-    db/schema.ts      # Drizzle table definitions (accounts, identities, sessions, …)
-    db/client.ts      # pg pool + drizzle() instance
+    db/schema.ts      # Drizzle table definitions (users, sessions, later identities / statistics)
+    db/database.ts    # ServerDatabase: file, pragmas, drizzle() instance, migrate()
+    auth/jwt.ts       # session JWTs (HS256 via jose): sign / verify
+    auth/user-service.ts    # users table: create, find, delete
+    auth/session-service.ts # issue / verify / revoke sessions (JWT + row)
   drizzle/            # generated SQL migrations (committed)
   drizzle.config.ts
   Dockerfile          # Alpine, multi-stage, non-root (see Docker image)
 ```
 
 - **Rooms in memory.** Running rooms and battles are never written to the database; a server restart ends running battles (acceptable for a hobby server; deploys happen when nobody is playing).
-- **Database: PostgreSQL.** Everything the server has to keep across restarts (accounts from the login mode, later match history, statistics, tournaments, cloud saves) goes into PostgreSQL. Access through the **Drizzle ORM** on top of the `pg` driver (node-postgres). Guest mode needs no tables, so the server starts without a database only while the login mode is switched off.
+- **Database: SQLite now, PostgreSQL as the target.** Accounts and sessions are stored in a single **SQLite** file (`better-sqlite3`, whose npm package ships the musl prebuild, so the Alpine image needs no compiler), accessed through **Drizzle ORM** with `casing: 'snake_case'`. One writer is enough while exactly one server instance runs — and it does, because the rooms live in memory anyway. The migration workflow below, the table naming conventions and the Drizzle schema apply unchanged; for match history, statistics, tournaments and cloud saves the target stays PostgreSQL (everything the server has to keep across restarts), and moving over is a driver change plus one migration run, because every query goes through Drizzle. Implemented so far (`server/README.md`, "Database"): `users` (nickname, folded nickname, provider identity, timestamps) and `sessions` (JWT sessions, revocable).
   - **Why Drizzle:** it is one of the most used TypeScript ORMs for Node.js and still slim: a small runtime without dependencies of its own, no code generation step and no separate query engine binary (unlike Prisma), no heavy unit-of-work / entity layer (unlike MikroORM or TypeORM). The schema is plain TypeScript, so table types are inferred and checked by the same compiler as the engine; queries stay close to SQL (`select().from(identities).where(…)`), and raw SQL is possible where needed. Kysely would be similarly slim, but it is only a query builder without schema definitions and migration generation.
-  - **Migrations:** `drizzle-kit generate` turns changes in `db/schema.ts` into versioned SQL files in `server/drizzle/`, which are committed and reviewed like code. The server applies pending migrations on start (`migrate()` from `drizzle-orm/node-postgres/migrator`).
+  - **Migrations:** `drizzle-kit generate` turns changes in `src/db/schema.ts` into versioned SQL files in `server/drizzle/`, which are committed and reviewed like code (today generated through `npm run db:generate -- --name=…`, which renumbers them to `001_…`). The server applies pending migrations on start (`migrate()` from `drizzle-orm/better-sqlite3/migrator`; with PostgreSQL that becomes the `node-postgres` migrator, same files).
   - **Rule: the database is changed only through migrations** (the same discipline as FluentMigrator in .NET). Every change to tables, columns, indexes, constraints or seed data is a versioned migration file in `server/drizzle/`; nothing else touches the schema:
     - no `drizzle-kit push`, not even against a local dev database (a local database is reset and migrated like production);
     - no manual `ALTER TABLE` / `CREATE …` in `psql` or a GUI, on any environment;
@@ -245,7 +248,7 @@ Tab "Laufende Spiele":
 
 **Guests and logged-in players:**
 - Both can see the lobby, create and join rooms. Guests choose a nickname per session; it is shown with the "Gast" marker, so it cannot pass for a registered name.
-- Logged-in players have their **reserved display name** and saved sprite from the account (`accounts.display_name`, `accounts.avatar_id`); a guest cannot take a name that a registered account owns (case-insensitive, compared after Unicode normalisation (NFKC), so "Ash" and "Аsh" with a Cyrillic A do not both work).
+- Logged-in players have their **reserved display name** and saved sprite from the account (`users.nickname`, the avatar comes with the login mode); a guest cannot take a name that a registered account owns (case-insensitive, compared after Unicode normalisation (NFKC), so "Ash" and "Аsh" with a Cyrillic A do not both work). The account side of that rule is in place (unique folded nickname in the database); the lobby lookup that also keeps guests away from registered names comes with the login wiring.
 - Nicknames are unique among the players online at the same time (otherwise the server appends a number).
 - Later features that build on the account (friends, "invite to room", hiding oneself from the list) are only for logged-in players.
 
@@ -355,23 +358,28 @@ The server offers two modes. Both play the same battles over the same protocol; 
 
 #### Flow
 - Authorization Code flow with **PKCE**; the server is the OAuth client and holds the client secrets (environment variables, never in the app).
-- App / web: the client opens `https://<server>/auth/<provider>/start` in the system browser (Capacitor `Browser` plugin; Electron opens the default browser). The provider redirects back to the server's callback; the server exchanges the code, reads the user id, discards the provider's access token right away (it is not needed afterwards) and redirects to the app with a short-lived one-time code (verified Android App Link / iOS Universal Link on `https://<server>/app/…`, the web origin in the browser, a loopback port on `127.0.0.1` for Electron). The app trades that code for a session token over HTTPS.
+- The provider redirects back to the server's callback; the server exchanges the code, reads the user id and discards the provider's access token right away (it is not needed afterwards).
+- **Web build (redirect flow):** the client sends the page to `https://<server>/auth/<provider>/start?return=<web origin>`; the callback redirects back to that origin with a short-lived one-time code that the app trades for a session token over HTTPS.
+- **App shells (polling flow, native and Electron):** a WebView has no URL that the browser could return to, so the app posts `POST /auth/attempt`, which answers `{ id, url }` — the provider URL for the system browser (Capacitor `Browser` plugin; Electron falls back to `window.open`) plus an attempt id that never appears in a browser URL. Meanwhile the app polls `GET /auth/attempt/<id>` every 2 s: `pending`, then `done` with the session token (readable once), or `failed` with the reason. The window the player is left with only shows the "you can close this" page (`GET /auth/done`).
 - **Session token:** a random opaque token (stored hashed on the server) or a signed token with a short lifetime plus refresh; stored in the app's local storage. In `hello` the client sends either nothing (guest) or the session token.
 - **Hardening of the flow** (OAuth 2.0 Security Best Current Practice, RFC 9700):
   - Library: **`openid-client`** (OpenID-certified, maintained, no dependencies) for Google / Microsoft (OIDC with discovery, ID token signature, `iss` / `aud` / `exp` / `nonce` checks) and for GitHub / Discord (plain OAuth 2.0 with a manually configured authorization server). No hand-written token parsing.
   - `state` (CSRF) and PKCE `code_verifier` are random per attempt, stored server-side for at most 10 minutes and used once; OIDC additionally checks `nonce`. Redirect URIs are registered exactly at each provider (no wildcards), and the callback only accepts the provider it started.
-  - **No custom URL scheme** (`pkmbattle://…`) for the return to the app: any other app can register the same scheme and catch the code. Android App Links / iOS Universal Links are bound to the domain by a verified file (`assetlinks.json` / `apple-app-site-association`). Additionally the app sends its own random `app_verifier` hash when it opens `/auth/<provider>/start` and must present the matching verifier when it trades the one-time code, so a stolen code is useless.
+  - **No custom URL scheme** (`pkmbattle://…`) for the return to the app: any other app can register the same scheme and catch the code. Android App Links / iOS Universal Links would need a verified file (`assetlinks.json` / `apple-app-site-association`); the shell polling flow above avoids the question entirely, because the browser never returns to the app: the attempt id stays inside the app, and the token is only ever read over HTTPS from an API response. The attempt id is 256 bit random, single use and dropped after 10 minutes; the one-time code of the redirect flow is bound to the attempt by PKCE and single use.
   - The one-time code is 256 bit random, valid for 60 seconds, single use. The session token is 256 bit random (`crypto.randomBytes(32)`), only its SHA-256 hash is stored, it expires after 30 days without use, is replaced on every login and deleted on logout and account deletion.
   - Tokens never travel in URLs (nginx would log them): the session token goes in the `hello` message over the established `wss://` connection; the one-time code is posted in the request body.
   - On native platforms the session token is stored in the Android Keystore / iOS Keychain (secure-storage plugin) instead of plain local storage; in the web build `localStorage` is the accepted compromise (no third-party scripts on the page, strict CSP).
 - One account can link several providers (e.g. GitHub on the desktop, Google on the phone); linking happens while already signed in.
+- **Implemented (Login API):** `server/src/auth/` (`providers.ts`, `oauth-service.ts`, `jwt.ts`, `session-service.ts`, `user-service.ts`, `registered-names.ts`) and `server/src/http/auth-api.ts` with `/auth/providers`, `/auth/<provider>/start`, `/auth/<provider>/callback`, `/auth/session`, `/auth/me`, `/auth/logout`, `/auth/account`, `/auth/attempt`, `/auth/attempt/<id>`, `/auth/done`. The app side is `src/app/core/auth/auth.service.ts` plus the "Anmelden / Konto" sheet in the online lobby; it picks the redirect or the polling flow per platform (`Capacitor.isNativePlatform()`).
+- **Signed in, in the lobby:** the session token travels in the WebSocket `hello`, the server resolves it to the account and lists the player with the account's nickname (`guest: false`, badge "Konto"). Registered nicknames are reserved: a guest cannot take one, and a signed-in player cannot rename themselves in the lobby (the name belongs to the account).
+- **Still open:** the session token sits in `localStorage` on native platforms too (Keystore / Keychain via a secure-storage plugin is the plan), and linking several providers to one account is not implemented yet.
 
 #### What is stored
-With accounts the server needs persistent storage for the first time; it goes into the **PostgreSQL** database (see [Server](#b-server-server-new-separate-package)).
-- `accounts`: `id`, `display_name`, `avatar_id`, `created_at`, `last_login_at`.
-- `identities`: `id`, `account_id` (→ `accounts`, `on delete cascade`), `provider`, `provider_user_id`, `created_at`; unique on (`provider`, `provider_user_id`).
-- `sessions`: `id`, `account_id` (→ `accounts`, `on delete cascade`), `token_hash`, `expires_at`, `created_at`.
-- Later features attach to the account id (see below). No e-mail, no real name, no provider tokens, no profile pictures.
+With accounts the server needs persistent storage for the first time; it goes into the database (SQLite via Drizzle for now, see [Server](#b-server-server-new-separate-package)).
+- `users` (in the concept `accounts`): `id`, `nickname`, `nickname_folded`, `auth_provider`, `auth_provider_id`, `created_at`, `last_login_at`. The nickname is **unique**: a unique index on `nickname_folded` (`foldName`: NFKC, confusable fold, lower case) rejects "Ash", "ASH" and the Cyrillic look-alike as one name. The index is the guard (a concurrent sign-up cannot slip past it); `UserService.create` additionally pre-checks so callers get a typed `NicknameTakenError` instead of a driver error.
+- `identities` (later, when providers are linked): `id`, `user_id` (→ `users`, `on delete cascade`), `provider`, `provider_user_id`, `created_at`; unique on (`provider`, `provider_user_id`). Until then the same pair sits on `users` with a unique index.
+- `sessions`: `id` (JWT `jti`), `user_id` (→ `users`, `on delete cascade`), `created_at`, `expires_at`, `revoked_at`. The token is a signed JWT; the row makes it revocable.
+- Later features attach to the user id (see below). No e-mail, no real name, no provider tokens, no profile pictures.
 
 #### What the login is for
 Login is optional and never required to play. It only unlocks features that need a stable identity across rooms and devices, for example: a reserved display name, a friends list / "invite friend" instead of room codes, a match history and statistics, online tournaments with a persistent bracket, and later a cloud backup of teams and run saves. As long as none of these exist, the login mode is not built; guest mode covers all battle modes.

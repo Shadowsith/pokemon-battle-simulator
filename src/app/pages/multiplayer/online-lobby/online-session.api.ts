@@ -56,6 +56,8 @@ export interface OnlineSessionApi {
   setProfile(name: string, avatarId: string): void;
   /** Sends the settings' profile if it changed since it was last sent. */
   syncProfile(): void;
+  /** Reconnects so the server picks up a changed account (sign-in / sign-out). */
+  refreshAccount(): Promise<void>;
   createRoom(
     opts: { mode: OnlineMode; format: BattleFormat; visibility: 'public' | 'private' },
     team: unknown

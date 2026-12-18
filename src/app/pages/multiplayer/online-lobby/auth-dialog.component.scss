@@ -1,0 +1,53 @@
+@use '../../../shared/styles/config-form';
+@use './sheet';
+
+.auth-intro {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+
+.auth-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-provider {
+  justify-content: center;
+}
+
+.auth-privacy,
+.auth-account small {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.7;
+}
+
+.auth-account strong {
+  display: block;
+  font-size: 18px;
+}
+
+.auth-error,
+.auth-warning {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--app-danger, #b3261e);
+}
+
+.auth-unavailable {
+  margin: 0 0 10px;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.auth-waiting {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  opacity: 0.8;
+}

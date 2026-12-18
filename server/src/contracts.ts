@@ -20,7 +20,7 @@ import type {
   OnlineHostMessage,
   OnlineMode,
 } from '../../src/app/core/multiplayer/protocol-online';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 
 export type { LobbyPlayer, LobbyRoom, OnlineClientMessage, OnlineHostMessage, OnlineMode };
@@ -64,6 +64,15 @@ export interface Connection {
   updateProfile(name: string, avatarId: string): void;
   send(msg: ServerMessage): void;
   close(code: number, reason: string): void;
+}
+
+/**
+ * Handles plain HTTP requests on the same port as the WebSocket gateway (the
+ * login API lives here). `handle` returns false for a path it does not own, so
+ * the server can fall through to its 404.
+ */
+export interface RequestRouter {
+  handle(request: IncomingMessage, response: ServerResponse): boolean;
 }
 
 /** The HTTP `upgrade` event, handed to the gateway. */

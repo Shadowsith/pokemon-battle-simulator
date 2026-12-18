@@ -19,5 +19,7 @@ export const helloSchema = v.object({
   name: boundedString(32),
   avatarId: boundedString(64),
   clientId: v.optional(boundedString(64)),
-  ai: v.optional(aiPlayerSchema)
+  ai: v.optional(aiPlayerSchema),
+  /** Session JWT of a signed-in account; verified by the server. */
+  sessionToken: v.optional(boundedString(1024))
 });

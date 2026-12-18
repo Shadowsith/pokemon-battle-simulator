@@ -1,11 +1,7 @@
 import { signal } from '@angular/core';
 import type { BattleFormat } from '../../../core/battle/battle-format';
 import type { Language } from '../../../core/models/language.model';
-import type {
-  LobbyPlayer,
-  LobbyRoom,
-  OnlineMode,
-} from '../../../core/multiplayer/protocol-online';
+import type { LobbyPlayer, LobbyRoom, OnlineMode } from '../../../core/multiplayer/protocol-online';
 import type {
   OnlineError,
   OnlineProfile,
@@ -37,6 +33,7 @@ export class FakeOnlineSession implements OnlineSessionApi {
     disconnect: 0,
     profiles: [] as OnlineProfile[],
     syncProfile: 0,
+    refreshAccount: 0,
     createdRooms: [] as {
       opts: { mode: OnlineMode; format: BattleFormat; visibility: 'public' | 'private' };
       team: unknown;
@@ -65,6 +62,11 @@ export class FakeOnlineSession implements OnlineSessionApi {
 
   syncProfile(): void {
     this.calls.syncProfile++;
+  }
+
+  refreshAccount(): Promise<void> {
+    this.calls.refreshAccount++;
+    return Promise.resolve();
   }
 
   createRoom(

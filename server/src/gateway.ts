@@ -48,6 +48,18 @@ export interface GatewayOptions {
   twinProbeMs?: number;
   /** Live room count for the `DEBUG_CLIENT` report (the app passes the room manager's). */
   roomCount?: () => number;
+  /**
+   * Resolves a `hello.sessionToken` to the signed-in account. Undefined when
+   * the login is switched off; an invalid token is treated as "guest" and
+   * never closes the connection.
+   */
+  resolveAccount?: (sessionToken: string) => Promise<GatewayAccount | undefined>;
+}
+
+/** What the gateway needs to know about a signed-in connection. */
+export interface GatewayAccount {
+  /** The account's unique nickname; it replaces the name the client sent. */
+  readonly nickname: string;
 }
 
 interface ConnectionState {
@@ -55,6 +67,14 @@ interface ConnectionState {
   readonly ws: WebSocket;
   readonly limiter: ConnectionRateLimiter;
   helloDone: boolean;
+  /** True while an async `hello` (account token) is still being resolved. */
+  helloPending: boolean;
+  /**
+   * Frames that arrived while the async hello was in flight. A client
+   * pipelines `hello` + `enterLobby`, so they are kept (bounded) and delivered
+   * once the profile exists.
+   */
+  pending: InboundMessage[];
   helloTimer: NodeJS.Timeout;
   awaitingPong: boolean;
   missedPings: number;
@@ -62,6 +82,9 @@ interface ConnectionState {
   /** Upgrade request details, kept only while `DEBUG_CLIENT` is on. */
   readonly upgrade: UpgradeDetails | undefined;
 }
+
+/** Frames kept while an async hello resolves (a client pipelines a few). */
+const MAX_PENDING_HELLO_FRAMES = 32;
 
 const CLOSE_MALFORMED = 1007;
 const CLOSE_POLICY = 1008;
@@ -83,6 +106,7 @@ export class Gateway implements UpgradeHandler {
   private readonly now: () => number;
   private readonly twinProbeMs: number;
   private readonly roomCount: (() => number) | undefined;
+  private readonly resolveAccount: ((sessionToken: string) => Promise<GatewayAccount | undefined>) | undefined;
   private readonly debugReport: ClientDebugReport | undefined;
   private readonly connections = new Map<string, ConnectionState>();
   private readonly perIp = new Map<string, number>();
@@ -100,6 +124,7 @@ export class Gateway implements UpgradeHandler {
     this.now = options.now ?? (() => Date.now());
     this.twinProbeMs = options.twinProbeMs ?? 5_000;
     this.roomCount = options.roomCount;
+    this.resolveAccount = options.resolveAccount;
     this.debugReport = config.debugClient ? new ClientDebugReport(config) : undefined;
     this.wss = new WebSocketServer({
       noServer: true,
@@ -169,6 +194,8 @@ export class Gateway implements UpgradeHandler {
       ws,
       limiter,
       helloDone: false,
+      helloPending: false,
+      pending: [],
       helloTimer: setTimeout(() => {
         this.log.warn('helloTimeout', 'no hello in time; closing', { ip, id: conn.id });
         this.close(state, CLOSE_POLICY, 'hello timeout');
@@ -239,9 +266,21 @@ export class Gateway implements UpgradeHandler {
       return;
     }
     if (!state.helloDone) {
-      this.onHello(state, msg);
+      // An async hello (account token) is in flight: keep the frame instead of
+      // starting a second hello or routing it into services without a profile.
+      if (state.helloPending) {
+        if (state.pending.length < MAX_PENDING_HELLO_FRAMES) state.pending.push(msg as InboundMessage);
+        else this.log.warn('onFrame', 'dropping frame while hello is pending', { ip: state.conn.ip });
+        return;
+      }
+      void this.onHello(state, msg);
       return;
     }
+    this.dispatch(state, msg);
+  }
+
+  /** Everything after the hello: route the message (or ignore a repeat hello). */
+  private dispatch(state: ConnectionState, msg: InboundMessage): void {
     if (msg.t === 'hello') {
       this.log.debug('onFrame', 'repeated hello ignored', { ip: state.conn.ip, id: state.conn.id });
       return;
@@ -250,11 +289,16 @@ export class Gateway implements UpgradeHandler {
       this.log.debug('onFrame', 'no router attached; dropping message', { t: msg.t, ip: state.conn.ip });
       return;
     }
-    this.router.route(state.conn, msg as InboundMessage);
+    this.router.route(state.conn, msg);
   }
 
-  /** The first message must be `hello` with the current protocol version. */
-  private onHello(state: ConnectionState, msg: InboundMessage): void {
+  /**
+   * The first message must be `hello` with the current protocol version.
+   * Asynchronous only when the hello carries a session token: the account is
+   * resolved first, so every consumer of the profile sees the final name and
+   * the `guest` flag from the start.
+   */
+  private async onHello(state: ConnectionState, msg: InboundMessage): Promise<void> {
     if (msg.t !== 'hello') {
       this.log.warn('onHello', 'first message was not hello; closing', {
         ip: state.conn.ip,
@@ -285,6 +329,10 @@ export class Gateway implements UpgradeHandler {
       this.close(state, CLOSE_POLICY, 'ai model required');
       return;
     }
+    state.helloPending = true;
+    const account = await this.verifySession(hello.sessionToken, state);
+    if (state.closed) return;
+    state.helloPending = false;
     clearTimeout(state.helloTimer);
     state.helloDone = true;
     // Validate once at the single entry point (REVIEW-OS-W2-security M2): every
@@ -292,12 +340,15 @@ export class Gateway implements UpgradeHandler {
     // profile; invalid values fall back to the guest defaults.
     const nameCheck = validateProfileName(hello.name, DEFAULT_NAME_RULES);
     const avatarCheck = validateAvatarId(hello.avatarId);
+    // A signed-in connection is named by its account: the client cannot pick
+    // another display name, and the lobby entry is not marked as a guest.
+    const displayName = account === undefined ? nameCheck.ok ? nameCheck.name : 'Gast' : account.nickname;
     const profile: PlayerProfile = {
       // The AI marker is added here, not by the client (protocol-online.ts,
       // AiPlayer): every consumer of the profile shows the same marked name.
-      name: withAiMarker(nameCheck.ok ? nameCheck.name : 'Gast', aiModel !== null),
+      name: withAiMarker(displayName, aiModel !== null),
       avatarId: avatarCheck.ok ? avatarCheck.avatarId : DEFAULT_TRAINER_AVATAR,
-      guest: true,
+      guest: account === undefined,
       ...(aiModel === null ? {} : { ai: { model: aiModel } }),
     };
     state.conn.completeHello(hello.clientId, profile);
@@ -308,8 +359,45 @@ export class Gateway implements UpgradeHandler {
       protocol: hello.protocol,
       appVersion: stripControls(hello.appVersion),
       ai: aiModel === null ? undefined : aiModel,
+      account: account === undefined ? undefined : displayName,
     });
     this.sendDebugReport(state, stripControls(hello.appVersion));
+    // Deliver what the client sent while the account check was running.
+    const queued = state.pending;
+    state.pending = [];
+    for (const msg of queued) {
+      if (state.closed) return;
+      this.dispatch(state, msg);
+    }
+  }
+
+  /**
+   * Resolves `hello.sessionToken`. A missing resolver, a missing token or a
+   * rejected token all mean "guest": a login problem must never cost a player
+   * the connection.
+   */
+  private async verifySession(
+    sessionToken: string | undefined,
+    state: ConnectionState,
+  ): Promise<GatewayAccount | undefined> {
+    if (sessionToken === undefined || this.resolveAccount === undefined) return undefined;
+    try {
+      const account = await this.resolveAccount(sessionToken);
+      if (account === undefined) {
+        this.log.info('onHello', 'session token rejected; continuing as guest', {
+          ip: state.conn.ip,
+          id: state.conn.id,
+        });
+      }
+      return account;
+    } catch (err) {
+      this.log.warn('onHello', 'session token check failed; continuing as guest', {
+        ip: state.conn.ip,
+        id: state.conn.id,
+        err,
+      });
+      return undefined;
+    }
   }
 
   /** `DEBUG_CLIENT`: the diagnostics report right after an accepted hello. */

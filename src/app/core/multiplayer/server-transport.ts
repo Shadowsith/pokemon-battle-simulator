@@ -94,6 +94,11 @@ export interface ServerTransportOptions {
   readonly aiModel?: string;
   /** Resume token / client id persistence. */
   readonly tokens: ResumeTokenStore;
+  /**
+   * Session JWT of a signed-in account, read at every hello (a login while
+   * connected takes effect on the next connection). Undefined = guest only.
+   */
+  readonly sessionToken?: () => string | null;
   /** Injectable for specs: opens the socket. */
   readonly openSocket?: (url: string) => WebSocket;
   /** Injectable for specs: one-shot timer (returns its cancel). */
@@ -418,6 +423,7 @@ export class ServerTransport implements MultiplayerTransport {
   private sayHello(): void {
     const version = this.protocol!.version;
     const aiModel = this.opts.aiModel;
+    const sessionToken = this.opts.sessionToken?.() ?? null;
     this.wireSend({
       v: version,
       t: 'hello',
@@ -427,6 +433,7 @@ export class ServerTransport implements MultiplayerTransport {
       avatarId: this.avatarId,
       clientId: this.opts.tokens.clientId(),
       ...(aiModel === undefined ? {} : { ai: { model: aiModel } }),
+      ...(sessionToken === null ? {} : { sessionToken }),
     });
   }
 

@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797541626930,
+      "tag": "001_create_user_tbl",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797541629866,
+      "tag": "002_create_session_tbl",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797542643634,
+      "tag": "003_unique_nickname",
+      "breakpoints": true
+    }
+  ]
+}

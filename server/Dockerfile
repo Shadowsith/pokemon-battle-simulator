@@ -48,13 +48,22 @@ RUN apk add --no-cache tini \
 ENV NODE_ENV=production \
     PORT=8787 \
     LOG_LEVEL=info \
-    DATA_DIR=/app/data
+    DATA_DIR=/app/data \
+    DATABASE_FILE=/app/var/pkmn-clash.db
 WORKDIR /app
 COPY --from=deps --chown=node:node /app/server/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/server/dist ./dist
+# The migrations `main.ts` applies before it listens (drizzle-kit output,
+# resolved by src/db/database.ts as `<cwd>/drizzle` in the bundle layout).
+COPY --from=build --chown=node:node /app/server/drizzle ./drizzle
 # The only data file the server reads (server/src/room/room-dex.ts looks it up
-# as $DATA_DIR/assets/data/learnsets-gen6.json).
+# as $DATA_DIR/assets/data/learnsets-gen6.json). Kept out of /app/var, which is
+# the mount point of the database volume.
 COPY --chown=node:node public/assets/data/learnsets-gen6.json ./data/assets/data/learnsets-gen6.json
+# Writable database directory. The container runs read-only (compose), so this
+# is the one path that needs a volume; `node` owns it in the image, so a fresh
+# named volume inherits the ownership.
+RUN mkdir -p /app/var && chown node:node /app/var
 USER node
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \

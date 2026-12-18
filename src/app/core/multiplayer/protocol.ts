@@ -77,6 +77,13 @@ export interface HelloMessage {
    * omitting it means a human player.
    */
   ai?: AiPlayer;
+  /**
+   * Session JWT of a signed-in account (`/auth/session`). Optional: without it
+   * the connection plays as a guest. The server verifies it here, so the name
+   * and the "guest" marker of the lobby entry come from the account, not from
+   * the client.
+   */
+  sessionToken?: string;
 }
 export interface SetTeamMessage {
   v: number;

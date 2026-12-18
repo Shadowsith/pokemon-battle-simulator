@@ -13,6 +13,8 @@ describe('config defaults', () => {
     assert.deepEqual(config.allowedOrigins, []);
     assert.deepEqual(config.trustedProxies, []);
     assert.equal(config.dataDir, undefined);
+    assert.equal(config.databaseFile, 'data/pkmn-clash.db');
+    assert.equal(config.jwtSecret, undefined);
     assert.equal(config.debugClient, false);
     assert.deepEqual(config.limits, {
       maxPayload: 65536,
@@ -106,5 +108,18 @@ describe('config validation', () => {
 
   it('rejects a non-numeric limit', () => {
     assert.throws(() => loadConfig({ MAX_PAYLOAD: 'huge' }), ConfigError);
+  });
+
+  it('takes DATABASE_FILE as given and falls back on an empty value', () => {
+    assert.equal(loadConfig({ DATABASE_FILE: '/app/var/pkmn.db' }).databaseFile, '/app/var/pkmn.db');
+    assert.equal(loadConfig({ DATABASE_FILE: '  ' }).databaseFile, 'data/pkmn-clash.db');
+    assert.equal(loadConfig({ DATABASE_FILE: ':memory:' }).databaseFile, ':memory:');
+  });
+
+  it('requires a JWT secret of at least 32 characters when one is set', () => {
+    const secret = 'a'.repeat(32);
+    assert.equal(loadConfig({ JWT_SECRET: secret }).jwtSecret, secret);
+    assert.equal(loadConfig({ JWT_SECRET: '' }).jwtSecret, undefined);
+    assert.throws(() => loadConfig({ JWT_SECRET: 'a'.repeat(31) }), /JWT_SECRET/);
   });
 });

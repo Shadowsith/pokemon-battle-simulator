@@ -1,10 +1,12 @@
 # pkmn-clash-server
 
 Dedicated online battle server for Pkmn-Clash (milestone 1: guest mode —
-rooms by code, matchmaking, no accounts, no database). A plain Node.js
+rooms by code, matchmaking, playing without an account). A plain Node.js
 process: an HTTP server with `GET /healthz` plus a WebSocket gateway (rooms,
 lobby, matchmaking) that runs the shared battle engine from
-`../src/app/core` (bundled, never the Angular app).
+`../src/app/core` (bundled, never the Angular app). Accounts are prepared but
+not wired up yet: the SQLite database, the `users` / `sessions` tables and the
+session JWTs exist (see [Database](#database)), the OAuth providers follow.
 
 ## Requirements
 
@@ -20,7 +22,12 @@ npm test                                  # node --test test/**/*.spec.ts
 npm run build                             # esbuild bundle -> dist/main.js
 node dist/main.js                         # run the bundle
 curl http://127.0.0.1:8787/healthz        # -> {"ok":true}
+npm run db:generate -- --name=…           # new migration from src/db/schema.ts
+npm run db:studio                         # drizzle-kit studio (local DB, read)
 ```
+
+The first start creates `data/pkmn-clash.db` and applies every migration from
+`drizzle/` before the port opens.
 
 ## Docker
 
@@ -29,9 +36,12 @@ from `src/app/core`; the image ships the learnsets JSON the server reads):
 
 ```bash
 docker build -f server/Dockerfile -t pkmn-clash-server .
-docker run --rm -p 8787:8787 pkmn-clash-server
+docker run --rm -p 8787:8787 -v pkmn-data:/app/var pkmn-clash-server
 curl http://127.0.0.1:8787/healthz        # -> {"ok":true}
 ```
+
+The volume keeps the SQLite database across container restarts; without it the
+server starts with an empty database each time (and still works).
 
 The image is multi-stage (`node:24-alpine`), runs as the non-root `node`
 user, uses `tini` as PID 1 (graceful shutdown: rooms broadcast
@@ -59,6 +69,10 @@ and `ALLOWED_ORIGINS` are comma-separated lists.
 | `TRUSTED_PROXIES` | *(empty)* | Proxy IPs whose `X-Real-IP` header is trusted |
 | `DATA_DIR` | *(auto-detected)* | Directory holding `assets/data/learnsets-gen6.json` |
 | `LEARNSETS_PATH` | *(auto-detected)* | Explicit path of the learnsets JSON file |
+| `DATABASE_FILE` | `data/pkmn-clash.db` | SQLite database file; created on start, migrated before the port opens. `:memory:` only in specs |
+| `JWT_SECRET` | *(empty: login off)* | Shared HS256 secret for session tokens, at least 32 characters. Empty keeps the server in guest mode |
+| `PUBLIC_URL` | *(empty: no callbacks)* | Public base URL of the server (`https://clash.example.org`), used for the OAuth redirect URIs |
+| `OAUTH_<PROVIDER>_CLIENT_ID` / `_SECRET` | *(empty: provider off)* | Credentials of `GOOGLE`, `GITHUB`, `DISCORD`; a provider needs both to appear in the app |
 | `DEBUG_CLIENT` | `false` | `true`: send each client a `serverDebug` report after `hello` (debugging only, see below) |
 
 ### Client debug report (`DEBUG_CLIENT`)
@@ -118,11 +132,121 @@ Limits (all plain non-negative integers):
 | `MAX_ROOMS` | `500` | Global cap on live rooms |
 | `MAX_BUFFERED_BYTES` | `1048576` | Per-connection outbound buffer cap (over it: close 1008) |
 
+## Database
+
+Accounts and login sessions live in **SQLite** (`better-sqlite3`, bundled musl
+prebuilds, no compiler in the image), accessed through **Drizzle ORM**. A single
+file is enough for this server: everything it keeps is a few small writes per
+login, while the load — the battles — stays in memory. The schema is written
+against Drizzle's SQLite dialect, so moving to PostgreSQL later (when more than
+one server instance runs, or when managed backups/replicas are wanted) is a
+driver change plus one migration run.
+
+| File | Purpose |
+| --- | --- |
+| `src/db/schema.ts` | Tables: `users` (nickname + unique folded nickname, provider identity, timestamps) and `sessions` (JWT-backed, revocable) |
+| `src/db/database.ts` | `ServerDatabase`: opens the file, sets the pragmas (WAL, `foreign_keys`, busy timeout), runs the migrations, closes on shutdown |
+| `src/auth/jwt.ts` | Signs and verifies session JWTs (HS256 via `jose`); refuses a secret shorter than 32 characters |
+| `src/auth/user-service.ts` | Creates and reads users; nicknames use the lobby's rules (`names.ts`) and are unique on the folded form (`NicknameTakenError`) |
+| `src/auth/session-service.ts` | Issues sessions (row + token), verifies token **and** row, revokes one or all |
+| `src/auth/registered-names.ts` | Cached set of all account nicknames (60 s), so the lobby can reserve them |
+| `src/auth/oauth-service.ts` | The OAuth flow: redirect flow for the web build, polling attempt for app shells |
+| `drizzle/` | The migrations (committed), numbered `001_…`, `002_…` |
+| `drizzle.config.ts` | drizzle-kit configuration (dialect, schema, output, `casing: 'snake_case'`) |
+
+`main.ts` opens and migrates the database **before** the port opens: a broken
+migration exits the process, so the still-running container keeps serving
+instead of the health check turning green for a half-migrated server. The file
+is created on first start (`data/pkmn-clash.db`, git-ignored); deleting it
+resets a development database.
+
+### Changing the schema
+
+The database is changed **only** through migrations — never with
+`drizzle-kit push`, not even locally:
+
+```bash
+npm run db:generate -- --name=add_team_table     # from schema.ts changes
+npm run db:generate:custom -- --name=seed_seasons # empty file, filled in by hand
+```
+
+`scripts/db-generate.mjs` runs drizzle-kit and then renumbers the new file from
+`0000_…` to the project's `001_…` scheme (drizzle-kit has no 3-digit prefix);
+the SQL and the snapshots stay exactly as generated. Generated SQL may be
+edited before it is merged; a merged migration is immutable — a mistake is
+fixed by a new migration. Each migration runs inside a transaction and is
+recorded in `__drizzle_migrations` by hash, so a database's state maps back to
+a commit.
+
+### Docker
+
+The container runs read-only; the database lives in the named volume
+`pkmn-clash-data` mounted on `/app/var` (`DATABASE_FILE=/app/var/pkmn-clash.db`,
+set in the image). The image ships `drizzle/`, so migrations run at startup. A
+backup is a copy of that volume. `JWT_SECRET` comes from the environment in
+`deploy/docker-compose.yml`; without it the server still runs, but cannot issue
+sessions.
+
+## Login API (`/auth/`)
+
+Optional account login for the online lobby (concept: "Login modes"). It runs
+on the same HTTP port as the gateway, so the reverse proxy has to route
+`/auth/` to this container (see `deploy/nginx/proxy.conf`). Guest play never
+depends on it: without `JWT_SECRET` or a configured provider the routes answer
+`enabled: false` and the app keeps hiding the login.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /auth/providers` | `{ enabled, providers }` — what the dialog may offer |
+| `GET /auth/<provider>/start?return=<app url>` | Redirects the browser to the provider (302) |
+| `GET /auth/<provider>/callback?code&state` | Provider returns here; we create/find the user and redirect to the app with `?auth_code=` (302) |
+| `POST /auth/session` `{ code }` | Trades the one-time code for the session JWT (`{ token, user }`) |
+| `GET /auth/me` | The account behind `Authorization: Bearer <jwt>` |
+| `POST /auth/logout` | Revokes that session |
+| `DELETE /auth/account` | Deletes the account (sessions cascade, the nickname is free again) |
+| `POST /auth/attempt` `{ provider }` | App shells only: starts a login and answers `{ id, url }` for the system browser |
+| `GET /auth/attempt/<id>` | Polls it: `{ status: 'pending' \| 'done' \| 'failed' \| 'unknown' }`, `done` carries `token` + `user` once |
+| `GET /auth/done` | The "you can close this window" page the system browser shows |
+
+Flow: the app opens `/auth/<provider>/start`, the provider redirects to
+`/auth/<provider>/callback`, the server exchanges the provider code, reads
+**only** the provider user id and the display name (the provider token is
+dropped immediately), finds or creates the user — the nickname is validated
+with the lobby rules and made unique (`Ash`, `Ash 2`, …) — and opens a session.
+The redirect carries a **one-time code** (60 s, single use), never the JWT;
+`POST /auth/session` trades it for the token, so a URL in a log or a browser
+history is worthless. `state` (CSRF) and PKCE tie the callback to the attempt,
+`return` is restricted to the configured app origins, and CORS answers only
+those origins.
+
+App shells (native WebView, Electron) have no URL the browser could return to,
+so they use the polling flow: `POST /auth/attempt` answers the provider URL and
+an attempt id, the app opens that URL in the system browser and polls
+`GET /auth/attempt/<id>` every 2 s. When it is `done` the JWT is in the
+response body (readable once, 10 minutes); the browser window only ever shows
+`GET /auth/done`. The attempt id never appears in a browser URL.
+
+Provider setup: register `<PUBLIC_URL>/auth/<provider>/callback` as the
+redirect URI (Google → OAuth client "Web application", GitHub → OAuth app,
+Discord → OAuth2 redirect), then set the `OAUTH_…` variables. Stored per
+account: `nickname`, the provider id pair and the timestamps — no e-mail, no
+password, no avatar. "Konto löschen" in the app removes the account and every
+session.
+
+In the lobby the client sends the session token in the WebSocket `hello`, so a
+signed-in player is listed with the account's nickname and the "Konto" badge,
+and the server refuses guest names that belong to an account. Still open: the
+token sits in `localStorage` on native platforms too (Keystore / Keychain via a
+secure-storage plugin is the plan), and one account cannot link several
+providers yet.
+
 ## CI
 
 `.github/workflows/server.yml` runs on every push / PR touching `server/**`
-or the shared roots: server type check and tests, the shared-code guard
-(`check:shared`), the Node engine smoke test (`check:engine-node`), `npm
-audit --omit=dev --audit-level=high` and `npm audit signatures` for the
-server package, a Docker image build and a Trivy scan of the image.
+or the shared roots: server type check and tests, `drizzle-kit check` and a
+guard that fails when `src/db/schema.ts` changed without a new migration, the
+shared-code guard (`check:shared`), the Node engine smoke test
+(`check:engine-node`), `npm audit --omit=dev --audit-level=high` and `npm audit
+signatures` for the server package, a Docker image build and a Trivy scan of
+the image.
 Dependency updates go through Renovate (`renovate.json`).

@@ -54,3 +54,5 @@ Thumbs.db
 /server/node_modules
 /agent-mcp/node_modules
 /server/dist
+# local SQLite database (server/src/db/database.ts creates it on start)
+/server/data

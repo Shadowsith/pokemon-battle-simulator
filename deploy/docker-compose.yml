@@ -29,6 +29,10 @@
 #   SERVER_URL=wss://clash.yourserver.online \
 #   ALLOWED_ORIGINS=https://clash.yourserver.online \
 #   docker compose -f deploy/docker-compose.yml up -d --build
+#
+# Accounts live in SQLite inside the volume `pkmn-clash-data` (see
+# server/README.md, "Database"); the JWT secret for the login mode comes from
+# the environment (`JWT_SECRET=… docker compose …` or a .env next to this file).
 
 name: pkmn-clash
 
@@ -96,16 +100,48 @@ services:
       # server configuration to every player, so switch it off again:
       #   DEBUG_CLIENT=true docker compose -f deploy/docker-compose.yml up -d server
       DEBUG_CLIENT: ${DEBUG_CLIENT:-false}
+      # Public URL of this service: OAuth redirect URIs (`<PUBLIC_URL>/auth/
+      # <provider>/callback`) and the fallback return target of a login. It has
+      # to match the URLs registered at the providers exactly (https, no
+      # trailing slash).
+      PUBLIC_URL: ${PUBLIC_URL:-https://clash.devmay.de}
+      # Login providers. A provider with both values set is offered in the app;
+      # missing pairs stay off. Register the callback URL above at each
+      # provider (Google Cloud console, GitHub OAuth app, Discord developer
+      # portal). Secrets belong in a .env next to this file, not in the repo.
+      OAUTH_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_CLIENT_ID:-}
+      OAUTH_GOOGLE_CLIENT_SECRET: ${OAUTH_GOOGLE_CLIENT_SECRET:-}
+      OAUTH_GITHUB_CLIENT_ID: ${OAUTH_GITHUB_CLIENT_ID:-}
+      OAUTH_GITHUB_CLIENT_SECRET: ${OAUTH_GITHUB_CLIENT_SECRET:-}
+      OAUTH_DISCORD_CLIENT_ID: ${OAUTH_DISCORD_CLIENT_ID:-}
+      OAUTH_DISCORD_CLIENT_SECRET: ${OAUTH_DISCORD_CLIENT_SECRET:-}
+      # SQLite database (users, sessions) inside the mounted volume. The image
+      # applies the migrations from ./drizzle before it opens the port.
+      DATABASE_FILE: /app/var/pkmn-clash.db
+      # Shared HMAC secret for session JWTs, at least 32 characters. Empty
+      # (the default) keeps the login mode off: the server runs, but cannot
+      # issue sessions. Set it in .env, never in this file.
+      JWT_SECRET: ${JWT_SECRET:-}
       LOG_FORMAT: json              # one JSON line per record, collected by Docker
       LOG_LEVEL: info
       NODE_OPTIONS: --max-old-space-size=256   # V8 heap below the container limit
     read_only: true
+    volumes:
+      # The database is the only writable path: /app/data (learnsets) and /app
+      # stay read-only, so the image cannot be modified at runtime.
+      - pkmn-clash-data:/app/var
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 128
     mem_limit: 384m
     memswap_limit: 384m
     stop_grace_period: 30s          # rooms broadcast serverShutdown on SIGTERM
+
+volumes:
+  # Accounts and sessions. A backup is a copy of this directory (or of the
+  # `.db` file while the server is stopped); it holds no secrets beyond the
+  # nickname and the provider ids.
+  pkmn-clash-data:
 
 networks:
   proxy:

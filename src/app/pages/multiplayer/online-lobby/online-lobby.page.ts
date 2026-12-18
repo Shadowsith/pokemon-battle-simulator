@@ -1,12 +1,4 @@
-import {
-  Component,
-  DestroyRef,
-  OnInit,
-  computed,
-  effect,
-  inject,
-  signal,
-} from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonButton, IonContent, IonInput } from '@ionic/angular/standalone';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -16,24 +8,14 @@ import { isValidOnlineName } from '../../../core/multiplayer/online-name';
 import { SessionService } from '../../../core/multiplayer/session.service';
 import { SettingsService } from '../../../core/services/settings.service';
 import { TrainerImageDirective } from '../../../shared/trainer-image/trainer-image.directive';
-import {
-  ONLINE_SESSION,
-  type OnlineSessionApi,
-} from './online-session.api';
+import { AuthService } from '../../../core/auth/auth.service';
+import { AuthDialogComponent } from './auth-dialog.component';
+import { ONLINE_SESSION, type OnlineSessionApi } from './online-session.api';
 import { LobbyPlayerListComponent } from './lobby-player-list.component';
 import { LobbyRoomListComponent } from './lobby-room-list.component';
-import {
-  CreateRoomDialogComponent,
-  type CreateRoomRequest,
-} from './create-room-dialog.component';
-import {
-  JoinCodeDialogComponent,
-  type JoinCodeRequest,
-} from './join-code-dialog.component';
-import {
-  RandomBattleDialogComponent,
-  type QueueRequest,
-} from './random-battle-dialog.component';
+import { CreateRoomDialogComponent, type CreateRoomRequest } from './create-room-dialog.component';
+import { JoinCodeDialogComponent, type JoinCodeRequest } from './join-code-dialog.component';
+import { RandomBattleDialogComponent, type QueueRequest } from './random-battle-dialog.component';
 import { SearchBannerComponent } from './search-banner.component';
 
 type LobbyDialog = 'create' | 'code' | 'queue' | null;
@@ -62,6 +44,7 @@ type LobbyDialog = 'create' | 'code' | 'queue' | null;
     JoinCodeDialogComponent,
     RandomBattleDialogComponent,
     SearchBannerComponent,
+    AuthDialogComponent,
   ],
   templateUrl: './online-lobby.page.html',
   styleUrl: './online-lobby.page.scss',
@@ -72,6 +55,8 @@ export class OnlineLobbyPage implements OnInit {
   private readonly settings = inject(SettingsService);
   private readonly destroyRef = inject(DestroyRef);
   readonly online = inject(ONLINE_SESSION);
+  /** Account login (optional; the lobby works as a guest without it). */
+  readonly auth = inject(AuthService);
 
   readonly avatars = TRAINER_AVATARS;
 
@@ -89,6 +74,11 @@ export class OnlineLobbyPage implements OnInit {
   /** The code of the room this player created (shown until the battle starts). */
   readonly roomCode = signal<string | null>(null);
 
+  /** "Anmelden oder registrieren" sheet. */
+  readonly authDialog = signal(false);
+  /** Last account nickname this page reacted to (undefined = never synced). */
+  private syncedAccountName: string | null | undefined = undefined;
+
   /** Profile editing (nickname + sprite, sent with setProfile). */
   readonly profileEditing = signal(false);
   readonly profileName = signal('');
@@ -98,7 +88,7 @@ export class OnlineLobbyPage implements OnInit {
   /** The own entry of the player list (the server may have shortened / suffixed the name). */
   readonly selfPlayer = computed(() => {
     const id = this.online.selfId();
-    return id === null ? null : (this.online.players().find((p) => p.id === id) ?? null);
+    return id === null ? null : this.online.players().find((p) => p.id === id) ?? null;
   });
   /** What the "Du" card at the top shows: the listed entry, else the guest profile. */
   readonly selfDisplay = computed(() => {
@@ -116,6 +106,20 @@ export class OnlineLobbyPage implements OnInit {
       if (this.session.phase() === 'battle' && this.session.hasPendingBattle()) {
         void this.router.navigateByUrl('/battle');
       }
+    });
+
+    // A finished login (or logout) re-says `hello`: the server only reads the
+    // session token there, so the account name and the "registered" marker
+    // reach the lobby on a fresh connection.
+    effect(() => {
+      const nickname = this.auth.nickname();
+      if (nickname === this.syncedAccountName) return;
+      const first = this.syncedAccountName === undefined;
+      this.syncedAccountName = nickname;
+      if (nickname !== null) this.profileName.set(nickname);
+      // Before the first resolution there is nothing to re-negotiate.
+      if (first) return;
+      void this.online.refreshAccount().catch(() => undefined);
     });
 
     const timer = setInterval(() => this.now.set(Date.now()), 1000);
@@ -138,6 +142,12 @@ export class OnlineLobbyPage implements OnInit {
       // Name or sprite may have changed on the settings page meanwhile.
       this.online.syncProfile();
     }
+  }
+
+  /** Opens the login / account sheet and refreshes the provider list. */
+  openAuth(): void {
+    void this.auth.loadProviders();
+    this.authDialog.set(true);
   }
 
   /** "Bearbeiten" toggles the guest profile editor, starting from the current profile. */
@@ -216,6 +226,9 @@ export class OnlineLobbyPage implements OnInit {
   saveProfile(): void {
     const name = this.profileName().trim();
     if (!isValidOnlineName(name)) return;
+    // The account owns its name on the server; a local rename would be undone
+    // on the next login anyway, so the editor is closed for it.
+    if (this.auth.signedIn()) return;
     this.online.setProfile(name, this.profileAvatar());
     this.profileEditing.set(false);
   }

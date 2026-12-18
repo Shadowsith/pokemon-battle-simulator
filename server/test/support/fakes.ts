@@ -100,6 +100,8 @@ export interface FakeConnectionOptions {
   clientId?: string;
   /** Model label: makes the connection an AI player (see `PlayerProfile.ai`). */
   aiModel?: string;
+  /** Nickname of a signed-in account: the profile is then not a guest. */
+  signedInName?: string;
 }
 
 /** A `Connection` that records everything it receives. */
@@ -116,9 +118,9 @@ export class FakeConnection implements Connection {
     this.id = `c-${FakeConnection.next++}`;
     this.clientId = options.clientId;
     this.profile = {
-      name: options.name ?? 'Gast',
+      name: options.signedInName ?? options.name ?? 'Gast',
       avatarId: options.avatarId ?? 'red',
-      guest: true,
+      guest: options.signedInName === undefined,
       ...(options.aiModel === undefined ? {} : { ai: { model: options.aiModel } }),
     };
   }

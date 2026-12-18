@@ -1,0 +1,71 @@
+<div data-pad-scope="overlay" class="sheet-overlay" (click)="closed.emit()">
+  <div class="sheet" role="dialog" (click)="$event.stopPropagation()">
+    @if (auth.signedIn()) {
+    <strong>{{ 'auth.account.title' | translate }}</strong>
+
+    <section class="cb-section auth-account">
+      <span class="cb-label">{{ 'auth.account.name' | translate }}</span>
+      <strong data-testid="auth-nickname">{{ auth.account()?.nickname }}</strong>
+      <small>{{ 'auth.account.hint' | translate }}</small>
+    </section>
+
+    @if (confirmDelete()) {
+    <p class="auth-warning">{{ 'auth.account.deleteConfirm' | translate }}</p>
+    <div class="sheet-actions">
+      <button type="button" class="cb-btn" (click)="cancelDelete()">
+        {{ 'auth.account.keep' | translate }}
+      </button>
+      <button
+        type="button"
+        class="cb-btn primary"
+        data-testid="auth-delete-confirm"
+        [disabled]="auth.busy()"
+        (click)="deleteAccount()"
+      >
+        {{ 'auth.account.delete' | translate }}
+      </button>
+    </div>
+    } @else {
+    <div class="sheet-actions">
+      <button type="button" class="cb-btn" (click)="signOut()" [disabled]="auth.busy()">
+        {{ 'auth.account.signOut' | translate }}
+      </button>
+      <button type="button" class="cb-btn" data-testid="auth-delete" (click)="deleteAccount()">
+        {{ 'auth.account.delete' | translate }}
+      </button>
+    </div>
+    } } @else {
+    <strong>{{ 'auth.title' | translate }}</strong>
+    <p class="auth-intro">{{ 'auth.intro' | translate }}</p>
+
+    @if (auth.error(); as errorKey) {
+    <p class="auth-error" role="alert">{{ errorKey | translate }}</p>
+    } @if (auth.busy()) {
+    <p class="auth-waiting" role="status">{{ 'auth.waiting' | translate }}</p>
+    } @if (hasProviders()) {
+    <section class="cb-section auth-providers">
+      @for (provider of auth.providers(); track provider.id) {
+      <button
+        type="button"
+        class="cb-btn auth-provider"
+        [attr.data-provider]="provider.id"
+        [disabled]="auth.busy()"
+        (click)="signIn(provider.id)"
+      >
+        {{ 'auth.provider.' + provider.id | translate }}
+      </button>
+      }
+    </section>
+    <small class="auth-privacy">{{ 'auth.privacy' | translate }}</small>
+    } @else {
+    <p class="auth-unavailable">{{ 'auth.unavailable' | translate }}</p>
+    }
+
+    <div class="sheet-actions">
+      <button type="button" class="cb-btn" (click)="closed.emit()">
+        {{ 'auth.close' | translate }}
+      </button>
+    </div>
+    }
+  </div>
+</div>

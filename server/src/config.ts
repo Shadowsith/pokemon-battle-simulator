@@ -7,6 +7,8 @@
 
 import * as v from 'valibot';
 import type { LogFormat, LogLevel } from './logger';
+import { DEFAULT_DATABASE_FILE } from './db/database';
+import type { AuthProvider } from './db/schema';
 
 export interface ServerLimits {
   /** Maximum WebSocket message size in bytes (doc: 64 KiB). */
@@ -27,6 +29,12 @@ export interface ServerLimits {
   readonly maxBufferedBytes: number;
 }
 
+/** Client credentials of one login provider (`OAUTH_<PROVIDER>_…`). */
+export interface OAuthProviderConfig {
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
 export interface ServerConfig {
   /** 0 picks a free port (used by tests). */
   readonly port: number;
@@ -44,6 +52,24 @@ export interface ServerConfig {
    * in the bundled build. Undefined = auto-detect.
    */
   readonly dataDir: string | undefined;
+  /**
+   * SQLite database file (created on first start, migrated before the server
+   * listens). `:memory:` gives a throwaway database, which only the specs use.
+   */
+  readonly databaseFile: string;
+  /**
+   * Shared HMAC secret for session JWTs (at least 32 characters). Undefined
+   * until the login mode is switched on: without it the server still runs,
+   * but cannot issue sessions.
+   */
+  readonly jwtSecret: string | undefined;
+  /**
+   * Public base URL of this server (`https://clash.devmay.de`), used for the
+   * OAuth redirect URIs. Undefined = no callbacks can be registered.
+   */
+  readonly publicUrl: string | undefined;
+  /** Configured login providers; a provider without both credentials is off. */
+  readonly oauth: Readonly<Partial<Record<AuthProvider, OAuthProviderConfig>>>;
   /**
    * Sends every client a `serverDebug` message after its `hello` (origin,
    * IP / proxy resolution, limits, counts). Off by default; for debugging a
@@ -87,6 +113,11 @@ function flag() {
   );
 }
 
+/** Optional trimmed string; an empty value counts as "not set". */
+function optionalText() {
+  return v.optional(v.pipe(v.string(), v.transform((raw) => raw.trim())));
+}
+
 /** Comma-separated list: trimmed, empty entries dropped. */
 function csvList() {
   return v.pipe(
@@ -109,6 +140,26 @@ const EnvSchema = v.object({
   ALLOWED_ORIGINS: csvList(),
   TRUSTED_PROXIES: csvList(),
   DATA_DIR: v.optional(v.pipe(v.string(), v.transform((raw) => raw.trim()))),
+  DATABASE_FILE: v.pipe(v.string(), v.transform((raw) => raw.trim())),
+  PUBLIC_URL: v.optional(
+    v.pipe(
+      v.string(),
+      v.transform((raw) => raw.trim().replace(/\/+$/, '')),
+      v.regex(/^https?:\/\/[^\s]+$/, 'must be an http(s) URL'),
+    ),
+  ),
+  OAUTH_GOOGLE_CLIENT_ID: optionalText(),
+  OAUTH_GOOGLE_CLIENT_SECRET: optionalText(),
+  OAUTH_GITHUB_CLIENT_ID: optionalText(),
+  OAUTH_GITHUB_CLIENT_SECRET: optionalText(),
+  OAUTH_DISCORD_CLIENT_ID: optionalText(),
+  OAUTH_DISCORD_CLIENT_SECRET: optionalText(),
+  JWT_SECRET: v.optional(
+    v.pipe(
+      v.string(),
+      v.minLength(32, 'must be at least 32 characters (HS256 secret)'),
+    ),
+  ),
   DEBUG_CLIENT: flag(),
   LIMITS: v.object({
     MAX_PAYLOAD: intRange(1, 16 * 1024 * 1024),
@@ -121,6 +172,16 @@ const EnvSchema = v.object({
     MAX_BUFFERED_BYTES: intRange(1024, 1024 * 1024 * 1024),
   }),
 });
+
+/** Both credentials or nothing: a half-configured provider stays off. */
+function providerCredentials(
+  clientId: string | undefined,
+  clientSecret: string | undefined,
+): OAuthProviderConfig | undefined {
+  const id = clientId?.trim() ?? '';
+  const secret = clientSecret?.trim() ?? '';
+  return id.length > 0 && secret.length > 0 ? { clientId: id, clientSecret: secret } : undefined;
+}
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === 'object') {
@@ -146,6 +207,17 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ALLOWED_ORIGINS: env['ALLOWED_ORIGINS'] ?? '',
     TRUSTED_PROXIES: env['TRUSTED_PROXIES'] ?? '',
     DATA_DIR: env['DATA_DIR']?.trim() === '' ? undefined : env['DATA_DIR'],
+    DATABASE_FILE: env['DATABASE_FILE']?.trim()
+      ? env['DATABASE_FILE']
+      : DEFAULT_DATABASE_FILE,
+    PUBLIC_URL: env['PUBLIC_URL']?.trim() ? env['PUBLIC_URL'] : undefined,
+    OAUTH_GOOGLE_CLIENT_ID: env['OAUTH_GOOGLE_CLIENT_ID'] ?? '',
+    OAUTH_GOOGLE_CLIENT_SECRET: env['OAUTH_GOOGLE_CLIENT_SECRET'] ?? '',
+    OAUTH_GITHUB_CLIENT_ID: env['OAUTH_GITHUB_CLIENT_ID'] ?? '',
+    OAUTH_GITHUB_CLIENT_SECRET: env['OAUTH_GITHUB_CLIENT_SECRET'] ?? '',
+    OAUTH_DISCORD_CLIENT_ID: env['OAUTH_DISCORD_CLIENT_ID'] ?? '',
+    OAUTH_DISCORD_CLIENT_SECRET: env['OAUTH_DISCORD_CLIENT_SECRET'] ?? '',
+    JWT_SECRET: env['JWT_SECRET']?.trim() ? env['JWT_SECRET'] : undefined,
     DEBUG_CLIENT: env['DEBUG_CLIENT']?.trim() ? env['DEBUG_CLIENT'] : 'false',
     LIMITS: {
       MAX_PAYLOAD: env['MAX_PAYLOAD'] ?? '65536',
@@ -174,6 +246,14 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     allowedOrigins: [...value.ALLOWED_ORIGINS],
     trustedProxies: [...value.TRUSTED_PROXIES],
     dataDir: value.DATA_DIR,
+    databaseFile: value.DATABASE_FILE,
+    jwtSecret: value.JWT_SECRET,
+    publicUrl: value.PUBLIC_URL,
+    oauth: {
+      google: providerCredentials(value.OAUTH_GOOGLE_CLIENT_ID, value.OAUTH_GOOGLE_CLIENT_SECRET),
+      github: providerCredentials(value.OAUTH_GITHUB_CLIENT_ID, value.OAUTH_GITHUB_CLIENT_SECRET),
+      discord: providerCredentials(value.OAUTH_DISCORD_CLIENT_ID, value.OAUTH_DISCORD_CLIENT_SECRET),
+    },
     debugClient: value.DEBUG_CLIENT,
     limits: {
       maxPayload: value.LIMITS.MAX_PAYLOAD,

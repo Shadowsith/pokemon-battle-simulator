@@ -13,7 +13,8 @@ import type { Duplex } from 'node:stream';
 import { createRootLogger, ServerLogger, setRootLogger } from './logger';
 import { loadConfig, type ServerConfig } from './config';
 import { createApp } from './app';
-import type { UpgradeContext, UpgradeHandler } from './contracts';
+import { ServerDatabase } from './db/database';
+import type { RequestRouter, UpgradeContext, UpgradeHandler } from './contracts';
 
 /** Runs on graceful shutdown, after the server stopped accepting. */
 export type ShutdownHook = () => void | Promise<void>;
@@ -47,18 +48,21 @@ function writeJson(res: ServerResponse, status: number, body: unknown): void {
 }
 
 /**
- * Starts the HTTP server. The `upgrade` handling goes to `upgradeHandler`,
- * which the gateway will pass once it exists; `main` uses the 503 stub.
+ * Starts the HTTP server. The `upgrade` handling goes to `upgradeHandler`
+ * (the gateway); `routes` answers the plain HTTP requests it owns (the login
+ * API, `http/auth-api.ts`), everything else is 404.
  */
 export function startServer(
   config: ServerConfig,
   upgradeHandler: UpgradeHandler = new UpgradeUnavailable(),
+  routes?: RequestRouter,
 ): Promise<RunningServer> {
   const server = createServer((request: IncomingMessage, response: ServerResponse): void => {
     if (request.method === 'GET' && (request.url === '/healthz' || request.url === '/healthz/')) {
       writeJson(response, 200, { ok: true });
       return;
     }
+    if (routes?.handle(request, response) === true) return;
     writeJson(response, 404, { ok: false });
   });
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
@@ -95,9 +99,23 @@ async function main(): Promise<void> {
   }
   setRootLogger(createRootLogger({ level: config.logLevel, format: config.logFormat }));
   const log = ServerLogger.for('Main');
+  // The database comes up before the port opens: a failing migration must stop
+  // this container, so the running one keeps serving instead of the health
+  // check turning green for a half-migrated server.
+  let database: ServerDatabase;
+  try {
+    database = ServerDatabase.open(config.databaseFile);
+    database.migrate();
+  } catch (err) {
+    log.error('database', 'database unavailable', { file: config.databaseFile, err });
+    process.exit(1);
+  }
+  log.info('database', 'database ready', { file: config.databaseFile });
+  registerShutdownHook(() => database.close());
   // The composed app (app.ts): one lobby, room manager and matchmaking
   // service behind the gateway's router; SIGTERM → RoomManager.shutdown().
-  const app = await createApp(config);
+  // The database enables the login API (`/auth/*`).
+  const app = await createApp(config, { database });
   log.info('main', 'server listening', {
     port: app.running.port,
     host: config.host,

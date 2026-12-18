@@ -1236,6 +1236,37 @@
       "desc": "Off: no shop, the bag stays as it is."
     }
   },
+  "auth": {
+    "button": "Sign in",
+    "title": "Sign in or register",
+    "intro": "An account keeps your name when you change devices. You can keep playing as a guest without one.",
+    "provider": {
+      "google": "Sign in with Google",
+      "github": "Sign in with GitHub",
+      "discord": "Sign in with Discord"
+    },
+    "privacy": "Only your nickname, the provider id and the last login are stored. No e-mail, no password, no profile pictures.",
+    "waiting": "Signing in in the browser. Close that window afterwards — the app picks up the sign-in by itself.",
+    "unavailable": "Sign-in is not configured on this server.",
+    "close": "Later",
+    "account": {
+      "button": "Account",
+      "title": "Your account",
+      "name": "Nickname",
+      "hint": "The name belongs to this account and is unique on the server.",
+      "signOut": "Sign out",
+      "delete": "Delete account",
+      "deleteConfirm": "Delete the account? The nickname becomes free again.",
+      "keep": "Keep"
+    },
+    "error": {
+      "unavailable": "Sign-in is not configured on this server.",
+      "state": "The sign-in expired. Please start again.",
+      "exchange": "The provider refused the request. Please try again.",
+      "userinfo": "The provider returned no user data.",
+      "unknown": "Sign-in failed. Please try again."
+    }
+  },
   "onlineLobby": {
     "title": "Online lobby",
     "profile": {
@@ -1334,7 +1365,8 @@
       "shutdown": "The server is shutting down.",
       "searchTimeout": "The search ended after ten minutes.",
       "generic": "Something went wrong."
-    }
+    },
+    "registeredBadge": "Registered"
   },
   "teamLegality": {
     "illegalBadge": "Not legal online",

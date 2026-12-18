@@ -15,6 +15,13 @@ import { MatchmakingService, type MatchmakingOptions } from './matchmaking-servi
 import { RoomManager, type RoomManagerOptions } from './room-manager';
 import { loadLearnsets } from './room/room-dex';
 import { startServer, registerShutdownHook, type RunningServer } from './main';
+import type { ServerDatabase } from './db/database';
+import { SessionTokens } from './auth/jwt';
+import { SessionService } from './auth/session-service';
+import { UserService } from './auth/user-service';
+import { OAuthService } from './auth/oauth-service';
+import { RegisteredNames } from './auth/registered-names';
+import { AuthHttpApi } from './http/auth-api';
 import { validateTeam } from '../../src/app/core/multiplayer/team-validation';
 import type { Connection, InboundMessage, MessageRouter } from './contracts';
 import { ServerLogger } from './logger';
@@ -23,6 +30,12 @@ import { ServerLogger } from './logger';
 export interface AppOptions {
   matchmaking?: Partial<MatchmakingOptions>;
   rooms?: Partial<RoomManagerOptions>;
+  /**
+   * Open database for the login mode. Without it (all specs that do not care
+   * about accounts) the server runs guest-only and the `/auth/` routes answer
+   * "disabled".
+   */
+  database?: ServerDatabase;
 }
 
 /** The composed server: the running HTTP server plus every service. */
@@ -32,6 +45,8 @@ export interface App {
   readonly rooms: RoomManager;
   readonly lobby: LobbyService;
   readonly matchmaking: MatchmakingService;
+  /** `/auth/*` handler; always present, but "disabled" without a database. */
+  readonly auth: AuthHttpApi;
   /** Graceful shutdown: dispose timers, run the shutdown hooks, close sockets. */
   close(): Promise<void>;
 }
@@ -91,14 +106,52 @@ class AppRouter implements MessageRouter {
 }
 
 /**
+ * The login API. Sessions need a JWT secret and the database; the OAuth flow
+ * additionally needs `PUBLIC_URL` and at least one provider with credentials.
+ * Missing pieces switch the feature off instead of failing the server — guest
+ * mode never depends on the login.
+ */
+function createAuthApi(config: ServerConfig, database: ServerDatabase | undefined): AuthHttpApi {
+  const log = ServerLogger.for('Auth');
+  if (database === undefined || config.jwtSecret === undefined) {
+    log.info('createAuthApi', 'login disabled (no database or JWT_SECRET)');
+    return new AuthHttpApi({ config, oauth: undefined });
+  }
+  const users = new UserService(database.orm);
+  const sessions = new SessionService(database.orm, new SessionTokens(config.jwtSecret));
+  const providers = config.publicUrl === undefined ? {} : config.oauth;
+  const oauth = new OAuthService(users, sessions, {
+    providers,
+    publicUrl: config.publicUrl ?? '',
+    allowedReturnOrigins: [...config.allowedOrigins],
+  });
+  if (!oauth.enabled) {
+    log.warn('createAuthApi', 'no login provider configured; /auth/providers stays empty', {
+      publicUrl: config.publicUrl ?? '(unset)',
+    });
+  }
+  return new AuthHttpApi({ config, oauth });
+}
+
+/**
  * Composes and starts the whole server. The learnsets file loads once and
  * feeds both the room manager's `DexSource` and the matchmaking team
  * validator (`validateTeam(raw, { strict: true, dex })`).
  */
 export async function createApp(config: ServerConfig, options: AppOptions = {}): Promise<App> {
   const log = ServerLogger.for('App');
+  const auth = createAuthApi(config, options.database);
   const learnsets = await loadLearnsets();
-  const lobby = new LobbyService();
+  // Registered nicknames guard the lobby names: a guest cannot take a name an
+  // account owns (folded, refreshed in the background).
+  const registeredNames =
+    options.database === undefined
+      ? undefined
+      : new RegisteredNames(new UserService(options.database.orm));
+  registeredNames?.refresh().catch(() => undefined);
+  const lobby = new LobbyService({
+    ...(registeredNames === undefined ? {} : { registeredNames: () => registeredNames.get() }),
+  });
   const rooms = new RoomManager({
     limits: {
       idleRoomMs: config.limits.idleRoomMs,
@@ -119,8 +172,23 @@ export async function createApp(config: ServerConfig, options: AppOptions = {}):
     options.matchmaking,
   );
   const router = new AppRouter(rooms, lobby, matchmaking);
-  const gateway = new Gateway(config, router, { roomCount: () => rooms.roomCount });
-  const running = await startServer(config, gateway);
+  const gateway = new Gateway(config, router, {
+    roomCount: () => rooms.roomCount,
+    // `hello.sessionToken`: the account names the connection and removes the
+    // guest marker. Without a database the resolver is missing and everyone
+    // plays as a guest, exactly as before.
+    ...(auth.oauth === undefined
+      ? {}
+      : {
+          resolveAccount: async (token: string) => {
+            const session = await auth.oauth!.sessions.verify(token);
+            if (session === undefined) return undefined;
+            const user = auth.oauth!.users.findById(session.userId);
+            return user === undefined ? undefined : { nickname: user.nickname };
+          },
+        }),
+  });
+  const running = await startServer(config, gateway, auth);
   registerShutdownHook(() => rooms.shutdown());
   log.info('createApp', 'server composed', { port: running.port });
   let closed = false;
@@ -130,6 +198,7 @@ export async function createApp(config: ServerConfig, options: AppOptions = {}):
     rooms,
     lobby,
     matchmaking,
+    auth,
     async close(): Promise<void> {
       if (closed) return;
       closed = true;

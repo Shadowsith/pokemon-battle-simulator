@@ -49,6 +49,13 @@ export interface LobbyOptions {
   /** Delta batching interval per client (doc: 500 ms). */
   flushIntervalMs: number;
   nameRules: NameRules;
+  /**
+   * Folded names that are owned by accounts (`users.nickname_folded`). A guest
+   * joining or renaming gets a suffixed name instead, so no guest can pass for
+   * a registered player. A signed-in player's own name is excluded by the
+   * lobby (the account owns it).
+   */
+  registeredNames?: () => ReadonlySet<string>;
 }
 
 export const DEFAULT_LOBBY_OPTIONS: LobbyOptions = {
@@ -189,7 +196,12 @@ export class LobbyService implements LobbyEvents {
     // shares it, and the first tab would silently lose the lobby). A stale
     // connection of a reconnecting device is probed and dropped by the
     // gateway (`Gateway.probeTwins`), which removes its player.
-    const name = this.uniqueDisplayName(conn.profile.name, conn.profile.ai !== undefined);
+    const name = this.uniqueDisplayName(
+      conn.profile.name,
+      conn.profile.ai !== undefined,
+      // A signed-in player owns their nickname; only guests are pushed aside.
+      conn.profile.guest ? undefined : foldName(stripAiMarker(conn.profile.name)),
+    );
     const avatarId = validateAvatarId(conn.profile.avatarId).ok
       ? conn.profile.avatarId
       : DEFAULT_TRAINER_AVATAR;
@@ -221,6 +233,11 @@ export class LobbyService implements LobbyEvents {
   setProfile(conn: Connection, name: string, avatarId: string): SetProfileResult {
     const record = this.players.get(conn.id);
     if (!record) return { ok: false, reason: 'name', details: 'Spieler ist nicht angemeldet' };
+    // A signed-in player's name comes from the account (gateway): renaming
+    // would only last until the next hello, so the lobby refuses it here.
+    if (!conn.profile.guest) {
+      return { ok: false, reason: 'name', details: 'Der Name gehört zu einem Konto' };
+    }
     // The AI marker belongs to the server (protocol-online.ts, AiPlayer): a
     // rename of an AI player keeps it, a human cannot send one at all.
     const ai = conn.profile.ai !== undefined;
@@ -477,10 +494,13 @@ export class LobbyService implements LobbyEvents {
   }
 
   /** Folded names of everyone but `exceptId` (used for suffixing). */
-  private takenFolded(exceptId?: string): Set<string> {
+  private takenFolded(exceptId?: string, exceptFolded?: string): Set<string> {
     const taken = new Set<string>();
     for (const [id, record] of this.players) {
       if (id !== exceptId) taken.add(record.folded);
+    }
+    for (const folded of this.options.registeredNames?.() ?? []) {
+      if (folded !== exceptFolded) taken.add(folded);
     }
     return taken;
   }
@@ -491,11 +511,11 @@ export class LobbyService implements LobbyEvents {
    * (AI)" cannot coexist; the marker is appended afterwards
    * (`AI_NAME_SUFFIX`, appended by the server only).
    */
-  private uniqueDisplayName(rawName: string, ai: boolean): string {
+  private uniqueDisplayName(rawName: string, ai: boolean, ownFolded?: string): string {
     const check = validateProfileName(stripAiMarker(rawName), this.options.nameRules);
     const base = check.ok ? check.name : 'Gast';
     return withAiMarker(
-      uniqueName(base, this.takenFolded(), this.options.nameRules.maxLength),
+      uniqueName(base, this.takenFolded(undefined, ownFolded), this.options.nameRules.maxLength),
       ai,
     );
   }

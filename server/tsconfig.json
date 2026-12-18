@@ -19,6 +19,7 @@
   "include": [
     "src",
     "test",
+    "drizzle.config.ts",
     "../src/app/core/battle",
     "../src/app/core/multiplayer",
     "../src/app/core/models",

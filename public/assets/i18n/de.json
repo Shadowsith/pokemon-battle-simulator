@@ -1236,6 +1236,37 @@
       "desc": "Aus: kein Shop, der Beutel bleibt wie er ist."
     }
   },
+  "auth": {
+    "button": "Anmelden",
+    "title": "Anmelden oder registrieren",
+    "intro": "Ein Konto hält deinen Namen fest, auch wenn du das Gerät wechselst. Ohne Konto spielst du wie bisher als Gast weiter.",
+    "provider": {
+      "google": "Mit Google anmelden",
+      "github": "Mit GitHub anmelden",
+      "discord": "Mit Discord anmelden"
+    },
+    "privacy": "Gespeichert werden nur Nickname, Provider-Kennung und die letzte Anmeldung. Keine E-Mail, kein Passwort, keine Profilbilder.",
+    "waiting": "Anmeldung läuft im Browser. Schließe das Fenster danach wieder — die App übernimmt die Anmeldung automatisch.",
+    "unavailable": "Auf diesem Server ist die Anmeldung nicht eingerichtet.",
+    "close": "Später",
+    "account": {
+      "button": "Konto",
+      "title": "Dein Konto",
+      "name": "Nickname",
+      "hint": "Der Name gehört zu diesem Konto und ist auf dem Server eindeutig.",
+      "signOut": "Abmelden",
+      "delete": "Konto löschen",
+      "deleteConfirm": "Konto wirklich löschen? Der Nickname wird danach wieder frei.",
+      "keep": "Behalten"
+    },
+    "error": {
+      "unavailable": "Diese Anmeldung ist auf dem Server nicht eingerichtet.",
+      "state": "Die Anmeldung ist abgelaufen. Bitte noch einmal starten.",
+      "exchange": "Der Anmeldedienst hat die Anfrage abgelehnt. Bitte noch einmal versuchen.",
+      "userinfo": "Der Anmeldedienst hat keine Nutzerdaten geliefert.",
+      "unknown": "Anmeldung fehlgeschlagen. Bitte noch einmal versuchen."
+    }
+  },
   "onlineLobby": {
     "title": "Online-Lobby",
     "profile": {
@@ -1334,7 +1365,8 @@
       "shutdown": "Der Server wird gerade heruntergefahren.",
       "searchTimeout": "Die Suche wurde nach zehn Minuten beendet.",
       "generic": "Etwas ist schiefgelaufen."
-    }
+    },
+    "registeredBadge": "Registriert"
   },
   "teamLegality": {
     "illegalBadge": "Nicht online-legal",
