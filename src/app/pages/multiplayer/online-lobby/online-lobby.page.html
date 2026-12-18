@@ -10,7 +10,7 @@
   </header>
 
   @if (online.lastError(); as err) {
-  <p class="ol-error">{{ err.key | translate: err.params }}</p>
+  <p class="ol-error">{{ err.key | translate : err.params }}</p>
   }
 
   <section class="ol-profile" [attr.aria-label]="'onlineLobby.profile.title' | translate">
@@ -41,7 +41,9 @@
       [attr.aria-expanded]="profileEditing()"
       (click)="toggleProfileEdit()"
     >
-      {{ (profileEditing() ? 'onlineLobby.profile.cancel' : 'onlineLobby.profile.change') | translate }}
+      {{
+        (profileEditing() ? 'onlineLobby.profile.cancel' : 'onlineLobby.profile.change') | translate
+      }}
     </ion-button>
     <ion-button
       size="small"
@@ -63,7 +65,7 @@
         maxlength="16"
         autocapitalize="off"
         autocomplete="off"
-          (ionInput)="onNameInput($event)"
+        (ionInput)="onNameInput($event)"
       ></ion-input>
       <span class="cb-label">{{ 'onlineLobby.profile.avatar' | translate }}</span>
       <div class="ol-avatar-grid" role="radiogroup">
@@ -74,17 +76,13 @@
           [class.selected]="avatar.id === profileAvatar()"
           [attr.aria-pressed]="avatar.id === profileAvatar()"
           [title]="avatar.label"
-              (click)="profileAvatar.set(avatar.id)"
+          (click)="profileAvatar.set(avatar.id)"
         >
           <img [appTrainerImage]="avatar.id" [alt]="avatar.label" width="48" height="48" />
         </button>
         }
       </div>
-      <ion-button
-        size="small"
-        [disabled]="!profileNameValid()"
-          (click)="saveProfile()"
-      >
+      <ion-button size="small" [disabled]="!profileNameValid()" (click)="saveProfile()">
         {{ 'onlineLobby.profile.save' | translate }}
       </ion-button>
     </div>
@@ -92,12 +90,10 @@
   </section>
 
   @if (roomCode(); as code) {
-  <p class="ol-note" data-testid="ol-room-code">{{
-    'onlineLobby.roomCreated' | translate : { code: code }
-  }}</p>
-  }
-
-  @if (online.queue(); as q) {
+  <p class="ol-note" data-testid="ol-room-code">
+    {{ 'onlineLobby.roomCreated' | translate : { code: code } }}
+  </p>
+  } @if (online.queue(); as q) {
   <app-search-banner
     [queue]="q"
     [now]="now()"
@@ -133,7 +129,11 @@
       [class.hidden]="narrow() && mobileTab() !== 'players'"
       [attr.aria-hidden]="narrow() && mobileTab() !== 'players' ? 'true' : null"
     >
-      <app-lobby-player-list [players]="online.players()" [selfId]="online.selfId()" [now]="now()" />
+      <app-lobby-player-list
+        [players]="online.players()"
+        [selfId]="online.selfId()"
+        [now]="now()"
+      />
     </section>
     <section
       class="ol-col"
@@ -150,11 +150,7 @@
   </div>
 
   <div class="ol-actions">
-    <ion-button
-      data-pad-autofocus
-      [disabled]="busy()"
-      (click)="openDialog('queue')"
-    >
+    <ion-button data-pad-autofocus [disabled]="busy()" (click)="openDialog('queue')">
       {{ 'onlineLobby.random' | translate }}
     </ion-button>
     <ion-button fill="outline" [disabled]="busy()" (click)="openDialog('create')">
@@ -180,7 +176,7 @@
     (closed)="closeDialog()"
   />
   } @if (authDialog()) {
-  <app-auth-dialog (closed)="authDialog.set(false)" />
+  <app-auth-dialog [initialName]="selfDisplay().name" (closed)="authDialog.set(false)" />
   }
 
   <ion-button expand="block" fill="clear" color="medium" (click)="back()">

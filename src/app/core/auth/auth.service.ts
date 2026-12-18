@@ -35,7 +35,16 @@ const ERROR_KEYS: Readonly<Record<string, string>> = {
   state: 'auth.error.state',
   exchange: 'auth.error.exchange',
   userinfo: 'auth.error.userinfo',
+  nickname: 'auth.error.nickname',
 };
+
+/** Answer of `POST /auth/nickname`: can this name still be registered? */
+export interface NicknameAnswer {
+  readonly available: boolean;
+  /** The normalised name, when it is free. */
+  readonly nickname?: string;
+  readonly reason?: 'invalid' | 'taken';
+}
 
 /** Answer of `GET /auth/attempt/<id>` (app shells poll their login). */
 interface AttemptAnswer {
@@ -153,31 +162,61 @@ export class AuthService {
   }
 
   /**
-   * Starts a login. The web build sends the page to the provider, which comes
-   * back to this app's URL with the one-time code that
-   * {@link completePendingLogin} picks up on the next start. An app shell
-   * (native WebView, Electron) has no URL to come back to, so the provider
-   * page opens in the system browser and the app polls for the session.
+   * Starts a login with the nickname the player picked (the dialog checks it
+   * with {@link checkNickname} beforehand; the server checks it again). The web
+   * build sends the page to the provider, which comes back to this app's URL
+   * with the one-time code that {@link completePendingLogin} picks up on the
+   * next start. An app shell (native WebView, Electron) has no URL to come back
+   * to, so the provider page opens in the system browser and the app polls for
+   * the session.
    */
-  async startSignIn(provider: string): Promise<void> {
+  async startSignIn(provider: string, nickname = ''): Promise<void> {
     this.error.set(null);
     if (this.baseUrl === null) {
       this.error.set('auth.error.unavailable');
       return;
     }
+    const chosen = nickname.trim();
     if (!this.shell) {
-      window.location.assign(this.startUrl(provider));
+      window.location.assign(this.startUrl(provider, chosen));
       return;
     }
-    await this.signInFromShell(provider);
+    await this.signInFromShell(provider, chosen);
   }
 
-  /** `GET /auth/<provider>/start?return=<this app>` for the web build. */
-  private startUrl(provider: string): string {
+  /** `GET /auth/<provider>/start?return=<this app>&nickname=<chosen>`. */
+  private startUrl(provider: string, nickname: string): string {
     const returnTo = currentAppUrl();
+    const chosen = nickname.length === 0 ? '' : `&nickname=${encodeURIComponent(nickname)}`;
     return `${this.baseUrl}/auth/${encodeURIComponent(provider)}/start?return=${encodeURIComponent(
       returnTo
-    )}`;
+    )}${chosen}`;
+  }
+
+  /**
+   * Asks the server whether a nickname can still be registered: the lobby's
+   * name rules plus the unique index. Null when the server cannot be reached —
+   * the caller may still try, the server checks again.
+   */
+  async checkNickname(nickname: string): Promise<NicknameAnswer | null> {
+    if (this.baseUrl === null) return null;
+    try {
+      const response = await fetch(`${this.baseUrl}/auth/nickname`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nickname }),
+        credentials: 'omit',
+      });
+      if (!response.ok) return null;
+      const body = (await response.json()) as {
+        available?: boolean;
+        nickname?: string;
+        reason?: 'invalid' | 'taken';
+      };
+      return { available: body.available === true, nickname: body.nickname, reason: body.reason };
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -185,10 +224,14 @@ export class AuthService {
    * attempt until the server has the session, close the browser again. The
    * token only ever travels in an API response, never through a URL.
    */
-  private async signInFromShell(provider: string): Promise<void> {
+  private async signInFromShell(provider: string, nickname: string): Promise<void> {
     this.busy.set(true);
     try {
-      const attempt = await this.beginAttempt(provider);
+      const attempt = await this.beginAttempt(provider, nickname);
+      if (attempt === 'nickname') {
+        this.error.set('auth.error.nickname');
+        return;
+      }
       if (attempt === null) {
         this.error.set('auth.error.unavailable');
         return;
@@ -206,16 +249,26 @@ export class AuthService {
     }
   }
 
-  /** `POST /auth/attempt` — the URL for the system browser plus the poll id. */
-  private async beginAttempt(provider: string): Promise<{ id: string; url: string } | null> {
+  /**
+   * `POST /auth/attempt` — the URL for the system browser plus the poll id;
+   * `'nickname'` when the server refuses the chosen name.
+   */
+  private async beginAttempt(
+    provider: string,
+    nickname: string
+  ): Promise<{ id: string; url: string } | 'nickname' | null> {
     if (this.baseUrl === null) return null;
     try {
       const response = await fetch(`${this.baseUrl}/auth/attempt`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ provider }),
+        body: JSON.stringify({ provider, nickname }),
         credentials: 'omit',
       });
+      if (response.status === 400) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        return body.error === 'nickname' ? 'nickname' : null;
+      }
       if (!response.ok) return null;
       const body = (await response.json()) as { id?: string; url?: string };
       if (typeof body.id !== 'string' || typeof body.url !== 'string') return null;

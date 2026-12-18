@@ -43,13 +43,31 @@
     } @if (auth.busy()) {
     <p class="auth-waiting" role="status">{{ 'auth.waiting' | translate }}</p>
     } @if (hasProviders()) {
+    <section class="cb-section auth-name">
+      <ion-input
+        class="auth-name-input"
+        data-testid="auth-nickname-input"
+        data-pad-autofocus
+        [label]="'auth.nickname.label' | translate"
+        labelPlacement="stacked"
+        [value]="name()"
+        [placeholder]="'auth.nickname.placeholder' | translate"
+        [helperText]="'auth.nickname.hint' | translate"
+        [errorText]="nameHint() ? (nameHint()! | translate) : null"
+        maxlength="16"
+        autocapitalize="words"
+        autocomplete="off"
+        (ionInput)="onNameInput($event)"
+      ></ion-input>
+    </section>
+
     <section class="cb-section auth-providers">
       @for (provider of auth.providers(); track provider.id) {
       <button
         type="button"
         class="cb-btn auth-provider"
         [attr.data-provider]="provider.id"
-        [disabled]="auth.busy()"
+        [disabled]="auth.busy() || !canSignIn()"
         (click)="signIn(provider.id)"
       >
         {{ 'auth.provider.' + provider.id | translate }}

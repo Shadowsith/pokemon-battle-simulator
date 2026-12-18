@@ -119,6 +119,43 @@ describe('AuthService', () => {
   });
 });
 
+describe('AuthService nickname check', () => {
+  let service: AuthService;
+  let fetchSpy: jasmine.Spy;
+
+  beforeEach(() => {
+    service = new AuthService();
+    fetchSpy = spyOn(globalThis, 'fetch');
+  });
+
+  it('asks the server whether a name can be registered', async () => {
+    fetchSpy.and.resolveTo(jsonResponse({ available: true, nickname: 'Misty' }));
+
+    const answer = await service.checkNickname('Misty');
+
+    expect(answer?.available).toBeTrue();
+    expect(answer?.nickname).toBe('Misty');
+    const [url, init] = fetchSpy.calls.mostRecent().args;
+    expect(String(url)).toContain('/auth/nickname');
+    expect((init as RequestInit).method).toBe('POST');
+    expect((init as RequestInit).body).toContain('Misty');
+  });
+
+  it('reports a taken name', async () => {
+    fetchSpy.and.resolveTo(jsonResponse({ available: false, reason: 'taken' }));
+
+    const answer = await service.checkNickname('Ash');
+
+    expect(answer).toEqual({ available: false, nickname: undefined, reason: 'taken' });
+  });
+
+  it('returns null when the server cannot be reached', async () => {
+    fetchSpy.and.rejectWith(new Error('offline'));
+
+    expect(await service.checkNickname('Ash')).toBeNull();
+  });
+});
+
 /** App shells (native, Electron) open the provider page and poll for the session. */
 describe('AuthService in a shell', () => {
   let service: AuthService;
@@ -153,7 +190,7 @@ describe('AuthService in a shell', () => {
   it('opens the provider page and adopts the polled session', async () => {
     polls = [{ status: 'pending' }, { status: 'done', token: 'shell-token', user: account }];
 
-    await service.startSignIn('github');
+    await service.startSignIn('github', 'Ash');
 
     expect(openSpy).toHaveBeenCalledOnceWith('https://github.com/login/oauth');
     expect(service.signedIn()).toBeTrue();
@@ -167,6 +204,17 @@ describe('AuthService in a shell', () => {
     expect(String(attemptUrl)).toContain('/auth/attempt');
     expect((attemptInit as RequestInit).method).toBe('POST');
     expect((attemptInit as RequestInit).body).toContain('github');
+    expect((attemptInit as RequestInit).body).toContain('Ash');
+  });
+
+  it('refuses the login when the server rejects the nickname', async () => {
+    fetchSpy.and.resolveTo(jsonResponse({ error: 'nickname' }, false));
+
+    await service.startSignIn('github', 'Ash');
+
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(service.signedIn()).toBeFalse();
+    expect(service.error()).toBe('auth.error.nickname');
   });
 
   it('reports a rejected login and closes the window', async () => {

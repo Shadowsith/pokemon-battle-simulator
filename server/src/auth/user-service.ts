@@ -155,6 +155,15 @@ export class UserService {
   }
 
   /**
+   * Checks a nickname with the rules this service stores under, without
+   * creating anything — the login asks this before it sends a player to a
+   * provider.
+   */
+  validateNickname(nickname: string): NameValidation {
+    return validateProfileName(nickname, this.nameRules);
+  }
+
+  /**
    * Every folded nickname, for the lobby's name reservation
    * (`registered-names.ts` caches the result).
    */

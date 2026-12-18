@@ -1246,6 +1246,14 @@
       "discord": "Sign in with Discord"
     },
     "privacy": "Only your nickname, the provider id and the last login are stored. No e-mail, no password, no profile pictures.",
+    "nickname": {
+      "label": "Nickname",
+      "placeholder": "e.g. Red",
+      "hint": "A new account gets this name. Signing in again keeps the name of your account.",
+      "checking": "Checking the name …",
+      "taken": "That name is already taken. Please pick another one.",
+      "invalid": "3–16 characters: letters, digits, spaces, - and _."
+    },
     "waiting": "Signing in in the browser. Close that window afterwards — the app picks up the sign-in by itself.",
     "unavailable": "Sign-in is not configured on this server.",
     "close": "Later",
@@ -1264,6 +1272,7 @@
       "state": "The sign-in expired. Please start again.",
       "exchange": "The provider refused the request. Please try again.",
       "userinfo": "The provider returned no user data.",
+      "nickname": "That nickname is no longer free. Please pick another one and sign in again.",
       "unknown": "Sign-in failed. Please try again."
     }
   },

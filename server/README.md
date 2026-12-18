@@ -198,6 +198,7 @@ depends on it: without `JWT_SECRET` or a configured provider the routes answer
 | Route | Purpose |
 | --- | --- |
 | `GET /auth/providers` | `{ enabled, providers }` — what the dialog may offer |
+| `POST /auth/nickname` `{ nickname }` | `{ available, nickname? \| reason? }` — the sheet checks a chosen name before the provider hop |
 | `GET /auth/<provider>/start?return=<app url>` | Redirects the browser to the provider (302) |
 | `GET /auth/<provider>/callback?code&state` | Provider returns here; we create/find the user and redirect to the app with `?auth_code=` (302) |
 | `POST /auth/session` `{ code }` | Trades the one-time code for the session JWT (`{ token, user }`) |
@@ -232,6 +233,14 @@ Discord → OAuth2 redirect), then set the `OAUTH_…` variables. Stored per
 account: `nickname`, the provider id pair and the timestamps — no e-mail, no
 password, no avatar. "Konto löschen" in the app removes the account and every
 session.
+
+The nickname of a new account is the one the player picks in the app: the
+sheet asks `POST /auth/nickname` before it starts the login, and `start` /
+`POST /auth/attempt` refuse an unusable name (`auth_error=nickname` in the
+redirect flow, `{ error: 'nickname' }` for a shell). The provider's display
+name is never stored; it is only used when a login arrives without a chosen
+name (then made unique: `Ash`, `Ash 2`, …). A returning account keeps its
+registered name.
 
 In the lobby the client sends the session token in the WebSocket `hello`, so a
 signed-in player is listed with the account's nickname and the "Konto" badge,

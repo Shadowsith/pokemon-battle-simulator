@@ -29,7 +29,7 @@ import type { AuthProvider } from '../db/schema';
 import { DEFAULT_NAME_RULES, validateProfileName } from '../names';
 import type { SessionService } from './session-service';
 import type { User, UserService } from './user-service';
-import { NicknameTakenError } from './user-service';
+import { InvalidNicknameError, NicknameTakenError } from './user-service';
 import {
   authorizationUrl,
   PROVIDERS,
@@ -49,7 +49,7 @@ export const DEFAULT_HANDOFF_TTL_MS = 60 * 1000;
 const MAX_PENDING = 1000;
 
 /** What can go wrong; the HTTP layer turns this into a client error. */
-export type OAuthFailure = 'unavailable' | 'state' | 'exchange' | 'userinfo' | 'unknown';
+export type OAuthFailure = 'unavailable' | 'state' | 'exchange' | 'userinfo' | 'nickname' | 'unknown';
 
 /** Thrown by every {@link OAuthService} step that fails. */
 export class OAuthError extends Error {
@@ -74,6 +74,8 @@ interface PendingAuthorization {
   readonly returnTo: string | null;
   /** Set when the attempt belongs to an app shell that polls ({@link ShellAttempt}). */
   readonly attemptId?: string;
+  /** The nickname the player picked before the login, used for a new account. */
+  readonly nickname?: string;
   readonly expiresAt: number;
 }
 
@@ -105,6 +107,11 @@ export type AttemptPoll =
   | { readonly status: 'failed'; readonly reason: OAuthFailure }
   /** Unknown or expired: the app stops polling and offers a retry. */
   | { readonly status: 'unknown' };
+
+/** Answer of {@link OAuthService.checkNickname}, mapped onto the HTTP JSON. */
+export type NicknameCheck =
+  | { readonly available: true; readonly nickname: string }
+  | { readonly available: false; readonly reason: 'invalid' | 'taken' };
 
 export interface OAuthServiceOptions {
   /** Credentials of the providers that are switched on (from the environment). */
@@ -164,12 +171,20 @@ export class OAuthService {
   /**
    * Starts a login: returns the provider URL to send the browser to.
    *
-   * @throws OAuthError `unavailable` when the provider is not configured.
+   * `nickname` is the name the player picked in the app; it is checked here and
+   * becomes the account's name if this login creates one. A returning account
+   * keeps its registered name either way.
+   *
+   * @throws OAuthError `unavailable` when the provider is not configured,
+   *   `nickname` when the chosen name is not usable.
    */
-  start(provider: AuthProvider, returnTo: string): string {
+  start(provider: AuthProvider, returnTo: string, nickname?: string): string {
     const configured = this.configured(provider);
     this.prune();
-    return this.beginAuthorization(configured, this.safeReturnTo(returnTo));
+    return this.beginAuthorization(configured, {
+      returnTo: this.safeReturnTo(returnTo),
+      nickname: this.usableNickname(nickname),
+    });
   }
 
   /**
@@ -178,16 +193,30 @@ export class OAuthService {
    * {@link pollAttempt} instead. Returns the provider URL for the system
    * browser and the attempt id — which never appears in a browser URL.
    *
-   * @throws OAuthError `unavailable` when the provider is not configured.
+   * @throws OAuthError `unavailable` when the provider is not configured,
+   *   `nickname` when the chosen name is not usable.
    */
-  beginAttempt(provider: AuthProvider): { id: string; url: string } {
+  beginAttempt(provider: AuthProvider, nickname?: string): { id: string; url: string } {
     const configured = this.configured(provider);
     this.prune();
+    const chosen = this.usableNickname(nickname);
     const id = randomBytes(32).toString('base64url');
-    const url = this.beginAuthorization(configured, null, id);
+    const url = this.beginAuthorization(configured, { returnTo: null, attemptId: id, nickname: chosen });
     this.capMap(this.attempts, MAX_PENDING);
     this.attempts.set(id, { status: 'pending', expiresAt: this.now() + this.authorizationTtlMs });
     return { id, url };
+  }
+
+  /**
+   * Validate a nickname the player wants to register: the lobby's name rules
+   * plus the unique index. The app asks this before it sends anyone to a
+   * provider, so a name clash does not surface after the OAuth round trip.
+   */
+  checkNickname(raw: string): NicknameCheck {
+    const validation = this.users.validateNickname(raw);
+    if (!validation.ok) return { available: false, reason: 'invalid' };
+    if (this.users.isNicknameTaken(validation.name)) return { available: false, reason: 'taken' };
+    return { available: true, nickname: validation.name };
   }
 
   /** The shell attempt behind an OAuth `state`, if that state belongs to one. */
@@ -228,8 +257,11 @@ export class OAuthService {
   /** Remembers `state` + PKCE verifier and builds the provider URL. */
   private beginAuthorization(
     configured: ConfiguredProvider,
-    returnTo: string | null,
-    attemptId?: string,
+    target: {
+      readonly returnTo: string | null;
+      readonly attemptId?: string;
+      readonly nickname?: string;
+    },
   ): string {
     this.capMap(this.pending, MAX_PENDING);
     const state = randomBytes(16).toString('base64url');
@@ -237,8 +269,9 @@ export class OAuthService {
     this.pending.set(state, {
       provider: configured.definition.id,
       verifier,
-      returnTo,
-      attemptId,
+      returnTo: target.returnTo,
+      attemptId: target.attemptId,
+      nickname: target.nickname,
       expiresAt: this.now() + this.authorizationTtlMs,
     });
     return authorizationUrl({
@@ -248,6 +281,19 @@ export class OAuthService {
       state,
       codeChallenge: codeChallenge(verifier),
     });
+  }
+
+  /**
+   * Normalises a chosen nickname and refuses it unless it is free; undefined
+   * stays undefined (the account is then named after the provider profile).
+   */
+  private usableNickname(raw: string | undefined): string | undefined {
+    if (raw === undefined) return undefined;
+    const check = this.checkNickname(raw);
+    if (!check.available) {
+      throw new OAuthError('nickname', `chosen nickname is ${check.reason}`);
+    }
+    return check.nickname;
   }
 
   /**
@@ -276,7 +322,7 @@ export class OAuthService {
     }
     const accessToken = await this.exchangeCode(configured, input.code, pending.verifier);
     const identity = await this.readIdentity(configured, accessToken);
-    const user = this.upsertUser(input.provider, identity);
+    const user = this.upsertUser(input.provider, identity, pending.nickname);
     const session = await this.sessions.issue(user.id);
     if (returnTo === null) {
       // Shell login: the token waits for the app to poll it, nothing goes
@@ -397,12 +443,37 @@ export class OAuthService {
     return identity;
   }
 
-  /** Finds the user of that provider identity, or creates one. */
-  private upsertUser(provider: AuthProvider, identity: ProviderIdentity): User {
+  /**
+   * Finds the user of that provider identity, or creates one. A returning
+   * account keeps its registered name; a new one takes the nickname the player
+   * picked in the app (`chosen`), or — for a login started without one — the
+   * provider's display name made unique.
+   */
+  private upsertUser(
+    provider: AuthProvider,
+    identity: ProviderIdentity,
+    chosen: string | undefined,
+  ): User {
     const existing = this.users.findByProvider(provider, identity.providerUserId);
     if (existing !== undefined) {
       this.users.touchLogin(existing.id);
       return existing;
+    }
+    if (chosen !== undefined) {
+      try {
+        return this.users.create({
+          nickname: chosen,
+          provider,
+          providerUserId: identity.providerUserId,
+        });
+      } catch (err) {
+        // Somebody else registered the same name between the check in the app
+        // and this insert: report it instead of silently renaming the account.
+        if (err instanceof NicknameTakenError || err instanceof InvalidNicknameError) {
+          throw new OAuthError('nickname', 'chosen nickname is no longer available', { cause: err });
+        }
+        throw err;
+      }
     }
     const base = this.baseNickname(identity.name);
     for (let attempt = 1; attempt <= 99; attempt++) {

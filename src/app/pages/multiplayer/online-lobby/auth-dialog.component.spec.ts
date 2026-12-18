@@ -7,6 +7,10 @@ describe('AuthDialogComponent', () => {
   let fixture: ComponentFixture<AuthDialogComponent>;
   let auth: AuthService;
   let component: AuthDialogComponent;
+  let checkNickname: jasmine.Spy;
+
+  /** Lets the debounced name check run (see `checkDebounceMs` below). */
+  const waitForCheck = () => new Promise((resolve) => setTimeout(resolve, 20));
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
@@ -22,12 +26,29 @@ describe('AuthDialogComponent', () => {
 
     fixture = TestBed.createComponent(AuthDialogComponent);
     component = fixture.componentInstance;
+    component.checkDebounceMs = 1;
+    checkNickname = spyOn(auth, 'checkNickname').and.resolveTo({
+      available: true,
+      nickname: 'Ash',
+    });
+    fixture.componentRef.setInput('initialName', 'Ash');
+    fixture.detectChanges();
+    await waitForCheck();
     fixture.detectChanges();
   });
 
   /** A button of the sheet by its `data-testid` or provider id. */
   function button(selector: string): HTMLButtonElement | null {
     return fixture.nativeElement.querySelector(selector) as HTMLButtonElement | null;
+  }
+
+  /** Types a name into the field and waits for its check. */
+  async function typeName(name: string): Promise<void> {
+    component.onNameInput({ detail: { value: name } } as CustomEvent<{ value: string }>);
+    // The effect that schedules the check runs with change detection.
+    fixture.detectChanges();
+    await waitForCheck();
+    fixture.detectChanges();
   }
 
   it('offers the providers the server reports', () => {
@@ -42,14 +63,54 @@ describe('AuthDialogComponent', () => {
     expect(button('[data-provider="discord"]')?.textContent).toBeTruthy();
   });
 
-  it('starts the login for the chosen provider', () => {
+  it('prefills the nickname field with the name the lobby shows', () => {
+    expect(component.name()).toBe('Ash');
+    expect(component.nameCheck()).toBe('free');
+  });
+
+  it('starts the login for the chosen provider with the chosen nickname', () => {
     auth.providers.set([{ id: 'github', label: 'GitHub' }]);
     fixture.detectChanges();
-    const start = spyOn(auth, 'startSignIn');
+    const start = spyOn(auth, 'startSignIn').and.resolveTo();
 
     button('[data-provider="github"]')?.click();
 
-    expect(start).toHaveBeenCalledWith('github');
+    expect(start).toHaveBeenCalledWith('github', 'Ash');
+  });
+
+  it('asks the server before it offers the providers', async () => {
+    checkNickname.and.resolveTo({ available: false, reason: 'taken' });
+    auth.providers.set([{ id: 'github', label: 'GitHub' }]);
+    const start = spyOn(auth, 'startSignIn').and.resolveTo();
+
+    await typeName('Misty');
+
+    expect(checkNickname).toHaveBeenCalledWith('Misty');
+    expect(component.nameHint()).toBe('auth.nickname.taken');
+    const provider = button('[data-provider="github"]');
+    expect(provider?.disabled).toBeTrue();
+    // A disabled button neither starts nor asks anything.
+    provider?.click();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('refuses a name that breaks the rules without asking the server', async () => {
+    auth.providers.set([{ id: 'github', label: 'GitHub' }]);
+    await typeName('a');
+
+    expect(component.nameHint()).toBe('auth.nickname.invalid');
+    expect(button('[data-provider="github"]')?.disabled).toBeTrue();
+  });
+
+  it('lets the login through when the server cannot check the name', async () => {
+    checkNickname.and.resolveTo(null);
+    auth.providers.set([{ id: 'github', label: 'GitHub' }]);
+
+    await typeName('Misty');
+
+    // Unknown is not a refusal: the server checks the name again at the start.
+    expect(component.nameCheck()).toBe('unknown');
+    expect(button('[data-provider="github"]')?.disabled).toBeFalse();
   });
 
   it('explains that the server has no login configured', () => {

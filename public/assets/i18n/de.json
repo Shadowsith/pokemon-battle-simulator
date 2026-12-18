@@ -1246,6 +1246,14 @@
       "discord": "Mit Discord anmelden"
     },
     "privacy": "Gespeichert werden nur Nickname, Provider-Kennung und die letzte Anmeldung. Keine E-Mail, kein Passwort, keine Profilbilder.",
+    "nickname": {
+      "label": "Nickname",
+      "placeholder": "z. B. Rot",
+      "hint": "Diesen Namen bekommt ein neues Konto. Bei einer erneuten Anmeldung bleibt der Name deines Kontos.",
+      "checking": "Name wird geprüft …",
+      "taken": "Dieser Name ist schon vergeben. Bitte einen anderen wählen.",
+      "invalid": "3–16 Zeichen: Buchstaben, Zahlen, Leerzeichen, - und _."
+    },
     "waiting": "Anmeldung läuft im Browser. Schließe das Fenster danach wieder — die App übernimmt die Anmeldung automatisch.",
     "unavailable": "Auf diesem Server ist die Anmeldung nicht eingerichtet.",
     "close": "Später",
@@ -1264,6 +1272,7 @@
       "state": "Die Anmeldung ist abgelaufen. Bitte noch einmal starten.",
       "exchange": "Der Anmeldedienst hat die Anfrage abgelehnt. Bitte noch einmal versuchen.",
       "userinfo": "Der Anmeldedienst hat keine Nutzerdaten geliefert.",
+      "nickname": "Dieser Nickname ist nicht mehr frei. Bitte einen anderen wählen und erneut anmelden.",
       "unknown": "Anmeldung fehlgeschlagen. Bitte noch einmal versuchen."
     }
   },

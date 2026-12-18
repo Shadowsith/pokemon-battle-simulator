@@ -3,6 +3,7 @@
  * "Login modes"). Everything lives under `/auth/`:
  *
  *   GET    /auth/providers          which providers are switched on (for the dialog)
+ *   POST   /auth/nickname           { nickname } → { available, nickname? | reason? }
  *   GET    /auth/<provider>/start   redirects the browser to the provider
  *   GET    /auth/<provider>/callback provider comes back here, we redirect to the app
  *   POST   /auth/session            { code } → { token, user }  (the hand-off exchange)
@@ -99,6 +100,10 @@ export class AuthHttpApi implements RequestRouter {
       void this.deleteAccount(request, response);
       return true;
     }
+    if (parts.length === 2 && parts[1] === 'nickname' && method === 'POST') {
+      void this.checkNickname(request, response);
+      return true;
+    }
     if (parts.length === 2 && parts[1] === 'attempt' && method === 'POST') {
       void this.beginAttempt(request, response);
       return true;
@@ -148,8 +153,9 @@ export class AuthHttpApi implements RequestRouter {
     }
     const fallback = this.deps.config.publicUrl ?? `https://${request.headers.host ?? 'localhost'}`;
     const returnTo = url.searchParams.get('return') ?? fallback;
+    const nickname = url.searchParams.get('nickname') ?? undefined;
     try {
-      const target = this.deps.oauth.start(provider, returnTo);
+      const target = this.deps.oauth.start(provider, returnTo, nickname);
       redirect(response, target);
     } catch (err) {
       const reason = err instanceof OAuthError ? err.reason : 'unknown';
@@ -201,6 +207,23 @@ export class AuthHttpApi implements RequestRouter {
     }
   }
 
+  /** `POST /auth/nickname`: is this name free? Asked before the provider hop. */
+  private async checkNickname(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const body = await readJson(request);
+    const raw = body?.['nickname'];
+    if (typeof raw !== 'string' || raw.trim().length === 0) {
+      writeJson(response, 400, { error: 'nickname required' });
+      return;
+    }
+    const oauth = this.deps.oauth;
+    if (oauth === undefined) {
+      // Without a login there is nothing to register either.
+      writeJson(response, 404, { error: 'login disabled' });
+      return;
+    }
+    writeJson(response, 200, oauth.checkNickname(raw));
+  }
+
   /** `POST /auth/attempt`: an app shell asks for a login it can poll. */
   private async beginAttempt(
     request: IncomingMessage,
@@ -209,13 +232,15 @@ export class AuthHttpApi implements RequestRouter {
     const body = await readJson(request);
     const raw = body?.['provider'];
     const provider = typeof raw === 'string' ? asProvider(raw) : null;
+    const chosen = body?.['nickname'];
+    const nickname = typeof chosen === 'string' ? chosen : undefined;
     const oauth = this.deps.oauth;
     if (provider === null || oauth === undefined) {
       writeJson(response, 404, { error: 'unknown provider' });
       return;
     }
     try {
-      const attempt = oauth.beginAttempt(provider);
+      const attempt = oauth.beginAttempt(provider, nickname);
       this.log.info('beginAttempt', 'shell login started', { provider });
       writeJson(response, 200, attempt);
     } catch (err) {
