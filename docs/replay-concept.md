@@ -130,7 +130,7 @@ Replays are too large for localStorage (≈ 5 MB per origin, and teams / stats /
   - `replayIndex`: key `id` → `{ id, name, createdAt, header, summary, app }` (everything the list needs, small),
   - `replayEvents`: key `id` → `{ id, events }` (only loaded when the replay is played or exported).
 - `core/services/replay-store.service.ts` (`ReplayStoreService`): `list()`, `save(replay)`, `load(id)`, `rename(id, name)`, `remove(id)`, `import(file)`, `export(id)`; a small `IdbStore` helper class (`core/storage/idb-store.ts`, no new dependency) wraps the IndexedDB API in promises. Written so a second backend (e.g. Capacitor Filesystem) could implement the same interface later.
-- **Limits:** at most **100** saved replays. Saving the 101st asks "Ältestes Replay löschen?" (yes = the oldest unprotected one is deleted). Each replay has a **"Behalten"** pin (`pinned`) that protects it from that. The list shows the total size.
+- **Limits:** at most **100** saved replays (decided; a count limit, no size limit). Saving the 101st asks "Ältestes Replay löschen?" (yes = the oldest unprotected one is deleted). Each replay has a **"Behalten"** pin (`pinned`) that protects it from that. The list shows the total size.
 - On the web the store asks `navigator.storage.persist()` once when the first replay is saved, so the browser does not evict it under storage pressure.
 - **Export** (`.crply`): the same path as teams and simulations (`team-file.service`): browser = download, native = `Filesystem.writeFile` into the cache + `Share.share`. File name `replay-<slug of name>-<YYYY-MM-DD>.crply`, content = the envelope as compact JSON (`JSON.stringify(envelope)`, no indentation: pretty-printing would roughly double the size).
 - **Import:** a file picker (`accept=".crply,application/json"`) on the replay list; also drag & drop on the list in the desktop / web build. A replay whose `id` already exists is offered as "Ersetzen" / "Als Kopie" (new id).
@@ -307,6 +307,6 @@ Keys go into `public/assets/i18n/de.json` / `en.json`. New namespace `replay.*`;
 Decided (Philip, 2026-12-19):
 - "Statistiken" and "Debug-Kampf" move into "Sonstiges" (section 7.1).
 - No automatic saving; a replay is only stored when the player presses "Replay speichern" (assumption 1).
+- At most 100 saved replays, counted by number, not by size (section 4).
 
-Still open:
-- The 100-replay limit (section 4): fine, or a size limit (e.g. 200 MB) instead?
+No questions are open.
