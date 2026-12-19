@@ -72,19 +72,29 @@ export function startRoost(s: BattleState, slot: Slot): void {
   const mon = s.monAt(slot);
   if (!mon || !mon.types.some((t) => t.toLowerCase() === 'flying')) return;
   s.fx.roosted.add(slotKey(slot));
+  s.fx.roostTypes[slotKey(slot)] = mon.types;
   s.patchSlot(slot, { baseTypes: mon.baseTypes ?? mon.types, types: roostTypes(mon.types) });
 }
 
-/** The end of Roost: the Flying type comes back (Transform's copied types, if any, stay). */
+/** The end of Roost: the types from before it landed come back (Soak, Transform … included). */
 function endRoost(s: BattleState, slot: Slot): void {
   const key = slotKey(slot);
   if (!s.fx.roosted.has(key)) return;
   s.fx.roosted.delete(key);
+  const before = s.fx.roostTypes[key];
+  delete s.fx.roostTypes[key];
+  if (before && s.monAt(slot)) s.patchSlot(slot, { types: before });
+}
+
+/**
+ * Change the types of the Pokémon in `slot` for as long as it stays on the
+ * field (Soak, Trick-or-Treat, Forest's Curse, Reflect Type); its own types
+ * are kept in `baseTypes` and come back when it leaves.
+ */
+export function setBattleTypes(s: BattleState, slot: Slot, types: string[]): void {
   const mon = s.monAt(slot);
-  if (!mon?.baseTypes) return;
-  const t = s.fx.transformed[s.streakKey(slot)];
-  if (t) s.patchSlot(slot, { types: t.types });
-  else s.patchSlot(slot, { types: mon.baseTypes, baseTypes: undefined });
+  if (!mon) return;
+  s.patchSlot(slot, { baseTypes: mon.baseTypes ?? mon.types, types });
 }
 
 /**
@@ -171,6 +181,15 @@ export function endMoveEffects(s: BattleState, slot: Slot): void {
   if (idx < 0) return;
   endRoost(s, slot);
   endTransform(s, slot);
+  const mon = s.monAt(slot);
+  if (mon && (mon.baseTypes || mon.statOverrides || mon.weightLossKg)) {
+    s.patchSlot(slot, {
+      types: mon.baseTypes ?? mon.types,
+      baseTypes: undefined,
+      statOverrides: undefined,
+      weightLossKg: undefined,
+    });
+  }
   s.fx.clearSlot(slotKey(slot));
   s.fx.releaseAttractionsTo(slot.side, idx);
 }

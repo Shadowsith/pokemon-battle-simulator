@@ -42,6 +42,7 @@ import { Bag } from '../bag';
 import { LogLine } from '../log-line';
 import { BattleLogBook } from './battle-log-book';
 import { MoveEffects } from './move-effects-state';
+import { GRAVITY_BANNED, isHealingMove } from './field-move-effects';
 import { Rng, randomSeed, seededRng } from './rng';
 import { BattlePhase, ChargeState } from './types';
 
@@ -418,6 +419,8 @@ export class BattleState {
     const encore = pos >= 0 ? this.encores[key] : undefined;
     if (encore && encore.move !== move.showdownId) return 'battle.lock.encore';
     if (pos >= 0 && this.fx.disabled[key]?.move === move.showdownId) return 'battle.lock.disable';
+    if (pos >= 0 && this.fx.healBlock[key] && isHealingMove(move.showdownId)) return 'battle.lock.healBlock';
+    if (this.fx.field.gravity > 0 && GRAVITY_BANNED.has(move.showdownId)) return 'battle.lock.gravity';
     if (pos >= 0 && this.fx.tormented.has(key) && this.lastMoves[key] === move.showdownId && move.showdownId !== 'struggle') {
       return 'battle.lock.torment';
     }
@@ -597,7 +600,16 @@ export class BattleState {
 
   /** The Pokémon in `slot` uses up its item (berry eaten, gem spent …). */
   consumeItem(slot: Slot): void {
+    const item = this.monAt(slot)?.item;
+    if (item) this.noteConsumed(slot, item);
     this.patchSlot(slot, { item: null, itemRevealed: true });
+  }
+
+  /** The Pokémon in `slot` used `item` up: Recycle can bring it back, an eaten berry enables Belch. */
+  noteConsumed(slot: Slot, item: string): void {
+    const key = this.streakKey(slot);
+    this.fx.lastConsumed[key] = item;
+    if (item.endsWith('berry')) this.fx.ateBerry.add(key);
   }
 
   chargeOf(slot: Slot): ChargeState | null {

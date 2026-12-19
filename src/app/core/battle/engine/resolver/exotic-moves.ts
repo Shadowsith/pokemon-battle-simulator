@@ -108,7 +108,7 @@ export class ExoticMoveResolver extends VolatileMoveResolver {
    * Endure: a hit that would knock out an enduring Pokémon leaves it at
    * 1 HP instead (from any HP, unlike Focus Sash).
    */
-  protected endureCap(t: Slot, damage: number): { damage: number; endured: boolean } {
+  protected endureCap(t: Slot, damage: number, _move?: Move): { damage: number; endured: boolean } {
     const mon = this.state.monAt(t)!;
     if (!this.state.fx.enduring.has(slotKey(t)) || damage < mon.currentHp) return { damage, endured: false };
     return { damage: Math.max(0, mon.currentHp - 1), endured: true };

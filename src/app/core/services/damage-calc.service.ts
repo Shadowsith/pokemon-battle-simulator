@@ -102,6 +102,17 @@ export interface DamageMods {
   screen?: number;
   /** The weather on the field (sun / rain boost or weaken Fire / Water; sandstorm gives Rock-types ×1.5 SpD). */
   weather?: WeatherKind | null;
+  /** The defender is grounded (Gravity, Smack Down, Ingrain): Ground moves hit its Flying type. */
+  groundsTarget?: boolean;
+  /** Wonder Room: the defender's raw Defense and Sp. Def trade places. */
+  wonderRoom?: boolean;
+}
+
+/** Ground moves against a grounded Pokémon (or Thousand Arrows) ignore its Flying type. */
+function groundedTypes(types: string[], moveType: string, grounded: boolean): string[] {
+  if (moveType !== 'Ground' || !grounded || !types.includes('Flying')) return types;
+  const rest = types.filter((t) => t !== 'Flying');
+  return rest.length ? rest : ['Normal'];
 }
 
 /**
@@ -207,8 +218,9 @@ export class DamageCalcService {
     const d = this.lookupSpecies(defender.dexId);
     if (!a || !d) return null;
     return {
-      userWeightKg: a.weightkg,
-      targetWeightKg: d.weightkg,
+      // Autotomize sheds 100 kg per use, down to 0.1 kg.
+      userWeightKg: Math.max(0.1, a.weightkg - (attacker.weightLossKg ?? 0)),
+      targetWeightKg: Math.max(0.1, d.weightkg - (defender.weightLossKg ?? 0)),
       userSpeed: this.effectiveSpeed(attacker),
       targetSpeed: this.effectiveSpeed(defender),
       userHp: attacker.currentHp,
@@ -248,6 +260,7 @@ export class DamageCalcService {
     attacker: BattlePokemon,
     defender: BattlePokemon,
     weather: WeatherKind | null = null,
+    gravity = false,
   ): number {
     const override = weatherAccuracy(move, weather);
     const md = MOVE_DEX.moves.get(move.showdownId);
@@ -257,7 +270,8 @@ export class DamageCalcService {
     // Sacred Sword / Chip Away ignore the target's evasion stage.
     const stage = attacker.boosts.accuracy - (md?.ignoreEvasion ? 0 : defender.boosts.evasion);
     const item = accuracyMult(attacker, defender); // Wide Lens / Bright Powder
-    return Math.max(0, Math.min(1, base * accuracyStageMultiplier(stage) * item));
+    const field = gravity ? 5 / 3 : 1; // Gravity raises every move's accuracy by 5/3
+    return Math.max(0, Math.min(1, base * accuracyStageMultiplier(stage) * item * field));
   }
 
   /** Roll {@link hitChance}: `true` when the move lands this time. */
@@ -267,8 +281,9 @@ export class DamageCalcService {
     defender: BattlePokemon,
     rng: Rng = Math.random,
     weather: WeatherKind | null = null,
+    gravity = false,
   ): boolean {
-    return rng() < this.hitChance(move, attacker, defender, weather);
+    return rng() < this.hitChance(move, attacker, defender, weather, gravity);
   }
 
   /**
@@ -348,13 +363,14 @@ export class DamageCalcService {
    * 0 (immune), 0.25, 0.5, 1, 2 or 4. Status / no-power moves report 1, and a
    * typeless move ('???' - Struggle) is always neutral.
    */
-  effectiveness(move: Move, defender: BattlePokemon, typeOverride?: string): number {
+  effectiveness(move: Move, defender: BattlePokemon, typeOverride?: string, grounded = false): number {
     const moveData = MOVE_DEX.moves.get(move.showdownId);
     if (!moveData?.exists || moveData.category === 'Status' || !this.basePower(move)) return 1;
     if (this.moveType(move, moveData) === '???') return 1;
-    const types = this.battleTypes(defender);
-    if (!types) return 1;
+    const own = this.battleTypes(defender);
+    if (!own) return 1;
     const type = typeOverride ?? moveData.type;
+    const types = groundedTypes(own, type, grounded || moveData.id === 'thousandarrows');
     if (!Dex.getImmunity(type, types)) return 0;
     return Math.pow(2, effectivenessExponent(moveData.id, type, types));
   }
@@ -433,10 +449,11 @@ export class DamageCalcService {
     const attackerSpecies = this.statSpecies(attacker);
     const defenderSpecies = this.statSpecies(defender);
     const attackerTypes = this.battleTypes(attacker);
-    const defenderTypes = this.battleTypes(defender);
-    if (!attackerSpecies || !defenderSpecies || !attackerTypes || !defenderTypes) return 0;
+    const ownDefenderTypes = this.battleTypes(defender);
+    if (!attackerSpecies || !defenderSpecies || !attackerTypes || !ownDefenderTypes) return 0;
 
     const moveType = mods.moveType ?? this.moveType(move, moveData);
+    const defenderTypes = groundedTypes(ownDefenderTypes, moveType, !!mods.groundsTarget || moveData.id === 'thousandarrows');
     if (!Dex.getImmunity(moveType, defenderTypes)) return 0;
 
     // Counter / Mirror Coat / Metal Burst: the resolver passes the damage to return.
@@ -454,7 +471,6 @@ export class DamageCalcService {
     const defKey = moveData.overrideDefensiveStat === 'def' ? 'def' : isPhysical ? 'def' : 'spd';
     // Foul Play: the target's own Attack and Attack stage strike it.
     const offense = moveData.overrideOffensivePokemon === 'target' ? defender : attacker;
-    const offenseSpecies = offense === defender ? defenderSpecies : attackerSpecies;
     // A critical hit ignores the attacker's negative offensive stage and the
     // defender's positive defensive stage (Gen 8); screens are handled via
     // mods.screen (the caller passes 1 on a crit - crits ignore screens).
@@ -465,14 +481,10 @@ export class DamageCalcService {
       : mods.crit
         ? Math.min(0, defender.boosts[defKey])
         : defender.boosts[defKey];
-    const stagedAtk = applyStage(
-      calcStat(offenseSpecies.baseStats[atkKey], false, this.statNature(offense), atkKey),
-      atkStage,
-    );
-    const stagedDef = applyStage(
-      calcStat(defenderSpecies.baseStats[defKey], false, this.statNature(defender), defKey),
-      defStage,
-    );
+    // Wonder Room swaps the raw Defense and Sp. Def (the stages stay put).
+    const rawDefKey = mods.wonderRoom ? (defKey === 'def' ? 'spd' : 'def') : defKey;
+    const stagedAtk = applyStage(this.battleStat(offense, atkKey) || 1, atkStage);
+    const stagedDef = applyStage(this.battleStat(defender, rawDefKey) || 1, defStage);
     // Stat modifiers (Choice Band / Specs, Huge Power, Assault Vest, Eviolite,
     // Marvel Scale, Fur Coat) chain into one 4096-based modifier applied to
     // the stat with the sim's rounding, before the integer base damage.
@@ -616,6 +628,24 @@ export class DamageCalcService {
     const randomFactor = damageRoll(rng);
     const raw = (((2 * LEVEL) / 5 + 2) * 40 * (atk / def)) / 50 + 2;
     return Math.max(1, Math.floor(raw * randomFactor));
+  }
+
+  /**
+   * A raw battle stat (level 100, nature, no stages): Power Trick / Split and
+   * Guard Split overrides first, then the species `mon` fights as. 0 for an
+   * unknown species.
+   */
+  battleStat(mon: BattlePokemon, key: 'atk' | 'def' | 'spa' | 'spd'): number {
+    const override = mon.statOverrides?.[key];
+    if (override !== undefined) return override;
+    const species = this.statSpecies(mon);
+    return species ? calcStat(species.baseStats[key], false, this.statNature(mon), key) : 0;
+  }
+
+  /** The Pokémon's weight in kg right now (Autotomize sheds 100 kg, never below 0.1). */
+  weightKg(mon: BattlePokemon): number {
+    const species = this.statSpecies(mon);
+    return Math.max(0.1, (species?.weightkg ?? 1) - (mon.weightLossKg ?? 0));
   }
 
   /** The species whose stats `mon` fights with: its own, or the one it transformed into. */

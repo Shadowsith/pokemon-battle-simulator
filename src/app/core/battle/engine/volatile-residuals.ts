@@ -12,6 +12,7 @@ import { isGrounded } from '../side-conditions';
 import { leechSeedDamage, perishCountOf } from '../volatiles';
 import { abilityResidual } from '../ability-effects';
 import { residualItem } from '../item-effects';
+import { healBlocked, itemView } from './field-move-effects';
 import { bindDamage } from '../binding';
 import { BattleState } from './battle-state';
 import { BattlePresenter } from './presenter';
@@ -107,8 +108,8 @@ export async function itemPass(p: ResidualPasses): Promise<void> {
   for (const slot of p.order()) {
     const mon = s.monAt(slot);
     if (!mon || mon.currentHp <= 0) continue;
-    const item = residualItem(mon);
-    if (!item) continue;
+    const item = residualItem(itemView(s, slot)); // Magic Room / Embargo silence it
+    if (!item || (item.delta > 0 && healBlocked(s, slot))) continue;
     s.applyHp(slot, item.delta);
     s.patchSlot(slot, { itemRevealed: true });
     s.log.set(item.message);

@@ -45,12 +45,12 @@ import { isItemSwapMove, isKnockOffMove, isRemovableItem, knockOffPowerMult } fr
 import { damageRoll } from '../../../services/damage-calc.service';
 import { chargeMessage } from '../battle-messages';
 import { L, LogLine, abilityRef, itemRef, joinLines, monRef, moveRef } from '../../log-line';
-import { ExoticMoveResolver } from './exotic-moves';
+import { AttackMoveResolver } from './attack-moves';
 import { HitContext, HitResult } from './resolver-base';
 
 
 /** Plays out a single move: gates, animation, damage, items, status, stats and log lines. */
-export class MoveResolver extends ExoticMoveResolver {
+export class MoveResolver extends AttackMoveResolver {
   /**
    * Plays one move from `user`. Protection / support moves (Protect, Wide
    * Guard, Helping Hand, Follow Me) set up this turn's volatiles; everything
@@ -256,7 +256,9 @@ export class MoveResolver extends ExoticMoveResolver {
       phase = 'release';
     } else if (this.damageCalc.isChargeMove(move) && !myCharge) {
       const semiInvuln = this.damageCalc.isSemiInvulnMove(move);
-      s.setCharge(user, { move, semiInvuln, target: chosen });
+      const carried = id === 'skydrop' ? await this.startSkyDrop(move, user, chosen) : undefined;
+      if (carried === null) return; // Sky Drop found nobody it can lift
+      s.setCharge(user, { move, semiInvuln, target: carried ?? chosen });
       s.log.set(chargeMessage(monRef(attacker), move));
       this.presenter.moveSound(move);
       const foe = livingFoes(user, s.field())[0] ?? user;
@@ -330,7 +332,7 @@ export class MoveResolver extends ExoticMoveResolver {
     let missed = 0;
     for (const t of targets) {
       const tm = s.monAt(t)!;
-      if (s.chargeOf(t)?.semiInvuln) {
+      if (s.chargeOf(t)?.semiInvuln || this.hiddenInSky(t)) {
         await this.presenter.wait(650);
         s.log.set(L('battle.log.notVisible', { name: monRef(tm) }));
         await this.presenter.wait(700);
@@ -344,7 +346,8 @@ export class MoveResolver extends ExoticMoveResolver {
         await this.presenter.wait(700);
         continue;
       }
-      if (defenseMods(tm, move, this.damageCalc.effectiveness(move, tm, moveType)).immune) {
+      const pinned = this.pinnedDown(move, user, t); // Gravity, Smack Down, Ingrain, Thousand Arrows
+      if (!pinned && defenseMods(this.heldView(t), move, this.damageCalc.effectiveness(move, tm, moveType)).immune) {
         s.patchSlot(t, { itemRevealed: true });
         await this.presenter.wait(500);
         s.log.set(L('battle.log.airBalloonFloat', { name: monRef(tm) }));
@@ -353,7 +356,7 @@ export class MoveResolver extends ExoticMoveResolver {
       }
       // Ability-granted immunity (Levitate, Volt Absorb …): the hit lands nowhere.
       const aim = abilityDefenseMods(tm, move, this.damageCalc.effectiveness(move, tm, moveType));
-      if (aim.immune && tm.ability) {
+      if (aim.immune && tm.ability && !pinned) {
         s.patchSlot(t, { abilityRevealed: true });
         await this.presenter.wait(500);
         if (aim.absorb) {
@@ -377,7 +380,7 @@ export class MoveResolver extends ExoticMoveResolver {
         await this.presenter.wait(750);
         continue;
       }
-      if (!this.damageCalc.rollHit(move, me(), tm, s.rng, s.weather()?.kind ?? null)) {
+      if (!this.alwaysHits(move, user, t) && !this.damageCalc.rollHit(move, me(), tm, s.rng, s.weather()?.kind ?? null, this.gravityOn())) {
         await this.presenter.wait(480);
         await this.presenter.dodge(t);
         s.log.set(
@@ -459,7 +462,7 @@ export class MoveResolver extends ExoticMoveResolver {
     let totalDealt = 0;
 
     // A gem boosts the whole move (every target) and is used up afterwards.
-    const gem = offenseMods(me(), move, 1).gem;
+    const gem = offenseMods(this.heldView(user), move, 1).gem;
     if (gem) {
       s.log.set(
         L('battle.log.gemBoost', { gem: itemRef(gem.id), move: moveRef(move) }),
@@ -503,7 +506,7 @@ export class MoveResolver extends ExoticMoveResolver {
     }
 
     const recovery = this.damageCalc.calculateRecovery(move, me(), totalDealt, s.weather()?.kind ?? null);
-    if (recovery.amount > 0) s.applyHp(user, recovery.amount);
+    if (recovery.amount > 0 && !this.healBlockedAt(user)) s.applyHp(user, recovery.amount);
     const recoil = this.damageCalc.calculateSelfDamage(move, me(), totalDealt);
     if (recoil.amount > 0) s.applyHp(user, -recoil.amount);
 
@@ -512,7 +515,7 @@ export class MoveResolver extends ExoticMoveResolver {
     // Natural Gift eats the berry, Fling throws the item - only when the move landed.
     if (itemMove && totalDealt > 0 && me().item) s.consumeItem(user);
     if (totalDealt > 0 && me().currentHp > 0) {
-      const bell = shellBellHeal(me(), totalDealt);
+      const bell = shellBellHeal(this.heldView(user), totalDealt);
       if (bell > 0 && me().currentHp < me().maxHp) {
         s.applyHp(user, bell);
         s.patchSlot(user, { itemRevealed: true });
@@ -766,17 +769,18 @@ export class MoveResolver extends ExoticMoveResolver {
       return { dealt: 0, statusMsg: L('battle.log.present.heal', { name: monRef(defender) }), lifeOrb: false, crit: false };
     }
     const moveType = ctx.itemMove?.type ?? ctx.moveType;
-    const eff = this.damageCalc.effectiveness(move, defender, moveType);
-    const om = offenseMods(me(), move, eff);
+    const grounded = this.pinnedDown(move, user, t);
+    const eff = this.damageCalc.effectiveness(move, defender, moveType, grounded);
+    const om = offenseMods(this.heldView(user), move, eff);
     const am = abilityOffenseMods(me(), move, eff);
-    const dm = defenseMods(defender, move, eff);
+    const dm = defenseMods(this.heldView(t), move, eff);
     const adm = abilityDefenseMods(defender, move, eff);
     // Critical hit roll (Gen 7/8 rates), per target, before the damage roll;
     // only damaging moves that aren't resisted into immunity roll at all.
     // Focus Energy adds 2 crit stages (Gen 6+), Scope Lens / Razor Claw 1 each.
     const damaging = !this.damageCalc.isStatusMove(move) && this.damageCalc.basePower(move) > 0;
-    const critBonus = (s.focusEnergy.has(slotKey(user)) ? 2 : 0) + critItemBonus(me());
-    const crit = damaging && eff > 0 && !this.damageCalc.isFixedDamage(move) ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
+    const critBonus = (s.focusEnergy.has(slotKey(user)) ? 2 : 0) + critItemBonus(this.heldView(user));
+    const crit = damaging && eff > 0 && !this.damageCalc.isFixedDamage(move) && !this.critBlocked(t) ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
     // Drain and recoil scale with HP actually lost, so cap the roll at the
     // defender's current HP (overkilling a weak target costs less recoil).
     // Terrain power modifiers (Gen 8): Electric / Grassy Terrain boost a
@@ -810,7 +814,7 @@ export class MoveResolver extends ExoticMoveResolver {
     const raw = this.damageCalc.calculateDamage(me(), defender, move, {
       spread: ctx.spread,
       helpingHand: ctx.helped,
-      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff * conditional,
+      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff * conditional * this.targetPowerMult(move, user, t),
       fixedDamage: ctx.fixedDamage,
       basePower: ctx.basePower,
       moveType,
@@ -820,6 +824,8 @@ export class MoveResolver extends ExoticMoveResolver {
       crit,
       weather: s.weather()?.kind ?? null,
       screen: screenDamageMult(s.conditionsOf(t.side), move, s.isDoubles(), crit),
+      groundsTarget: grounded,
+      wonderRoom: s.fx.field.wonderRoom > 0,
     }, damageRoll(s.rng));
     // A Substitute takes the hit instead: no HP loss, items, status or stat drops on the target.
     if (this.behindSubstitute(move, user, t)) {
@@ -839,8 +845,8 @@ export class MoveResolver extends ExoticMoveResolver {
       };
     }
 
-    const sash = focusSashCap(defender, raw);
-    const endure = sash.used ? { damage: sash.damage, endured: false } : this.endureCap(t, sash.damage);
+    const sash = focusSashCap(this.heldView(t), raw);
+    const endure = sash.used ? { damage: sash.damage, endured: false } : this.endureCap(t, sash.damage, move);
     const dealt = Math.min(endure.damage, defender.currentHp);
     this.noteHitTaken(move, user, t, dealt);
     if (dealt > 0) {
@@ -860,11 +866,11 @@ export class MoveResolver extends ExoticMoveResolver {
       ctx.itemLogs.push(L('battle.log.focusSash', { name: monRef(defender) }));
     }
     if (endure.endured) ctx.itemLogs.push(L('battle.log.fx.endure.hold', { name: monRef(defender) }));
-    if (balloonPops(defender, dealt) && s.monAt(t)!.item === 'airballoon') {
+    if (balloonPops(this.heldView(t), dealt) && s.monAt(t)!.item === 'airballoon') {
       s.consumeItem(t);
       ctx.itemLogs.push(L('battle.log.balloonPop', { name: monRef(defender) }));
     }
-    const hurt = retaliation(me(), defender, move, dealt);
+    const hurt = retaliation(me(), this.heldView(t), move, dealt);
     if (hurt) {
       s.applyHp(user, -hurt.damage);
       if (hurt.consumed) s.consumeItem(t);
@@ -883,6 +889,8 @@ export class MoveResolver extends ExoticMoveResolver {
       } else if (now.status.major === 'frz' && dealt > 0 && this.status.isFireMove(move)) {
         s.patchSlot(t, { status: { ...now.status, major: null } });
         statusMsg = L('battle.log.status.thawed', { name: monRef(now) });
+      } else if (this.statusGuarded(user, t) && this.inflictsStatus(move)) {
+        if (this.damageCalc.isStatusMove(move)) statusMsg = L('battle.log.fx.safeguard.block', { name: monRef(now) });
       } else {
         const inflicted = this.status.rollInfliction(move, now, dealt, s.rng, {
           terrain: s.terrain()?.kind ?? null,

@@ -699,7 +699,9 @@
       "assaultVest": "Offensivweste",
       "taunt": "Verhöhner",
       "disable": "Aussetzer",
-      "torment": "Folterknecht"
+      "torment": "Folterknecht",
+      "healBlock": "Heilblockade",
+      "gravity": "Erdanziehung"
     },
     "item": {
       "now": "{{name}} trägt jetzt {{item}}.",
@@ -997,7 +999,90 @@
         "healingWish": "{{name}} wurde durch {{move}} vollständig geheilt!",
         "transform": "{{name}} hat sich in {{target}} verwandelt!",
         "steal": "{{name}} hat {{target}} das Item {{item}} gestohlen!",
-        "brickBreak": "Die Schutzwände wurden zerstört!"
+        "brickBreak": "Die Schutzwände wurden zerstört!",
+        "charge": "{{name}} lädt sich auf!",
+        "autotomize": "{{name}} ist leichter geworden!",
+        "powerTrick": "{{name}} tauscht Angriff und Verteidigung!",
+        "refresh": "{{name}} hat seine Statusveränderung geheilt!",
+        "psychUp": "{{name}} kopiert die Statuswerte-Veränderungen von {{target}}!",
+        "heartSwap": "{{name}} tauscht alle Statuswerte-Veränderungen mit {{target}}!",
+        "powerSwap": "{{name}} tauscht die Veränderungen von Angriff und Spezial-Angriff mit {{target}}!",
+        "guardSwap": "{{name}} tauscht die Veränderungen von Verteidigung und Spezial-Verteidigung mit {{target}}!",
+        "powerSplit": "{{name}} teilt seine Kraft mit {{target}}!",
+        "guardSplit": "{{name}} teilt seine Abwehr mit {{target}}!",
+        "topsyTurvy": "Alle Statuswerte-Veränderungen von {{name}} wurden umgekehrt!",
+        "mist": {
+          "start": "Weißnebel hüllt {{team}} ein!",
+          "end": "Der Weißnebel um {{team}} hat sich aufgelöst!",
+          "block": "{{name}} wird vom Weißnebel geschützt!"
+        },
+        "safeguard": {
+          "start": "Bodyguard schützt {{team}}!",
+          "end": "Bodyguard schützt {{team}} nicht mehr!",
+          "block": "{{name}} wird von Bodyguard geschützt!"
+        },
+        "luckychant": {
+          "start": "Beschwörung schützt {{team}} vor Volltreffern!",
+          "end": "Die Beschwörung für {{team}} hat sich gelegt!"
+        },
+        "gravity": {
+          "start": "Die Erdanziehung wurde verstärkt!",
+          "end": "Die Erdanziehung ist wieder normal!",
+          "fall": "{{name}} kann sich wegen der Erdanziehung nicht mehr in der Luft halten!",
+          "blocked": "{{name}} kann {{move}} wegen der Erdanziehung nicht einsetzen!"
+        },
+        "wonderRoom": {
+          "start": "Ein bizarrer Raum entsteht, in dem Verteidigung und Spezial-Verteidigung vertauscht sind!",
+          "end": "Der Wunderraum löst sich auf!"
+        },
+        "magicRoom": {
+          "start": "Ein bizarrer Raum entsteht, in dem getragene Items wirkungslos sind!",
+          "end": "Der Magieraum löst sich auf, getragene Items wirken wieder!"
+        },
+        "aquaRing": {
+          "start": "{{name}} umgibt sich mit einem Schleier aus Wasser!",
+          "heal": "Der Wasserring stellt KP von {{name}} wieder her!"
+        },
+        "ingrain": {
+          "start": "{{name}} hat Wurzeln geschlagen!",
+          "heal": "{{name}} nimmt mit seinen Wurzeln Nährstoffe auf!"
+        },
+        "magnetRise": {
+          "start": "{{name}} schwebt durch Elektromagnetismus!",
+          "end": "Der Elektromagnetismus von {{name}} hat sich gelegt!"
+        },
+        "magicCoat": {
+          "start": "{{name}} hüllt sich in einen Magiemantel!",
+          "bounce": "{{name}} wirft {{move}} zurück!"
+        },
+        "telekinesis": {
+          "start": "{{name}} wurde in die Luft gehoben!",
+          "end": "{{name}} schwebt nicht mehr!"
+        },
+        "healBlock": {
+          "start": "{{name}} kann nicht mehr geheilt werden!",
+          "end": "Die Heilblockade von {{name}} ist aufgehoben!",
+          "blocked": "{{name}} kann {{move}} wegen der Heilblockade nicht einsetzen!"
+        },
+        "embargo": {
+          "start": "{{name}} kann keine Items mehr einsetzen!",
+          "end": "{{name}} kann wieder Items einsetzen!"
+        },
+        "feint": "{{name}} ist auf die Finte hereingefallen!",
+        "levitating": "{{name}} schwebt und wird nicht getroffen!",
+        "recycle": "{{name}} hat {{item}} wiederverwertet!",
+        "soak": "{{name}} wurde zum Typ Wasser!",
+        "addType": "{{name}} hat jetzt zusätzlich den Typ {{type}}!",
+        "reflectType": "{{name}} hat den Typ von {{target}} übernommen!",
+        "bestow": "{{name}} gibt {{target}} das Item {{item}}!",
+        "spite": "Die AP von {{move}} von {{name}} sinken um {{amount}}!",
+        "incinerate": "{{item}} von {{name}} ist verbrannt!",
+        "pluck": "{{name}} hat {{item}} gestohlen und gegessen!",
+        "smackDown": "{{name}} ist zu Boden gefallen!",
+        "rage": "Die Wut von {{name}} steigt!",
+        "skyDrop": {
+          "held": "{{name}} wird von Himmelsturz festgehalten und kann nichts tun!"
+        }
       }
     },
     "weatherName": {

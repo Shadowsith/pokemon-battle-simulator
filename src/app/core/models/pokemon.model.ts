@@ -67,6 +67,13 @@ export interface BattlePokemon {
    * (HP excepted) until it leaves the field.
    */
   transformedInto?: { dexId: number; nature?: NatureId };
+  /**
+   * Power Trick / Power Split / Guard Split: raw battle stats (before stages)
+   * that replace the computed ones until the Pokémon leaves the field.
+   */
+  statOverrides?: Partial<Record<'atk' | 'def' | 'spa' | 'spd', number>>;
+  /** Autotomize: kilograms shed (100 per use) until the Pokémon leaves the field. */
+  weightLossKg?: number;
 }
 
 /** Badge presentation per status: short code, background, text colour, full name. */

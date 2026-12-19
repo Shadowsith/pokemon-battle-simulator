@@ -35,6 +35,7 @@ import {
 } from './volatile-residuals';
 import { executeBagAction } from './bag-action';
 import { endMoveEffects, entryMoveEffects, moveCountdownPass, nightmarePass, wishPass } from './move-effects';
+import { fieldMoveCountdownPass, ringPass } from './field-move-effects';
 import { trapImmune } from '../volatiles';
 import { Command, CommandRequest, ItemOffer, STRUGGLE_MOVE, SideController, isValidCommand } from './controller';
 import { NpcController } from './npc-controller';
@@ -255,7 +256,7 @@ export class BattleEngine {
         // A trapped Pokémon (Mean Look, Block) cannot switch out - the menu
         // greys the reserves out; replacements after a faint still happen.
         // Ghost types slip out of every trap, binding moves included (Gen 6+).
-        switches: s.isTrapped(slot) && !trapImmune(mon.types) ? [] : s.bench(side, pos),
+        switches: (s.isTrapped(slot) && !trapImmune(mon.types)) || s.fx.ingrained.has(slotKey(slot)) ? [] : s.bench(side, pos),
         items: this.itemOffers(side, pos),
       });
     }
@@ -552,6 +553,7 @@ export class BattleEngine {
     await grassyHealPass(p);
     // ...Leftovers / Black Sludge (5.4)...
     await itemPass(p);
+    await ringPass(p); // Aqua Ring (6), Ingrain (7)
     await this.settleFaints();
     if (await this.checkEnd()) return true;
     // ...Leech Seed (8)...
@@ -570,6 +572,7 @@ export class BattleEngine {
     await tauntPass(p);
     await this.tickEncores();
     await moveCountdownPass(p); // Disable (17), Yawn (23), Roost's end
+    await fieldMoveCountdownPass(p); // Magnet Rise, Heal Block, Embargo, Mist, Safeguard, Gravity, rooms …
     // ...the Perish Song count (24; a count that runs out faints the Pokémon,
     // in the same Speed order the reference sorts its handlers by)...
     await perishPass(p, () => this.settleFaints());
