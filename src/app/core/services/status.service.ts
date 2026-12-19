@@ -239,9 +239,10 @@ export class StatusService {
     return { damage: 0, status: s, message: null };
   }
 
-  /** A Fire move landing on a frozen Pokémon thaws it. */
+  /** A Fire move - or Scald / Steam Eruption (`thawsTarget`) - landing on a frozen Pokémon thaws it. */
   isFireMove(move: Move): boolean {
-    return MOVEDEX.moves.get(move.showdownId)?.type === 'Fire';
+    const md = MOVEDEX.moves.get(move.showdownId);
+    return md?.type === 'Fire' || !!md?.thawsTarget;
   }
 
   /**

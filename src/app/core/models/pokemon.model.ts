@@ -56,6 +56,17 @@ export interface BattlePokemon {
   ability?: AbilityId;
   /** The opponent's ability is shown once it has triggered. */
   abilityRevealed?: boolean;
+  /**
+   * Set while a move changed the Pokémon's types (Roost, Transform): its own
+   * types, restored when the effect ends. While set, {@link types} is what
+   * the damage formula uses instead of the species' types.
+   */
+  baseTypes?: string[];
+  /**
+   * Transform: the species and nature whose stats the Pokémon fights with
+   * (HP excepted) until it leaves the field.
+   */
+  transformedInto?: { dexId: number; nature?: NatureId };
 }
 
 /** Badge presentation per status: short code, background, text colour, full name. */

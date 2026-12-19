@@ -8,6 +8,7 @@ import { accuracyMult, speedMult } from '../battle/item-effects';
 import { abilitySpeedMult } from '../battle/ability-effects';
 import { Rng } from '../battle/engine/rng';
 import { MOVE_DEX } from '../battle/move-dex';
+import { dexTypes, effectivenessExponent } from '../battle/move-type-rules';
 import { NOMINAL_VARIABLE_POWER, fixedDamage, hasFixedDamage, isReactiveDamage, hasVariablePower, variablePower } from '../battle/variable-power';
 import {
   WeatherKind,
@@ -249,10 +250,12 @@ export class DamageCalcService {
     weather: WeatherKind | null = null,
   ): number {
     const override = weatherAccuracy(move, weather);
-    const acc = MOVE_DEX.moves.get(move.showdownId)?.accuracy;
+    const md = MOVE_DEX.moves.get(move.showdownId);
+    const acc = md?.accuracy;
     const base = override ?? (typeof acc === 'number' ? acc / 100 : 1);
     if (base >= 1) return 1;
-    const stage = attacker.boosts.accuracy - defender.boosts.evasion;
+    // Sacred Sword / Chip Away ignore the target's evasion stage.
+    const stage = attacker.boosts.accuracy - (md?.ignoreEvasion ? 0 : defender.boosts.evasion);
     const item = accuracyMult(attacker, defender); // Wide Lens / Bright Powder
     return Math.max(0, Math.min(1, base * accuracyStageMultiplier(stage) * item));
   }
@@ -349,11 +352,11 @@ export class DamageCalcService {
     const moveData = MOVE_DEX.moves.get(move.showdownId);
     if (!moveData?.exists || moveData.category === 'Status' || !this.basePower(move)) return 1;
     if (this.moveType(move, moveData) === '???') return 1;
-    const species = this.lookupSpecies(defender.dexId);
-    if (!species) return 1;
+    const types = this.battleTypes(defender);
+    if (!types) return 1;
     const type = typeOverride ?? moveData.type;
-    if (!Dex.getImmunity(type, species.types)) return 0;
-    return Math.pow(2, Dex.getEffectiveness(type, species.types));
+    if (!Dex.getImmunity(type, types)) return 0;
+    return Math.pow(2, effectivenessExponent(moveData.id, type, types));
   }
 
   /** Physical / Special / Status as the move data says. */
@@ -391,10 +394,10 @@ export class DamageCalcService {
    * times the held item's and the ability's multiplier (Chlorophyll in sun …).
    */
   effectiveSpeed(mon: BattlePokemon, weather: WeatherKind | null = null): number {
-    const species = this.lookupSpecies(mon.dexId);
+    const species = this.statSpecies(mon);
     if (!species) return 0;
     let spe =
-      calcStat(species.baseStats['spe'], false, mon.nature, 'spe') *
+      calcStat(species.baseStats['spe'], false, this.statNature(mon), 'spe') *
       stageMultiplier(mon.boosts.spe) *
       speedMult(mon) *
       abilitySpeedMult(mon, weather);
@@ -427,12 +430,14 @@ export class DamageCalcService {
     const moveData = MOVE_DEX.moves.get(move.showdownId);
     if (!moveData?.exists || !this.basePower(move)) return 0;
 
-    const attackerSpecies = this.lookupSpecies(attacker.dexId);
-    const defenderSpecies = this.lookupSpecies(defender.dexId);
-    if (!attackerSpecies || !defenderSpecies) return 0;
+    const attackerSpecies = this.statSpecies(attacker);
+    const defenderSpecies = this.statSpecies(defender);
+    const attackerTypes = this.battleTypes(attacker);
+    const defenderTypes = this.battleTypes(defender);
+    if (!attackerSpecies || !defenderSpecies || !attackerTypes || !defenderTypes) return 0;
 
     const moveType = mods.moveType ?? this.moveType(move, moveData);
-    if (!Dex.getImmunity(moveType, defenderSpecies.types)) return 0;
+    if (!Dex.getImmunity(moveType, defenderTypes)) return 0;
 
     // Counter / Mirror Coat / Metal Burst: the resolver passes the damage to return.
     if (mods.fixedDamage !== undefined) return mods.fixedDamage;
@@ -445,18 +450,27 @@ export class DamageCalcService {
 
     const isPhysical = moveData.category === 'Physical';
     const atkKey = isPhysical ? 'atk' : 'spa';
-    const defKey = isPhysical ? 'def' : 'spd';
+    // Psyshock / Psystrike / Secret Sword: a special move that hits Defense.
+    const defKey = moveData.overrideDefensiveStat === 'def' ? 'def' : isPhysical ? 'def' : 'spd';
+    // Foul Play: the target's own Attack and Attack stage strike it.
+    const offense = moveData.overrideOffensivePokemon === 'target' ? defender : attacker;
+    const offenseSpecies = offense === defender ? defenderSpecies : attackerSpecies;
     // A critical hit ignores the attacker's negative offensive stage and the
     // defender's positive defensive stage (Gen 8); screens are handled via
     // mods.screen (the caller passes 1 on a crit - crits ignore screens).
-    const atkStage = mods.crit ? Math.max(0, attacker.boosts[atkKey]) : attacker.boosts[atkKey];
-    const defStage = mods.crit ? Math.min(0, defender.boosts[defKey]) : defender.boosts[defKey];
+    // Sacred Sword / Chip Away ignore the defender's stages altogether.
+    const atkStage = mods.crit ? Math.max(0, offense.boosts[atkKey]) : offense.boosts[atkKey];
+    const defStage = moveData.ignoreDefensive
+      ? 0
+      : mods.crit
+        ? Math.min(0, defender.boosts[defKey])
+        : defender.boosts[defKey];
     const stagedAtk = applyStage(
-      calcStat(attackerSpecies.baseStats[atkKey], false, attacker.nature, atkKey),
+      calcStat(offenseSpecies.baseStats[atkKey], false, this.statNature(offense), atkKey),
       atkStage,
     );
     const stagedDef = applyStage(
-      calcStat(defenderSpecies.baseStats[defKey], false, defender.nature, defKey),
+      calcStat(defenderSpecies.baseStats[defKey], false, this.statNature(defender), defKey),
       defStage,
     );
     // Stat modifiers (Choice Band / Specs, Huge Power, Assault Vest, Eviolite,
@@ -466,7 +480,7 @@ export class DamageCalcService {
     // Sandstorm raises a Rock-type's Special Defense ×1.5 (Gen 8) - @pkmn/sim
     // applies that as its own pokeRound on the raw stat first (priority 10),
     // then the other stat modifiers chain on top.
-    const rockSpd = defKey === 'spd' && rockSpdMult(mods.weather ?? null, defenderSpecies.types) !== 1;
+    const rockSpd = defKey === 'spd' && rockSpdMult(mods.weather ?? null, defenderTypes) !== 1;
     const rawDefense = rockSpd ? pokeRound(stagedDef, 6144) : stagedDef;
     const defenseStat = pokeRound(rawDefense, numerator4096(mods.defStatMult ?? 1));
 
@@ -491,11 +505,11 @@ export class DamageCalcService {
     // whole-percent factor our damageRoll / randomFactor carries.
     damage = tr((damage * Math.round(randomFactor * 100)) / 100);
     // STAB: pokeRound ×6144/4096 - never for a typeless move.
-    if (moveType !== '???' && attackerSpecies.types.includes(moveType)) {
+    if (moveType !== '???' && attackerTypes.includes(moveType)) {
       damage = pokeRound(damage, 6144);
     }
     // Type effectiveness: ×2 per super-effective step, tr(÷2) per resist step.
-    const typeMod = moveType === '???' ? 0 : Dex.getEffectiveness(moveType, defenderSpecies.types);
+    const typeMod = moveType === '???' ? 0 : effectivenessExponent(moveData.id, moveType, defenderTypes);
     for (let i = 0; i < typeMod; i++) damage *= 2;
     for (let i = 0; i > typeMod; i--) damage = tr(damage / 2);
     // A burned attacker's physical moves deal half (pokeRound ×2048/4096) -
@@ -595,13 +609,33 @@ export class DamageCalcService {
 
   /** Damage a confused Pokémon does to itself: a 40-BP typeless physical hit. */
   confusionSelfDamage(mon: BattlePokemon, rng: Rng = Math.random): number {
-    const species = this.lookupSpecies(mon.dexId);
+    const species = this.statSpecies(mon);
     if (!species) return Math.max(1, Math.round(mon.maxHp * 0.1));
-    const atk = calcStat(species.baseStats['atk'], false, mon.nature, 'atk');
-    const def = calcStat(species.baseStats['def'], false, mon.nature, 'def');
+    const atk = calcStat(species.baseStats['atk'], false, this.statNature(mon), 'atk');
+    const def = calcStat(species.baseStats['def'], false, this.statNature(mon), 'def');
     const randomFactor = damageRoll(rng);
     const raw = (((2 * LEVEL) / 5 + 2) * 40 * (atk / def)) / 50 + 2;
     return Math.max(1, Math.floor(raw * randomFactor));
+  }
+
+  /** The species whose stats `mon` fights with: its own, or the one it transformed into. */
+  private statSpecies(mon: BattlePokemon) {
+    return this.lookupSpecies(mon.transformedInto?.dexId ?? mon.dexId);
+  }
+
+  /** The nature behind `mon`'s battle stats (Transform copies the target's). */
+  private statNature(mon: BattlePokemon) {
+    return mon.transformedInto ? mon.transformedInto.nature : mon.nature;
+  }
+
+  /**
+   * The capitalised types `mon` fights with: the species' types, or - while
+   * a move changed them (Roost, Transform; `baseTypes` is set) - its current
+   * {@link BattlePokemon.types}. null for an unknown species.
+   */
+  battleTypes(mon: BattlePokemon): string[] | null {
+    if (mon.baseTypes) return dexTypes(mon.types);
+    return this.lookupSpecies(mon.dexId)?.types ?? null;
   }
 
   private lookupSpecies(dexId: number) {

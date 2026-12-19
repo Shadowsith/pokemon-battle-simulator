@@ -34,6 +34,8 @@ import {
   weatherPass,
 } from './volatile-residuals';
 import { executeBagAction } from './bag-action';
+import { endMoveEffects, entryMoveEffects, moveCountdownPass, nightmarePass, wishPass } from './move-effects';
+import { trapImmune } from '../volatiles';
 import { Command, CommandRequest, ItemOffer, STRUGGLE_MOVE, SideController, isValidCommand } from './controller';
 import { NpcController } from './npc-controller';
 import { BattlePresenter } from './presenter';
@@ -116,6 +118,8 @@ export class BattleEngine {
 
   private endBattle(outcome: 'win' | 'loss'): void {
     const s = this.state;
+    // Transform / Roost end with the battle: the parties (and their PP) leave it as they came.
+    for (const pos of positions(s.format())) for (const side of ['player', 'opponent'] as const) endMoveEffects(s, { side, pos });
     this.presenter.stopMusic();
     s.outcome.set(outcome);
     s.isAnimating.set(false);
@@ -250,7 +254,8 @@ export class BattleEngine {
         moves,
         // A trapped Pokémon (Mean Look, Block) cannot switch out - the menu
         // greys the reserves out; replacements after a faint still happen.
-        switches: s.isTrapped(slot) ? [] : s.bench(side, pos),
+        // Ghost types slip out of every trap, binding moves included (Gen 6+).
+        switches: s.isTrapped(slot) && !trapImmune(mon.types) ? [] : s.bench(side, pos),
         items: this.itemOffers(side, pos),
       });
     }
@@ -409,6 +414,9 @@ export class BattleEngine {
     // here, one draw per action, and reused by every re-sort - the round's
     // rng call sequence stays the same as before, and a speed tie keeps the
     // order it was dealt for the whole round.
+    await this.resolver.announceFocusPunches(
+      actions.filter((a) => a.kind === 'move' && a.move?.showdownId === 'focuspunch').map((a) => a.slot),
+    );
     const ties: Record<string, number> = {};
     for (const a of actions) ties[slotKey(a.slot)] = s.rng();
     let first = true;
@@ -536,6 +544,7 @@ export class BattleEngine {
     if (await this.checkEnd()) return true;
 
     await this.landFutureAttacks();
+    await wishPass(p); // Wish (4)
     await this.settleFaints();
     if (await this.checkEnd()) return true;
 
@@ -554,11 +563,13 @@ export class BattleEngine {
     await statusPass(p, this.status);
     // ...a Ghost's Curse (12)...
     await cursePass(p);
+    await nightmarePass(p); // Nightmare (11)
     await this.settleFaints();
     if (await this.checkEnd()) return true;
     // ...the Taunt countdown (15), then the Encore countdown (16)...
     await tauntPass(p);
     await this.tickEncores();
+    await moveCountdownPass(p); // Disable (17), Yawn (23), Roost's end
     // ...the Perish Song count (24; a count that runs out faints the Pokémon,
     // in the same Speed order the reference sorts its handlers by)...
     await perishPass(p, () => this.settleFaints());
@@ -637,6 +648,7 @@ export class BattleEngine {
         s.faintDone[key] = true;
         s.faintTurn[side] = s.turnCount;
         s.setCharge(slot, null); // a fainted Pokémon drops any charge
+        endMoveEffects(s, slot);
         s.cursed.delete(key);
         s.destinyBonds.delete(key);
         s.flinches.delete(key);
@@ -691,6 +703,7 @@ export class BattleEngine {
   async sendIn(slot: Slot, partyIdx: number, dragged = false): Promise<void> {
     const s = this.state;
     s.setActive(slot.side, slot.pos, partyIdx);
+    s.fx.clearSlot(slotKey(slot));
     s.setSubstitute(slot, 0);
     s.cursed.delete(slotKey(slot));
     s.destinyBonds.delete(slotKey(slot));
@@ -724,6 +737,7 @@ export class BattleEngine {
     await this.presenter.wait(120);
     this.presenter.cry(mon.dexId);
     await this.presenter.wait(250);
+    await entryMoveEffects(s, this.presenter, this.statChange, slot); // Healing Wish, Sticky Web
     await this.applyEntryHazards(slot);
     await this.runEntryAbilities(slot);
   }
@@ -918,6 +932,7 @@ export class BattleEngine {
       boosts: freshBoosts(),
     });
     s.protectStreak[s.streakKey(slot)] = 0;
+    endMoveEffects(s, slot); // Transform, Roost, Disable, Yawn …
     s.restoreMimic(slot);
     s.clearChoiceLock(slot);
     s.setCharge(slot, null);

@@ -34,6 +34,8 @@ export interface HitContext {
   presentHeal?: boolean;
   /** Natural Gift / Fling: how the user's item is used (type, thrown effect). */
   itemMove?: ItemMoveUse;
+  /** Weather Ball / Judgment / Techno Blast: the type the move takes this time. */
+  moveType?: string;
 }
 
 /** What one target took from a hit; `sub` is set when its Substitute soaked it up. */
@@ -163,6 +165,12 @@ export class ResolverBase {
         const res = this.statChange.apply(atk.boosts, { atk: -1 });
         s.patchSlot(user, { boosts: res.boosts });
         for (const ch of res.changes) msg = joinLines(msg, statChangeMessage(monRef(atk), ch));
+      }
+      // Spiky Shield: a contact attacker loses 1/8 of its max HP.
+      if (prot === 'spikyshield' && isContactMove(move)) {
+        const atk = s.monAt(user)!;
+        s.applyHp(user, -Math.max(1, Math.floor(atk.maxHp / 8)));
+        msg = joinLines(msg, L('battle.log.fx.spikyShield', { name: monRef(atk) }));
       }
     } else if (guard.wide && isSpreadMove(move) && protectBlocks('wideguard', move)) {
       msg = L('battle.log.wideGuard', { name: monRef(tm) });

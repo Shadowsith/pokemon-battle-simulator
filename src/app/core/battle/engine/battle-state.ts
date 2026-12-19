@@ -41,6 +41,7 @@ import { PERISH_TURNS } from '../volatiles';
 import { Bag } from '../bag';
 import { LogLine } from '../log-line';
 import { BattleLogBook } from './battle-log-book';
+import { MoveEffects } from './move-effects-state';
 import { Rng, randomSeed, seededRng } from './rng';
 import { BattlePhase, ChargeState } from './types';
 
@@ -282,6 +283,9 @@ export class BattleState {
   /** Slots whose Pokémon is cursed by a Ghost's Curse (loses ¼ max HP each turn), keyed "p0", "o1" … */
   cursed = new Set<string>();
 
+  /** Volatiles of the less common moves (Yawn, Disable, Wish, Transform …), see move-effects-state.ts. */
+  readonly fx = new MoveEffects();
+
   /** Future Sight / Doom Desire on their way, keyed by the targeted slot "p0", "o1" … */
   futureAttacks: Record<string, FutureAttack> = {};
 
@@ -410,8 +414,13 @@ export class BattleState {
     if (pos >= 0 && this.tauntOf({ side, pos: pos as SlotPos }) > 0 && this.calc.isStatusMove(move)) {
       return 'battle.lock.taunt';
     }
-    const encore = pos >= 0 ? this.encores[slotKey({ side, pos: pos as SlotPos })] : undefined;
+    const key = pos >= 0 ? slotKey({ side, pos: pos as SlotPos }) : '';
+    const encore = pos >= 0 ? this.encores[key] : undefined;
     if (encore && encore.move !== move.showdownId) return 'battle.lock.encore';
+    if (pos >= 0 && this.fx.disabled[key]?.move === move.showdownId) return 'battle.lock.disable';
+    if (pos >= 0 && this.fx.tormented.has(key) && this.lastMoves[key] === move.showdownId && move.showdownId !== 'struggle') {
+      return 'battle.lock.torment';
+    }
     const lock = this.choiceLocks()[`${side}:${partyIdx}`];
     if (lock && lock !== move.showdownId && isChoiceItem(mon)) return 'battle.lock.choiceItem';
     if (blocksStatusMoves(mon) && this.calc.isStatusMove(move)) return 'battle.lock.assaultVest';
@@ -456,6 +465,7 @@ export class BattleState {
     this.turnCount = 0;
     this.logBook.clear();
     this.flinches = new Set();
+    this.fx.reset();
     this.clearTurnVolatiles();
     this.isAnimating.set(false);
     this.faintOrder = [];
@@ -950,5 +960,6 @@ export class BattleState {
     this.chosenActions = {};
     this.chosenMoves = {};
     this.lastHitTaken = {};
+    this.fx.clearTurn();
   }
 }

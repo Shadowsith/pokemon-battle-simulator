@@ -697,7 +697,9 @@
       "encore": "Zugabe",
       "choiceItem": "Wahl-Item",
       "assaultVest": "Offensivweste",
-      "taunt": "Verhöhner"
+      "taunt": "Verhöhner",
+      "disable": "Aussetzer",
+      "torment": "Folterknecht"
     },
     "item": {
       "now": "{{name}} trägt jetzt {{item}}.",
@@ -877,13 +879,15 @@
         "set": {
           "spikes": "Stachler wurden auf dem Boden verteilt!",
           "toxicspikes": "Giftspitzen wurden auf dem Boden verteilt!",
-          "stealthrock": "Scharfe Steine schweben über dem Boden!"
+          "stealthrock": "Scharfe Steine schweben über dem Boden!",
+          "stickyweb": "Ein klebriges Netz wurde auf dem Boden gesponnen!"
         },
         "spikes": "{{name}} wurde von Stachlern verletzt!",
         "stealthRock": "{{name}} wurde von Tarnsteinen getroffen!",
         "toxicSpikesAbsorb": "{{name}} hat die Giftspitzen vom Boden aufgesogen!",
         "spin": "Die Hindernisse auf der Seite von {{name}} wurden entfernt!",
-        "defog": "Die Hindernisse wurden vom Boden entfernt!"
+        "defog": "Die Hindernisse wurden vom Boden entfernt!",
+        "stickyWeb": "{{name}} hat sich im Klebenetz verfangen!"
       },
       "screen": {
         "start": "{{screen}} schützt {{team}}!",
@@ -921,7 +925,9 @@
       "stockpile": "{{name}} staut {{layers}}!",
       "stockpileEnd": "{{name}}s Stauwirkung ließ nach!",
       "magnitude": "Intensität {{level}}!",
-      "present": { "heal": "{{name}} wurde durch das Geschenk geheilt!" },
+      "present": {
+        "heal": "{{name}} wurde durch das Geschenk geheilt!"
+      },
       "bide": {
         "start": "{{name}} sammelt Energie!",
         "storing": "{{name}} sammelt weiter Energie!",
@@ -951,6 +957,47 @@
         },
         "sandChip": "{{name}} wird vom Sandsturm verletzt!",
         "hailChip": "{{name}} wird vom Hagel verletzt!"
+      },
+      "fx": {
+        "disable": {
+          "start": "{{move}} von {{name}} wurde blockiert!",
+          "blocked": "{{name}} kann {{move}} wegen Aussetzer nicht einsetzen!",
+          "end": "{{name}} ist nicht mehr blockiert!"
+        },
+        "yawn": {
+          "start": "{{name}} wurde schläfrig!"
+        },
+        "attract": {
+          "start": "{{name}} hat sich verliebt!",
+          "inLove": "{{name}} ist in {{target}} verliebt!",
+          "immobilized": "{{name}} ist vor Liebe wie gelähmt!"
+        },
+        "torment": {
+          "start": "{{name}} wird gequält!"
+        },
+        "nightmare": {
+          "start": "{{name}} hat einen Albtraum!",
+          "hurt": "{{name}} wird von einem Albtraum geplagt!"
+        },
+        "endure": {
+          "start": "{{name}} macht sich bereit, einen Treffer einzustecken!",
+          "hold": "{{name}} hält den Treffer aus!"
+        },
+        "focusPunch": {
+          "start": "{{name}} konzentriert sich!",
+          "lost": "{{name}} hat die Konzentration verloren und kann nicht angreifen!"
+        },
+        "spikyShield": "{{name}} wurde von den Schutzstacheln verletzt!",
+        "haze": "Alle Statusveränderungen wurden aufgehoben!",
+        "clearSmog": "Die Statusveränderungen von {{name}} wurden aufgehoben!",
+        "wish": {
+          "start": "{{name}} wünscht sich etwas!",
+          "come": "Ein Wunsch ging für {{name}} in Erfüllung!"
+        },
+        "healingWish": "{{name}} wurde durch {{move}} vollständig geheilt!",
+        "transform": "{{name}} hat sich in {{target}} verwandelt!",
+        "steal": "{{name}} hat {{target}} das Item {{item}} gestohlen!",
+        "brickBreak": "Die Schutzwände wurden zerstört!"
       }
     },
     "weatherName": {

@@ -697,7 +697,9 @@
       "encore": "Encore",
       "choiceItem": "Choice item",
       "assaultVest": "Assault Vest",
-      "taunt": "Taunt"
+      "taunt": "Taunt",
+      "disable": "Disable",
+      "torment": "Torment"
     },
     "item": {
       "now": "{{name}} is now holding {{item}}.",
@@ -877,13 +879,15 @@
         "set": {
           "spikes": "Spikes were scattered on the ground!",
           "toxicspikes": "Toxic spikes were scattered on the ground!",
-          "stealthrock": "Pointed stones float above the ground!"
+          "stealthrock": "Pointed stones float above the ground!",
+          "stickyweb": "A sticky web has been laid out on the ground!"
         },
         "spikes": "{{name}} is hurt by the spikes!",
         "stealthRock": "{{name}} was hit by the floating stones!",
         "toxicSpikesAbsorb": "{{name}} absorbed the toxic spikes on the ground!",
         "spin": "The hazards on {{name}}'s side of the field were removed!",
-        "defog": "The hazards were cleared from the field!"
+        "defog": "The hazards were cleared from the field!",
+        "stickyWeb": "{{name}} was caught in a sticky web!"
       },
       "screen": {
         "start": "{{screen}} protected {{team}}!",
@@ -921,7 +925,9 @@
       "stockpile": "{{name}} stockpiled {{layers}}!",
       "stockpileEnd": "{{name}}'s stockpile effect wore off!",
       "magnitude": "Magnitude {{level}}!",
-      "present": { "heal": "{{name}} was healed by the present!" },
+      "present": {
+        "heal": "{{name}} was healed by the present!"
+      },
       "bide": {
         "start": "{{name}} is storing energy!",
         "storing": "{{name}} is storing energy!",
@@ -951,6 +957,47 @@
         },
         "sandChip": "{{name}} is buffeted by the sandstorm!",
         "hailChip": "{{name}} is buffeted by the hail!"
+      },
+      "fx": {
+        "disable": {
+          "start": "{{name}}'s {{move}} was disabled!",
+          "blocked": "{{name}} can't use {{move}} because of Disable!",
+          "end": "{{name}} is no longer disabled!"
+        },
+        "yawn": {
+          "start": "{{name}} grew drowsy!"
+        },
+        "attract": {
+          "start": "{{name}} fell in love!",
+          "inLove": "{{name}} is in love with {{target}}!",
+          "immobilized": "{{name}} is immobilized by love!"
+        },
+        "torment": {
+          "start": "{{name}} was subjected to torment!"
+        },
+        "nightmare": {
+          "start": "{{name}} began having a nightmare!",
+          "hurt": "{{name}} is locked in a nightmare!"
+        },
+        "endure": {
+          "start": "{{name}} braced itself!",
+          "hold": "{{name}} endured the hit!"
+        },
+        "focusPunch": {
+          "start": "{{name}} is tightening its focus!",
+          "lost": "{{name}} lost its focus and couldn't move!"
+        },
+        "spikyShield": "{{name}} was hurt by the Spiky Shield!",
+        "haze": "All stat changes were eliminated!",
+        "clearSmog": "{{name}}'s stat changes were removed!",
+        "wish": {
+          "start": "{{name}} made a wish!",
+          "come": "A wish came true for {{name}}!"
+        },
+        "healingWish": "{{name}} was fully restored by {{move}}!",
+        "transform": "{{name}} transformed into {{target}}!",
+        "steal": "{{name}} stole {{item}} from {{target}}!",
+        "brickBreak": "The wall shattered!"
       }
     },
     "weatherName": {
