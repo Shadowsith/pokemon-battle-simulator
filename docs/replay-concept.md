@@ -8,7 +8,7 @@ After a battle the player can keep it as a **replay** and watch it again later, 
 Replays are watched in a new start page submenu **"Sonstiges"** ("Misc") → **"Replays"**.
 
 ## Assumptions (to confirm)
-1. **Saving is a choice, not automatic:** every battle is recorded in memory while it runs; the result screen offers "Replay speichern". Nothing is written unless the player presses it. An option "Replays automatisch speichern" is a later phase (section 9).
+1. **Saving is a choice, never automatic** (decided by Philip): every battle is recorded in memory while it runs; the result screen offers "Replay speichern". Nothing is written unless the player presses it. There is no auto-save option.
 2. **Every battle fought on the battle page can be saved:** random battle, Custom Battle, Cups / Arenaleiter / Top-Vier / Masters 8 fights, tournament matches the player fights, and every multiplayer battle (PvP 1 vs 1, 2 vs 2, coop, coop run, tournament PvP) on the host, on a guest and on a spectator's device. **Not** recorded: the debug battle (the debug panel changes the state outside the engine), NPC-vs-NPC tournament results (no battle is played), simulator runs and minigames.
 3. **A replay shows what the recording device showed:** the player's own side, mirrored for a guest, with the opponent's items / abilities hidden until they were revealed in the battle. A replay is not a tool to look at hidden information.
 4. **Replays stay on the device** (no upload, no online gallery). Sharing happens through the file.
@@ -187,19 +187,19 @@ A new main menu button **"Sonstiges"** opens a submenu, built like "Herausforder
 ```
 Hauptmenü                       Sonstiges
   Zufälligen Kampf starten        Replays
-  Benutzerdefinierter Kampf       (later: more entries)
-  Herausforderungen  ▸            Zurück
-  Simulator
+  Benutzerdefinierter Kampf       Statistiken     ← moved from the main menu
+  Herausforderungen  ▸            Debug-Kampf     ← moved from the main menu
+  Simulator                       Zurück
   Minispiele
   Mehrspieler / Online
   Team-Builder
-  Statistiken
-  Sonstiges  ▸        ← new, above Debug-Kampf
-  Debug-Kampf
+  Sonstiges  ▸        ← new, where Statistiken was
   Einstellungen
 ```
 
-"Replays" needs no active team (like Statistiken). **Open question:** should "Statistiken" and "Debug-Kampf" move into "Sonstiges" too, to shorten the main menu? This plan leaves them where they are; moving them is one line each in `start.page.html`. If the tutorial (`docs/tutorial-concept.md`) is built, "Sonstiges" and "Replays" need their own steps (`tut_main_misc`, `tut_misc_replays`).
+Decided by Philip: **"Statistiken" and "Debug-Kampf" move into "Sonstiges"** together with "Replays", which shortens the main menu by one entry. Their routes (`/stats`, `/debug-battle`) and pages stay unchanged; only the buttons move in `start.page.html`. "Replays" and "Statistiken" need no active team; "Debug-Kampf" stays disabled without a ready team, as today. Going back from these pages lands on the main menu, as it does from the challenge pages today (the `menu` signal is not kept across navigation).
+
+If the tutorial (`docs/tutorial-concept.md`) is built, its steps change accordingly: `tut_main_stats` and `tut_main_debug_battle` become `tut_misc_stats` / `tut_misc_debug_battle` in a "Sonstiges" block, plus new steps `tut_main_misc` and `tut_misc_replays`.
 
 ### 7.2 Replay list (`/replays`)
 
@@ -231,7 +231,7 @@ In every branch of the result overlay (`battle.page.html`, `phase() === 'result'
 
 1. **Format + recording + storage:** `core/replay/` model, file, recorder, `ReplayStoreService`, the "Replay speichern" button, export / import. Measure sizes (section 6).
 2. **Playback:** menu "Sonstiges", list page, `ReplayFlow`, control bar with play / pause, speeds, round jumps, event log.
-3. **Polish:** filter / search, pins and the 100-replay limit, spectator view of a PvP replay ("Neutral ansehen" with `SpectatorPerspective` for any replay), opening `.crply` files from the OS (Android intent filter, iOS `CFBundleDocumentTypes`, Electron file association), real animation speed-up (time scale in `Fx`), setting "Replays automatisch speichern" (keeps the last *n* unpinned battles).
+3. **Polish:** filter / search, pins and the 100-replay limit, spectator view of a PvP replay ("Neutral ansehen" with `SpectatorPerspective` for any replay), opening `.crply` files from the OS (Android intent filter, iOS `CFBundleDocumentTypes`, Electron file association), real animation speed-up (time scale in `Fx`).
 
 ## 10. Texts (i18n)
 
@@ -302,8 +302,11 @@ Keys go into `public/assets/i18n/de.json` / `en.json`. New namespace `replay.*`;
 
 `replay.mode.*` and the existing mode names in `de.json` / `en.json` should be checked against each other during implementation; existing keys are reused where they say the same thing.
 
-## 11. Open questions for Philip
+## 11. Decisions and open questions
 
-1. Should "Statistiken" and "Debug-Kampf" also move into "Sonstiges" (section 7.1)?
-2. Is "no automatic saving" right for the first version, or should the last battle always be kept as an unpinned "Letzter Kampf" replay?
-3. The 100-replay limit: fine, or a size limit (e.g. 200 MB) instead?
+Decided (Philip, 2026-12-19):
+- "Statistiken" and "Debug-Kampf" move into "Sonstiges" (section 7.1).
+- No automatic saving; a replay is only stored when the player presses "Replay speichern" (assumption 1).
+
+Still open:
+- The 100-replay limit (section 4): fine, or a size limit (e.g. 200 MB) instead?
