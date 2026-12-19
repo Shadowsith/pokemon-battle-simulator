@@ -154,6 +154,12 @@ const EnvSchema = v.object({
   OAUTH_GITHUB_CLIENT_SECRET: optionalText(),
   OAUTH_DISCORD_CLIENT_ID: optionalText(),
   OAUTH_DISCORD_CLIENT_SECRET: optionalText(),
+  OAUTH_TWITCH_CLIENT_ID: optionalText(),
+  OAUTH_TWITCH_CLIENT_SECRET: optionalText(),
+  OAUTH_MICROSOFT_CLIENT_ID: optionalText(),
+  OAUTH_MICROSOFT_CLIENT_SECRET: optionalText(),
+  OAUTH_REDDIT_CLIENT_ID: optionalText(),
+  OAUTH_REDDIT_CLIENT_SECRET: optionalText(),
   JWT_SECRET: v.optional(
     v.pipe(
       v.string(),
@@ -217,6 +223,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     OAUTH_GITHUB_CLIENT_SECRET: env['OAUTH_GITHUB_CLIENT_SECRET'] ?? '',
     OAUTH_DISCORD_CLIENT_ID: env['OAUTH_DISCORD_CLIENT_ID'] ?? '',
     OAUTH_DISCORD_CLIENT_SECRET: env['OAUTH_DISCORD_CLIENT_SECRET'] ?? '',
+    OAUTH_TWITCH_CLIENT_ID: env['OAUTH_TWITCH_CLIENT_ID'] ?? '',
+    OAUTH_TWITCH_CLIENT_SECRET: env['OAUTH_TWITCH_CLIENT_SECRET'] ?? '',
+    OAUTH_MICROSOFT_CLIENT_ID: env['OAUTH_MICROSOFT_CLIENT_ID'] ?? '',
+    OAUTH_MICROSOFT_CLIENT_SECRET: env['OAUTH_MICROSOFT_CLIENT_SECRET'] ?? '',
+    OAUTH_REDDIT_CLIENT_ID: env['OAUTH_REDDIT_CLIENT_ID'] ?? '',
+    OAUTH_REDDIT_CLIENT_SECRET: env['OAUTH_REDDIT_CLIENT_SECRET'] ?? '',
     JWT_SECRET: env['JWT_SECRET']?.trim() ? env['JWT_SECRET'] : undefined,
     DEBUG_CLIENT: env['DEBUG_CLIENT']?.trim() ? env['DEBUG_CLIENT'] : 'false',
     LIMITS: {
@@ -253,6 +265,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       google: providerCredentials(value.OAUTH_GOOGLE_CLIENT_ID, value.OAUTH_GOOGLE_CLIENT_SECRET),
       github: providerCredentials(value.OAUTH_GITHUB_CLIENT_ID, value.OAUTH_GITHUB_CLIENT_SECRET),
       discord: providerCredentials(value.OAUTH_DISCORD_CLIENT_ID, value.OAUTH_DISCORD_CLIENT_SECRET),
+      twitch: providerCredentials(value.OAUTH_TWITCH_CLIENT_ID, value.OAUTH_TWITCH_CLIENT_SECRET),
+      microsoft: providerCredentials(value.OAUTH_MICROSOFT_CLIENT_ID, value.OAUTH_MICROSOFT_CLIENT_SECRET),
+      reddit: providerCredentials(value.OAUTH_REDDIT_CLIENT_ID, value.OAUTH_REDDIT_CLIENT_SECRET),
     },
     debugClient: value.DEBUG_CLIENT,
     limits: {

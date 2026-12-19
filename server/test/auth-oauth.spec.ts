@@ -42,7 +42,7 @@ function setup(
   options: {
     fetch?: FetchLike;
     now?: () => number;
-    providers?: ('google' | 'github' | 'discord')[];
+    providers?: ('google' | 'github' | 'discord' | 'twitch' | 'microsoft' | 'reddit')[];
     name?: string;
   } = {},
 ) {
@@ -68,11 +68,12 @@ function setup(
 async function login(
   oauth: OAuthService,
   returnTo = `${APP_ORIGIN}/`,
+  provider: 'github' | 'twitch' | 'reddit' = 'github',
 ): Promise<{ code: string; redirectUrl: string }> {
-  const authorizeUrl = oauth.start('github', returnTo);
+  const authorizeUrl = oauth.start(provider, returnTo);
   const state = new URL(authorizeUrl).searchParams.get('state');
   assert.ok(state);
-  const completed = await oauth.complete({ provider: 'github', code: 'auth-code', state });
+  const completed = await oauth.complete({ provider, code: 'auth-code', state });
   const code = new URL(completed.redirectUrl).searchParams.get('auth_code');
   assert.ok(code);
   return { code, redirectUrl: completed.redirectUrl };
@@ -184,6 +185,52 @@ describe('oauth complete', () => {
         () => oauth.complete({ provider: 'github', code: 'c', state: 'nope' }),
         /unknown or reused state/,
       );
+    } finally {
+      db.close();
+    }
+  });
+
+  it('builds the Twitch URL without PKCE and the Microsoft URL with it', () => {
+    const { db, oauth } = setup({ providers: ['twitch', 'microsoft'] });
+    try {
+      const twitch = new URL(oauth.start('twitch', `${APP_ORIGIN}/`));
+      assert.equal(twitch.origin + twitch.pathname, 'https://id.twitch.tv/oauth2/authorize');
+      assert.equal(twitch.searchParams.get('code_challenge_method'), null);
+      assert.equal(twitch.searchParams.get('scope'), 'openid');
+      const microsoft = new URL(oauth.start('microsoft', `${APP_ORIGIN}/`));
+      assert.equal(microsoft.searchParams.get('code_challenge_method'), 'S256');
+      assert.equal(microsoft.searchParams.get('scope'), 'openid');
+    } finally {
+      db.close();
+    }
+  });
+
+  it('sends the credentials as HTTP Basic auth where the provider requires it (Reddit)', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const { db, users, oauth } = setup({ providers: ['reddit'], fetch: fakeProvider({ calls }) });
+    try {
+      const { code } = await login(oauth, `${APP_ORIGIN}/`, 'reddit');
+      assert.ok(code);
+      const tokenCall = calls.find((call) => call.url.includes('access_token'));
+      assert.ok(tokenCall);
+      const headers = tokenCall.init?.headers as unknown as Record<string, string>;
+      assert.ok(headers.authorization?.startsWith('Basic '));
+      assert.equal(String(tokenCall.init?.body).includes('client_secret'), false);
+      // The provider id is stored without the "t2_" prefix.
+      assert.ok(users.findByProvider('reddit', 'provider-user-1'));
+    } finally {
+      db.close();
+    }
+  });
+
+  it('revokes the provider token after reading the identity (Twitch)', async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const { db, oauth } = setup({ providers: ['twitch'], fetch: fakeProvider({ calls }) });
+    try {
+      await login(oauth, `${APP_ORIGIN}/`, 'twitch');
+      const revoke = calls.find((call) => call.url.endsWith('/revoke'));
+      assert.ok(revoke);
+      assert.equal(String(revoke.init?.body).includes('provider-token'), true);
     } finally {
       db.close();
     }
