@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { Subscription } from 'rxjs';
 import type { BattleFormat } from '../battle/battle-format';
@@ -129,8 +129,6 @@ export class OnlineSessionService implements OnlineSessionApi {
 
   /** The online session bits (resume token, client id) on the platform storage. */
   private readonly tokens = new ResumeTokenStore(environment.tokenStorage());
-  /** Login state of the app (optional; without it every hello is a guest). */
-  private readonly auth: AuthService | null = tryInjectAuth();
   private transport: ServerTransport | null = null;
   private onlineSub: Subscription | null = null;
   private handoff: ((room: OnlineRoomHandoff) => void) | null = null;
@@ -146,8 +144,16 @@ export class OnlineSessionService implements OnlineSessionApi {
   /** The profile the transport last said (hello or setProfile). */
   private sentProfile: OnlineProfile | null = null;
 
-  /** Specs construct the service with `new`; Angular injects the app's settings. */
-  constructor(private readonly settings: SettingsService = new SettingsService()) {}
+  /**
+   * Angular injects the app's settings and login service. Specs construct the
+   * service with `new`: then there is no login service and every hello is a
+   * guest's.
+   */
+  constructor(
+    private readonly settings: SettingsService = new SettingsService(),
+    /** Login state of the app (optional; without it every hello is a guest). */
+    private readonly auth: AuthService | null = null,
+  ) {}
 
   // --- connection ----------------------------------------------------------
 
@@ -496,17 +502,4 @@ export class OnlineSessionService implements OnlineSessionApi {
 function serverFormOf(name: string, listed: string): boolean {
   const base = listed.replace(/ \d{1,3}$/, '');
   return base.length >= 1 && (name === base || (name.startsWith(base) && [...base].length >= 12));
-}
-
-/**
- * The login service, when the instance is created by the injector. The specs
- * build `new OnlineSessionService()` outside an injection context; there the
- * service stays guest-only instead of throwing.
- */
-function tryInjectAuth(): AuthService | null {
-  try {
-    return inject(AuthService);
-  } catch {
-    return null;
-  }
 }
