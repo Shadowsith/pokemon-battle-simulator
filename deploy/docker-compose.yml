@@ -108,13 +108,21 @@ services:
       # Login providers. A provider with both values set is offered in the app;
       # missing pairs stay off. Register the callback URL above at each
       # provider (Google Cloud console, GitHub OAuth app, Discord developer
-      # portal). Secrets belong in a .env next to this file, not in the repo.
+      # portal, Twitch developer console, Microsoft Entra app registration,
+      # Reddit app at reddit.com/prefs/apps). Secrets belong in a .env next to
+      # this file, not in the repo.
       OAUTH_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_CLIENT_ID:-}
       OAUTH_GOOGLE_CLIENT_SECRET: ${OAUTH_GOOGLE_CLIENT_SECRET:-}
       OAUTH_GITHUB_CLIENT_ID: ${OAUTH_GITHUB_CLIENT_ID:-}
       OAUTH_GITHUB_CLIENT_SECRET: ${OAUTH_GITHUB_CLIENT_SECRET:-}
       OAUTH_DISCORD_CLIENT_ID: ${OAUTH_DISCORD_CLIENT_ID:-}
       OAUTH_DISCORD_CLIENT_SECRET: ${OAUTH_DISCORD_CLIENT_SECRET:-}
+      OAUTH_TWITCH_CLIENT_ID: ${OAUTH_TWITCH_CLIENT_ID:-}
+      OAUTH_TWITCH_CLIENT_SECRET: ${OAUTH_TWITCH_CLIENT_SECRET:-}
+      OAUTH_MICROSOFT_CLIENT_ID: ${OAUTH_MICROSOFT_CLIENT_ID:-}
+      OAUTH_MICROSOFT_CLIENT_SECRET: ${OAUTH_MICROSOFT_CLIENT_SECRET:-}
+      OAUTH_REDDIT_CLIENT_ID: ${OAUTH_REDDIT_CLIENT_ID:-}
+      OAUTH_REDDIT_CLIENT_SECRET: ${OAUTH_REDDIT_CLIENT_SECRET:-}
       # SQLite database (users, sessions) inside the mounted volume. The image
       # applies the migrations from ./drizzle before it opens the port.
       DATABASE_FILE: /app/var/pkmn-clash.db

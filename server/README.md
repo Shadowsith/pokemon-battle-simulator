@@ -229,7 +229,9 @@ response body (readable once, 10 minutes); the browser window only ever shows
 
 Provider setup: register `<PUBLIC_URL>/auth/<provider>/callback` as the
 redirect URI (Google → OAuth client "Web application", GitHub → OAuth app,
-Discord → OAuth2 redirect), then set the `OAUTH_…` variables. Stored per
+Discord → OAuth2 redirect, Twitch → app in the Twitch developer console,
+Microsoft → Entra app registration "Personal Microsoft accounts only",
+Reddit → app at reddit.com/prefs/apps), then set the `OAUTH_…` variables. Stored per
 account: `nickname`, the provider id pair and the timestamps — no e-mail, no
 password, no avatar. "Konto löschen" in the app removes the account and every
 session.

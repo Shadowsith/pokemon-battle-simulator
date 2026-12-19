@@ -27,7 +27,7 @@ import type { ServerConfig } from '../config';
 import type { RequestRouter } from '../contracts';
 import type { User } from '../auth/user-service';
 import { OAuthError, type OAuthFailure, type OAuthService } from '../auth/oauth-service';
-import type { AuthProvider } from '../db/schema';
+import { AUTH_PROVIDERS, type AuthProvider } from '../db/schema';
 import { ServerLogger } from '../logger';
 
 /** Largest accepted JSON body of a login request (a code and nothing else). */
@@ -383,7 +383,7 @@ function clientUser(user: User): ClientUser {
 
 /** Narrow a path segment to a provider id. */
 function asProvider(raw: string): AuthProvider | null {
-  return raw === 'google' || raw === 'github' || raw === 'discord' ? raw : null;
+  return (AUTH_PROVIDERS as readonly string[]).includes(raw) ? (raw as AuthProvider) : null;
 }
 
 /** 302 to `target`. */

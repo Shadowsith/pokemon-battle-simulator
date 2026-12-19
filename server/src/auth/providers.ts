@@ -1,10 +1,11 @@
 /**
  * Login providers (docs/multiplayer-server-concept.md, "Login modes").
  *
- * Plain OAuth 2.0 authorization-code flow, one entry per provider. Google is
- * an OIDC provider, GitHub and Discord are plain OAuth 2.0; the differences
- * are only endpoints, scopes and the user-info shape, which is why they live
- * in one table instead of three code paths.
+ * Plain OAuth 2.0 authorization-code flow, one entry per provider. Google,
+ * Twitch and Microsoft are OIDC providers, GitHub, Discord and Reddit are
+ * plain OAuth 2.0; the differences are only endpoints, scopes and the
+ * user-info shape, which is why they live in one table instead of several
+ * code paths.
  *
  * Every provider returns only what the server needs: the provider's user id
  * (`sub` / `id`) and a display name. No e-mail, no avatar, no token is stored.
@@ -31,6 +32,12 @@ export interface ProviderDefinition {
   readonly scope: string;
   /** Whether the authorization request carries a PKCE challenge. */
   readonly usesPkce: boolean;
+  /** Whether the token endpoint wants HTTP Basic auth instead of credentials
+   * in the request body (Reddit insists on Basic). */
+  readonly tokenUsesBasicAuth?: boolean;
+  /** Best-effort revocation of the access token after the identity was read
+   * (Twitch expects apps to revoke tokens they no longer need). */
+  readonly revokeUrl?: string;
   /** Extra headers for the user-info request (GitHub insists on a User-Agent). */
   readonly userInfoHeaders?: Readonly<Record<string, string>>;
   /** Reads the identity out of an unknown JSON body; null = unusable answer. */
@@ -108,11 +115,66 @@ const DISCORD: ProviderDefinition = {
   },
 };
 
+const TWITCH: ProviderDefinition = {
+  id: 'twitch',
+  label: 'Twitch',
+  authorizeUrl: 'https://id.twitch.tv/oauth2/authorize',
+  tokenUrl: 'https://id.twitch.tv/oauth2/token',
+  userInfoUrl: 'https://id.twitch.tv/oauth2/userinfo',
+  revokeUrl: 'https://id.twitch.tv/oauth2/revoke',
+  scope: 'openid',
+  usesPkce: false, // not documented by Twitch; state protects the flow
+  parseUserInfo: (raw) => {
+    const providerUserId = idField(raw, 'sub');
+    if (providerUserId === null) return null;
+    return { providerUserId, name: field(raw, 'preferred_username') ?? 'Trainer' };
+  },
+};
+
+const MICROSOFT: ProviderDefinition = {
+  id: 'microsoft',
+  label: 'Microsoft',
+  authorizeUrl: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize',
+  tokenUrl: 'https://login.microsoftonline.com/consumers/oauth2/v2.0/token',
+  userInfoUrl: 'https://graph.microsoft.com/oidc/userinfo',
+  scope: 'openid',
+  usesPkce: true,
+  parseUserInfo: (raw) => {
+    const providerUserId = idField(raw, 'sub');
+    if (providerUserId === null) return null;
+    return { providerUserId, name: field(raw, 'name') ?? 'Trainer' };
+  },
+};
+
+const REDDIT: ProviderDefinition = {
+  id: 'reddit',
+  label: 'Reddit',
+  authorizeUrl: 'https://www.reddit.com/api/v1/authorize',
+  tokenUrl: 'https://www.reddit.com/api/v1/access_token',
+  userInfoUrl: 'https://oauth.reddit.com/api/v1/me',
+  scope: 'identity',
+  usesPkce: false, // Reddit: state protects the flow
+  tokenUsesBasicAuth: true, // the token endpoint wants HTTP Basic, not body credentials
+  userInfoHeaders: { 'User-Agent': 'pkmn-clash-server' },
+  parseUserInfo: (raw) => {
+    const rawId = idField(raw, 'id');
+    if (rawId === null) return null;
+    return {
+      // The base36 id is stored without the "t2_" prefix (docs, provider table).
+      providerUserId: rawId.replace(/^t2_/, ''),
+      name: field(raw, 'name') ?? 'Trainer',
+    };
+  },
+};
+
 /** All providers, keyed by their id. */
 export const PROVIDERS: Readonly<Record<AuthProvider, ProviderDefinition>> = {
   google: GOOGLE,
   github: GITHUB,
   discord: DISCORD,
+  twitch: TWITCH,
+  microsoft: MICROSOFT,
+  reddit: REDDIT,
 };
 
 /** Client credentials of one configured provider. */

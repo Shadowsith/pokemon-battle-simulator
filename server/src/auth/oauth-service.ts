@@ -383,19 +383,33 @@ export class OAuthService {
     code: string,
     verifier: string,
   ): Promise<string> {
+    // Reddit wants the credentials as HTTP Basic auth instead of the body.
+    const basicAuth = configured.definition.tokenUsesBasicAuth
+      ? `Basic ${Buffer.from(
+          `${configured.credentials.clientId}:${configured.credentials.clientSecret}`,
+        ).toString('base64')}`
+      : undefined;
     const body = new URLSearchParams({
       grant_type: 'authorization_code',
       code,
       redirect_uri: redirectUri(this.options.publicUrl, configured.definition.id),
-      client_id: configured.credentials.clientId,
-      client_secret: configured.credentials.clientSecret,
+      ...(basicAuth === undefined
+        ? {
+            client_id: configured.credentials.clientId,
+            client_secret: configured.credentials.clientSecret,
+          }
+        : {}),
       ...(configured.definition.usesPkce ? { code_verifier: verifier } : {}),
     });
     let payload: unknown;
     try {
       const response = await this.fetch(configured.definition.tokenUrl, {
         method: 'POST',
-        headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/x-www-form-urlencoded',
+          ...(basicAuth === undefined ? {} : { authorization: basicAuth }),
+        },
         body: body.toString(),
       });
       if (!response.ok) {
@@ -440,6 +454,20 @@ export class OAuthService {
     }
     const identity = configured.definition.parseUserInfo(payload);
     if (identity === null) throw new OAuthError('userinfo', 'user info had no usable id');
+    if (configured.definition.revokeUrl !== undefined) {
+      // Twitch expects apps to revoke tokens they no longer need. Best effort:
+      // a failing call never fails the login — the token is dropped either way.
+      await this
+        .fetch(configured.definition.revokeUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: configured.credentials.clientId,
+            token: accessToken,
+          }).toString(),
+        })
+        .catch(() => undefined);
+    }
     return identity;
   }
 

@@ -20,7 +20,7 @@ import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqli
  * provider yet. Linking several providers to one account is the next step —
  * it moves the provider columns into their own `identities` table.
  */
-export const AUTH_PROVIDERS = ['google', 'github', 'discord'] as const;
+export const AUTH_PROVIDERS = ['google', 'github', 'discord', 'twitch', 'microsoft', 'reddit'] as const;
 
 /** One of {@link AUTH_PROVIDERS}. */
 export type AuthProvider = (typeof AUTH_PROVIDERS)[number];
