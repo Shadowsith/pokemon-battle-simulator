@@ -137,100 +137,105 @@ export class BroadcastPresenter implements BattlePresenter {
 
 /**
  * The host's presenter: its own screen (`local`) shows each call while the
- * {@link BroadcastPresenter} sends it to the guests, who play it in step.
- * The engine waits for the local screen only.
+ * {@link BroadcastPresenter}s send it to their sinks, who play it in step.
+ * The engine waits for the local screen only. Several broadcasts ride along
+ * (the session's wire plus a replay recording on a single-player battle).
  */
 export class FanOutPresenter implements BattlePresenter {
+  private readonly broadcasts: BroadcastPresenter[];
+
   constructor(
     private readonly local: BattlePresenter,
-    private readonly broadcast: BroadcastPresenter,
-  ) {}
+    broadcast: BroadcastPresenter | BroadcastPresenter[],
+  ) {
+    this.broadcasts = Array.isArray(broadcast) ? broadcast : [broadcast];
+  }
 
   wait(ms: number): Promise<void> {
-    void this.broadcast.wait(ms);
+    for (const b of this.broadcasts) void b.wait(ms);
     return this.local.wait(ms);
   }
   moveSound(move: Move): void {
-    this.broadcast.moveSound(move);
+    for (const b of this.broadcasts) b.moveSound(move);
     this.local.moveSound(move);
   }
   hitSound(effectiveness: number): void {
-    this.broadcast.hitSound(effectiveness);
+    for (const b of this.broadcasts) b.hitSound(effectiveness);
     this.local.hitSound(effectiveness);
   }
   cry(dexId: number, faint?: boolean): void {
-    this.broadcast.cry(dexId, faint);
+    for (const b of this.broadcasts) b.cry(dexId, faint);
     this.local.cry(dexId, faint);
   }
   stopMusic(): void {
-    this.broadcast.stopMusic();
+    for (const b of this.broadcasts) b.stopMusic();
     this.local.stopMusic();
   }
   playMove(move: Move, user: Slot, target: Slot, phase?: 'charge' | 'release'): Promise<void> {
-    void this.broadcast.playMove(move, user, target, phase);
+    for (const b of this.broadcasts) void b.playMove(move, user, target, phase);
     return this.local.playMove(move, user, target, phase);
   }
   hitFlash(slot: Slot, move: Move): Promise<void> {
-    void this.broadcast.hitFlash(slot, move);
+    for (const b of this.broadcasts) void b.hitFlash(slot, move);
     return this.local.hitFlash(slot, move);
   }
   dodge(slot: Slot): Promise<void> {
-    void this.broadcast.dodge(slot);
+    for (const b of this.broadcasts) void b.dodge(slot);
     return this.local.dodge(slot);
   }
   blownAway(slot: Slot): Promise<void> {
-    void this.broadcast.blownAway(slot);
+    for (const b of this.broadcasts) void b.blownAway(slot);
     return this.local.blownAway(slot);
   }
   protect(move: Move, user: Slot, foe: Slot): Promise<void> {
-    void this.broadcast.protect(move, user, foe);
+    for (const b of this.broadcasts) void b.protect(move, user, foe);
     return this.local.protect(move, user, foe);
   }
   guard(move: Move, slots: Slot[]): Promise<void> {
-    void this.broadcast.guard(move, slots);
+    for (const b of this.broadcasts) void b.guard(move, slots);
     return this.local.guard(move, slots);
   }
   blocked(slot: Slot): Promise<void> {
-    void this.broadcast.blocked(slot);
+    for (const b of this.broadcasts) void b.blocked(slot);
     return this.local.blocked(slot);
   }
   /** The local animation decides when the doll swaps; the event leaves with that change. */
   substitute(slot: Slot, swap: () => void): Promise<void> {
-    const sent = this.broadcast.open({ m: 'substitute', slot: refOf(slot) });
+    const sent = this.broadcasts.map((b) => b.open({ m: 'substitute', slot: refOf(slot) }));
     return this.local.substitute(slot, () => {
       swap();
-      sent();
+      sent.forEach((done) => done());
     });
   }
   substituteFade(slot: Slot, swap: () => void): Promise<void> {
-    const sent = this.broadcast.open({ m: 'substituteFade', slot: refOf(slot) });
+    const sent = this.broadcasts.map((b) => b.open({ m: 'substituteFade', slot: refOf(slot) }));
     return this.local.substituteFade(slot, () => {
       swap();
-      sent();
+      sent.forEach((done) => done());
     });
   }
   useItem(itemId: string, slot: Slot | null): Promise<void> {
-    void this.broadcast.useItem(itemId, slot);
+    for (const b of this.broadcasts) void b.useItem(itemId, slot);
     return this.local.useItem(itemId, slot);
   }
   hide(slots: Slot[]): void {
-    this.broadcast.hide(slots);
+    for (const b of this.broadcasts) b.hide(slots);
     this.local.hide(slots);
   }
   prepareSendOut(slot: Slot): Promise<void> {
-    void this.broadcast.prepareSendOut(slot);
+    for (const b of this.broadcasts) void b.prepareSendOut(slot);
     return this.local.prepareSendOut(slot);
   }
   sendOut(slot: Slot): Promise<void> {
-    void this.broadcast.sendOut(slot);
+    for (const b of this.broadcasts) void b.sendOut(slot);
     return this.local.sendOut(slot);
   }
   recall(slot: Slot): Promise<void> {
-    void this.broadcast.recall(slot);
+    for (const b of this.broadcasts) void b.recall(slot);
     return this.local.recall(slot);
   }
   faint(slot: Slot): Promise<void> {
-    void this.broadcast.faint(slot);
+    for (const b of this.broadcasts) void b.faint(slot);
     return this.local.faint(slot);
   }
 }

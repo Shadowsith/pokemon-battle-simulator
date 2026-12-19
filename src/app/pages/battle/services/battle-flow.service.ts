@@ -24,6 +24,10 @@ import { StatChangeService } from '../../../core/services/stat-change.service';
 import { StatusService } from '../../../core/services/status.service';
 import { BattleStatsService } from '../../../core/services/battle-stats.service';
 import { TeamService } from '../../../core/services/team.service';
+import { ReplayStoreService } from '../../../core/services/replay-store.service';
+import { ReplayRecorder } from '../../../core/replay/replay-recorder';
+import { ReplayViewer } from '../../../core/replay/replay.model';
+import type { SavedReplay } from '../../../core/replay/replay.model';
 import { StatsRecordingPresenter, type StatsContext } from '../../../core/stats/battle-stats-recorder';
 import { BattleSetupService } from './battle-setup.service';
 import { BATTLE_PRESENTER } from './dom-presenter.service';
@@ -93,6 +97,18 @@ export class BattleFlowService {
   private readonly calc = inject(DamageCalcService);
   private readonly statusSvc = inject(StatusService);
   private readonly statSvc = inject(StatChangeService);
+  private readonly replays = inject(ReplayStoreService);
+
+  /**
+   * This battle's replay recording (concept `docs/replay-concept.md`). Every
+   * battle is recorded in memory while it runs; the result screen's
+   * "Replay speichern" is the only thing that writes it.
+   */
+  private readonly recorder = new ReplayRecorder();
+  /** Single player only: the recording's broadcast (the engine has no wire here). */
+  private recordingBroadcast: BroadcastPresenter | null = null;
+  /** The result screen's button turns into "Replay gespeichert ✓" once pressed. */
+  readonly replaySaved = signal(false);
 
   constructor() {
     this.wire();
@@ -129,7 +145,11 @@ export class BattleFlowService {
       controllers = this.wireTeamHost(host);
     } else if (host) {
       const turnMs = (host.config.turnSeconds ?? 0) * 1000;
-      const broadcast = new BroadcastPresenter(this.state, (e) => host.sendEvent(e));
+      // One tee, no second tracker: the wire's events are the recording.
+      const broadcast = new BroadcastPresenter(this.state, (e) => {
+        host.sendEvent(e);
+        this.recorder.record(e);
+      });
       const remote = new RemoteController(
         host.other.side,
         (r) => host.sendRequest(r),
@@ -159,9 +179,26 @@ export class BattleFlowService {
     }
     // The guest counts the turn timer down in its menu.
     this.local.turnMs = (this.link?.config.turnSeconds ?? 0) * 1000;
+    // The replay recording rides along wherever the events already flow
+    // (concept section 3). Single player gets a broadcast just for the
+    // recording; a host tees its wire (below), a guest records in `mirror`,
+    // a spectator through the streams its own flow plays. Not the debug
+    // battle: its panel changes the state outside the engine.
+    this.recordingBroadcast =
+      !this.link && !this.state.debug ? new BroadcastPresenter(this.state, (e) => this.recorder.record(e)) : null;
+    const broadcasts = [this.broadcast, this.recordingBroadcast].filter((b): b is BroadcastPresenter => !!b);
+    // A spectator records the events its own flow plays (buffered streams, so
+    // subscribing here still sees the whole battle); a guest records in `mirror`.
+    if (this.link?.spectator) {
+      const link = this.link;
+      this.battleSubs.add(link.events$.subscribe((e) => this.recorder.record(e)));
+      this.battleSubs.add(
+        link.snapshots$.subscribe((m) => this.recorder.snapshot(m.view as BattleView, m.seq)),
+      );
+    }
     this.engine = new BattleEngine(
       this.state,
-      this.broadcast ? new FanOutPresenter(this.shown, this.broadcast) : this.shown,
+      broadcasts.length ? new FanOutPresenter(this.shown, broadcasts) : this.shown,
       controllers,
       this.calc,
       this.statusSvc,
@@ -174,7 +211,10 @@ export class BattleFlowService {
    * (one {@link RemoteController} each, split by position on both sides).
    */
   private wireTeamHost(host: BattleLink): Record<Side, SideController> {
-    const broadcast = new BroadcastPresenter(this.state, (e) => host.sendEvent(e));
+    const broadcast = new BroadcastPresenter(this.state, (e) => {
+      host.sendEvent(e);
+      this.recorder.record(e);
+    });
     const team = new TeamSeats({
       config: host.config,
       state: this.state,
@@ -238,11 +278,59 @@ export class BattleFlowService {
     if (this.introTimer) clearTimeout(this.introTimer);
     const introMs = await this.setup.prepare();
     this.shown.begin(this.statsContext());
+    this.beginRecording();
     this.introTimer = setTimeout(() => this.beginFight(), introMs);
     // A spectator replays the battle too, minus the questions; a guest starts
     // right away, so it catches up with the host during the intro.
     if (this.link?.spectator) this.spectator.start(this.link, () => this.hostLost());
     else if (this.link && !this.link.host && !this.mirroring) void this.mirror(this.link);
+  }
+
+  /**
+   * Begin this battle's replay recording (also the rematch's fresh start): the
+   * header comes from the prepared battle, the role from the link. The debug
+   * battle is never recorded; a spectator's watched side is the side it stood
+   * on at the end (it may have switched during the battle).
+   */
+  private beginRecording(): void {
+    this.replaySaved.set(false);
+    if (this.state.debug) {
+      this.recorder.discard();
+      return;
+    }
+    const link = this.link;
+    const viewer: ReplayViewer = link
+      ? link.spectator
+        ? { side: link.me.side, seat: null, role: 'spectator', watched: link.watchSide }
+        : link.host
+          ? { side: link.me.side, seat: link.me.seat, role: 'player' }
+          : { side: link.me.side, seat: link.me.seat, role: 'guest' }
+      : { side: 'player', seat: null, role: 'player' };
+    this.recorder.start(this.setup.replayHeader(viewer));
+  }
+
+  /** True while a battle's recording exists (the result screen's save button). */
+  get replayRecording(): boolean {
+    return this.recorder.recording;
+  }
+
+  /**
+   * The result screen's "Replay speichern": builds the finished replay from
+   * the recording and stores it (IndexedDB). A rematch / "Weiter" afterwards
+   * starts a fresh recording; an unsaved one is lost then (the button was
+   * visible, so no warning).
+   */
+  async saveReplay(): Promise<SavedReplay | null> {
+    if (this.replaySaved() || !this.replayRecording) return null;
+    const s = this.state;
+    const saved = this.recorder.build(s.outcome(), {
+      player: s.playerTeam().map((m) => m.dexId),
+      opponent: s.opponentTeam().map((m) => m.dexId),
+    });
+    if (!saved) return null;
+    await this.replays.save(saved);
+    this.replaySaved.set(true);
+    return saved;
   }
 
   /** Stop the intro timer and the music when the page goes away; a multiplayer session ends with it. */
@@ -410,8 +498,16 @@ export class BattleFlowService {
     );
     // The buffered snapshot must arrive before the buffered events, so the
     // reset comes first and the newer buffered events replay after it.
-    this.battleSubs.add(link.snapshots$.subscribe((m) => player.reset(m.view as BattleView, m.seq)));
-    this.battleSubs.add(link.events$.subscribe((e) => player.push(e)));
+    this.battleSubs.add(
+      link.snapshots$.subscribe((m) => {
+        player.reset(m.view as BattleView, m.seq);
+        this.recorder.snapshot(m.view as BattleView, m.seq);
+      }),
+    );
+    this.battleSubs.add(link.events$.subscribe((e) => {
+      player.push(e);
+      this.recorder.record(e);
+    }));
     this.battleSubs.add(link.requests$.subscribe((r) => void this.answer(link, player, view, r)));
     this.battleSubs.add(link.lost$.subscribe(() => this.hostLost()));
     await player.ended;
@@ -451,6 +547,10 @@ export class BattleFlowService {
   /** The battle is decided: drop open questions and close the menu. */
   private finish(): void {
     const s = this.state;
+    // The last patch (the result) is no presenter call: flush it out, so the
+    // recording ends on the event that carries the outcome.
+    this.broadcast?.flush();
+    this.recordingBroadcast?.flush();
     // Coop run host: the run moves on (or ends) with this fight's outcome.
     if (this.link?.host && this.link.config.run && s.phase() === 'result') {
       const won = s.outcome() === 'win';

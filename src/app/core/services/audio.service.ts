@@ -80,15 +80,17 @@ export class AudioService {
    * With a `theme` (gym leader / Elite Four fight) the generation's
    * `<theme>_gen<N>` track is tried first, then `battle_gen<N>`, then a random
    * battle theme - each step only taken if the previous file fails to load.
-   * Without one, a random battle theme plays.
+   * Without one, a random battle theme plays. Returns the track that was
+   * picked first (the replay header records it, so a replay sounds the same).
    */
-  startBattleMusic(special?: { theme: BattleMusicTheme; gen: number }): void {
+  startBattleMusic(special?: { theme: BattleMusicTheme; gen: number }): string {
     this.stopBattleMusic();
     const random = BATTLE_TRACKS[Math.floor(Math.random() * BATTLE_TRACKS.length)];
     const tracks = special
       ? [`${special.theme}_gen${special.gen}`, `battle_gen${special.gen}`, random]
       : [random];
     this.playMusic(tracks);
+    return tracks[0];
   }
 
   /** Loop one specific track (a {@link MUSIC_TRACKS} name), replacing any track already playing. */

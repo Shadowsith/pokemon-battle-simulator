@@ -1,6 +1,6 @@
 # Technical concept: Battle replays (`.crply`)
 
-**Status:** plan only, nothing implemented yet.
+**Status:** phase 1 implemented (file format, `ReplayRecorder`, `ReplayStoreService` with export / import, the result screen's "Replay speichern" button). Phase 2 (menu "Sonstiges", replay list, `ReplayFlow` playback with the control bar) and phase 3 (filters, pins, the 100-replay limit, spectator view of any replay) are open.
 
 ## Context
 After a battle the player can keep it as a **replay** and watch it again later, on the same device or on another one (export / import as a file). A replay file has the extension **`.crply`** ("Clash Replay") but is plain JSON (UTF-8, no compression), so it can be opened in any text editor.
@@ -174,7 +174,7 @@ A control bar under the field (`pages/battle/replay-bar/`, same place as the `sp
 
 ## 6. Size estimate
 
-A view patch sends a changed field whole, so every HP change sends the whole party of that side (≈ 1.5–2.5 KB as JSON for six Pokémon). A typical singles battle of 20–30 rounds has ≈ 400–900 events, about a third of them with a party patch: **≈ 0.3–1.5 MB**, doubles somewhat more. Phase 1 measures real numbers with the battle fuzz tests (`fuzz.spec.ts`) and writes them into this document.
+A view patch sends a changed field whole, so every HP change sends the whole party of that side (≈ 1.5–2.5 KB as JSON for six Pokémon). A typical singles battle of 20–30 rounds has ≈ 400–900 events, about a third of them with a party patch: **≈ 0.3–1.5 MB**, doubles somewhat more. Measuring real numbers with the battle fuzz tests (`fuzz.spec.ts`) is still to do; `replay-round-trip.spec.ts` records one scripted battle per run and asserts the envelope's `summary.bytes` matches the written file.
 
 If files turn out too large, the **file format** can later store party patches as per-member diffs (`v2`, migrated by `ReplayMigrator`) without touching the wire contract. Compression is deliberately not used: the format is meant to stay readable JSON.
 

@@ -14,7 +14,7 @@ import { LanguageService } from './language.service';
 export class TeamFileService {
   private readonly lang = inject(LanguageService);
 
-  async save(fileName: string, json: string): Promise<void> {
+  async save(fileName: string, json: string, shareTitleKey = 'teams.shareTitle'): Promise<void> {
     if (Capacitor.isNativePlatform()) {
       const { uri } = await Filesystem.writeFile({
         path: fileName,
@@ -22,7 +22,7 @@ export class TeamFileService {
         directory: Directory.Cache,
         encoding: Encoding.UTF8,
       });
-      await Share.share({ title: this.lang.t('teams.shareTitle'), files: [uri] });
+      await Share.share({ title: this.lang.t(shareTitleKey), files: [uri] });
       return;
     }
 
