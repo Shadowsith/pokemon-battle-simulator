@@ -801,6 +801,7 @@
         "iceburn": "{{name}} umgibt sich mit einer Kältewelle!"
       },
       "status": {
+        "paraCured": "{{name}} wurde von der Paralyse geheilt!",
         "thawed": "{{name}} ist aufgetaut!",
         "frozen": "{{name}} ist eingefroren und kann nicht angreifen!",
         "wokeUp": "{{name}} ist aufgewacht!",

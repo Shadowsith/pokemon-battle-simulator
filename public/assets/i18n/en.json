@@ -801,6 +801,7 @@
         "iceburn": "{{name}} became surrounded by an icy wind!"
       },
       "status": {
+        "paraCured": "{{name}} was cured of paralysis!",
         "thawed": "{{name}} thawed out!",
         "frozen": "{{name}} is frozen solid and can't attack!",
         "wokeUp": "{{name}} woke up!",

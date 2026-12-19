@@ -1,4 +1,5 @@
 import { Move } from '../../../models/move.model';
+import { conditionalPowerMult, curedByHit } from '../../conditional-power';
 import { isReactiveDamage, reactiveDamage } from '../../variable-power';
 import {
   PROTECT_MOVES,
@@ -307,6 +308,13 @@ export class MoveResolver extends SupportMoveResolver {
       if (id === 'taunt' && s.tauntOf(t) > 0) {
         await this.presenter.wait(500);
         s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        continue;
+      }
+      // Dream Eater only works on a sleeping target.
+      if (id === 'dreameater' && tm.status.major !== 'slp') {
+        await this.presenter.wait(500);
+        s.log.set(L('battle.log.noEffect', { move: moveRef(move) }));
         await this.presenter.wait(700);
         continue;
       }
@@ -675,10 +683,20 @@ export class MoveResolver extends SupportMoveResolver {
     // that can be taken - also behind a Substitute, which only stops the
     // removal below, not the boost.
     const knockOff = isKnockOffMove(move) ? knockOffPowerMult(defender) : 1;
+    const targetKey = slotKey(t);
+    const hitBy = s.lastHitTaken[slotKey(user)];
+    const conditional = conditionalPowerMult(move.showdownId, {
+      userHasItem: !!me().item,
+      targetMoved: s.moved.has(targetKey),
+      userHitByTarget: !!hitBy && slotKey(hitBy.from) === targetKey,
+      targetDamagedThisTurn: !!s.lastHitTaken[targetKey],
+      targetStatus: defender.status.major,
+      userPositiveBoosts: Object.values(me().boosts).reduce((n, b) => n + Math.max(0, b), 0),
+    });
     const raw = this.damageCalc.calculateDamage(me(), defender, move, {
       spread: ctx.spread,
       helpingHand: ctx.helped,
-      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff,
+      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff * conditional,
       fixedDamage: ctx.fixedDamage,
       atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
@@ -740,7 +758,11 @@ export class MoveResolver extends SupportMoveResolver {
     let statusMsg: LogLine | null = null;
     const now = s.monAt(t)!;
     if (now.currentHp > 0) {
-      if (now.status.major === 'frz' && dealt > 0 && this.status.isFireMove(move)) {
+      const cures = curedByHit(move.showdownId);
+      if (cures && dealt > 0 && now.status.major === cures) {
+        s.patchSlot(t, { status: { ...now.status, major: null } });
+        statusMsg = L(cures === 'par' ? 'battle.log.status.paraCured' : 'battle.log.status.wokeUp', { name: monRef(now) });
+      } else if (now.status.major === 'frz' && dealt > 0 && this.status.isFireMove(move)) {
         s.patchSlot(t, { status: { ...now.status, major: null } });
         statusMsg = L('battle.log.status.thawed', { name: monRef(now) });
       } else {

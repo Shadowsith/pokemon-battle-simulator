@@ -101,6 +101,7 @@ export class MatchupEstimator {
     const charges = calc.isChargeMove(move) && !hasPowerHerb(attacker);
     const none: HitEstimate = { move, min: 0, max: 0, expected: 0, chance: 0, priority, charges };
     if (calc.isStatusMove(move)) return none;
+    if (move.showdownId === 'dreameater' && defender.status.major !== 'slp') return none;
     const eff = calc.effectiveness(move, defender);
     if (eff === 0) return none;
     if (defenseMods(defender, move, eff).immune || abilityDefenseMods(defender, move, eff).immune) return none;

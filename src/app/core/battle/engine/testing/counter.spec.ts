@@ -34,3 +34,15 @@ describe('reactive moves', () => {
     expect(scenario.sides.player.requests.length).toBe(1);
   });
 });
+
+describe('Dream Eater', () => {
+  it('has no effect on a target that is awake', async () => {
+    const scenario = new ScenarioBuilder()
+      .seed('dream-eater')
+      .player({ mons: [{ dexId: 94, moves: ['dreameater'] }] }) // Gengar
+      .opponent({ mons: [{ dexId: 143, moves: ['splash'] }] })
+      .build();
+    await scenario.run();
+    expect(scenario.logKeys.slice(0, 6)).toContain('battle.log.noEffect');
+  });
+});

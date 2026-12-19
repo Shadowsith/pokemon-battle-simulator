@@ -50,6 +50,7 @@ export function scoreMove(
 ): number {
   if (calc.isStatusMove(move)) return 12 * calc.accuracy(move);
   const bp = calc.basePower(move);
+  if (move.showdownId === 'dreameater' && target.status.major !== 'slp') return 0;
   if (isReactiveDamage(move.showdownId)) return 8; // answers a hit it can't foresee
   if (bp <= 0) return 25; // fixed / variable damage (Seismic Toss, Night Shade, …)
   const eff = calc.effectiveness(move, target); // 0, .25, .5, 1, 2, 4
