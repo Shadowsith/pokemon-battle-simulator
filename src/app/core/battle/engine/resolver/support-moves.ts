@@ -1,3 +1,4 @@
+import { effectiveWeather } from '../ability-field';
 import { Move } from '../../../models/move.model';
 import {
   PROTECT_MOVES,
@@ -260,7 +261,7 @@ export class SupportMoveResolver extends SpecialMoveResolver {
       return;
     }
 
-    const recovery = this.damageCalc.calculateRecovery(move, me(), 0, s.weather()?.kind ?? null);
+    const recovery = this.damageCalc.calculateRecovery(move, me(), 0, effectiveWeather(s));
     // Electric Terrain keeps a grounded Pokémon from falling asleep, so Rest
     // fails on it entirely - no sleep, no heal (@pkmn/sim Gen 8).
     if (move.showdownId === 'rest' && terrainBlocksStatus(s.terrain()?.kind ?? null, me(), 'slp')) {
@@ -303,7 +304,7 @@ export class SupportMoveResolver extends SpecialMoveResolver {
     const statLogs: LogLine[] = [];
     const sc = this.statChange.resolve(move, me().types, 0, s.rng);
     if (Object.keys(sc.toUser).length) {
-      const res = this.statChange.apply(me().boosts, sc.toUser);
+      const res = this.statChange.apply(me().boosts, sc.toUser, me().ability);
       s.patchSlot(user, { boosts: res.boosts });
       for (const ch of res.changes) statLogs.push(statChangeMessage(monRef(me()), ch));
     }

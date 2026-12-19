@@ -190,6 +190,12 @@ export function endMoveEffects(s: BattleState, slot: Slot): void {
       weightLossKg: undefined,
     });
   }
+  // The per-stay ability state ends; Trace / Mummy give the own ability back.
+  const now = s.monAt(slot);
+  if (now?.abilityState && Object.keys(now.abilityState).length) {
+    const base = now.abilityState.baseAbility;
+    s.patchSlot(slot, { ...(base ? { ability: base } : {}), abilityState: {} });
+  }
   s.fx.clearSlot(slotKey(slot));
   s.fx.releaseAttractionsTo(slot.side, idx);
 }
@@ -234,7 +240,7 @@ export async function entryMoveEffects(
   }
   const now = s.monAt(slot)!;
   if (stickyWebOnEntry(s.conditionsOf(slot.side), now)) {
-    const res = statChange.apply(now.boosts, { spe: -1 });
+    const res = statChange.apply(now.boosts, { spe: -1 }, now.ability);
     s.patchSlot(slot, { boosts: res.boosts });
     s.log.set(L('battle.log.hazard.stickyWeb', { name: monRef(now) }));
     await presenter.wait(750);
@@ -285,6 +291,7 @@ export async function nightmarePass(p: ResidualPasses): Promise<void> {
       s.fx.nightmare.delete(key);
       continue;
     }
+    if (mon.ability === 'magicguard') continue;
     s.applyHp(slot, -Math.max(1, Math.floor(mon.maxHp / 4)));
     s.log.set(L('battle.log.fx.nightmare.hurt', { name: monRef(mon) }));
     await presenter.wait(800);

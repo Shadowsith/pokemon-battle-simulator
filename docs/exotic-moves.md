@@ -66,4 +66,4 @@ Most moves need nothing beyond the generic resolver: damage, secondary effects, 
 
 ## Next
 
-No `planned` entries are left. What remains in `UNMODELLED_MOVES` is left out on purpose: the `ability` moves (abilities are only partly modelled), the `doubles` interplay (turn order tricks, pledges, ally guards) and the `minor` moves.
+No `planned` entries are left. What remains in `UNMODELLED_MOVES` is left out on purpose: the `ability` moves (they copy, swap or suppress abilities - not built yet although abilities themselves are modelled, `docs/abilities.md`), the `doubles` interplay (turn order tricks, pledges, ally guards) and the `minor` moves.

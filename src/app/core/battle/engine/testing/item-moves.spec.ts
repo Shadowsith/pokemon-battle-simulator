@@ -68,7 +68,8 @@ describe('item and roll moves in battle', () => {
     const sc = new ScenarioBuilder()
       .seed('fling')
       .player({ mons: [{ dexId: 143, moves: ['fling'], item: 'poisonbarb' }] })
-      .opponent({ mons: [{ ...snorlax, moves: ['splash'] }] })
+      // Thick Fat, not Immunity (which would keep the poison off).
+      .opponent({ mons: [{ ...snorlax, moves: ['splash'], ability: 'thickfat' }] })
       .build();
     await sc.run();
     expect(sc.logKeys).toContain('battle.log.status.inflict.psn');

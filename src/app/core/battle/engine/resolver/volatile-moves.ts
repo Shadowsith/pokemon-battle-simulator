@@ -171,7 +171,7 @@ export class VolatileMoveResolver extends DisplacementMoveResolver {
         return applyTransform(s, user, t);
       case 'partingshot': {
         // Parting Shot's drop lives in its onHit, not in the dex boosts.
-        const res = this.statChange.apply(foe.boosts, { atk: -1, spa: -1 });
+        const res = this.statChange.apply(foe.boosts, { atk: -1, spa: -1 }, foe.ability);
         s.patchSlot(t, { boosts: res.boosts });
         return joinLines(...res.changes.map((ch) => statChangeMessage(monRef(foe), ch)));
       }

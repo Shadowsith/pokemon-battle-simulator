@@ -237,7 +237,8 @@ describe('field effects (Gen 8) - engine scenarios', () => {
           ...ties(), ...hit(), // t3: the foe's tackle ends the frail attacker
         )
         .player({
-          mons: [{ dexId: 25, moves: ['electricterrain', 'thunderbolt', 'splash'], maxHp: 20 }],
+          // Lightning Rod, not Static: the tackle's contact must not roll a paralysis.
+          mons: [{ dexId: 25, moves: ['electricterrain', 'thunderbolt', 'splash'], maxHp: 20, ability: 'lightningrod' }],
           script: [useMove('electricterrain'), useMove('thunderbolt'), useMove('splash')],
         })
         .opponent({
@@ -426,7 +427,8 @@ describe('field effects (Gen 8) - engine scenarios', () => {
           script: [useMove('mistyterrain'), useMove('toxic'), useMove('dragonclaw'), useMove('splash')],
         })
         .opponent({
-          mons: [{ dexId: 143, moves: ['splash', 'tackle'], maxHp: 3000 }],
+          // Thick Fat, not Immunity: the terrain must be what keeps the poison off.
+          mons: [{ dexId: 143, moves: ['splash', 'tackle'], maxHp: 3000, ability: 'thickfat' }],
           script: [useMove('splash'), useMove('splash'), useMove('splash'), useMove('tackle')],
         })
         .calc(calc)

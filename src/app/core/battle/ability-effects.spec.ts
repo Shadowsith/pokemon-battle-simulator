@@ -73,7 +73,9 @@ describe('ability-effects (pure)', () => {
     expect(abilityOffenseMods(blaze, water, 1).atkStatMult).toBe(1);
     blaze.currentHp = 101; // above ⅓
     expect(abilityOffenseMods(blaze, fire, 2).atkStatMult).toBe(1);
-    expect(abilityOffenseMods(mon(6, ['fire'], 300, 'hugepower'), fire, 1).atkStatMult).toBe(2);
+    // Huge Power doubles the Attack stat only (@pkmn/sim onModifyAtk): physical moves.
+    expect(abilityOffenseMods(mon(6, ['fire'], 300, 'hugepower'), moves('tackle')[0], 1).atkStatMult).toBe(2);
+    expect(abilityOffenseMods(mon(6, ['fire'], 300, 'hugepower'), fire, 1).atkStatMult).toBe(1);
     const burned = mon(6, ['fire'], 300, 'guts');
     burned.status.major = 'brn';
     expect(abilityOffenseMods(burned, moves('tackle')[0], 1).atkStatMult).toBe(1.5);
@@ -85,13 +87,14 @@ describe('ability-effects (pure)', () => {
   it('abilityDefenseMods: immunities, absorbs and defensive multipliers', () => {
     const eq = moves('earthquake')[0];
     const lev = mon(6, ['fire'], 300, 'levitate');
-    expect(abilityDefenseMods(lev, eq, 2)).toEqual({
+    expect(abilityDefenseMods(lev, eq, 2)).toEqual(jasmine.objectContaining({
       defStatMult: 1,
       atkStatMult: 1,
+      powerMult: 1,
       finalMult: 1,
       immune: true,
       absorb: false,
-    });
+    }));
     const volt = mon(25, ['electric'], 300, 'voltabsorb');
     const bolt = moves('thunderbolt')[0];
     const v = abilityDefenseMods(volt, bolt, 1);
@@ -124,8 +127,11 @@ describe('ability-effects (pure)', () => {
     expect(abilitySpeedMult(mon(6, ['ice'], 300, 'slushrush'), 'hail')).toBe(2);
     const quick = mon(6, ['normal'], 300, 'quickfeet');
     expect(abilitySpeedMult(quick, null)).toBe(1);
-    quick.status.major = 'par';
+    quick.status.major = 'brn';
     expect(abilitySpeedMult(quick, null)).toBe(1.5);
+    // Paralysis: Quick Feet also cancels the paralysis halving (×1.5 net).
+    quick.status.major = 'par';
+    expect(abilitySpeedMult(quick, null)).toBe(3);
   });
 
   it('abilityResidual: Rain Dish / Ice Body heal in their weather, Dry Skin heals in rain and hurts in sun', () => {
@@ -136,7 +142,9 @@ describe('ability-effects (pure)', () => {
     const dry = mon(6, ['grass'], 300, 'dryskin');
     dry.currentHp = 200;
     expect(abilityResidual(dry, 'rain')).toEqual({ delta: 37, kind: 'heal' });
-    expect(abilityResidual(dry, 'sun')).toEqual({ delta: -18, kind: 'hurt' });
+    // Gen 8 (@pkmn/sim onWeather): Dry Skin loses ⅛ in sun, like Solar Power.
+    expect(abilityResidual(dry, 'sun')).toEqual({ delta: -37, kind: 'hurt' });
+    expect(abilityResidual(mon(6, ['fire'], 300, 'solarpower'), 'sun')).toEqual({ delta: -37, kind: 'hurt' });
     const ice = mon(6, ['ice'], 300, 'icebody');
     ice.currentHp = 200;
     expect(abilityResidual(ice, 'hail')).toEqual({ delta: 18, kind: 'heal' });

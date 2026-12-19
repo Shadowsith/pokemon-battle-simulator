@@ -94,6 +94,8 @@ export function isRemovableItem(
   byMove: string | null = null,
 ): boolean {
   if (!mon.item) return false;
+  // Sticky Hold: nobody else can take the holder's item.
+  if (mon.ability === 'stickyhold' && taker !== mon) return false;
   return takeItemAllowed(mon.item, mon, taker, byMove);
 }
 

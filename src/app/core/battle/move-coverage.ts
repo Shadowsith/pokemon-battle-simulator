@@ -58,7 +58,7 @@ export function hasSpecialEffect(moveId: string): boolean {
 
 /** Why a move's special effect is left out. */
 export type UnmodelledReason =
-  /** It works on abilities (copy, swap, suppress) - abilities are only partly modelled. */
+  /** It works on abilities (copy, swap, suppress) - not built yet (`docs/abilities.md`). */
   | 'ability'
   /** A doubles-only interplay (turn order tricks, ally combos, ally-side guards). */
   | 'doubles'

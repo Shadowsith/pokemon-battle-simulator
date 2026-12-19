@@ -5,7 +5,7 @@ import { Slot, isContactMove, isSpreadMove, protectBlocks, slotKey } from '../..
 import { berryCheck } from '../../item-effects';
 import { bypassesSubstitute } from '../../substitute';
 import { DamageCalcService } from '../../../services/damage-calc.service';
-import { StatChangeService } from '../../../services/stat-change.service';
+import { SecondaryRules, StatChange, StatChangeService } from '../../../services/stat-change.service';
 import { StatusService } from '../../../services/status.service';
 import { statChangeMessage } from '../battle-messages';
 import { BattleState } from '../battle-state';
@@ -107,9 +107,9 @@ export class ResolverBase {
   ): void {
     const s = this.state;
     const me = s.monAt(user)!;
-    const sc = this.statChange.resolve(move, s.monAt(t)!.types, dealt, s.rng);
+    const sc = this.statChange.resolve(move, s.monAt(t)!.types, dealt, s.rng, this.secondaryRules(move, user, t));
     if (!ctx.userChangesDone && Object.keys(sc.toUser).length) {
-      const res = this.statChange.apply(me.boosts, sc.toUser);
+      const res = this.statChange.apply(me.boosts, sc.toUser, me.ability);
       s.patchSlot(user, { boosts: res.boosts });
       for (const ch of res.changes) ctx.statLogs.push(statChangeMessage(monRef(me), ch));
       ctx.userChangesDone = true;
@@ -117,11 +117,20 @@ export class ResolverBase {
     const tgt = s.monAt(t)!;
     const toTgt = toTarget && tgt.currentHp > 0 ? this.guardTargetChanges(user, t, sc.toTarget, ctx) : {};
     if (Object.keys(toTgt).length) {
-      const res = this.statChange.apply(tgt.boosts, toTgt);
+      const res = this.statChange.apply(tgt.boosts, toTgt, tgt.ability);
       s.patchSlot(t, { boosts: res.boosts });
       for (const ch of res.changes) ctx.statLogs.push(statChangeMessage(monRef(tgt), ch));
+      if (user.side !== t.side) this.afterFoeStatChange(t, res.changes, ctx.statLogs);
     }
   }
+
+  /** How `move`'s secondary effects roll on `t` (abilities: Sheer Force, Shield Dust, Serene Grace). */
+  protected secondaryRules(_move: Move, _user: Slot, _t: Slot): SecondaryRules {
+    return {};
+  }
+
+  /** A foe changed the stages of the Pokémon in `t` (Defiant / Competitive answer a drop). */
+  protected afterFoeStatChange(_t: Slot, _changes: StatChange[], _logs: LogLine[]): void {}
 
   /** The stage changes a hit may make on its target (Mist filters a foe's drops out). */
   protected guardTargetChanges(_user: Slot, _t: Slot, changes: Partial<Boosts>, _ctx: HitContext): Partial<Boosts> {
@@ -170,7 +179,7 @@ export class ResolverBase {
       msg = L('battle.log.protectUser', { name: monRef(tm) });
       if (prot === 'kingsshield' && isContactMove(move)) {
         const atk = s.monAt(user)!;
-        const res = this.statChange.apply(atk.boosts, { atk: -1 });
+        const res = this.statChange.apply(atk.boosts, { atk: -1 }, atk.ability);
         s.patchSlot(user, { boosts: res.boosts });
         for (const ch of res.changes) msg = joinLines(msg, statChangeMessage(monRef(atk), ch));
       }

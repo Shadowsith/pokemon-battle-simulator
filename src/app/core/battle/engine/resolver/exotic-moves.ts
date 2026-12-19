@@ -1,3 +1,4 @@
+import { effectiveWeather } from '../ability-field';
 import { Move } from '../../../models/move.model';
 import { freshBoosts } from '../../../models/pokemon.model';
 import { Slot, livingFoes, livingSlots, protectSuccessChance, slotKey } from '../../battle-format';
@@ -101,7 +102,7 @@ export class ExoticMoveResolver extends VolatileMoveResolver {
   protected battleType(move: Move, user: Slot): string | undefined {
     const mon = this.state.monAt(user);
     if (!mon) return undefined;
-    return battleMoveType(move.showdownId, mon, this.state.weather()?.kind ?? null) ?? undefined;
+    return battleMoveType(move.showdownId, mon, effectiveWeather(this.state)) ?? undefined;
   }
 
   /**

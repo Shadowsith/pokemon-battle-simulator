@@ -3,6 +3,13 @@ import { MOVE_DEX as MOVEDEX } from '../battle/move-dex';
 import { Boosts, StatKey } from '../models/pokemon.model';
 import { Move } from '../models/move.model';
 import { Rng } from '../battle/engine/rng';
+import { abilityStageDelta } from '../battle/abilities/turn-abilities';
+
+/** How a hit's secondaries roll (Sheer Force / Shield Dust drop them, Serene Grace doubles the chance). */
+export interface SecondaryRules {
+  none?: boolean;
+  chanceMult?: number;
+}
 
 const STAT_KEYS: StatKey[] = ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion'];
 
@@ -41,7 +48,8 @@ export class StatChangeService {
     move: Move,
     targetTypes: string[],
     dealtDamage: number,
-    rng: Rng = Math.random
+    rng: Rng = Math.random,
+    secondary: SecondaryRules = {},
   ): { toUser: Partial<Boosts>; toTarget: Partial<Boosts> } {
     const md = MOVEDEX.moves.get(move.showdownId);
     const toUser: Partial<Boosts> = {};
@@ -75,11 +83,11 @@ export class StatChangeService {
     // status-only and flinch-only secondaries draw nothing (their rolls live
     // in StatusService / the flinch path), so a Body Slam hit spends one
     // secondary draw in total, not two.
-    if (dealtDamage > 0) {
+    if (dealtDamage > 0 && !secondary.none) {
       const secs = md.secondaries ?? (md.secondary ? [md.secondary] : []);
       for (const sec of secs) {
         if (!sec.boosts && !sec.self?.boosts) continue; // not ours to roll
-        if (!roll(sec.chance ?? 100, rng)) continue;
+        if (!roll(Math.min(100, (sec.chance ?? 100) * (secondary.chanceMult ?? 1)), rng)) continue;
         if (sec.boosts) merge(toTarget, sec.boosts);
         if (sec.self?.boosts) merge(toUser, sec.self.boosts);
       }
@@ -88,12 +96,15 @@ export class StatChangeService {
     return { toUser, toTarget };
   }
 
-  /** Clamp deltas onto a stat-stage record; report what actually changed. */
-  apply(current: Boosts, delta: Partial<Boosts>): { boosts: Boosts; changes: StatChange[] } {
+  /**
+   * Clamp deltas onto a stat-stage record; report what actually changed.
+   * `ability` is the holder's: Contrary inverts each change, Simple doubles it.
+   */
+  apply(current: Boosts, delta: Partial<Boosts>, ability?: string | null): { boosts: Boosts; changes: StatChange[] } {
     const boosts: Boosts = { ...current };
     const changes: StatChange[] = [];
     for (const stat of STAT_KEYS) {
-      const d = delta[stat];
+      const d = delta[stat] ? abilityStageDelta(ability, delta[stat]!) : 0;
       if (!d) continue;
       const before = boosts[stat];
       const after = Math.max(-6, Math.min(6, before + d));

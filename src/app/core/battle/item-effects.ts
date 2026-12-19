@@ -240,7 +240,9 @@ export function berryCheck(
   const e = item.effect;
   const used = { item: null, itemRevealed: true };
 
-  if (e.kind === 'healBerry' && (eaten || mon.currentHp <= mon.maxHp * e.threshold)) {
+  // Gluttony: the ¼-HP berries are eaten at ½ HP already.
+  const glutton = (threshold: number) => (mon.ability === 'gluttony' && threshold <= 0.25 ? 0.5 : threshold);
+  if (e.kind === 'healBerry' && (eaten || mon.currentHp <= mon.maxHp * glutton(e.threshold))) {
     const amount = e.flat ?? Math.floor(mon.maxHp * (e.fraction ?? 0));
     const healed = Math.min(mon.maxHp, mon.currentHp + Math.max(1, amount));
     return {
@@ -265,7 +267,7 @@ export function berryCheck(
     }
   }
 
-  if (e.kind === 'pinchBerry' && (eaten || mon.currentHp <= mon.maxHp / 4)) {
+  if (e.kind === 'pinchBerry' && (eaten || mon.currentHp <= mon.maxHp * glutton(0.25))) {
     const open = PINCH_STATS.filter((s) => mon.boosts[s] < 6);
     const stat = e.stat === 'random' ? open[Math.floor(rng() * open.length)] : e.stat;
     if (!stat || mon.boosts[stat] >= 6) return null;
