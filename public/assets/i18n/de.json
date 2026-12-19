@@ -657,7 +657,9 @@
       "toSelect": "Zur Auswahl",
       "disconnected": "Verbindung verloren",
       "prize": "Du erhältst {{amount}} ₽.",
-      "spectator": "{{name}} hat gewonnen!"
+      "spectator": "{{name}} hat gewonnen!",
+      "saveReplay": "Replay speichern",
+      "replaySaved": "Replay gespeichert ✓"
     },
     "spectator": {
       "label": "Zuschauer · {{watched}} vs {{other}}",
@@ -1509,3 +1511,251 @@
       "format": "Format",
       "visibility": "Sichtbarkeit",
       "public": "Öffentlich",
+      "private": "Privat",
+      "confirm": "Raum erstellen"
+    },
+    "code": {
+      "title": "Mit Code beitreten",
+      "label": "Raum-Code",
+      "placeholder": "6 Zeichen",
+      "invalid": "Der Code besteht aus 6 Zeichen – ohne O, 0, I, 1 und L.",
+      "confirm": "Beitreten"
+    },
+    "queue": {
+      "title": "Zufallskampf",
+      "mode": "Modus",
+      "format": "Format",
+      "searching": "{{count}} suchen gerade",
+      "confirm": "Suchen",
+      "banner": "Suche Kampf: {{mode}} · {{format}} … {{time}}",
+      "cancel": "Abbrechen",
+      "prompt": "Noch niemand gefunden. Weiter suchen?",
+      "keepSearching": "Weitersuchen",
+      "stop": "Suche beenden"
+    },
+    "team": {
+      "label": "Team",
+      "problems": "Dieses Team ist online nicht erlaubt:",
+      "none": "Kein Team vorhanden – erst im Team-Bau eines erstellen.",
+      "checkFailed": "Das Team konnte nicht geprüft werden."
+    },
+    "roomCreated": "Raum erstellt: {{code}}",
+    "youBadge": "Du",
+    "error": {
+      "noConnection": "Keine Verbindung zum Server.",
+      "timeout": "Der Server antwortet nicht.",
+      "outdated": "Die App ist veraltet – bitte aktualisieren.",
+      "notFound": "Raum nicht gefunden.",
+      "full": "Der Raum ist voll.",
+      "started": "Der Kampf läuft bereits.",
+      "roomLimit": "Du hast bereits einen offenen Raum.",
+      "roomFailed": "Der Raum konnte nicht geändert werden.",
+      "team": "Das Team ist online nicht erlaubt.",
+      "teamDetails": "Das Team ist online nicht erlaubt: {{details}}",
+      "busy": "Du suchst bereits einen Kampf oder sitzt in einem Raum.",
+      "unsupportedMode": "Dieser Modus wird gerade nicht unterstützt.",
+      "serverFull": "Der Server ist voll.",
+      "shutdown": "Der Server wird gerade heruntergefahren.",
+      "searchTimeout": "Die Suche wurde nach zehn Minuten beendet.",
+      "generic": "Etwas ist schiefgelaufen."
+    },
+    "registeredBadge": "Registriert"
+  },
+  "teamLegality": {
+    "illegalBadge": "Nicht online-legal",
+    "illegalTooltip": "Team ist online nicht erlaubt: {{reasons}}",
+    "importProblems": "Online nicht erlaubt:"
+  },
+  "simulator": {
+    "title": "Simulator",
+    "intro": "Die NPC-Logik spielt deinen Kampf oder eine ganze Herausforderung beliebig oft durch und wertet die Ergebnisse aus.",
+    "playerTeam": "Eigenes Team",
+    "opponent": "Gegner",
+    "source": {
+      "team": "Team",
+      "preset": "Kampf-Konfiguration",
+      "custom": "Zufall",
+      "challenge": "Herausforderung"
+    },
+    "opponentTeam": "Gegnerisches Team",
+    "preset": "Gespeicherte Konfiguration (Benutzerdefinierter Kampf)",
+    "newPreset": "Neu anlegen",
+    "presetHint": "Neue Gegner legst du im Benutzerdefinierten Kampf an und speicherst sie dort als Konfiguration. Zufällige Gegner werden für die Simulation bis zu 25-mal neu ausgewürfelt.",
+    "challenge": "Herausforderung",
+    "region": "Region",
+    "tournamentSize": "Teilnehmer",
+    "tournamentHint": "Zufällige NPC-Gegner, volle Heilung nach jeder Runde. NPC-Duelle werden wie im Turniermodus nach Teamstärke entschieden.",
+    "cupRuleset": "Regelwerk",
+    "cupRolledEntry": "Dieser Cup teilt Teams zu: Dein Team wird für jede Variante unter den Cup-Regeln ausgewürfelt.",
+    "cupFirstMembers": "Es treten die ersten {{count}} erlaubten Pokémon deines Teams an.",
+    "noShopHint": "Markt und Beutel zwischen den Kämpfen werden nicht simuliert.",
+    "format": "Kampfart",
+    "runs": "Anzahl der Durchläufe",
+    "randomTeams": "Anzahl zufälliger Teams",
+    "randomTeamsHint": "0 = bei jedem Kampf wird das gegnerische Team neu gewürfelt. Sonst werden so viele verschiedene Teams (höchstens {{max}}, also die Anzahl der Durchläufe) ausgewürfelt und reihum gespielt.",
+    "runsHint": "1 bis {{max}} Durchläufe. Jeder Durchlauf ist ein Kampf bzw. eine komplette Herausforderung.",
+    "blocked": "So kann die Simulation nicht starten:",
+    "prepareFailed": "Die Gegner konnten unter diesen Regeln nicht ausgewürfelt werden.",
+    "error": "Die Simulation ist abgebrochen: {{message}}",
+    "start": "Simulation starten",
+    "preparing": "Gegner werden vorbereitet …",
+    "cancel": "Abbrechen",
+    "progress": "{{done}} / {{total}} Durchläufe · Siegquote bisher {{rate}}",
+    "eta": "noch ca. {{s}} s",
+    "tournamentTitle": "Turnier ({{n}} Teilnehmer)",
+    "mode": {
+      "team": "Team-Kampf",
+      "preset": "Benutzerdefinierter Kampf",
+      "custom": "Eigene Gegner",
+      "gyms": "Arenaleiter-Herausforderung",
+      "elite-four": "Top-Vier-Herausforderung",
+      "masters": "Masters-8-Herausforderung",
+      "cup": "Cup",
+      "tournament": "Turnier"
+    },
+    "problem": {
+      "noPlayerTeam": "Wähle dein Team.",
+      "playerMoves": "Jedes Pokémon deines Teams braucht mindestens eine Attacke.",
+      "doublesNeedsTwo": "Ein Doppelkampf braucht mindestens zwei Pokémon pro Team.",
+      "noOpponentTeam": "Wähle das gegnerische Team.",
+      "opponentMoves": "Jedes gegnerische Pokémon braucht mindestens eine Attacke.",
+      "noPreset": "Wähle eine gespeicherte Konfiguration oder lege eine neue an.",
+      "noRegion": "Wähle eine Region.",
+      "noCup": "Wähle ein Cup-Regelwerk.",
+      "cupTooFew": "Dein Team hat {{have}} Pokémon, der Cup verlangt {{need}}.",
+      "cupNoSelection": "Dein Team erfüllt die Cup-Regeln nicht."
+    },
+    "saved": {
+      "title": "Gespeicherte Ergebnisse",
+      "none": "Noch keine Ergebnisse gespeichert.",
+      "import": "JSON importieren",
+      "importFailed": "Die Datei enthält kein Simulationsergebnis."
+    },
+    "result": {
+      "name": "Name des Ergebnisses",
+      "save": "Speichern",
+      "saved": "Gespeichert ✓",
+      "export": "Als JSON exportieren",
+      "storageFull": "Der Speicher ist voll – exportiere das Ergebnis oder lösche alte."
+    },
+    "report": {
+      "team": "Team {{team}}",
+      "cancelled": "Abgebrochen nach {{done}} von {{total}} Durchläufen.",
+      "winRate": "Siegquote",
+      "clearRate": "Erfolgsquote (alle Kämpfe gewonnen)",
+      "interval": "95 %-Intervall {{low}} – {{high}}",
+      "runs": "Durchläufe",
+      "record": "{{w}} S · {{l}} N · {{t}} Zeitlimit",
+      "avgTurns": "Ø Runden pro Kampf",
+      "battles": "{{n}} Kämpfe gesamt",
+      "avgFightsWon": "Ø gewonnene Kämpfe",
+      "ofFights": "von {{n}}",
+      "duration": "Rechenzeit",
+      "variants": "{{n}} Gegner-Variante(n)",
+      "outcomes": "Ergebnisse",
+      "convergence": "Siegquote im Verlauf",
+      "convergenceHint": "Wird die Linie flach, reicht die Anzahl der Durchläufe für eine stabile Aussage.",
+      "stageRate": "Siegquote je Kampf",
+      "runEnds": "Ausgeschieden bei",
+      "stageTable": "Kämpfe im Detail",
+      "fight": "Kampf",
+      "reached": "Erreicht",
+      "won": "Gewonnen",
+      "rate": "Quote",
+      "avgTurnsShort": "Ø Runden",
+      "turns": "Kampfdauer (Runden)",
+      "monTable": "Deine Pokémon",
+      "kosPerFight": "K.O.s / Kampf",
+      "faintRate": "Besiegt",
+      "hpLeft": "Ø KP am Ende",
+      "topMoves": "Meistgenutzte Attacken",
+      "opponentTable": "Gegnerische Pokémon",
+      "opponentHint": "Die zähesten zuerst: am seltensten besiegt.",
+      "fights": "Kämpfe",
+      "defeated": "Besiegt"
+    },
+    "chart": {
+      "win": "Sieg",
+      "loss": "Niederlage",
+      "timeout": "Zeitlimit",
+      "winRate": "Siegquote",
+      "runs": "Durchläufe",
+      "rounds": "Runden",
+      "fights": "Kämpfe",
+      "reachedWon": "Gewonnen / erreicht",
+      "endedHere": "Ausgeschieden",
+      "kosPerFight": "K.O.s pro Kampf"
+    }
+  },
+  "stats": {
+    "title": "Statistiken",
+    "intro": "Alle Kämpfe, die auf diesem Gerät ausgetragen wurden (seit {{date}}). Die Zahlen bleiben lokal in der App gespeichert.",
+    "empty": "Noch keine Kämpfe aufgezeichnet. Bestreite einen Kampf, dann erscheinen hier deine Statistiken.",
+    "emptyScope": "In dieser Auswahl wurden noch keine Kämpfe aufgezeichnet.",
+    "scope": "Anzeigen für",
+    "scopeTotal": "Alle Kämpfe",
+    "scopeTeams": "Teams",
+    "scopeChallenges": "Cups & Herausforderungen",
+    "all": "Kämpfe gesamt",
+    "npc": "NPC-Kämpfe",
+    "pvp": "PvP-Kämpfe",
+    "record": "{{w}} gewonnen · {{l}} verloren · {{rate}}",
+    "won": "Gewonnen",
+    "lost": "Verloren",
+    "runs": "Abgeschlossene Durchläufe",
+    "runsHint": "Ein Durchlauf ist gewonnen, wenn jeder Kampf eines Cups oder einer Herausforderung gewonnen wurde.",
+    "recordChart": "Siege und Niederlagen",
+    "teamRecord": "Bilanz pro Team",
+    "rankBy": "Ranglisten nach",
+    "metricToggle": {
+      "uses": "Beliebtheit",
+      "hits": "Effizienz"
+    },
+    "metricHint": {
+      "uses": "Jeder Einsatz zählt einmal: ein Kampf für ein Team, ein Einwechseln für ein Pokémon und seine Typen, ein Einsatz für eine Attacke.",
+      "hits": "Wie oft ein Team, Pokémon, Typ oder eine Attacke einem Gegner Schaden zugefügt hat."
+    },
+    "metric": {
+      "uses": "Einsätze",
+      "hits": "Schadenstreffer",
+      "switches": "Auswechslungen",
+      "items": "Verwendungen"
+    },
+    "chart": {
+      "teams": {
+        "uses": "Beliebteste Teams",
+        "hits": "Effizienteste Teams"
+      },
+      "mons": {
+        "uses": "Beliebteste Pokémon",
+        "hits": "Effizienteste Pokémon"
+      },
+      "combos": {
+        "uses": "Beliebteste Typkombinationen",
+        "hits": "Effizienteste Typkombinationen"
+      },
+      "moveTypes": {
+        "uses": "Beliebteste Attackentypen",
+        "hits": "Effizienteste Attackentypen"
+      },
+      "moves": {
+        "uses": "Beliebteste Attacken",
+        "hits": "Effizienteste Attacken"
+      },
+      "switchMons": "Am häufigsten ausgewechselte Pokémon",
+      "switchTypes": "Am häufigsten ausgewechselte Typen",
+      "items": "Am häufigsten genutzte Beutel-Items"
+    },
+    "reset": "Statistiken zurücksetzen",
+    "resetConfirm": "Wirklich alle Statistiken löschen?"
+  },
+  "replay": {
+    "title": "Replays",
+    "shareTitle": "Replay teilen",
+    "import": {
+      "invalid": "Keine gültige Replay-Datei.",
+      "newer": "Dieses Replay stammt aus einer neueren App-Version. Bitte aktualisiere die App.",
+      "done": "Replay „{{name}}“ importiert."
+    }
+  }
+}
