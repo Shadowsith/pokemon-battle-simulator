@@ -93,7 +93,11 @@ export const ITEM_NAMES_EN: Record<string, string> = {
   "widelens": "Wide Lens",
   "powerherb": "Power Herb",
   "whiteherb": "White Herb",
-  "shellbell": "Shell Bell"
+  "shellbell": "Shell Bell",
+  "scopelens": "Scope Lens",
+  "razorclaw": "Razor Claw",
+  "bindingband": "Binding Band",
+  "gripclaw": "Grip Claw"
 };
 
 export const ITEM_DESCS_EN: Record<string, string> = {
@@ -188,5 +192,9 @@ export const ITEM_DESCS_EN: Record<string, string> = {
   "widelens": "Own moves are more accurate (×1.1).",
   "powerherb": "Two-turn moves are used instantly. One use.",
   "whiteherb": "Restores lowered stats. One use.",
-  "shellbell": "Restores ⅛ of the damage dealt as HP."
+  "shellbell": "Restores ⅛ of the damage dealt as HP.",
+  "scopelens": "Holder's critical hit ratio is raised by 1 stage.",
+  "razorclaw": "Holder's critical hit ratio is raised by 1 stage. Evolves Sneasel into Weavile when held and leveled up during the night.",
+  "bindingband": "Holder's partial-trapping moves deal 1/6 max HP per turn instead of 1/8.",
+  "gripclaw": "Holder's partial-trapping moves always last 7 turns."
 };

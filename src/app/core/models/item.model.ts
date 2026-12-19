@@ -32,7 +32,9 @@ export type BattleItemId =
   | 'whiteherb'
   | 'shellbell'
   | 'scopelens'
-  | 'razorclaw';
+  | 'razorclaw'
+  | 'bindingband'
+  | 'gripclaw';
 
 export type ItemEffect =
   /** ×mult power for moves of `type` (Magnet, Mystic Water …). */

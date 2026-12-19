@@ -86,14 +86,23 @@ export class EliteFourPage {
 
   readonly selectedRegion = computed(() => this.findRegion(this.selectedRegionId()));
 
+  /** Config: also fight the region's champion as the final trainer. */
+  readonly withChampion = signal(false);
+  /** Whether the selected region offers a champion fight. */
+  readonly hasChampion = computed(() => !!this.selectedRegion()?.champions?.length);
+  /** The champions to preview: one per trainer name (Kalos rolls Kalem / Serena). */
+  readonly championPreview = computed<RunMember[]>(() => {
+    const seen = new Set<string>();
+    return (this.selectedRegion()?.champions ?? []).filter((c) => !seen.has(c.name) && !!seen.add(c.name));
+  });
+
   /** Member rows for the run list, each with its progress state. */
   readonly memberRows = computed<
     { member: RunMember; state: MemberState; badge: GymLeader | null }[]
   >(() => {
     const r = this.run();
-    const region = this.runRegion();
-    if (!r || !region) return [];
-    return region.members.map((member, i) => {
+    if (!r) return [];
+    return this.e4.runMembers().map((member, i) => {
       let state: MemberState;
       if (r.status === 'won') state = 'beaten';
       else if (r.status === 'lost')
@@ -170,7 +179,7 @@ export class EliteFourPage {
   startRun(): void {
     if (!this.teamService.activeReady() || !this.selectedRegion()?.available) return;
     const format = this.selectedFormat() === 'doubles' && this.canDouble() ? 'doubles' : 'singles';
-    this.e4.start(this.selectedRegionId(), format, this.runOptions());
+    this.e4.start(this.selectedRegionId(), format, this.runOptions(), this.withChampion() && this.hasChampion());
     this.view.set('run');
   }
 
@@ -188,6 +197,7 @@ export class EliteFourPage {
       this.run()?.regionId ?? this.selectedRegionId(),
       this.run()?.format ?? this.selectedFormat(),
       this.run()?.options ?? this.runOptions(),
+      this.run()?.champion != null,
     );
   }
 

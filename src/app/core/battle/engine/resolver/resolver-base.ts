@@ -1,4 +1,5 @@
 import { Move } from '../../../models/move.model';
+import type { ItemMoveUse } from '../../item-moves';
 import { Slot, isContactMove, isSpreadMove, protectBlocks, slotKey } from '../../battle-format';
 import { berryCheck } from '../../item-effects';
 import { bypassesSubstitute } from '../../substitute';
@@ -25,6 +26,14 @@ export interface HitContext {
   userChangesDone: boolean;
   /** Reactive moves (Counter …): the exact damage to return. */
   fixedDamage?: number;
+  /** Exact base power (Spit Up, Magnitude, Present, Trump Card, Natural Gift, Fling). */
+  basePower?: number;
+  /** One base power per hit (Beat Up: each healthy party member strikes). */
+  hitPowers?: number[];
+  /** Present's 20 % roll: the move heals the target by ¼ instead of hurting it. */
+  presentHeal?: boolean;
+  /** Natural Gift / Fling: how the user's item is used (type, thrown effect). */
+  itemMove?: ItemMoveUse;
 }
 
 /** What one target took from a hit; `sub` is set when its Substitute soaked it up. */
@@ -52,6 +61,33 @@ export class ResolverBase {
     protected readonly status: StatusService,
     protected readonly statChange: StatChangeService,
   ) {}
+
+  /** Remember a foe's damaging hit for Counter / Mirror Coat / Metal Burst. */
+  protected noteHitTaken(move: Move, user: Slot, t: Slot, amount: number): void {
+    if (amount <= 0 || user.side === t.side) return;
+    const category = this.damageCalc.categoryOf(move);
+    if (category === 'Status') return;
+    this.state.lastHitTaken[slotKey(t)] = { category, amount, from: user };
+    const bide = this.state.bide[slotKey(t)];
+    if (bide) {
+      bide.stored += amount;
+      bide.from = user;
+    }
+  }
+
+  /** Stockpile / Swallow / Spit Up: drop every layer and the Defense / Sp. Def it gave. Returns the log line. */
+  protected releaseStockpile(user: Slot): LogLine | null {
+    const s = this.state;
+    const key = slotKey(user);
+    const sp = s.stockpile[key];
+    if (!sp) return null;
+    delete s.stockpile[key];
+    const me = s.monAt(user);
+    if (!me) return null;
+    const res = this.statChange.apply(me.boosts, { def: -sp.def, spd: -sp.spd });
+    s.patchSlot(user, { boosts: res.boosts });
+    return L('battle.log.stockpileEnd', { name: monRef(me) });
+  }
 
   /**
    * Stat-stage changes of a hit (Growl, Crunch's chance, Overheat's own drop …).

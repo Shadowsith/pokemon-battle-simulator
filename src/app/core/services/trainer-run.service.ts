@@ -10,6 +10,11 @@ export { sanitizeCarry, type RunCarry, type RunFightResult } from './run-progres
 
 export interface TrainerRun extends RunProgress {
   regionId: string;
+  /**
+   * Index into the region's `champions` of the champion fought as the last
+   * extra fight; null = no champion in this run.
+   */
+  champion: number | null;
 }
 
 /**
@@ -37,11 +42,28 @@ export abstract class TrainerRunService<M extends RunMember = RunMember> extends
     return CHALLENGE_RUN_RULES;
   }
 
-  start(regionId: string, format: BattleFormat = 'singles', options: RunOptions = DEFAULT_RUN_OPTIONS): void {
+  /** The members of the active run in fight order: the region's, plus its champion if chosen. */
+  readonly runMembers = computed<readonly M[]>(() => {
+    const r = this._run();
+    return r ? (this.members(r) ?? []) : [];
+  });
+
+  /**
+   * Starts a run. With `withChampion` a region that has champions adds one
+   * (rolled when several) as the final fight.
+   */
+  start(
+    regionId: string,
+    format: BattleFormat = 'singles',
+    options: RunOptions = DEFAULT_RUN_OPTIONS,
+    withChampion = false,
+  ): void {
     const region = this.lookupRegion(regionId);
     if (!region || !region.available || !region.members.length) return;
+    const pool = region.champions?.length ?? 0;
     this.begin({
       regionId,
+      champion: withChampion && pool ? Math.floor(Math.random() * pool) : null,
       format,
       index: 0,
       status: 'active',
@@ -59,12 +81,18 @@ export abstract class TrainerRunService<M extends RunMember = RunMember> extends
   }
 
   protected members(run: TrainerRun): readonly M[] | undefined {
-    return this.lookupRegion(run.regionId)?.members;
+    const region = this.lookupRegion(run.regionId);
+    const champion = run.champion === null ? undefined : region?.champions?.[run.champion];
+    return region && champion ? [...region.members, champion] : region?.members;
   }
 
   protected sanitizeRun(raw: Record<string, unknown>, progress: RunProgress): TrainerRun | null {
     const region =
       typeof raw['regionId'] === 'string' ? this.lookupRegion(raw['regionId']) : undefined;
-    return region ? { ...progress, regionId: region.id } : null;
+    if (!region) return null;
+    const c = raw['champion'];
+    const champion =
+      typeof c === 'number' && Number.isInteger(c) && region.champions?.[c] ? c : null;
+    return { ...progress, regionId: region.id, champion };
   }
 }

@@ -123,6 +123,17 @@
           </select>
         }
 
+        @if (hasChampion()) {
+          <label class="champion-toggle">
+            <input
+              type="checkbox"
+              [checked]="setup().challenge.champion"
+              (change)="setChampion($any($event.target).checked)"
+            />
+            <span>{{ 'eliteFour.withChampion' | translate }}</span>
+          </label>
+        }
+
         @if (setup().challenge.kind === 'tournament') {
           <span class="cb-label sub">{{ 'simulator.tournamentSize' | translate }}</span>
           <div class="cb-segment">

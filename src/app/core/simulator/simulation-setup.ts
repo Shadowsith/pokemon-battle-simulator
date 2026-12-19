@@ -26,6 +26,8 @@ export interface SimChallengeSetup {
   regionId: string;
   /** The options card of the run modes (HP / PP refresh, NPC items). */
   options: RunOptions;
+  /** Top-Vier: also fight the region's champion as a final trainer. */
+  champion: boolean;
   /** Cups: the ruleset and its settings; null until a ruleset is chosen. */
   cup: CupConfig | null;
   /** Tournament: number of entrants. */
@@ -67,6 +69,7 @@ export function defaultSimulationSetup(playerTeamId = ''): SimulationSetup {
       kind: 'gyms',
       regionId: 'kanto',
       options: { ...DEFAULT_RUN_OPTIONS },
+      champion: false,
       cup: null,
       tournamentSize: 8,
     },

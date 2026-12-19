@@ -1,4 +1,8 @@
 import { Move } from '../../../models/move.model';
+import { ROLLOUT_HITS, chainPowerMult, isChainMove, isRampageMove, isUproar, locksUser, rampageTurns } from '../../chain-moves';
+import { ME_FIRST_BOOST, MIMIC_PP, canCopycat, canMeFirst, canMirror, canMimic, pickMetronome, pickSleepTalk } from '../../call-moves';
+import { MOVE_LIBRARY } from '../../../models/move.model';
+import { bindTurns, isBindMove } from '../../binding';
 import { conditionalPowerMult, curedByHit } from '../../conditional-power';
 import { isReactiveDamage, reactiveDamage } from '../../variable-power';
 import {
@@ -38,16 +42,16 @@ import { hitSubstitute } from '../../substitute';
 import { moveSetsWeather } from '../../weather';
 import { screenDamageMult } from '../../side-conditions';
 import { terrainPowerMult } from '../../field-effects';
-import { isItemSwapMove, isKnockOffMove, isRemovableItem, itemSwap, knockOffPowerMult } from '../../item-disruption';
+import { isItemSwapMove, isKnockOffMove, isRemovableItem, knockOffPowerMult } from '../../item-disruption';
 import { damageRoll } from '../../../services/damage-calc.service';
 import { chargeMessage } from '../battle-messages';
 import { L, LogLine, abilityRef, itemRef, joinLines, monRef, moveRef } from '../../log-line';
-import { SupportMoveResolver } from './support-moves';
+import { DisplacementMoveResolver } from './displacement-moves';
 import { HitContext, HitResult } from './resolver-base';
 
 
 /** Plays out a single move: gates, animation, damage, items, status, stats and log lines. */
-export class MoveResolver extends SupportMoveResolver {
+export class MoveResolver extends DisplacementMoveResolver {
   /**
    * Plays one move from `user`. Protection / support moves (Protect, Wide
    * Guard, Helping Hand, Follow Me) set up this turn's volatiles; everything
@@ -61,6 +65,9 @@ export class MoveResolver extends SupportMoveResolver {
     user: Slot,
     chosen: Slot | null,
     chase = false,
+    called = false,
+    powerBoost = 1,
+    fixedOverride?: number,
   ): Promise<void> {
     const s = this.state;
     const side = user.side;
@@ -77,13 +84,22 @@ export class MoveResolver extends SupportMoveResolver {
       return;
     }
 
+    // Rollout / Ice Ball / Fury Cutter: take the running chain (any early exit
+    // below ends it); a connecting hit re-arms it at the end of the move.
+    const prevChain = s.chain[slotKey(user)];
+    const chainHits = prevChain && prevChain.move.showdownId === id ? prevChain.hits : 0;
+    delete s.chain[slotKey(user)];
+    if (id !== 'bide') delete s.bide[slotKey(user)];
+
     // Destiny Bond only lasts until its user moves again: any other move
     // takes it down. Using Destiny Bond again while the previous one is
     // still up fails (Gen 7+) — handled at the dispatch below.
     if (id !== 'destinybond') s.destinyBonds.delete(slotKey(user));
 
     // --- status gate: sleep / freeze / paralysis / confusion may stop the move ---
-    const pre = this.status.resolvePreMove(attacker, s.rng);
+    const pre = called
+      ? { status: attacker.status, message: null, confusionSelfHit: false, canAct: true }
+      : this.status.resolvePreMove(attacker, s.rng);
     s.patchSlot(user, { status: pre.status });
     if (pre.message) {
       s.log.set(pre.message);
@@ -94,10 +110,11 @@ export class MoveResolver extends SupportMoveResolver {
       await this.runBerryChecks([user]);
       return;
     }
-    if (!pre.canAct) return;
+    // Sleep Talk is the one move a sleeping Pokémon can still use.
+    if (!pre.canAct && !(id === 'sleeptalk' && pre.status.major === 'slp')) return;
 
     // --- flinch gate (Gen 8): a flinched Pokémon that hasn't moved yet can't act ---
-    if (s.flinches.has(slotKey(user))) {
+    if (!called && s.flinches.has(slotKey(user))) {
       s.flinches.delete(slotKey(user));
       s.log.set(L('battle.log.status.flinch', { name: monRef(attacker) }));
       await this.presenter.wait(950);
@@ -120,12 +137,16 @@ export class MoveResolver extends SupportMoveResolver {
 
     // Whether the user already moved in a previous turn (for Fake Out's first-turn-only rule).
     const movedBeforeThisTurn = !!s.lastMoves[slotKey(user)];
-    s.lastMoves[slotKey(user)] = id; // the move Encore would lock in
+    const copyable = s.lastAnyMove;
+    if (!called) {
+      s.lastMoves[slotKey(user)] = id; // the move Encore would lock in
+      if (id !== 'copycat') s.lastAnyMove = move;
+    }
 
     // A Choice item locks its holder into the first move it uses - Struggle
     // ignores (and does not set) the Choice lock.
     const lockKey = s.streakKey(user);
-    if (id !== 'struggle' && isChoiceItem(attacker) && !s.choiceLocks()[lockKey]) {
+    if (!called && id !== 'struggle' && isChoiceItem(attacker) && !s.choiceLocks()[lockKey]) {
       s.choiceLocks.update((l) => ({ ...l, [lockKey]: id }));
     }
 
@@ -148,6 +169,14 @@ export class MoveResolver extends SupportMoveResolver {
     }
     if (id === 'batonpass') {
       await this.performBatonPass(move, user);
+      return;
+    }
+    if (id === 'bide' && !called) {
+      await this.performBide(move, user, prevChain?.move.showdownId === 'bide');
+      return;
+    }
+    if (['metronome', 'sleeptalk', 'mimic', 'copycat', 'mirrormove', 'mefirst'].includes(id)) {
+      await this.performCallMove(move, user, chosen, copyable);
       return;
     }
     if (id === 'bellydrum') {
@@ -243,7 +272,7 @@ export class MoveResolver extends SupportMoveResolver {
 
     // Counter / Mirror Coat / Metal Burst answer the last foe hit of the right
     // category this turn with 2× / 2× / 1.5× its damage; with none they fail.
-    let reactive: number | undefined;
+    let reactive: number | undefined = fixedOverride;
     if (isReactiveDamage(id)) {
       const taken = s.lastHitTaken[slotKey(user)];
       const answer = taken ? reactiveDamage(id, taken.category, taken.amount) : null;
@@ -257,6 +286,13 @@ export class MoveResolver extends SupportMoveResolver {
       reactive = answer;
       aim = taken.from;
     }
+
+    if (id === 'uproar') await this.startUproar();
+
+    // Spit Up, Natural Gift, Fling, Magnitude, Present, Trump Card, Beat Up: this use's power.
+    const plan = await this.planPower(move, user);
+    if (!plan) return;
+    const { basePower: spitPower, itemMove, magnitude, presentHeal, hitPowers } = plan;
 
     const field = s.field();
     const res = resolveTargets(move, user, aim, field, s.rng);
@@ -416,6 +452,10 @@ export class MoveResolver extends SupportMoveResolver {
     await this.presenter.playMove(move, user, hits[0], phase);
     for (const t of hits.slice(1))
       await this.presenter.hitFlash(t, move);
+    if (magnitude !== undefined) {
+      s.log.set(L('battle.log.magnitude', { level: magnitude }));
+      await this.presenter.wait(800);
+    }
 
     // Defog (Gen 8): the hazards on both sides and the target side's screens
     // vanish; its dex data carries no further effect.
@@ -439,8 +479,12 @@ export class MoveResolver extends SupportMoveResolver {
     const ctx: HitContext = {
       spread,
       helped: s.helpingHand.has(slotKey(user)),
-      powerMult: chase ? 2 : 1,
+      powerMult: (chase ? 2 : 1) * powerBoost * (isChainMove(id) ? chainPowerMult(id, chainHits) : 1),
       fixedDamage: reactive,
+      basePower: spitPower,
+      hitPowers,
+      presentHeal,
+      itemMove,
       statLogs: [],
       itemLogs: [],
       userChangesDone: false,
@@ -471,11 +515,12 @@ export class MoveResolver extends SupportMoveResolver {
     // then each target is hit that many times (Gen 5+ distribution). The loop
     // breaks early when the target faints or its Substitute breaks and the
     // Pokémon behind it faints.
-    const hitCount = this.damageCalc.rollHitCount(move, s.rng);
+    const hitCount = hitPowers ? hitPowers.length : this.damageCalc.rollHitCount(move, s.rng);
 
     for (const t of hits) {
       let targetFainted = false;
       for (let hitIdx = 0; hitIdx < hitCount; hitIdx++) {
+        if (hitPowers) ctx.basePower = hitPowers[hitIdx];
         const hit = this.resolveHit(move, user, t, ctx);
         lifeOrb ||= hit.lifeOrb;
         totalDealt += hit.dealt;
@@ -506,6 +551,8 @@ export class MoveResolver extends SupportMoveResolver {
 
     // --- attacker items after the move ---
     if (gem && totalDealt > 0) s.consumeItem(user);
+    // Natural Gift eats the berry, Fling throws the item - only when the move landed.
+    if (itemMove && totalDealt > 0 && me().item) s.consumeItem(user);
     if (totalDealt > 0 && me().currentHp > 0) {
       const bell = shellBellHeal(me(), totalDealt);
       if (bell > 0 && me().currentHp < me().maxHp) {
@@ -523,6 +570,17 @@ export class MoveResolver extends SupportMoveResolver {
     // --- one log line per target ---
     // A target knocked out by the hit still logs its 'hit' line here; the
     // faint itself is logged exactly once by BattleEngine.settleFaints.
+    // Partial trapping moves hold a target they actually hurt.
+    const bound = new Set<string>();
+    if (isBindMove(id) && me().currentHp > 0) {
+      for (const r of results) {
+        const key = slotKey(r.slot);
+        if (r.dealt > 0 && !r.sub && s.alive(r.slot) && s.bindTurns[key] === undefined && !s.isTrapped(r.slot)) {
+          s.bind(r.slot, user, bindTurns(s.rng(), me().item === 'gripclaw'));
+          bound.add(key);
+        }
+      }
+    }
     const lines = results.map((r) => {
       const foe = s.monAt(r.slot)!;
       const critLine = r.crit ? L('battle.log.crit') : null;
@@ -536,7 +594,10 @@ export class MoveResolver extends SupportMoveResolver {
           user: monRef(me()),
         });
       } else if (r.dealt > 0) {
-        line = L('battle.log.hit', { move: moveRef(move), name: monRef(foe) });
+        line = joinLines(
+          L('battle.log.hit', { move: moveRef(move), name: monRef(foe) }),
+          bound.has(slotKey(r.slot)) ? L('battle.log.bind.start', { name: monRef(foe) }) : null,
+        ) as LogLine;
       } else if (r.statusMsg) {
         return joinLines(critLine, r.statusMsg);
       } else if (id === 'encore') {
@@ -602,7 +663,34 @@ export class MoveResolver extends SupportMoveResolver {
     // Rapid Spin (Gen 8): a successful hit clears every hazard from the
     // user's own side and shakes off a Leech Seed (its +1 Speed comes from
     // its dex secondary above).
+    if (id === 'spitup' && s.stockpile[slotKey(user)]) {
+      const end = this.releaseStockpile(user);
+      if (end) {
+        await this.presenter.wait(500);
+        s.log.set(end);
+        await this.presenter.wait(700);
+      }
+    }
+    if ((isRampageMove(id) || isUproar(id)) && me().currentHp > 0) {
+      const limit = prevChain && prevChain.move.showdownId === id && prevChain.limit ? prevChain.limit : rampageTurns(s.rng(), id);
+      const turns = chainHits + 1;
+      if (results.some((r) => r.dealt > 0) && turns < limit) {
+        s.chain[slotKey(user)] = { move, hits: turns, locked: true, limit };
+      } else if (!isUproar(id) && me().status.confusionTurns === 0) {
+        // The rampage is over (or fizzled): the user is confused.
+        s.patchSlot(user, { status: { ...me().status, confusionTurns: 2 + Math.floor(s.rng() * 4) } });
+        s.log.set(L('battle.log.status.inflict.confusion', { name: monRef(me()) }));
+        await this.presenter.wait(800);
+      }
+    }
+    if (isChainMove(id) && me().currentHp > 0 && results.some((r) => r.dealt > 0)) {
+      const hits = chainHits + 1;
+      if (!locksUser(id) || hits < ROLLOUT_HITS) {
+        s.chain[slotKey(user)] = { move, hits, locked: locksUser(id) };
+      }
+    }
     if (id === 'rapidspin' && results.some((r) => r.dealt > 0)) {
+      s.releaseBind(user);
       const spunOff = s.seededBy(user);
       if (spunOff) s.clearLeechSeed(user);
       const clearedHazards = s.clearHazards(side);
@@ -630,12 +718,84 @@ export class MoveResolver extends SupportMoveResolver {
     if (me().currentHp > 0) this.queueRecharge(user, move);
   }
 
-  /** Remember a foe's damaging hit for Counter / Mirror Coat / Metal Burst. */
-  private noteHitTaken(move: Move, user: Slot, t: Slot, amount: number): void {
-    if (amount <= 0 || user.side === t.side) return;
-    const category = this.damageCalc.categoryOf(move);
-    if (category === 'Status') return;
-    this.state.lastHitTaken[slotKey(t)] = { category, amount, from: user };
+  /** Bide: store damage for two turns, then hit the last attacker for twice the total. */
+  private async performBide(move: Move, user: Slot, continuing: boolean): Promise<void> {
+    const s = this.state;
+    const key = slotKey(user);
+    const me = s.monAt(user)!;
+    if (!continuing || !s.bide[key]) s.bide[key] = { turns: 3, stored: 0, from: null };
+    const st = s.bide[key];
+    st.turns--;
+    if (st.turns > 0) {
+      s.chain[key] = { move, hits: 0, locked: true };
+      this.presenter.moveSound(move);
+      s.log.set(L(st.turns === 2 ? 'battle.log.bide.start' : 'battle.log.bide.storing', { name: monRef(me) }));
+      await this.presenter.wait(800);
+      return;
+    }
+    delete s.bide[key];
+    s.log.set(L('battle.log.bide.unleash', { name: monRef(me) }));
+    await this.presenter.wait(700);
+    if (st.stored <= 0 || !st.from || !s.field().alive(st.from)) {
+      s.log.set(L('battle.log.failed'));
+      await this.presenter.wait(700);
+      return;
+    }
+    await this.performMove(move, user, st.from, false, true, 1, st.stored * 2);
+  }
+
+  /** Metronome / Sleep Talk call another move; Mimic copies the foe's last one. */
+  private async performCallMove(move: Move, user: Slot, chosen: Slot | null, copyable: Move | null): Promise<void> {
+    const s = this.state;
+    const id = move.showdownId;
+    const me = s.monAt(user)!;
+    s.log.set(L('battle.log.usesMove', { name: monRef(me), move: moveRef(move) }));
+    this.presenter.moveSound(move);
+    await this.presenter.wait(650);
+    const fail = async () => {
+      s.log.set(L('battle.log.failed'));
+      await this.presenter.wait(700);
+    };
+    if (id === 'mimic') {
+      const foe = (chosen && chosen.side !== user.side ? chosen : livingFoes(user, s.field())[0]) ?? null;
+      const last = foe ? s.lastMoves[slotKey(foe)] : undefined;
+      const copied = canMimic(last) ? MOVE_LIBRARY.find((m) => m.showdownId === last) : undefined;
+      if (!copied || !s.applyMimic(user, copied, MIMIC_PP)) return fail();
+      s.log.set(L('battle.log.mimic', { name: monRef(me), move: moveRef(copied) }));
+      await this.presenter.wait(800);
+      return;
+    }
+    const foeOf = () => (chosen && chosen.side !== user.side ? chosen : livingFoes(user, s.field())[0]) ?? null;
+    if (id === 'copycat' || id === 'mirrormove' || id === 'mefirst') {
+      let target: Move | null = null;
+      let boost = 1;
+      if (id === 'copycat') {
+        target = copyable && canCopycat(copyable.showdownId) ? copyable : null;
+      } else if (id === 'mirrormove') {
+        const foe = foeOf();
+        const last = foe ? s.lastMoves[slotKey(foe)] : undefined;
+        target = canMirror(last) ? (MOVE_LIBRARY.find((m) => m.showdownId === last) ?? null) : null;
+      } else {
+        const foe = foeOf();
+        const key = foe ? slotKey(foe) : '';
+        const planned = foe && !s.moved.has(key) ? s.chosenMoves[key] : undefined;
+        target = planned && canMeFirst(planned.showdownId) ? planned : null;
+        boost = ME_FIRST_BOOST;
+      }
+      if (!target) return fail();
+      await this.performMove(target, user, chosen, false, true, boost);
+      return;
+    }
+    let pick: Move | null;
+    if (id === 'sleeptalk') {
+      if (me.status.major !== 'slp') return fail();
+      const others = s.movesFor(user.side, s.partyIdxAt(user)).filter((m) => m.showdownId !== 'sleeptalk');
+      pick = pickSleepTalk(others, s.rng());
+    } else {
+      pick = pickMetronome(s.rng());
+    }
+    if (!pick) return fail();
+    await this.performMove(pick, user, chosen, false, true);
   }
 
   /**
@@ -653,7 +813,13 @@ export class MoveResolver extends SupportMoveResolver {
       s.applyHp(t, hp.target - defender.currentHp);
       return { dealt: 0, statusMsg: L('battle.log.painSplit'), lifeOrb: false, crit: false };
     }
-    const eff = this.damageCalc.effectiveness(move, defender);
+    if (ctx.presentHeal) {
+      // Present's lucky roll: the target is healed by ¼ of its max HP instead.
+      if (defender.currentHp >= defender.maxHp) return { dealt: 0, statusMsg: L('battle.log.noEffect', { move: moveRef(move) }), lifeOrb: false, crit: false };
+      s.applyHp(t, Math.max(1, Math.floor(defender.maxHp / 4)));
+      return { dealt: 0, statusMsg: L('battle.log.present.heal', { name: monRef(defender) }), lifeOrb: false, crit: false };
+    }
+    const eff = this.damageCalc.effectiveness(move, defender, ctx.itemMove?.type);
     const om = offenseMods(me(), move, eff);
     const am = abilityOffenseMods(me(), move, eff);
     const dm = defenseMods(defender, move, eff);
@@ -688,6 +854,7 @@ export class MoveResolver extends SupportMoveResolver {
     const conditional = conditionalPowerMult(move.showdownId, {
       userHasItem: !!me().item,
       targetMoved: s.moved.has(targetKey),
+      allyFaintedLastTurn: s.faintTurn[user.side] === s.turnCount - 1,
       userHitByTarget: !!hitBy && slotKey(hitBy.from) === targetKey,
       targetDamagedThisTurn: !!s.lastHitTaken[targetKey],
       targetStatus: defender.status.major,
@@ -698,6 +865,8 @@ export class MoveResolver extends SupportMoveResolver {
       helpingHand: ctx.helped,
       powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff * conditional,
       fixedDamage: ctx.fixedDamage,
+      basePower: ctx.basePower,
+      moveType: ctx.itemMove?.type,
       atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
       finalMult: om.finalMult * dm.finalMult * adm.finalMult,
@@ -768,6 +937,7 @@ export class MoveResolver extends SupportMoveResolver {
       } else {
         const inflicted = this.status.rollInfliction(move, now, dealt, s.rng, {
           terrain: s.terrain()?.kind ?? null,
+          uproar: s.uproarActive(),
           targetSemiInvuln: !!s.chargeOf(t)?.semiInvuln,
         });
         if (inflicted) {
@@ -783,6 +953,20 @@ export class MoveResolver extends SupportMoveResolver {
       if (flinchChance > 0 && s.rng() * 100 < flinchChance) {
         s.flinches.add(slotKey(t));
         if (!statusMsg) statusMsg = L('battle.log.status.flinchApplied', { name: monRef(now) });
+      }
+    }
+
+    // --- Fling: the thrown item's status / flinch lands on a target the hit left standing ---
+    const flung = ctx.itemMove?.fling;
+    if (flung && dealt > 0 && s.monAt(t)!.currentHp > 0) {
+      const cur = s.monAt(t)!;
+      const inflicted = flung.status ? this.status.flingInfliction(cur, flung.status) : null;
+      if (inflicted) {
+        s.patchSlot(t, { status: this.status.applyInfliction(cur, inflicted, s.rng) });
+        statusMsg = this.status.inflictionMessage(monRef(cur), inflicted);
+      } else if (flung.flinch && !s.moved.has(slotKey(t))) {
+        s.flinches.add(slotKey(t));
+        statusMsg ??= L('battle.log.status.flinchApplied', { name: monRef(cur) });
       }
     }
 
@@ -806,77 +990,6 @@ export class MoveResolver extends SupportMoveResolver {
 
     this.applyStatChanges(move, user, t, dealt, ctx, true);
     return { dealt, statusMsg, lifeOrb: om.lifeOrb, crit };
-  }
-
-  /**
-   * Trick / Switcheroo (Gen 8): the user's and the target's held items trade
-   * places, like the sim's `onHit`. The swap fails per target when both hold
-   * nothing or either item cannot leave its holder (its own Mega Stone, a
-   * Z-crystal, a species-bound item); one side holding nothing is fine - the
-   * other's item simply moves over, with no "received" line for the side that
-   * ends up empty (the sim logs that silently). Receiving any item clears a
-   * stale Choice lock on both sides: like the sim's `choicelock` volatile,
-   * the lock is gone with the item change and only re-set by the next move
-   * its holder uses while holding a Choice item.
-   */
-  protected async performItemSwap(move: Move, user: Slot, targets: Slot[]): Promise<void> {
-    const s = this.state;
-    const me = () => s.monAt(user)!;
-    for (const t of targets) {
-      const foe = s.monAt(t)!;
-      const swap = itemSwap(me(), foe);
-      await this.presenter.wait(600);
-      if (!swap) {
-        s.log.set(L('battle.log.failed'));
-        await this.presenter.wait(700);
-        continue;
-      }
-      s.patchSlot(user, { item: swap.userItem, itemRevealed: true });
-      s.patchSlot(t, { item: swap.targetItem, itemRevealed: true });
-      s.clearChoiceLock(user);
-      s.clearChoiceLock(t);
-      s.log.set(
-        joinLines(
-          L('battle.log.item.trickSwap', { name: monRef(me()), target: monRef(foe) }),
-          swap.targetItem
-            ? L('battle.log.item.receiveItem', { name: monRef(foe), item: itemRef(swap.targetItem) })
-            : null,
-          swap.userItem
-            ? L('battle.log.item.receiveItem', { name: monRef(me()), item: itemRef(swap.userItem) })
-            : null,
-        ),
-      );
-      await this.presenter.wait(850);
-    }
-  }
-
-  /**
-   * Whirlwind / Roar / Dragon Tail / Circle Throw: every target still standing
-   * (and not shielded by a Substitute) is blown off the field; the flow then
-   * drags a random reserve in. Without a reserve nothing happens.
-   */
-  protected async dragOut(
-    move: Move,
-    user: Slot,
-    results: { slot: Slot; dealt: number; sub?: 'hit' | 'broke' }[],
-  ): Promise<void> {
-    const s = this.state;
-    const damaging = !this.damageCalc.isStatusMove(move);
-    for (const r of results) {
-      if (!s.alive(r.slot) || r.sub || (damaging && r.dealt <= 0) || !s.bench(r.slot.side, r.slot.pos).length)
-        continue;
-      const name = monRef(s.monAt(r.slot)!);
-      await this.presenter.wait(damaging ? 600 : 200);
-      await this.presenter.blownAway(r.slot);
-      s.log.set(
-        L(
-          move.showdownId === 'whirlwind' ? 'battle.log.whirlwind' : 'battle.log.forcedOut',
-          { name },
-        ),
-      );
-      await this.presenter.wait(800);
-      s.dragOuts.push(r.slot);
-    }
   }
 
   /** A broken Substitute in `slot` fades away and the Pokémon behind it shows again. */

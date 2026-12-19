@@ -242,6 +242,16 @@ export class SimulatorPage {
     this.patchChallenge({ regionId: id });
   }
 
+  /** Top-Vier: whether the selected region has a champion to add. */
+  readonly hasChampion = computed(() => {
+    const ch = this.setup().challenge;
+    return ch.kind === 'elite-four' && !!this.regions().find((r) => r.id === ch.regionId)?.champions?.length;
+  });
+
+  setChampion(on: boolean): void {
+    this.patchChallenge({ champion: on });
+  }
+
   setRunOptions(options: RunOptions): void {
     this.patchChallenge({ options });
   }

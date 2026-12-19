@@ -96,6 +96,13 @@ export class MultiplayerPage implements OnInit {
   readonly challenge = signal<CoopChallenge>('elite-four');
   readonly regionId = signal('kanto');
   readonly regions = computed(() => coopRunRegions(this.challenge()));
+  /** Coop run (Top-Vier): also fight the region's champion as a final trainer. */
+  readonly champion = signal(false);
+  readonly hasChampion = computed(
+    () =>
+      this.challenge() === 'elite-four' &&
+      !!this.regions().find((r) => r.id === this.regionId())?.champions?.length,
+  );
   /** Host lobby option: turn timer of 60 s per decision (off by default). */
   readonly turnTimer = signal(false);
   readonly busy = signal(false);
@@ -153,6 +160,7 @@ export class MultiplayerPage implements OnInit {
     this.mgSpecies.set(null);
     try {
       const run: CoopRunChoice = { challenge: this.challenge(), regionId: this.regionId() };
+      if (this.hasChampion() && this.champion()) run.champion = true;
       const t = this.tournamentConfig();
       const tournament = clampTournamentConfig({
         ...t,
@@ -263,9 +271,10 @@ export class MultiplayerPage implements OnInit {
   /** Lobby line of a coop run: challenge and region. */
   runLabel(run: CoopRunChoice): string {
     const region = coopRunRegions(run.challenge).find((r) => r.id === run.regionId);
+    const champion = run.champion ? ` · ${this.lang.t('eliteFour.champion')}` : '';
     return `${this.lang.t(`multiplayer.challenge.${run.challenge}`)} · ${
       region?.label ?? run.regionId
-    }`;
+    }${champion}`;
   }
 
   setTournamentRules(rules: RandomOpponentRules): void {

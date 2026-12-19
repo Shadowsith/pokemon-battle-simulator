@@ -57,10 +57,19 @@ const POWER_FNS: Readonly<Record<string, PowerFn>> = {
   waterspout: byUserHp,
   wringout: byTargetHp,
   crushgrip: byTargetHp,
+  // Spit Up: 100 per Stockpile layer; the resolver passes the real power.
+  spitup: () => 100,
   // Happiness is not modelled: every Pokémon counts as fully friendly (255).
   return: () => 102,
   frustration: () => 1,
   punishment: ({ targetPositiveBoosts }) => Math.min(200, 60 + 20 * targetPositiveBoosts),
+  // Nominal values: the resolver passes the real power (rolled / per item / per hit).
+  magnitude: () => 70,
+  present: () => 40,
+  trumpcard: () => 40,
+  beatup: () => 10,
+  naturalgift: () => 80,
+  fling: () => 30,
   // Gyro Ball: faster targets make it stronger (max 150).
   gyroball: ({ userSpeed, targetSpeed }) =>
     Math.min(150, Math.floor((25 * Math.max(1, targetSpeed)) / Math.max(1, userSpeed)) + 1),
@@ -95,6 +104,10 @@ const FIXED_DAMAGE: Readonly<Record<string, DamageFn>> = {
   // Psywave: 50-150 % of the user's level (roll 0..1 spans that range).
   psywave: (_c, roll) => Math.max(1, Math.floor((100 * (50 + Math.floor(roll * 101))) / 100)),
   // Endeavor: brings the target down to the user's HP (nothing if it is already lower).
+  // Final Gambit: the user's current HP (it faints afterwards via the selfdestruct data).
+  finalgambit: ({ userHp }) => userHp,
+  // Bide: the resolver passes the real damage (2x what was stored).
+  bide: () => 0,
   endeavor: ({ userHp, targetHp }) => Math.max(0, targetHp - userHp),
   // One-hit KO moves (their accuracy is in the move data).
   fissure: ({ targetHp }) => targetHp,
@@ -130,4 +143,36 @@ export function hasFixedDamage(showdownId: string): boolean {
 /** The move's fixed damage, or null for a move that uses the damage formula. `roll` is 0..1. */
 export function fixedDamage(showdownId: string, ctx: PowerContext, roll: number): number | null {
   return FIXED_DAMAGE[showdownId]?.(ctx, roll) ?? null;
+}
+
+// --- moves with a rolled, per-hit or per-resource power ------------------
+
+/** Magnitude 4-10 (power 10 … 150): 5 / 10 / 20 / 30 / 20 / 10 / 5 %. `roll` is 0..1. */
+export function magnitudeRoll(roll: number): { level: number; power: number } {
+  const table: [number, number, number][] = [
+    [0.05, 4, 10],
+    [0.15, 5, 30],
+    [0.35, 6, 50],
+    [0.65, 7, 70],
+    [0.85, 8, 90],
+    [0.95, 9, 110],
+    [1.01, 10, 150],
+  ];
+  const [, level, power] = table.find(([upTo]) => roll < upTo)!;
+  return { level, power };
+}
+
+/** Present: 40 % power 40, 30 % power 80, 10 % power 120, 20 % heals the target by ¼ (power null). */
+export function presentRoll(roll: number): number | null {
+  return roll < 0.4 ? 40 : roll < 0.7 ? 80 : roll < 0.8 ? 120 : null;
+}
+
+/** Trump Card: the fewer PP left (after this use), the stronger. */
+export function trumpCardPower(ppLeft: number): number {
+  return ppLeft >= 4 ? 40 : ppLeft === 3 ? 50 : ppLeft === 2 ? 60 : ppLeft === 1 ? 80 : 200;
+}
+
+/** Beat Up (Gen 5+): one hit per healthy party member, power 5 + base Attack / 10. */
+export function beatUpPower(baseAttack: number): number {
+  return 5 + Math.floor(baseAttack / 10);
 }

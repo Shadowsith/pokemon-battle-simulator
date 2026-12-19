@@ -7,6 +7,8 @@
 /** What the conditions look at. */
 export interface ConditionFacts {
   userHasItem: boolean;
+  /** A Pokémon of the user's side fainted during the previous turn (Retaliate). */
+  allyFaintedLastTurn: boolean;
   /** The target has already acted this turn. */
   targetMoved: boolean;
   /** The target hit the user earlier this turn. */
@@ -20,6 +22,7 @@ export interface ConditionFacts {
 
 const WHEN: Readonly<Record<string, (f: ConditionFacts) => number>> = {
   acrobatics: (f) => (f.userHasItem ? 1 : 2),
+  retaliate: (f) => (f.allyFaintedLastTurn ? 2 : 1),
   payback: (f) => (f.targetMoved ? 2 : 1),
   avalanche: (f) => (f.userHitByTarget ? 2 : 1),
   revenge: (f) => (f.userHitByTarget ? 2 : 1),

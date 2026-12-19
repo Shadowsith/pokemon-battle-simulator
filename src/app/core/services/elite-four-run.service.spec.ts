@@ -128,4 +128,45 @@ describe('EliteFourRunService', () => {
     expect(svc.takePending()).toBe(m);
     expect(svc.takePending()).toBeNull();
   });
+
+  describe('champion fight', () => {
+    const known = new Set(MOVE_LIBRARY.map((m) => m.showdownId));
+
+    it('gives every region a champion pool of full, valid teams', () => {
+      for (const r of ELITE_FOUR_REGIONS) {
+        expect(r.champions?.length).toBeGreaterThan(0);
+        for (const c of r.champions!) {
+          expect(c.team.length).toBe(6);
+          for (const p of c.team) {
+            expect(p.moves.length).toBeGreaterThan(0);
+            expect(p.moves.every((m) => known.has(m))).toBe(true);
+          }
+        }
+      }
+      expect(eliteFourRegion('kalos')!.champions!.map((c) => c.name)).toContain('Serena');
+    });
+
+    it('adds the champion as the last fight only when asked for', () => {
+      svc.start('sinnoh');
+      expect(svc.run()?.champion).toBeNull();
+      expect(svc.runMembers().length).toBe(4);
+
+      svc.start('sinnoh', 'singles', DEFAULT_RUN_OPTIONS, true);
+      expect(svc.run()?.champion).toBe(0);
+      expect(svc.runMembers().map((m) => m.name)).toEqual([
+        ...eliteFourRegion('sinnoh')!.members.map((m) => m.name),
+        'Cynthia',
+      ]);
+    });
+
+    it('wins only after the champion and keeps the choice across a reload', () => {
+      svc.start('kanto', 'singles', DEFAULT_RUN_OPTIONS, true);
+      for (let i = 0; i < kantoCount; i++) svc.recordOutcome(true, null);
+      expect(svc.run()?.status).toBe('active');
+      expect(svc.currentMember()?.name).toBe('Blau');
+      expect(TestBed.runInInjectionContext(() => new EliteFourRunService()).run()?.champion).toBe(0);
+      svc.recordOutcome(true, null);
+      expect(svc.run()?.status).toBe('won');
+    });
+  });
 });

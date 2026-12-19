@@ -210,6 +210,55 @@ export class SupportMoveResolver extends SpecialMoveResolver {
       return;
     }
 
+    // Stockpile: up to 3 layers, each raising Defense and Sp. Def by one stage.
+    if (move.showdownId === 'stockpile') {
+      const key = slotKey(user);
+      const layers = s.stockpile[key]?.layers ?? 0;
+      await this.presenter.wait(500);
+      if (layers >= 3) {
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        return;
+      }
+      const before = me().boosts;
+      const res = this.statChange.apply(before, { def: 1, spd: 1 });
+      s.patchSlot(user, { boosts: res.boosts });
+      const prev = s.stockpile[key] ?? { layers: 0, def: 0, spd: 0 };
+      s.stockpile[key] = {
+        layers: layers + 1,
+        def: prev.def + (res.boosts.def - before.def),
+        spd: prev.spd + (res.boosts.spd - before.spd),
+      };
+      s.log.set(L('battle.log.stockpile', { name: monRef(me()), layers: layers + 1 }));
+      await this.presenter.wait(800);
+      for (const ch of res.changes) {
+        s.log.set(statChangeMessage(monRef(me()), ch));
+        await this.presenter.wait(800);
+      }
+      return;
+    }
+
+    // Swallow: heals 1/4, 1/2 or all of the max HP for 1, 2 or 3 layers and drops them.
+    if (move.showdownId === 'swallow') {
+      const layers = s.stockpile[slotKey(user)]?.layers ?? 0;
+      await this.presenter.wait(500);
+      if (layers <= 0) {
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        return;
+      }
+      const heal = Math.min(me().maxHp - me().currentHp, Math.floor((me().maxHp * [0.25, 0.5, 1][layers - 1])));
+      if (heal > 0) s.applyHp(user, heal);
+      s.log.set(L('battle.log.selfHeal', { name: monRef(me()) }));
+      await this.presenter.wait(800);
+      const end = this.releaseStockpile(user);
+      if (end) {
+        s.log.set(end);
+        await this.presenter.wait(800);
+      }
+      return;
+    }
+
     const recovery = this.damageCalc.calculateRecovery(move, me(), 0, s.weather()?.kind ?? null);
     // Electric Terrain keeps a grounded Pokémon from falling asleep, so Rest
     // fails on it entirely - no sleep, no heal (@pkmn/sim Gen 8).

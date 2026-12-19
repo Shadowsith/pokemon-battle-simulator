@@ -96,7 +96,9 @@ const BATTLE = [
   ['whiteherb', 'Setzt gesenkte Statuswerte zurück. Einmalig.'],
   ['shellbell', 'Füllt ⅛ des zugefügten Schadens als KP auf.'],
   ['scopelens', 'Erhöht die Volltreffer-Chance um eine Stufe.'],
-  ['razorclaw', 'Erhöht die Volltreffer-Chance um eine Stufe.']
+  ['razorclaw', 'Erhöht die Volltreffer-Chance um eine Stufe.'],
+  ['bindingband', 'Klammer-Attacken schaden pro Runde ⅙ statt ⅛ der KP.'],
+  ['gripclaw', 'Klammer-Attacken halten immer 7 Runden.']
 ];
 for (const [id, desc] of BATTLE) ITEMS.push([id, 'battle', { kind: 'battle', id }, desc]);
 

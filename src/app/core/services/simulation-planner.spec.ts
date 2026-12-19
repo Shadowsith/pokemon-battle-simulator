@@ -125,4 +125,28 @@ describe('SimulationPlannerService', () => {
     expect(summary.stageLabels.length).toBe(region.members.length);
     expect(summary.modeKey).toBe('simulator.mode.gyms');
   });
+
+  it('appends the champion to a Top-Vier plan, one variant per Kalos candidate', async () => {
+    const id = teams.createTeam('A');
+    teams.addPokemon(id, { num: 6, id: 'charizard', name: 'Glurak', types: ['Fire', 'Flying'] });
+    teams.setMove(id, 0, 0, 'flamethrower');
+    const setup = defaultSimulationSetup(id);
+    setup.source = 'challenge';
+    setup.challenge.kind = 'elite-four';
+    setup.challenge.regionId = 'sinnoh';
+    setup.runs = 10;
+    const plain = await planner.prepare(setup, 'seed');
+    expect(plain.plan.variants[0].fights.length).toBe(4);
+
+    setup.challenge.champion = true;
+    const withChamp = await planner.prepare(setup, 'seed');
+    expect(withChamp.plan.variants.length).toBe(1);
+    expect(withChamp.plan.variants[0].fights.length).toBe(5);
+    expect(withChamp.summary.stageLabels[4]).toBe('Cynthia');
+
+    setup.challenge.regionId = 'kalos';
+    const kalos = await planner.prepare(setup, 'seed');
+    expect(kalos.plan.variants.length).toBe(6);
+    expect(kalos.summary.stageLabels[4]).toBe('Kalem / Serena');
+  });
 });

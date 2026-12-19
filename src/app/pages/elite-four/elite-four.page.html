@@ -48,8 +48,30 @@
               </figcaption>
             </figure>
           }
+          @if (withChampion()) {
+            @for (c of championPreview(); track c.trainerId + c.name) {
+              <figure class="preview-cell champion">
+                <img [appTrainerImage]="c.trainerId" [alt]="c.name" />
+                <figcaption>
+                  {{ c.name }}
+                  <small>{{ 'eliteFour.champion' | translate }}</small>
+                </figcaption>
+              </figure>
+            }
+          }
         </div>
       }
+    }
+
+    @if (hasChampion()) {
+      <label class="champion-toggle">
+        <input
+          type="checkbox"
+          [checked]="withChampion()"
+          (change)="withChampion.set($any($event.target).checked)"
+        />
+        <span>{{ 'eliteFour.withChampion' | translate }}</span>
+      </label>
     }
 
     <div class="ef-format" role="radiogroup" [attr.aria-label]="'eliteFour.formatAria' | translate">

@@ -471,6 +471,8 @@
     "restartAll": "Start over",
     "badgeEarned": "{{badge}} earned",
     "doublesNeed": "Double battles need at least 2 Pokémon in your active team.",
+    "withChampion": "Also challenge the champion as a fifth trainer",
+    "champion": "Champion",
     "rank": "Rank {{rank}}",
     "modes": {
       "elite-four": {
@@ -915,6 +917,21 @@
         "start": "Every Pokémon heard the Perish Song!",
         "count": "{{name}} hears the Perish Song: {{count}} left!",
         "faint": "Perish Song claims {{name}}!"
+      },
+      "stockpile": "{{name}} stockpiled {{layers}}!",
+      "stockpileEnd": "{{name}}'s stockpile effect wore off!",
+      "magnitude": "Magnitude {{level}}!",
+      "present": { "heal": "{{name}} was healed by the present!" },
+      "bide": {
+        "start": "{{name}} is storing energy!",
+        "storing": "{{name}} is storing energy!",
+        "unleash": "{{name}} unleashed its energy!"
+      },
+      "mimic": "{{name}} copied {{move}}!",
+      "bind": {
+        "start": "{{name}} was trapped!",
+        "hurt": "{{name}} is hurt by the binding!",
+        "free": "{{name}} was freed!"
       },
       "trap": {
         "start": "{{name}} can no longer escape!"

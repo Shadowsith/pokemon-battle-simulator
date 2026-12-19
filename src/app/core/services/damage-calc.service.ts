@@ -79,6 +79,10 @@ export interface DamageMods {
   helpingHand?: boolean;
   /** Exact damage dealt (reactive moves: Counter, Mirror Coat, Metal Burst); type immunity still applies. */
   fixedDamage?: number;
+  /** Exact base power before modifiers (Spit Up: 100 per Stockpile layer). */
+  basePower?: number;
+  /** The move's type when it differs from the data (Natural Gift takes the berry's type). */
+  moveType?: string;
   /** Held-item / ability multipliers (item-effects.ts, ability-effects.ts); all default to 1. */
   powerMult?: number;
   atkStatMult?: number;
@@ -146,6 +150,11 @@ export class DamageCalcService {
   hpStat(dexId: number): number {
     const species = this.lookupSpecies(dexId);
     return species ? calcStat(species.baseStats['hp'], true) : 100;
+  }
+
+  /** A species' base Attack stat (Beat Up's power), 0 for an unknown dex id. */
+  baseAttack(dexId: number): number {
+    return this.lookupSpecies(dexId)?.baseStats['atk'] ?? 0;
   }
 
   /**
@@ -336,14 +345,15 @@ export class DamageCalcService {
    * 0 (immune), 0.25, 0.5, 1, 2 or 4. Status / no-power moves report 1, and a
    * typeless move ('???' - Struggle) is always neutral.
    */
-  effectiveness(move: Move, defender: BattlePokemon): number {
+  effectiveness(move: Move, defender: BattlePokemon, typeOverride?: string): number {
     const moveData = MOVE_DEX.moves.get(move.showdownId);
     if (!moveData?.exists || moveData.category === 'Status' || !this.basePower(move)) return 1;
     if (this.moveType(move, moveData) === '???') return 1;
     const species = this.lookupSpecies(defender.dexId);
     if (!species) return 1;
-    if (!Dex.getImmunity(moveData.type, species.types)) return 0;
-    return Math.pow(2, Dex.getEffectiveness(moveData.type, species.types));
+    const type = typeOverride ?? moveData.type;
+    if (!Dex.getImmunity(type, species.types)) return 0;
+    return Math.pow(2, Dex.getEffectiveness(type, species.types));
   }
 
   /** Physical / Special / Status as the move data says. */
@@ -421,7 +431,7 @@ export class DamageCalcService {
     const defenderSpecies = this.lookupSpecies(defender.dexId);
     if (!attackerSpecies || !defenderSpecies) return 0;
 
-    const moveType = this.moveType(move, moveData);
+    const moveType = mods.moveType ?? this.moveType(move, moveData);
     if (!Dex.getImmunity(moveType, defenderSpecies.types)) return 0;
 
     // Counter / Mirror Coat / Metal Burst: the resolver passes the damage to return.
@@ -464,7 +474,7 @@ export class DamageCalcService {
     // Technician / Iron Fist, Helping Hand ×1.5) chain into one modifier and
     // round into the integer base power (@pkmn/sim's BasePower event).
     const powerNum = chainNumerator(mods.helpingHand ? 6144 : 4096, numerator4096(mods.powerMult ?? 1));
-    const power = pokeRound(Math.max(1, this.powerAgainst(move, attacker, defender)), powerNum);
+    const power = pokeRound(Math.max(1, mods.basePower ?? this.powerAgainst(move, attacker, defender)), powerNum);
 
     // Integer base damage, truncated after every step (Gen 5+):
     // tr(tr(tr(tr(2*L/5+2) * bp * atk) / def) / 50)

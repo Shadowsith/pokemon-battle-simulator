@@ -59,4 +59,15 @@ describe('CoopRun', () => {
   it('refuses an unknown region', () => {
     expect(() => new CoopRun({ challenge: 'gyms', regionId: 'nowhere' })).toThrowError(/Region/);
   });
+
+  it('adds the region champion as a fifth fight when chosen', () => {
+    const run = new CoopRun({ challenge: 'elite-four', regionId: 'johto', champion: true });
+    expect(run.next()?.run?.total).toBe(5);
+    for (let i = 0; i < 4; i++) run.record(i, true, null);
+    expect(run.status).toBe('active');
+    expect(run.member.name).toBe('Siegfried');
+    run.record(4, true, null);
+    expect(run.status).toBe('won');
+    expect(new CoopRun({ challenge: 'elite-four', regionId: 'johto' }).next()?.run?.total).toBe(4);
+  });
 });

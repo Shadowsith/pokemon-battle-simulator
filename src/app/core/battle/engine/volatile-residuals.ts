@@ -12,6 +12,7 @@ import { isGrounded } from '../side-conditions';
 import { leechSeedDamage, perishCountOf } from '../volatiles';
 import { abilityResidual } from '../ability-effects';
 import { residualItem } from '../item-effects';
+import { bindDamage } from '../binding';
 import { BattleState } from './battle-state';
 import { BattlePresenter } from './presenter';
 import { MoveResolver } from './resolver/move-resolver';
@@ -146,6 +147,34 @@ export async function leechSeedPass(p: ResidualPasses): Promise<void> {
       }
     }
     touched.push(slot);
+  }
+  await resolver.runBerryChecks(touched);
+}
+
+/** Partial traps (Fire Spin, Wrap …): 1/8 max HP (1/6 with the trapper's Binding Band) per turn, released after the last tick or when the trapper left. */
+export async function bindPass(p: ResidualPasses): Promise<void> {
+  const { s, presenter, resolver } = p;
+  const touched: Slot[] = [];
+  for (const slot of p.order()) {
+    const key = slotKey(slot);
+    const left = s.bindTurns[key];
+    if (left === undefined) continue;
+    const mon = s.monAt(slot);
+    if (!mon || mon.currentHp <= 0 || !s.isTrapped(slot)) {
+      delete s.bindTurns[key];
+      continue;
+    }
+    const trapper = s.trappers()[key];
+    const band = !!trapper && s.teamOf(trapper.side)[trapper.partyIdx]?.item === 'bindingband';
+    s.applyHp(slot, -bindDamage(mon.maxHp, band));
+    s.log.set(L('battle.log.bind.hurt', { name: monRef(mon) }));
+    await presenter.wait(800);
+    touched.push(slot);
+    if (left <= 1 && s.monAt(slot)!.currentHp > 0) {
+      s.releaseBind(slot);
+      s.log.set(L('battle.log.bind.free', { name: monRef(mon) }));
+      await presenter.wait(600);
+    } else s.bindTurns[key] = left - 1;
   }
   await resolver.runBerryChecks(touched);
 }

@@ -8,6 +8,8 @@ import { TerrainKind, terrainBlocksStatus } from '../battle/field-effects';
 
 /** What the field carries when a status is inflicted (terrains, Gen 8). */
 export interface StatusField {
+  /** An Uproar is going on: nobody can fall asleep. */
+  uproar?: boolean;
   /** The terrain on the field, or null. */
   terrain?: TerrainKind | null;
   /**
@@ -143,6 +145,7 @@ export class StatusService {
       return null;
     const pendingStatus = (md.status ?? secs.find((s) => !!s.status)?.status) as MajorStatus | undefined;
     if (pendingStatus && terrainBlocksStatus(terrain, target, pendingStatus, semiInvuln)) return null;
+    if (pendingStatus === 'slp' && field?.uproar) return null;
     const isStatusMove = md.category === 'Status';
     const connected = isStatusMove || damageDealt > 0;
     if (!connected) return null;
@@ -177,6 +180,12 @@ export class StatusService {
     const immunityKey = statusId === 'tox' ? 'psn' : statusId;
     if (!MOVEDEX.getImmunity(immunityKey, target.types)) return null; // Fire/brn, Ice/frz, Poison·Steel/psn
     return statusId;
+  }
+
+  /** The status a thrown item (Fling) inflicts on `target`, or null when it already has one or its type is immune. */
+  flingInfliction(target: BattlePokemon, status: 'brn' | 'par' | 'psn' | 'tox'): Inflicted | null {
+    if (target.status.major) return null;
+    return MOVEDEX.getImmunity(status === 'tox' ? 'psn' : status, target.types) ? status : null;
   }
 
   /** The StatusState to write onto a target that was just inflicted. */

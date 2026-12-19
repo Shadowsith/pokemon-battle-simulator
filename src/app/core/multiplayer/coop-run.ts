@@ -37,6 +37,8 @@ export interface LobbyItems {
  */
 export class CoopRun {
   private readonly region: RunRegion;
+  /** The trainers in fight order: the region's, plus a rolled champion if chosen. */
+  private readonly members: RunMember[];
   private index = 0;
   private carry: RunCarry | null = null;
   status: 'active' | 'won' | 'lost' = 'active';
@@ -45,11 +47,14 @@ export class CoopRun {
     const region = coopRunRegions(choice.challenge).find((r) => r.id === choice.regionId);
     if (!region) throw new Error(`Unbekannte Region: ${choice.regionId}.`);
     this.region = region;
+    const pool = this.choice.challenge === 'elite-four' && this.choice.champion ? region.champions : undefined;
+    const champion = pool?.length ? pool[Math.floor(Math.random() * pool.length)] : undefined;
+    this.members = champion ? [...region.members, champion] : [...region.members];
   }
 
   /** The trainer of the current fight. */
   get member(): RunMember {
-    return this.region.members[this.index];
+    return this.members[this.index];
   }
 
   /** The next fight's start, or null once the run is over (won or lost). */
@@ -69,7 +74,7 @@ export class CoopRun {
         })),
       },
       background: this.backgroundFor(m),
-      run: { ...this.choice, index: this.index, total: this.region.members.length, carry: this.carry },
+      run: { ...this.choice, index: this.index, total: this.members.length, carry: this.carry },
     };
   }
 
@@ -79,7 +84,7 @@ export class CoopRun {
    */
   private backgroundFor(m: RunMember): BattleBackground {
     if (this.choice.challenge === 'masters-eight') {
-      const members = this.region.members;
+      const members = this.members;
       return background('arena', m === members[members.length - 1] ? 'night' : 'day');
     }
     return background(
@@ -98,7 +103,7 @@ export class CoopRun {
       this.status = 'lost';
       return;
     }
-    if (this.index + 1 >= this.region.members.length) {
+    if (this.index + 1 >= this.members.length) {
       this.status = 'won';
       return;
     }

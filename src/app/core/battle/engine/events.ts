@@ -212,6 +212,8 @@ export type CoopChallenge = 'elite-four' | 'gyms' | 'masters-eight';
 export interface CoopRunChoice {
   challenge: CoopChallenge;
   regionId: string;
+  /** Top-Vier only: the region's champion is fought as an extra final trainer. */
+  champion?: boolean;
 }
 
 /** Coop run: which fight of the run this battle is, and what carries over into it. */

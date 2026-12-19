@@ -194,3 +194,20 @@
     cursor: default;
   }
 }
+
+/* Opt-in champion fight on the config view. */
+.champion-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 640px;
+  margin: 16px auto 0;
+  font-weight: 600;
+  color: var(--app-label);
+  cursor: pointer;
+
+  input {
+    width: 20px;
+    height: 20px;
+  }
+}

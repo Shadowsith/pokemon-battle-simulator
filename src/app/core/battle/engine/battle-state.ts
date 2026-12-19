@@ -288,6 +288,38 @@ export class BattleState {
   /** The last damaging hit each Pokémon took this turn from a foe (Counter / Mirror Coat / Metal Burst), by slot key. */
   lastHitTaken: Record<string, { category: 'Physical' | 'Special'; amount: number; from: Slot }> = {};
 
+  /** Consecutive hits of Rollout / Ice Ball / Fury Cutter per slot key; `locked` forces the move next turn. */
+  chain: Record<string, { move: Move; hits: number; locked: boolean; limit?: number }> = {};
+
+  /** The turn number in which a Pokémon of each side last fainted (Retaliate). */
+  faintTurn: Partial<Record<Side, number>> = {};
+
+  /** Bide: turns left, damage stored and the last foe that hurt the user, per slot key. */
+  bide: Record<string, { turns: number; stored: number; from: Slot | null }> = {};
+
+  /** The turn in which an Uproar was last used (nobody falls asleep during it). */
+  uproarTurn = -1;
+
+  /** Is an Uproar going on right now (used this turn or locking its user in)? */
+  uproarActive(): boolean {
+    return this.uproarTurn === this.turnCount || Object.values(this.chain).some((c) => c.move.showdownId === 'uproar');
+  }
+
+  /** Stockpile layers per slot key, with the Defense / Sp. Def stages they actually gave. */
+  stockpile: Record<string, { layers: number; def: number; spd: number }> = {};
+
+  /** The move each slot committed to this turn (Me First), by slot key. */
+  chosenMoves: Record<string, Move> = {};
+
+  /** The last move any Pokémon used in this battle (Copycat). */
+  lastAnyMove: Move | null = null;
+
+  /** Mimic: the move each copying party member replaced, keyed "<side>:<party index>". */
+  mimics: Record<string, { index: number; original: Move }> = {};
+
+  /** Remaining damaging ticks of a partial trap (Fire Spin, Wrap …) per trapped slot key. */
+  bindTurns: Record<string, number> = {};
+
   /** Slots whose Pokémon was just blown / dragged out (Whirlwind …); the flow sends a random reserve in. */
   dragOuts: Slot[] = [];
   /** Slots whose Pokémon just used Baton Pass; the flow switches it for a chosen reserve. */
@@ -332,6 +364,35 @@ export class BattleState {
     return this.calc.hpStat(dexId);
   }
 
+  /** Mimic: the Pokémon at `slot` swaps its Mimic for `copied` (5 PP) until it leaves the field. */
+  applyMimic(slot: Slot, copied: Move, pp: number): boolean {
+    const idx = this.partyIdxAt(slot);
+    const key = `${slot.side}:${idx}`;
+    const moves = this.movesFor(slot.side, idx);
+    const at = moves.findIndex((m) => m.showdownId === 'mimic');
+    if (at < 0 || this.mimics[key]) return false;
+    this.mimics[key] = { index: at, original: moves[at] };
+    const next = moves.map((m, i) => (i === at ? copied : m));
+    const set = (all: Move[][]) => all.map((ms, i) => (i === idx ? next : ms));
+    if (slot.side === 'player') this.playerMovesets.update(set);
+    else this.opponentMovesets.update(set);
+    this.movePp.update((m) => ({ ...m, [this.ppKey(slot.side, idx, copied.showdownId)]: pp }));
+    return true;
+  }
+
+  /** Undo {@link applyMimic} when the Pokémon leaves the field. */
+  restoreMimic(slot: Slot): void {
+    const idx = this.partyIdxAt(slot);
+    const key = `${slot.side}:${idx}`;
+    const saved = this.mimics[key];
+    if (!saved) return;
+    delete this.mimics[key];
+    const set = (all: Move[][]) =>
+      all.map((ms, i) => (i === idx ? ms.map((m, j) => (j === saved.index ? saved.original : m)) : ms));
+    if (slot.side === 'player') this.playerMovesets.update(set);
+    else this.opponentMovesets.update(set);
+  }
+
   /** A party member's moves. */
   movesFor(side: Side, partyIdx: number): Move[] {
     if (partyIdx < 0) return [];
@@ -370,6 +431,14 @@ export class BattleState {
     this.leechSeededBy.set({});
     this.perishCounters.set({});
     this.trappers.set({});
+    this.bindTurns = {};
+    this.mimics = {};
+    this.stockpile = {};
+    this.bide = {};
+    this.uproarTurn = -1;
+    this.lastAnyMove = null;
+    this.faintTurn = {};
+    this.chain = {};
     this.fieldSince = {};
     this.cursed = new Set();
     this.futureAttacks = {};
@@ -713,6 +782,19 @@ export class BattleState {
     }));
   }
 
+  /** Partial trap: `trapper` holds `slot` for `turns` end-of-turn ticks (or until it leaves). */
+  bind(slot: Slot, trapper: Slot, turns: number): void {
+    this.trap(slot, trapper);
+    this.bindTurns[slotKey(slot)] = turns;
+  }
+
+  /** Free `slot` from a partial trap (Rapid Spin, the last tick); other traps are untouched. */
+  releaseBind(slot: Slot): void {
+    if (this.bindTurns[slotKey(slot)] === undefined) return;
+    delete this.bindTurns[slotKey(slot)];
+    this.clearTrap(slot);
+  }
+
   /** End the trap on `slot` (the trapped Pokémon leaves the field). */
   clearTrap(slot: Slot): void {
     this.trappers.update(({ [slotKey(slot)]: _gone, ...rest }) => rest);
@@ -866,6 +948,7 @@ export class BattleState {
     this.moved = new Set();
     this.flinches = new Set();
     this.chosenActions = {};
+    this.chosenMoves = {};
     this.lastHitTaken = {};
   }
 }

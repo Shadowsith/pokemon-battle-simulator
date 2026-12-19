@@ -471,6 +471,8 @@
     "restartAll": "Von vorn beginnen",
     "badgeEarned": "{{badge}} erhalten",
     "doublesNeed": "Für Doppelkämpfe braucht dein aktives Team mindestens 2 Pokémon.",
+    "withChampion": "Champion als fünften Trainer herausfordern",
+    "champion": "Champion",
     "rank": "Rang {{rank}}",
     "modes": {
       "elite-four": {
@@ -915,6 +917,21 @@
         "start": "Alle Pokémon hören den Abgesang!",
         "count": "{{name}} hört den Abgesang: noch {{count}}!",
         "faint": "Der Abgesang ereilt {{name}}!"
+      },
+      "stockpile": "{{name}} staut {{layers}}!",
+      "stockpileEnd": "{{name}}s Stauwirkung ließ nach!",
+      "magnitude": "Intensität {{level}}!",
+      "present": { "heal": "{{name}} wurde durch das Geschenk geheilt!" },
+      "bide": {
+        "start": "{{name}} sammelt Energie!",
+        "storing": "{{name}} sammelt weiter Energie!",
+        "unleash": "{{name}} setzt die Energie frei!"
+      },
+      "mimic": "{{name}} hat {{move}} kopiert!",
+      "bind": {
+        "start": "{{name}} wurde festgehalten!",
+        "hurt": "{{name}} leidet unter der Umklammerung!",
+        "free": "{{name}} wurde befreit!"
       },
       "trap": {
         "start": "{{name}} kann nicht mehr fliehen!"

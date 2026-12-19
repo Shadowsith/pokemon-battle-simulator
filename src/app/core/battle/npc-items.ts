@@ -2,6 +2,7 @@ import { Dex, StatsTable } from '@pkmn/sim';
 import type { Move } from '../models/move.model';
 import { HeldItem, ITEMS, heldItem } from '../models/item.model';
 import { MOVE_DEX } from './move-dex';
+import { isBindMove } from './binding';
 
 /**
  * Picks a fitting held item for a randomly rolled NPC Pokémon from a simple
@@ -67,6 +68,8 @@ interface SetFacts {
   physicalLeaning: boolean;
   charge: boolean;
   selfDrop: boolean;
+  /** Knows a partial trapping move (Binding Band / Grip Claw). */
+  binds: boolean;
   fullyEvolved: boolean;
 }
 
@@ -81,10 +84,12 @@ function setFacts(mon: NpcItemInput): SetFacts {
   let special = 0;
   let charge = false;
   let selfDrop = false;
+  let binds = false;
   let allAttacks = mon.moves.length > 0;
   for (const m of mon.moves) {
     const md = MOVE_DEX.moves.get(m.showdownId);
     if (!md?.exists) continue;
+    if (isBindMove(m.showdownId)) binds = true;
     const drops = (b: Partial<Record<string, number>> | undefined) => Object.values(b ?? {}).some((v) => (v ?? 0) < 0);
     if (drops(md.self?.boosts) || (md.target === 'self' && drops(md.boosts))) selfDrop = true;
     if (md.category === 'Status') {
@@ -109,6 +114,7 @@ function setFacts(mon: NpcItemInput): SetFacts {
     physicalLeaning: physical > special || (physical === special && statsPhysical),
     charge,
     selfDrop,
+    binds,
     fullyEvolved,
   };
 }
@@ -157,6 +163,9 @@ function usefulFor(itemId: string, f: SetFacts): boolean {
           return f.charge;
         case 'whiteherb':
           return f.selfDrop;
+        case 'bindingband':
+        case 'gripclaw':
+          return f.binds;
         case 'airballoon':
           return !f.types.includes('Flying') && effectiveness('Ground', f.types) >= 1;
         case 'lifeorb':

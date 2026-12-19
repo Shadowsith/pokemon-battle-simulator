@@ -27,6 +27,7 @@ import {
   grassyHealPass,
   itemPass,
   leechSeedPass,
+  bindPass,
   perishPass,
   statusPass,
   tauntPass,
@@ -231,7 +232,7 @@ export class BattleEngine {
     const requests: CommandRequest[] = [];
     for (const pos of positions(s.format())) {
       const slot: Slot = { side, pos };
-      if (!s.alive(slot) || s.chargeOf(slot)) continue;
+      if (!s.alive(slot) || s.chargeOf(slot) || s.chain[slotKey(slot)]?.locked) continue;
       const idx = s.partyIdxAt(slot);
       const mon = s.monAt(slot)!;
       let moves = s.movesFor(side, idx).map((move) => ({
@@ -289,6 +290,7 @@ export class BattleEngine {
   }
 
   private moveAction(slot: Slot, move: Move, target: Slot | null): TurnAction {
+    this.state.chosenMoves[slotKey(slot)] = move;
     return {
       slot,
       partyIdx: this.state.partyIdxAt(slot),
@@ -351,6 +353,12 @@ export class BattleEngine {
         if (locked) {
           s.chosenActions[slotKey(slot)] = this.damageCalc.isStatusMove(locked.move) ? 'status' : 'damaging';
           actions.push(this.moveAction(slot, locked.move, locked.target ?? null));
+          continue;
+        }
+        const rolling = s.chain[slotKey(slot)];
+        if (rolling?.locked) {
+          s.chosenActions[slotKey(slot)] = 'damaging';
+          actions.push(this.moveAction(slot, rolling.move, null));
           continue;
         }
         const cmd = cmds[side][pos];
@@ -539,6 +547,7 @@ export class BattleEngine {
     if (await this.checkEnd()) return true;
     // ...Leech Seed (8)...
     await leechSeedPass(p);
+    await bindPass(p);
     await this.settleFaints();
     if (await this.checkEnd()) return true;
     // ...poison / toxic (9), burn (10)...
@@ -626,11 +635,16 @@ export class BattleEngine {
         const key = slotKey(slot);
         if (!mon || mon.currentHp > 0 || s.faintDone[key]) continue;
         s.faintDone[key] = true;
+        s.faintTurn[side] = s.turnCount;
         s.setCharge(slot, null); // a fainted Pokémon drops any charge
         s.cursed.delete(key);
         s.destinyBonds.delete(key);
         s.flinches.delete(key);
         delete s.lastMoves[key];
+        delete s.chain[key];
+        delete s.stockpile[key];
+        delete s.bide[key];
+        s.restoreMimic(slot);
         delete s.encores[key];
         // Volatiles that end with the Pokémon: a trap it laid (its targets
         // are free once the trapper is gone), its own Taunt, seed and count.
@@ -683,6 +697,9 @@ export class BattleEngine {
     s.focusEnergy.delete(slotKey(slot));
     s.flinches.delete(slotKey(slot));
     delete s.lastMoves[slotKey(slot)];
+    delete s.chain[slotKey(slot)];
+    delete s.stockpile[slotKey(slot)];
+    delete s.bide[slotKey(slot)];
     delete s.encores[slotKey(slot)];
     s.faintDone[slotKey(slot)] = false;
     // The new occupant starts fresh: the old one's Taunt, seed and count are
@@ -901,6 +918,7 @@ export class BattleEngine {
       boosts: freshBoosts(),
     });
     s.protectStreak[s.streakKey(slot)] = 0;
+    s.restoreMimic(slot);
     s.clearChoiceLock(slot);
     s.setCharge(slot, null);
     s.cursed.delete(slotKey(slot));
@@ -908,6 +926,9 @@ export class BattleEngine {
     s.focusEnergy.delete(slotKey(slot));
     s.flinches.delete(slotKey(slot));
     delete s.lastMoves[slotKey(slot)];
+    delete s.chain[slotKey(slot)];
+    delete s.stockpile[slotKey(slot)];
+    delete s.bide[slotKey(slot)];
     delete s.encores[slotKey(slot)];
     s.clearTaunt(slot);
     s.clearLeechSeed(slot);

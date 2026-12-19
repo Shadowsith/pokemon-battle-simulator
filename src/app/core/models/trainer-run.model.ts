@@ -59,4 +59,9 @@ export interface RunRegion<M extends RunMember = RunMember> {
   /** false → shown in the picker but not playable yet. */
   available: boolean;
   members: M[];
+  /**
+   * Optional extra final fight: the region's champion. One of these is fought
+   * after the members when the player opts in (several = one is rolled per run).
+   */
+  champions?: M[];
 }

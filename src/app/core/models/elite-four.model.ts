@@ -6,6 +6,14 @@
  */
 
 import type { RunMember, RunMon, RunRegion } from './trainer-run.model';
+import {
+  EINALL_CHAMPIONS,
+  HOENN_CHAMPIONS,
+  JOHTO_CHAMPIONS,
+  KALOS_CHAMPIONS,
+  KANTO_CHAMPIONS,
+  SINNOH_CHAMPIONS,
+} from './elite-four-champions';
 
 /** One opponent Pokémon; see {@link RunMon}. */
 export type EliteFourMon = RunMon;
@@ -18,6 +26,7 @@ const KANTO: EliteFourRegion = {
   gen: 1,
   label: 'Kanto (Gen 1)',
   available: true,
+  champions: KANTO_CHAMPIONS,
   members: [
     {
       trainerId: 'lorelei-gen3',
@@ -141,6 +150,7 @@ const JOHTO: EliteFourRegion = {
   gen: 2,
   label: 'Johto (Gen 2)',
   available: true,
+  champions: JOHTO_CHAMPIONS,
   members: [
     {
       trainerId: 'will',
@@ -279,6 +289,7 @@ const HOENN: EliteFourRegion = {
   gen: 3,
   label: 'Hoenn (Gen 3)',
   available: true,
+  champions: HOENN_CHAMPIONS,
   members: [
     {
       trainerId: 'sidney-gen3',
@@ -404,6 +415,7 @@ const SINNOH: EliteFourRegion = {
   gen: 4,
   label: 'Sinnoh (Gen 4)',
   available: true,
+  champions: SINNOH_CHAMPIONS,
   members: [
     {
       trainerId: 'aaron',
@@ -539,6 +551,7 @@ const EINALL: EliteFourRegion = {
   gen: 5,
   label: 'Einall (Gen 5)',
   available: true,
+  champions: EINALL_CHAMPIONS,
   members: [
     {
       trainerId: 'shauntal',
@@ -679,6 +692,7 @@ const KALOS: EliteFourRegion = {
   gen: 6,
   label: 'Kalos (Gen 6)',
   available: true,
+  champions: KALOS_CHAMPIONS,
   members: [
     {
       trainerId: 'wikstrom',

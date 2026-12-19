@@ -123,7 +123,16 @@
     <ion-select-option [value]="r.id">{{ r.label }}</ion-select-option>
     }
   </ion-select>
-  } @if (mode() === 'tournament') {
+  @if (hasChampion()) {
+  <label class="champion-toggle">
+    <input
+      type="checkbox"
+      [checked]="champion()"
+      (change)="champion.set($any($event.target).checked)"
+    />
+    <span>{{ 'eliteFour.withChampion' | translate }}</span>
+  </label>
+  } } @if (mode() === 'tournament') {
   <p class="mp-note">{{ 'multiplayer.tournament.note' | translate }}</p>
   <section class="cb-section">
     <span class="cb-label">{{ 'tournament.entrants' | translate }}</span>

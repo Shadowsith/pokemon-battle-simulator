@@ -10,7 +10,7 @@ import { MASTERS_EIGHT_REGION } from '../models/masters-eight/masters-eight.mode
 import { CLASSIC_RUN_RULES, STANDARD_START_BAG, type RunRecoveryRules } from '../models/run-recovery-rules.model';
 import { applyRunOptions } from '../models/run-options.model';
 import type { TeamPokemon } from '../models/team.model';
-import type { RunMon, RunRegion } from '../models/trainer-run.model';
+import type { RunMember, RunMon, RunRegion } from '../models/trainer-run.model';
 import { stageLabel } from '../cups/cup-plan';
 import { rulesetById } from '../cups/cup-registry';
 import type { CupDex, CupIssue, CupRuleset } from '../cups/cup-ruleset';
@@ -261,15 +261,21 @@ export class SimulationPlannerService {
     const region = this.regions(ch.kind).find((r) => r.id === this.regionId(setup));
     if (!region) throw new SimPlanError('no region');
     const recovery = svc.recoveryRules(ch.options);
-    const fights: SimOpponent[] = region.members.map((m) =>
-      withBag({ name: m.name, team: m.team }, ch.options.npcItems && m.bag ? { ...m.bag } : undefined),
-    );
+    const toFight = (m: RunMember): SimOpponent =>
+      withBag({ name: m.name, team: m.team }, ch.options.npcItems && m.bag ? { ...m.bag } : undefined);
+    const fights = region.members.map(toFight);
+    // Top-Vier champion: one variant per candidate (Kalos: Kalem / Serena and their starters).
+    const champions = ch.kind === 'elite-four' && ch.champion ? (region.champions ?? []) : [];
+    const variants: SimVariant[] = champions.length
+      ? champions.map((c) => ({ player, fights: [...fights, toFight(c)] }))
+      : [{ player, fights }];
+    const championNames = [...new Set(champions.map((c) => c.name))];
     return {
-      variants: [{ player, fights }],
+      variants,
       rules: { recovery, playerBag: runPlayerBag(recovery), maxItemUses: 0 },
       modeKey: `simulator.mode.${ch.kind}`,
       title: region.label,
-      stageLabels: region.members.map((m) => m.name),
+      stageLabels: [...region.members.map((m) => m.name), ...(championNames.length ? [championNames.join(' / ')] : [])],
     };
   }
 
