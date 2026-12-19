@@ -5,6 +5,8 @@ import { BattlePokemon, MajorStatus, StatusState } from '../models/pokemon.model
 import { Move } from '../models/move.model';
 import { Rng } from '../battle/engine/rng';
 import { TerrainKind, terrainBlocksStatus } from '../battle/field-effects';
+import { abilityBlocksStatus } from '../battle/abilities/status-abilities';
+import type { WeatherKind } from '../battle/weather';
 
 /** What the field carries when a status is inflicted (terrains, Gen 8). */
 export interface StatusField {
@@ -17,6 +19,20 @@ export interface StatusField {
    * terrain handlers skip such a target, so the terrain does not block it.
    */
   targetSemiInvuln?: boolean;
+  /**
+   * The target's ability as the move sees it (null when Mold Breaker & co.
+   * ignore it); undefined = the target's own. Insomnia, Limber, Own Tempo …
+   * keep their status off.
+   */
+  targetAbility?: string | null;
+  /** The ability of the target's partner (Sweet Veil, Flower Veil guard the whole side). */
+  allyAbility?: string | null;
+  /** The weather the abilities see (Leaf Guard in sun). */
+  weather?: WeatherKind | null;
+  /** Secondary effects are dropped (Sheer Force on the user, Shield Dust on the target). */
+  noSecondaries?: boolean;
+  /** Secondary chances are multiplied (Serene Grace: 2). */
+  secondaryChanceMult?: number;
 }
 
 
@@ -76,7 +92,8 @@ export class StatusService {
     }
 
     if (s.major === 'slp') {
-      s.sleepTurns -= 1;
+      // Early Bird: the sleep counter runs down twice as fast.
+      s.sleepTurns -= mon.ability === 'earlybird' ? 2 : 1;
       if (s.sleepTurns <= 0) {
         s.major = null;
         s.sleepTurns = 0;
@@ -154,12 +171,19 @@ export class StatusService {
     // Ghost, Toxic vs Steel) does nothing.
     if (isStatusMove && !MOVEDEX.getImmunity(md.type, target.types)) return null;
 
+    const ability = field?.targetAbility === undefined ? (target.ability ?? null) : field.targetAbility;
+    const blocked = (status: Inflicted) =>
+      abilityBlocksStatus(ability, status, target, field?.weather ?? null, field?.allyAbility ?? null);
+    // Secondary chances: dropped by Sheer Force / Shield Dust, doubled by Serene Grace.
+    const secChance = (chance: number | undefined) =>
+      field?.noSecondaries ? 0 : Math.min(100, (chance ?? 100) * (field?.secondaryChanceMult ?? 1));
+
     // Confusion (volatile) - can stack with a major status.
     const confChance =
       md.volatileStatus === 'confusion'
         ? 100
-        : (secondaries(md).find((s) => s.volatileStatus === 'confusion')?.chance ?? 0);
-    if (confChance && target.status.confusionTurns === 0 && rollPct(confChance, rng)) {
+        : secChance(secondaries(md).find((s) => s.volatileStatus === 'confusion')?.chance ?? 0);
+    if (confChance && target.status.confusionTurns === 0 && !blocked('confusion') && rollPct(confChance, rng)) {
       return 'confusion';
     }
 
@@ -170,11 +194,12 @@ export class StatusService {
       const sec = secondaries(md).find((s) => !!s.status);
       if (sec) {
         statusId = sec.status as MajorStatus;
-        chance = sec.chance ?? 100;
+        chance = secChance(sec.chance);
       }
     }
-    if (!statusId) return null;
+    if (!statusId || !chance) return null;
     if (target.status.major) return null; // only one major status at a time
+    if (blocked(statusId)) return null; // no RNG draw for a status the ability keeps off
     if (!rollPct(chance, rng)) return null;
 
     const immunityKey = statusId === 'tox' ? 'psn' : statusId;
@@ -185,6 +210,7 @@ export class StatusService {
   /** The status a thrown item (Fling) inflicts on `target`, or null when it already has one or its type is immune. */
   flingInfliction(target: BattlePokemon, status: 'brn' | 'par' | 'psn' | 'tox'): Inflicted | null {
     if (target.status.major) return null;
+    if (abilityBlocksStatus(target.ability ?? null, status, target, null)) return null;
     return MOVEDEX.getImmunity(status === 'tox' ? 'psn' : status, target.types) ? status : null;
   }
 

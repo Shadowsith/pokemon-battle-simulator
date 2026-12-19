@@ -17,8 +17,10 @@ import { entryHazardDamage, toxicSpikesOnEntry } from '../side-conditions';
 import { orderSpeed as fieldOrderSpeed, terrainBlocksStatus } from '../field-effects';
 import { BagItemContext, canUseOn } from '../bag-effects';
 import { bagItem } from '../../models/bag-item.model';
-import { entryAbility } from '../ability-effects';
-import { L, abilityRef, monRef } from '../log-line';
+import { abilityPriority } from '../ability-effects';
+import { L, monRef } from '../log-line';
+import { abilityOnSwitchOut, abilityTrapped, effectiveWeather, freshAbilityState, ppCost, runEntryAbilities } from './ability-field';
+import { abilityCurePass, abilityEndPass } from './ability-residuals';
 import { BattleState } from './battle-state';
 import { fieldCountdownPass } from './field-countdown';
 import {
@@ -94,7 +96,7 @@ export class BattleEngine {
       await this.presenter.wait(150);
       this.presenter.cry(s.monAt(slot)!.dexId);
       await this.presenter.wait(oppSlots.length > 1 ? 350 : 550);
-      await this.runEntryAbilities(slot);
+      await this.entryAbilities(slot);
     }
 
     s.log.set(L('battle.log.goPlayer', { names: names(playerSlots) }));
@@ -103,7 +105,7 @@ export class BattleEngine {
       await this.presenter.wait(150);
       this.presenter.cry(s.monAt(slot)!.dexId);
       await this.presenter.wait(playerSlots.length > 1 ? 250 : 300);
-      await this.runEntryAbilities(slot);
+      await this.entryAbilities(slot);
     }
 
     await this.runTurns(true);
@@ -256,7 +258,10 @@ export class BattleEngine {
         // A trapped Pokémon (Mean Look, Block) cannot switch out - the menu
         // greys the reserves out; replacements after a faint still happen.
         // Ghost types slip out of every trap, binding moves included (Gen 6+).
-        switches: (s.isTrapped(slot) && !trapImmune(mon.types)) || s.fx.ingrained.has(slotKey(slot)) ? [] : s.bench(side, pos),
+        switches:
+          (s.isTrapped(slot) && !trapImmune(mon.types)) || s.fx.ingrained.has(slotKey(slot)) || abilityTrapped(s, slot)
+            ? []
+            : s.bench(side, pos),
         items: this.itemOffers(side, pos),
       });
     }
@@ -303,7 +308,7 @@ export class BattleEngine {
       kind: 'move',
       move,
       target,
-      priority: this.damageCalc.movePriority(move),
+      priority: this.damageCalc.movePriority(move) + abilityPriority(this.state.monAt(slot)!, move),
       speed: this.orderSpeed(slot),
     };
   }
@@ -320,7 +325,7 @@ export class BattleEngine {
     const mon = s.monAt(slot);
     if (!mon) return 0;
     return fieldOrderSpeed(
-      this.damageCalc.effectiveSpeed(mon, s.weather()?.kind ?? null),
+      this.damageCalc.effectiveSpeed(mon, effectiveWeather(s)),
       s.tailwind()[slot.side] > 0,
       !!s.trickRoom(),
     );
@@ -400,7 +405,8 @@ export class BattleEngine {
           if (s.ppSides[side] && cmd.move.showdownId !== 'struggle') {
             const key = s.ppKey(side, s.partyIdxAt(slot), cmd.move.showdownId);
             const remaining = s.movePp()[key] ?? this.damageCalc.maxPp(cmd.move);
-            s.movePp.update((m) => ({ ...m, [key]: remaining - 1 }));
+            const cost = ppCost(s, slot, cmd.move, cmd.target); // Pressure
+            s.movePp.update((m) => ({ ...m, [key]: Math.max(0, remaining - cost) }));
           }
           actions.push(this.moveAction(slot, cmd.move, cmd.target));
         }
@@ -549,8 +555,10 @@ export class BattleEngine {
     await this.settleFaints();
     if (await this.checkEnd()) return true;
 
-    // Grassy Terrain's 1/16 heal for grounded Pokémon (5.2)...
+    // Grassy Terrain's 1/16 heal for grounded Pokémon (5.2), Shed Skin,
+    // Hydration and Healer (5.3)...
     await grassyHealPass(p);
+    await abilityCurePass(p);
     // ...Leftovers / Black Sludge (5.4)...
     await itemPass(p);
     await ringPass(p); // Aqua Ring (6), Ingrain (7)
@@ -581,7 +589,10 @@ export class BattleEngine {
     // ...and the order-26/27 countdowns (screens, Tailwind, Trick Room,
     // terrain) in field-countdown.ts.
     await fieldCountdownPass(s, this.presenter);
-    return false;
+    // Speed Boost, Moody, Harvest, Bad Dreams, Slow Start (28).
+    await abilityEndPass(p, this.statChange);
+    await this.settleFaints();
+    return this.checkEnd();
   }
 
   private async checkEnd(): Promise<boolean> {
@@ -727,6 +738,7 @@ export class BattleEngine {
     s.clearTrap(slot);
     s.clearTrapsOf(slot);
     s.fieldSince[slotKey(slot)] = s.turnCount;
+    s.patchSlot(slot, { abilityState: freshAbilityState(s, s.monAt(slot)!) });
     await this.presenter.prepareSendOut(slot);
     const mon = s.monAt(slot)!;
     s.log.set(
@@ -742,7 +754,15 @@ export class BattleEngine {
     await this.presenter.wait(250);
     await entryMoveEffects(s, this.presenter, this.statChange, slot); // Healing Wish, Sticky Web
     await this.applyEntryHazards(slot);
-    await this.runEntryAbilities(slot);
+    await this.entryAbilities(slot);
+  }
+
+  /** The entering Pokémon's ability fires (ability-field.ts); a lead gets its per-stay ability state first. */
+  private async entryAbilities(slot: Slot): Promise<void> {
+    const s = this.state;
+    const mon = s.monAt(slot);
+    if (mon && !mon.abilityState) s.patchSlot(slot, { abilityState: freshAbilityState(s, mon) });
+    await runEntryAbilities({ s, presenter: this.presenter, statChange: this.statChange, damageCalc: this.damageCalc }, slot);
   }
 
   /**
@@ -757,7 +777,7 @@ export class BattleEngine {
     const mon = s.monAt(slot);
     if (!mon || mon.currentHp <= 0) return;
     const conditions = s.conditionsOf(slot.side);
-    for (const hit of entryHazardDamage(conditions, mon)) {
+    for (const hit of mon.ability === 'magicguard' ? [] : entryHazardDamage(conditions, mon)) {
       const now = s.monAt(slot)!;
       s.applyHp(slot, -hit.damage);
       s.log.set(
@@ -782,49 +802,6 @@ export class BattleEngine {
       await this.presenter.wait(700);
     }
     if (!s.alive(slot)) await this.settleFaints();
-  }
-
-  /**
-   * The entering Pokémon's ability fires (Gen 8): weather setters (Drizzle …)
-   * and stat drops on the foes (Intimidate). Marks the ability as revealed.
-   */
-  private async runEntryAbilities(slot: Slot): Promise<void> {
-    const s = this.state;
-    const mon = s.monAt(slot);
-    if (!mon?.ability) return;
-    const entry = entryAbility(mon);
-    if (!entry) return;
-    s.patchSlot(slot, { abilityRevealed: true });
-    const name = monRef(mon);
-    const ability = abilityRef(mon.ability);
-    if (entry.weather && s.weather()?.kind !== entry.weather) {
-      s.setWeather(entry.weather);
-      s.log.set(
-        L('battle.log.ability.weather', {
-          name,
-          ability,
-          weather: L(`battle.weatherName.${entry.weather}`),
-        }),
-      );
-      await this.presenter.wait(800);
-    }
-    if (entry.statDrop) {
-      for (const foe of livingFoes(slot, s.field())) {
-        const fm = s.monAt(foe);
-        if (!fm) continue;
-        const res = this.statChange.apply(fm.boosts, { [entry.statDrop.stat]: entry.statDrop.delta });
-        s.patchSlot(foe, { boosts: res.boosts });
-        s.log.set(
-          L('battle.log.ability.statDrop', {
-            name,
-            ability,
-            stat: L(`stat.${entry.statDrop.stat}`),
-            target: monRef(fm),
-          }),
-        );
-        await this.presenter.wait(850);
-      }
-    }
   }
 
   /** A voluntary switch during a turn: recall the current Pokémon, send in `to`. */
@@ -928,6 +905,7 @@ export class BattleEngine {
    */
   private async leaveField(slot: Slot): Promise<void> {
     const s = this.state;
+    abilityOnSwitchOut(s, slot); // Regenerator, Natural Cure
     const out = s.monAt(slot);
     if (!out) return;
     s.patchSlot(slot, {

@@ -74,6 +74,24 @@ export interface BattlePokemon {
   statOverrides?: Partial<Record<'atk' | 'def' | 'spa' | 'spd', number>>;
   /** Autotomize: kilograms shed (100 per use) until the Pokémon leaves the field. */
   weightLossKg?: number;
+  /** Ability state that lasts while the Pokémon stays on the field (cleared when it leaves). */
+  abilityState?: AbilityVolatile;
+}
+
+/** Per-stay ability state (abilities/ability-core.ts): set on entry, gone when the Pokémon leaves the field. */
+export interface AbilityVolatile {
+  /** Flash Fire was activated by a Fire move: its Fire moves deal ×1.5. */
+  flashFire?: boolean;
+  /** Slow Start: turns left at half Attack and Speed. */
+  slowStart?: number;
+  /** Truant: the Pokémon loafs around on its next turn. */
+  loafing?: boolean;
+  /** It entered holding an item (Unburden's condition). */
+  heldOnEntry?: boolean;
+  /** Its own ability before Trace / Mummy replaced it, restored when it leaves. */
+  baseAbility?: AbilityId;
+  /** The turn it came in (Speed Boost skips that turn). */
+  enteredTurn?: number;
 }
 
 /** Badge presentation per status: short code, background, text colour, full name. */

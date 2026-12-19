@@ -142,7 +142,7 @@ export abstract class AttackMoveResolver extends ItemTypeMoveResolver {
     }
     // Fell Stinger (Gen 7+): +3 Attack when it knocks the target out.
     if (id === 'fellstinger' && !alive && me.currentHp > 0) {
-      const res = this.statChange.apply(me.boosts, { atk: 3 });
+      const res = this.statChange.apply(me.boosts, { atk: 3 }, me.ability);
       s.patchSlot(user, { boosts: res.boosts });
       for (const ch of res.changes) ctx.itemLogs.push(statChangeMessage(monRef(me), ch));
     }
@@ -160,7 +160,7 @@ export abstract class AttackMoveResolver extends ItemTypeMoveResolver {
     }
     // Rage: every hit from a foe raises the raging Pokémon's Attack.
     if (s.fx.raging.has(key) && alive && user.side !== t.side) {
-      const res = this.statChange.apply(target.boosts, { atk: 1 });
+      const res = this.statChange.apply(target.boosts, { atk: 1 }, target.ability);
       s.patchSlot(t, { boosts: res.boosts });
       ctx.itemLogs.push(L('battle.log.fx.rage', { name: monRef(target) }));
       for (const ch of res.changes) ctx.itemLogs.push(statChangeMessage(monRef(target), ch));

@@ -10,7 +10,8 @@ import { weatherChipDamage, weatherChipImmune } from '../weather';
 import { grassyTerrainHeal } from '../field-effects';
 import { isGrounded } from '../side-conditions';
 import { leechSeedDamage, perishCountOf } from '../volatiles';
-import { abilityResidual } from '../ability-effects';
+import { abilityResidual, noIndirectDamage, weatherChipAbilityImmune } from '../ability-effects';
+import { effectiveWeather } from './ability-field';
 import { residualItem } from '../item-effects';
 import { healBlocked, itemView } from './field-move-effects';
 import { bindDamage } from '../binding';
@@ -44,12 +45,12 @@ export interface ResidualPasses {
 /** The weather upkeep: chip damage, the weather abilities, the weather's own countdown. */
 export async function weatherPass(p: ResidualPasses): Promise<void> {
   const { s, presenter, resolver } = p;
-  const weather = s.weather()?.kind ?? null;
+  const weather = effectiveWeather(s);
   const touched: Slot[] = [];
   for (const slot of p.order()) {
     const mon = s.monAt(slot);
     if (!mon || mon.currentHp <= 0) continue;
-    if ((weather === 'sand' || weather === 'hail') && !weatherChipImmune(weather, mon.types)) {
+    if ((weather === 'sand' || weather === 'hail') && !weatherChipImmune(weather, mon.types) && !weatherChipAbilityImmune(mon, weather)) {
       s.applyHp(slot, -weatherChipDamage(weather, mon.maxHp));
       s.log.set(
         L(weather === 'sand' ? 'battle.log.weather.sandChip' : 'battle.log.weather.hailChip', {
@@ -60,7 +61,7 @@ export async function weatherPass(p: ResidualPasses): Promise<void> {
       touched.push(slot);
     }
     const ability = abilityResidual(mon, weather);
-    if (ability && mon.ability) {
+    if (ability && mon.ability && !(ability.delta < 0 && noIndirectDamage(mon))) {
       s.applyHp(slot, ability.delta);
       s.patchSlot(slot, { abilityRevealed: true });
       s.log.set(
@@ -131,7 +132,7 @@ export async function leechSeedPass(p: ResidualPasses): Promise<void> {
     const mon = s.monAt(slot);
     if (!mon || mon.currentHp <= 0) continue;
     const seederKey = s.seededBy(slot);
-    if (!seederKey) continue;
+    if (!seederKey || noIndirectDamage(mon)) continue; // Magic Guard: no drain at all
     // The seeder heals what was actually drained (an overkill target leaves
     // less to leech), like the sim's `damage()` return value.
     const drain = Math.min(leechSeedDamage(mon.maxHp), mon.currentHp);
@@ -167,7 +168,7 @@ export async function bindPass(p: ResidualPasses): Promise<void> {
     }
     const trapper = s.trappers()[key];
     const band = !!trapper && s.teamOf(trapper.side)[trapper.partyIdx]?.item === 'bindingband';
-    s.applyHp(slot, -bindDamage(mon.maxHp, band));
+    if (!noIndirectDamage(mon)) s.applyHp(slot, -bindDamage(mon.maxHp, band));
     s.log.set(L('battle.log.bind.hurt', { name: monRef(mon) }));
     await presenter.wait(800);
     touched.push(slot);
@@ -192,6 +193,19 @@ export async function statusPass(p: ResidualPasses, status: StatusService): Prom
       if (is !== major) continue;
       const r = status.residual(mon);
       s.patchSlot(slot, { status: r.status });
+      // Poison Heal: poison restores ⅛ instead of hurting.
+      if (is === 'psn-tox' && mon.ability === 'poisonheal') {
+        if (mon.currentHp < mon.maxHp) {
+          s.applyHp(slot, Math.max(1, Math.floor(mon.maxHp / 8)));
+          s.patchSlot(slot, { abilityRevealed: true });
+          s.log.set(L('battle.log.ability.heal', { name: monRef(mon), ability: abilityRef('poisonheal') }));
+          await presenter.wait(800);
+        }
+        continue;
+      }
+      if (noIndirectDamage(mon)) continue; // Magic Guard
+      // Heatproof halves the burn damage.
+      if (is === 'brn' && mon.ability === 'heatproof') r.damage = Math.max(1, Math.floor(r.damage / 2));
       if (r.damage > 0) {
         s.applyHp(slot, -r.damage);
         if (r.message) s.log.set(r.message);
@@ -209,7 +223,7 @@ export async function cursePass(p: ResidualPasses): Promise<void> {
   const touched: Slot[] = [];
   for (const slot of p.order()) {
     const mon = s.monAt(slot);
-    if (!mon || mon.currentHp <= 0 || !s.cursed.has(slotKey(slot)) || !s.alive(slot)) continue;
+    if (!mon || mon.currentHp <= 0 || !s.cursed.has(slotKey(slot)) || !s.alive(slot) || noIndirectDamage(mon)) continue;
     s.applyHp(slot, -curseDamage(mon));
     s.log.set(L('battle.log.cursed', { name: monRef(mon) }));
     await presenter.wait(800);

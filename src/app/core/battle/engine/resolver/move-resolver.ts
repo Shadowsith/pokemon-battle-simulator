@@ -19,10 +19,6 @@ import {
   slotKey,
 } from '../../battle-format';
 import {
-  abilityDefenseMods,
-  abilityOffenseMods,
-} from '../../ability-effects';
-import {
   balloonPops,
   critItemBonus,
   defenseMods,
@@ -45,12 +41,12 @@ import { isItemSwapMove, isKnockOffMove, isRemovableItem, knockOffPowerMult } fr
 import { damageRoll } from '../../../services/damage-calc.service';
 import { chargeMessage } from '../battle-messages';
 import { L, LogLine, abilityRef, itemRef, joinLines, monRef, moveRef } from '../../log-line';
-import { AttackMoveResolver } from './attack-moves';
+import { AbilityMoveResolver } from './ability-moves';
 import { HitContext, HitResult } from './resolver-base';
 
 
 /** Plays out a single move: gates, animation, damage, items, status, stats and log lines. */
-export class MoveResolver extends AttackMoveResolver {
+export class MoveResolver extends AbilityMoveResolver {
   /**
    * Plays one move from `user`. Protection / support moves (Protect, Wide
    * Guard, Helping Hand, Follow Me) set up this turn's volatiles; everything
@@ -117,6 +113,7 @@ export class MoveResolver extends AttackMoveResolver {
       s.flinches.delete(slotKey(user));
       s.log.set(L('battle.log.status.flinch', { name: monRef(attacker) }));
       await this.presenter.wait(950);
+      await this.steadfast(user); // Steadfast: +1 Speed
       return;
     }
 
@@ -354,33 +351,9 @@ export class MoveResolver extends AttackMoveResolver {
         await this.presenter.wait(750);
         continue;
       }
-      // Ability-granted immunity (Levitate, Volt Absorb …): the hit lands nowhere.
-      const aim = abilityDefenseMods(tm, move, this.damageCalc.effectiveness(move, tm, moveType));
-      if (aim.immune && tm.ability && !pinned) {
-        s.patchSlot(t, { abilityRevealed: true });
-        await this.presenter.wait(500);
-        if (aim.absorb) {
-          s.applyHp(t, Math.max(1, Math.floor(tm.maxHp / 4)));
-          s.log.set(
-            L('battle.log.ability.absorb', {
-              name: monRef(tm),
-              ability: abilityRef(tm.ability),
-              move: moveRef(move),
-            }),
-          );
-        } else {
-          s.log.set(
-            L('battle.log.ability.immune', {
-              name: monRef(tm),
-              ability: abilityRef(tm.ability),
-              move: moveRef(move),
-            }),
-          );
-        }
-        await this.presenter.wait(750);
-        continue;
-      }
-      if (!this.alwaysHits(move, user, t) && !this.damageCalc.rollHit(move, me(), tm, s.rng, s.weather()?.kind ?? null, this.gravityOn())) {
+      // Ability-granted immunity (Levitate, Volt Absorb, Wonder Guard …): the hit lands nowhere.
+      if (await this.abilityImmunityBlocks(move, user, t, moveType, pinned)) continue;
+      if (!this.alwaysHits(move, user, t) && !this.rollAccuracy(move, user, t)) {
         await this.presenter.wait(480);
         await this.presenter.dodge(t);
         s.log.set(
@@ -440,7 +413,7 @@ export class MoveResolver extends AttackMoveResolver {
       helped: s.helpingHand.has(slotKey(user)),
       powerMult: (chase ? 2 : 1) * powerBoost * (isChainMove(id) ? chainPowerMult(id, chainHits) : 1),
       fixedDamage: reactive,
-      basePower: spitPower ?? (id === 'weatherball' ? weatherBallPower(s.weather()?.kind ?? null) : undefined),
+      basePower: spitPower ?? (id === 'weatherball' ? weatherBallPower(this.weatherNow()) : undefined),
       moveType,
       hitPowers,
       presentHeal,
@@ -475,7 +448,7 @@ export class MoveResolver extends AttackMoveResolver {
     // then each target is hit that many times (Gen 5+ distribution). The loop
     // breaks early when the target faints or its Substitute breaks and the
     // Pokémon behind it faints.
-    const hitCount = hitPowers ? hitPowers.length : this.damageCalc.rollHitCount(move, s.rng);
+    const hitCount = hitPowers ? hitPowers.length : this.hitCountFor(move, user);
     const boostsBefore = hits.map((h) => JSON.stringify(s.monAt(h)!.boosts)); // Parting Shot's switch
 
     for (const t of hits) {
@@ -505,9 +478,15 @@ export class MoveResolver extends AttackMoveResolver {
       if (targetFainted) continue;
     }
 
-    const recovery = this.damageCalc.calculateRecovery(move, me(), totalDealt, s.weather()?.kind ?? null);
-    if (recovery.amount > 0 && !this.healBlockedAt(user)) s.applyHp(user, recovery.amount);
-    const recoil = this.damageCalc.calculateSelfDamage(move, me(), totalDealt);
+    const recovery = this.damageCalc.calculateRecovery(move, me(), totalDealt, this.weatherNow());
+    // Liquid Ooze: the drained HP hurts the drainer instead.
+    const oozed = recovery.kind === 'drain' && totalDealt > 0 && this.liquidOoze(user, hits);
+    if (oozed) {
+      const raw = this.damageCalc.calculateRecovery(move, { ...me(), currentHp: 0 }, totalDealt).amount;
+      if (!this.noIndirect(user)) s.applyHp(user, -raw);
+    } else if (recovery.amount > 0 && !this.healBlockedAt(user)) s.applyHp(user, recovery.amount);
+    const selfDamage = this.damageCalc.calculateSelfDamage(move, me(), totalDealt);
+    const recoil = { ...selfDamage, amount: this.recoilAfterAbility(user, selfDamage.amount, selfDamage.kind) };
     if (recoil.amount > 0) s.applyHp(user, -recoil.amount);
 
     // --- attacker items after the move ---
@@ -521,7 +500,7 @@ export class MoveResolver extends AttackMoveResolver {
         s.patchSlot(user, { itemRevealed: true });
         itemLogs.push(L('battle.log.shellBell', { name: monRef(me()) }));
       }
-      if (lifeOrb) {
+      if (lifeOrb && !this.noIndirect(user) && !this.sheerForced(move, user)) {
         s.applyHp(user, -lifeOrbRecoil(me()));
         s.patchSlot(user, { itemRevealed: true });
         itemLogs.push(L('battle.log.lifeOrb', { name: monRef(me()) }));
@@ -549,6 +528,8 @@ export class MoveResolver extends AttackMoveResolver {
       let volatile: LogLine | null | undefined;
       if (r.sub) {
         return joinLines(critLine, L('battle.log.subTakes', { name: monRef(foe) }));
+      } else if (oozed && r.dealt > 0) {
+        line = L('battle.log.ability.ooze', { name: monRef(me()), move: moveRef(move), target: monRef(foe) });
       } else if (recovery.kind === 'drain' && recovery.amount > 0) {
         line = L('battle.log.drain', {
           move: moveRef(move),
@@ -578,7 +559,7 @@ export class MoveResolver extends AttackMoveResolver {
     const anyAlive = results.some((r) => s.alive(r.slot));
     if (recoil.kind === 'selfKo' && anyAlive) {
       line = L('battle.log.finalGambit', { name: monRef(me()) });
-    } else if (recoil.kind === 'recoil') {
+    } else if (recoil.kind === 'recoil' && recoil.amount > 0) {
       line = joinLines(
         line,
         me().currentHp <= 0
@@ -770,17 +751,16 @@ export class MoveResolver extends AttackMoveResolver {
     }
     const moveType = ctx.itemMove?.type ?? ctx.moveType;
     const grounded = this.pinnedDown(move, user, t);
-    const eff = this.damageCalc.effectiveness(move, defender, moveType, grounded);
+    const eff = this.effectivenessFor(move, user, t, moveType, grounded);
     const om = offenseMods(this.heldView(user), move, eff);
-    const am = abilityOffenseMods(me(), move, eff);
     const dm = defenseMods(this.heldView(t), move, eff);
-    const adm = abilityDefenseMods(defender, move, eff);
     // Critical hit roll (Gen 7/8 rates), per target, before the damage roll;
     // only damaging moves that aren't resisted into immunity roll at all.
     // Focus Energy adds 2 crit stages (Gen 6+), Scope Lens / Razor Claw 1 each.
     const damaging = !this.damageCalc.isStatusMove(move) && this.damageCalc.basePower(move) > 0;
-    const critBonus = (s.focusEnergy.has(slotKey(user)) ? 2 : 0) + critItemBonus(this.heldView(user));
+    const critBonus = (s.focusEnergy.has(slotKey(user)) ? 2 : 0) + critItemBonus(this.heldView(user)) + this.abilityCritBonus(user);
     const crit = damaging && eff > 0 && !this.damageCalc.isFixedDamage(move) && !this.critBlocked(t) ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
+    const { am, adm, ignoreAtkStage, ignoreDefStage, scrappy } = this.abilityHitMods(move, user, t, eff, crit, moveType);
     // Drain and recoil scale with HP actually lost, so cap the roll at the
     // defender's current HP (overkilling a weak target costs less recoil).
     // Terrain power modifiers (Gen 8): Electric / Grassy Terrain boost a
@@ -814,16 +794,20 @@ export class MoveResolver extends AttackMoveResolver {
     const raw = this.damageCalc.calculateDamage(me(), defender, move, {
       spread: ctx.spread,
       helpingHand: ctx.helped,
-      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff * conditional * this.targetPowerMult(move, user, t),
+      powerMult: om.powerMult * am.powerMult * adm.powerMult * terrain * ctx.powerMult * knockOff * conditional * this.targetPowerMult(move, user, t),
       fixedDamage: ctx.fixedDamage,
       basePower: ctx.basePower,
       moveType,
       atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
-      finalMult: om.finalMult * dm.finalMult * adm.finalMult,
+      finalMult: om.finalMult * dm.finalMult * adm.finalMult * am.finalMult,
       crit,
-      weather: s.weather()?.kind ?? null,
-      screen: screenDamageMult(s.conditionsOf(t.side), move, s.isDoubles(), crit),
+      weather: this.weatherNow(),
+      stab: am.stab,
+      ignoreAtkStage,
+      ignoreDefStage,
+      scrappy,
+      screen: this.infiltrates(user) ? 1 : screenDamageMult(s.conditionsOf(t.side), move, s.isDoubles(), crit),
       groundsTarget: grounded,
       wonderRoom: s.fx.field.wonderRoom > 0,
     }, damageRoll(s.rng));
@@ -872,7 +856,7 @@ export class MoveResolver extends AttackMoveResolver {
     }
     const hurt = retaliation(me(), this.heldView(t), move, dealt);
     if (hurt) {
-      s.applyHp(user, -hurt.damage);
+      if (!this.noIndirect(user)) s.applyHp(user, -hurt.damage);
       if (hurt.consumed) s.consumeItem(t);
       else s.patchSlot(t, { itemRevealed: true });
       ctx.itemLogs.push(hurt.message);
@@ -896,17 +880,19 @@ export class MoveResolver extends AttackMoveResolver {
           terrain: s.terrain()?.kind ?? null,
           uproar: s.uproarActive(),
           targetSemiInvuln: !!s.chargeOf(t)?.semiInvuln,
+          ...this.abilityStatusField(move, user, t),
         });
         if (inflicted) {
           s.patchSlot(t, { status: this.status.applyInfliction(now, inflicted, s.rng) });
           statusMsg = this.status.inflictionMessage(monRef(now), inflicted);
+          this.afterStatusInflicted(user, t, inflicted, ctx.itemLogs); // Synchronize
         }
       }
     }
 
     // --- flinch secondary (Gen 8): volatile, only if the target hasn't moved yet ---
     if (dealt > 0 && !s.moved.has(slotKey(t))) {
-      const flinchChance = this.status.flinchChance(move);
+      const flinchChance = this.flinchChanceFor(move, user, t);
       if (flinchChance > 0 && s.rng() * 100 < flinchChance) {
         s.flinches.add(slotKey(t));
         if (!statusMsg) statusMsg = L('battle.log.status.flinchApplied', { name: monRef(now) });

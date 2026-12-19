@@ -106,6 +106,26 @@ export interface DamageMods {
   groundsTarget?: boolean;
   /** Wonder Room: the defender's raw Defense and Sp. Def trade places. */
   wonderRoom?: boolean;
+  /** STAB multiplier when the move shares a type with the attacker (Adaptability: 2; default 1.5). */
+  stab?: number;
+  /** Unaware on the defender: the attacker's offensive stage is ignored. */
+  ignoreAtkStage?: boolean;
+  /** Unaware on the attacker: the defender's defensive stage is ignored. */
+  ignoreDefStage?: boolean;
+  /** Scrappy: Normal and Fighting moves hit Ghost types (neutral on the Ghost part). */
+  scrappy?: boolean;
+}
+
+/** Accuracy modifiers from abilities (Compound Eyes, Hustle, No Guard, Keen Eye, Unaware …). */
+export interface AccuracyMods {
+  /** Multiplier on the final hit chance (Compound Eyes 1.3, Hustle 0.8, Sand Veil 0.8 …). */
+  mult?: number;
+  /** The defender's evasion stage is ignored (Keen Eye, Unaware on the attacker). */
+  ignoreEvasion?: boolean;
+  /** The attacker's accuracy stage is ignored (Unaware on the defender). */
+  ignoreAccuracy?: boolean;
+  /** Wonder Skin: a status move's accuracy is capped at 50 %. */
+  statusCap?: number;
 }
 
 /** Ground moves against a grounded Pokémon (or Thousand Arrows) ignore its Flying type. */
@@ -113,6 +133,19 @@ function groundedTypes(types: string[], moveType: string, grounded: boolean): st
   if (moveType !== 'Ground' || !grounded || !types.includes('Flying')) return types;
   const rest = types.filter((t) => t !== 'Flying');
   return rest.length ? rest : ['Normal'];
+}
+
+/** Heavy Metal doubles a Pokémon's weight, Light Metal halves it (never below 0.1 kg). */
+function abilityWeight(mon: BattlePokemon, kg: number): number {
+  if (mon.ability === 'heavymetal') return kg * 2;
+  if (mon.ability === 'lightmetal') return Math.max(0.1, Math.floor(kg * 5) / 10);
+  return kg;
+}
+
+/** Scrappy: a Normal or Fighting move treats a Ghost defender as if it had no Ghost type. */
+function scrappyTypes(types: string[], moveType: string, scrappy: boolean): string[] {
+  if (!scrappy || (moveType !== 'Normal' && moveType !== 'Fighting') || !types.includes('Ghost')) return types;
+  return types.filter((t) => t !== 'Ghost');
 }
 
 /**
@@ -219,8 +252,8 @@ export class DamageCalcService {
     if (!a || !d) return null;
     return {
       // Autotomize sheds 100 kg per use, down to 0.1 kg.
-      userWeightKg: Math.max(0.1, a.weightkg - (attacker.weightLossKg ?? 0)),
-      targetWeightKg: Math.max(0.1, d.weightkg - (defender.weightLossKg ?? 0)),
+      userWeightKg: abilityWeight(attacker, Math.max(0.1, a.weightkg - (attacker.weightLossKg ?? 0))),
+      targetWeightKg: abilityWeight(defender, Math.max(0.1, d.weightkg - (defender.weightLossKg ?? 0))),
       userSpeed: this.effectiveSpeed(attacker),
       targetSpeed: this.effectiveSpeed(defender),
       userHp: attacker.currentHp,
@@ -261,17 +294,22 @@ export class DamageCalcService {
     defender: BattlePokemon,
     weather: WeatherKind | null = null,
     gravity = false,
+    ability: AccuracyMods = {},
   ): number {
     const override = weatherAccuracy(move, weather);
     const md = MOVE_DEX.moves.get(move.showdownId);
     const acc = md?.accuracy;
-    const base = override ?? (typeof acc === 'number' ? acc / 100 : 1);
+    let base = override ?? (typeof acc === 'number' ? acc / 100 : 1);
+    if (ability.statusCap !== undefined && md?.category === 'Status' && typeof acc === 'number') {
+      base = Math.min(base, ability.statusCap);
+    }
     if (base >= 1) return 1;
     // Sacred Sword / Chip Away ignore the target's evasion stage.
-    const stage = attacker.boosts.accuracy - (md?.ignoreEvasion ? 0 : defender.boosts.evasion);
+    const evasion = md?.ignoreEvasion || ability.ignoreEvasion ? 0 : defender.boosts.evasion;
+    const stage = (ability.ignoreAccuracy ? 0 : attacker.boosts.accuracy) - evasion;
     const item = accuracyMult(attacker, defender); // Wide Lens / Bright Powder
     const field = gravity ? 5 / 3 : 1; // Gravity raises every move's accuracy by 5/3
-    return Math.max(0, Math.min(1, base * accuracyStageMultiplier(stage) * item * field));
+    return Math.max(0, Math.min(1, base * accuracyStageMultiplier(stage) * item * field * (ability.mult ?? 1)));
   }
 
   /** Roll {@link hitChance}: `true` when the move lands this time. */
@@ -282,8 +320,9 @@ export class DamageCalcService {
     rng: Rng = Math.random,
     weather: WeatherKind | null = null,
     gravity = false,
+    ability: AccuracyMods = {},
   ): boolean {
-    return rng() < this.hitChance(move, attacker, defender, weather, gravity);
+    return rng() < this.hitChance(move, attacker, defender, weather, gravity, ability);
   }
 
   /**
@@ -363,14 +402,14 @@ export class DamageCalcService {
    * 0 (immune), 0.25, 0.5, 1, 2 or 4. Status / no-power moves report 1, and a
    * typeless move ('???' - Struggle) is always neutral.
    */
-  effectiveness(move: Move, defender: BattlePokemon, typeOverride?: string, grounded = false): number {
+  effectiveness(move: Move, defender: BattlePokemon, typeOverride?: string, grounded = false, scrappy = false): number {
     const moveData = MOVE_DEX.moves.get(move.showdownId);
     if (!moveData?.exists || moveData.category === 'Status' || !this.basePower(move)) return 1;
     if (this.moveType(move, moveData) === '???') return 1;
     const own = this.battleTypes(defender);
     if (!own) return 1;
     const type = typeOverride ?? moveData.type;
-    const types = groundedTypes(own, type, grounded || moveData.id === 'thousandarrows');
+    const types = scrappyTypes(groundedTypes(own, type, grounded || moveData.id === 'thousandarrows'), type, scrappy);
     if (!Dex.getImmunity(type, types)) return 0;
     return Math.pow(2, effectivenessExponent(moveData.id, type, types));
   }
@@ -453,7 +492,11 @@ export class DamageCalcService {
     if (!attackerSpecies || !defenderSpecies || !attackerTypes || !ownDefenderTypes) return 0;
 
     const moveType = mods.moveType ?? this.moveType(move, moveData);
-    const defenderTypes = groundedTypes(ownDefenderTypes, moveType, !!mods.groundsTarget || moveData.id === 'thousandarrows');
+    const defenderTypes = scrappyTypes(
+      groundedTypes(ownDefenderTypes, moveType, !!mods.groundsTarget || moveData.id === 'thousandarrows'),
+      moveType,
+      !!mods.scrappy,
+    );
     if (!Dex.getImmunity(moveType, defenderTypes)) return 0;
 
     // Counter / Mirror Coat / Metal Burst: the resolver passes the damage to return.
@@ -475,8 +518,9 @@ export class DamageCalcService {
     // defender's positive defensive stage (Gen 8); screens are handled via
     // mods.screen (the caller passes 1 on a crit - crits ignore screens).
     // Sacred Sword / Chip Away ignore the defender's stages altogether.
-    const atkStage = mods.crit ? Math.max(0, offense.boosts[atkKey]) : offense.boosts[atkKey];
-    const defStage = moveData.ignoreDefensive
+    const rawAtkStage = mods.ignoreAtkStage ? 0 : offense.boosts[atkKey];
+    const atkStage = mods.crit ? Math.max(0, rawAtkStage) : rawAtkStage;
+    const defStage = moveData.ignoreDefensive || mods.ignoreDefStage
       ? 0
       : mods.crit
         ? Math.min(0, defender.boosts[defKey])
@@ -518,7 +562,7 @@ export class DamageCalcService {
     damage = tr((damage * Math.round(randomFactor * 100)) / 100);
     // STAB: pokeRound ×6144/4096 - never for a typeless move.
     if (moveType !== '???' && attackerTypes.includes(moveType)) {
-      damage = pokeRound(damage, 6144);
+      damage = pokeRound(damage, numerator4096(mods.stab ?? 1.5));
     }
     // Type effectiveness: ×2 per super-effective step, tr(÷2) per resist step.
     const typeMod = moveType === '???' ? 0 : effectivenessExponent(moveData.id, moveType, defenderTypes);
@@ -645,7 +689,7 @@ export class DamageCalcService {
   /** The Pokémon's weight in kg right now (Autotomize sheds 100 kg, never below 0.1). */
   weightKg(mon: BattlePokemon): number {
     const species = this.statSpecies(mon);
-    return Math.max(0.1, (species?.weightkg ?? 1) - (mon.weightLossKg ?? 0));
+    return abilityWeight(mon, Math.max(0.1, (species?.weightkg ?? 1) - (mon.weightLossKg ?? 0)));
   }
 
   /** The species whose stats `mon` fights with: its own, or the one it transformed into. */

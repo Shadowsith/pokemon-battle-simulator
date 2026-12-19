@@ -1,3 +1,4 @@
+import { effectiveWeather } from '../ability-field';
 import { Move } from '../../../models/move.model';
 import { Boosts, StatKey } from '../../../models/pokemon.model';
 import { Slot, livingFoes, slotKey } from '../../battle-format';
@@ -76,7 +77,7 @@ export abstract class StatMoveResolver extends ExoticMoveResolver {
   protected boostLines(slot: Slot, delta: Partial<Boosts>): LogLine[] {
     const s = this.state;
     const mon = s.monAt(slot)!;
-    const res = this.statChange.apply(mon.boosts, delta);
+    const res = this.statChange.apply(mon.boosts, delta, mon.ability);
     s.patchSlot(slot, { boosts: res.boosts });
     return res.changes.map((ch) => statChangeMessage(monRef(mon), ch));
   }
@@ -100,7 +101,7 @@ export abstract class StatMoveResolver extends ExoticMoveResolver {
       }
       case 'growth': {
         // Attack and Sp. Atk +1 each, +2 under harsh sunlight.
-        const n = s.weather()?.kind === 'sun' ? 2 : 1;
+        const n = effectiveWeather(s) === 'sun' ? 2 : 1;
         return this.boostLines(user, { atk: n, spa: n });
       }
       case 'charge':

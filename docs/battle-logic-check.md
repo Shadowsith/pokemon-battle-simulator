@@ -30,8 +30,8 @@ Engine state as surveyed on 2026-12-05 (resolver, `item-effects`, `damage-calc`,
 | Battle rules | **Gen 8** mechanics and values (since commit `a235983` "move to Gen 8 combat logic like PokeMMO"), unless this document records a deliberate deviation |
 | Data | **Gen 6 dex**: species 1–721, types incl. Fairy, moves (`MOVE_LIBRARY`), Gen 6+ item values. Moves that Gen 8 removed (Pursuit, Hidden Power, Return …) still exist and follow their last known rules |
 | Level | Always 100; stats from base stats + nature (`docs/pokemon-nature.md`) |
-| Abilities | **Not modelled.** Tests assume "no ability"; a tactic that only works through an ability (Prankster, Intimidate, Speed Boost, Moxie) is out of scope |
-| Reference implementation | `@pkmn/sim` in Gen 8 mode (already a dependency), with every Pokémon set to the ability `No Ability`; check whether Gen 6 moves that Gen 8 removed are allowed in a custom format (`+Past`), otherwise compare those moves against the Gen 7 mod |
+| Abilities | **Modelled** (Gen 8 rules): 174 of the 186 abilities a Gen 1–6 species can run work in battle, the rest are left out on purpose with a reason (`docs/abilities.md`, guarded by `abilities/ability-coverage.spec.ts`). The older scenario tests (S1–S16) give their Pokémon an explicit, non-interfering ability where the slot-1 default would change the outcome |
+| Reference implementation | `@pkmn/sim` in Gen 8 mode (already a dependency), with every Pokémon set to the ability `No Ability` (the ability damage cases in `abilities/ability-damage.reference.spec.ts` use real abilities); check whether Gen 6 moves that Gen 8 removed are allowed in a custom format (`+Past`), otherwise compare those moves against the Gen 7 mod |
 | Written references | Bulbapedia (damage, move and item pages, "Generation VIII" sections), Smogon research threads on mechanics |
 
 Rule: **if Bulbapedia and `@pkmn/sim` disagree, write down the case and decide it explicitly.** Never set a test's expected value by looking at what our engine currently does.
@@ -84,7 +84,7 @@ Engine survey 2026-12-05. Most rules are the same from Gen 6 to Gen 8, so they a
 
 - **Important for a real battle feel (decided 2026-12-05):** weather, terrains, entry hazards, screens, Trick Room, Tailwind, flinch / Fake Out, Taunt, pivoting (U-turn, Volt Switch). These come next, in the order of section 6. **Critical hits are implemented (Gen 8: ×1.5, ratio 1/24 · 1/8 · ½ · always, Focus Energy +2 stages, Scope Lens / Razor Claw +1, high-crit moves ratio 2, always-crit moves, crits ignore the attacker's negative and the defender's positive stages; burn still applies).**
 - **Much later:** Mega Evolution.
-- **Out of scope:** abilities, Z-Moves and Dynamax (Gen 7 / 8 gimmicks).
+- **Out of scope:** Z-Moves and Dynamax (Gen 7 / 8 gimmicks). Abilities are covered separately (`docs/abilities.md`).
 
 When one of these gets built, it follows Gen 8 unless this map records a deviation.
 
@@ -273,7 +273,7 @@ Existing item specs cover single effects. Missing: combinations.
 #### D2 – Wide Guard / Quick Guard / Protect against spread and priority ✅
 
 - Wide Guard blocks spread moves aimed at either Pokémon on the side; whether it also blocks the partner's own Earthquake: reference.
-- Quick Guard blocks moves with positive priority (only move priority counts, since abilities aren't modelled).
+- Quick Guard blocks moves with positive move priority (a priority Prankster or Gale Wings adds is not counted - a documented deviation).
 - Protect: success chance 1/3ⁿ after n successful protections in a row (✅); Wide / Quick Guard and the counter: reference.
 - King's Shield lets status moves through and lowers the Attack of contact attackers by 1 (Gen 8; it was −2 in Gen 6; ✅ the engine uses −1).
 - Spiky Shield (animation exists): 1/8 damage to contact attackers.
