@@ -157,7 +157,9 @@
     "teamBuilder": "Team-Builder",
     "debugBattle": "Debug-Kampf",
     "settings": "Einstellungen",
-    "stats": "Statistiken"
+    "stats": "Statistiken",
+    "misc": "Sonstiges",
+    "replays": "Replays"
   },
   "intro": {
     "skip": "Überspringen",
@@ -659,7 +661,9 @@
       "prize": "Du erhältst {{amount}} ₽.",
       "spectator": "{{name}} hat gewonnen!",
       "saveReplay": "Replay speichern",
-      "replaySaved": "Replay gespeichert ✓"
+      "replaySaved": "Replay gespeichert ✓",
+      "replayAgain": "Nochmal ansehen",
+      "toReplays": "Zur Replay-Liste"
     },
     "spectator": {
       "label": "Zuschauer · {{watched}} vs {{other}}",
@@ -1755,7 +1759,50 @@
     "import": {
       "invalid": "Keine gültige Replay-Datei.",
       "newer": "Dieses Replay stammt aus einer neueren App-Version. Bitte aktualisiere die App.",
-      "done": "Replay „{{name}}“ importiert."
+      "done": "Replay „{{name}}“ importiert.",
+      "duplicate": "Dieses Replay ist schon gespeichert.",
+      "replace": "Ersetzen",
+      "copy": "Als Kopie"
+    },
+    "empty": "Noch keine Replays. Nach jedem Kampf kannst du ihn auf dem Ergebnisbildschirm speichern.",
+    "export": "Exportieren",
+    "rename": "Umbenennen",
+    "delete": "Löschen",
+    "deleteConfirm": "Replay „{{name}}“ wirklich löschen?",
+    "rounds": "{{n}} Runden",
+    "truncated": "unvollständig",
+    "footer": "{{count}} Replays · {{size}}",
+    "badge": "REPLAY",
+    "outcome": {
+      "win": "Sieg",
+      "loss": "Niederlage",
+      "aborted": "Abgebrochen"
+    },
+    "controls": {
+      "play": "Abspielen",
+      "pause": "Pause",
+      "speed": "Tempo {{speed}}",
+      "prevRound": "Vorherige Runde",
+      "nextRound": "Nächste Runde",
+      "round": "Runde {{n}} / {{total}}"
+    },
+    "mode": {
+      "random": "Zufallskampf",
+      "custom": "Benutzerdefinierter Kampf",
+      "cup": "Cup",
+      "gyms": "Arenaleiter",
+      "eliteFour": "Top-Vier",
+      "mastersEight": "Masters 8",
+      "tournament": "Turnier",
+      "pvp1v1": "PvP 1 vs 1",
+      "pvp2v2": "PvP 2 vs 2",
+      "coop": "Koop gegen NPC",
+      "coopRun": "Koop-Run"
+    },
+    "viewer": {
+      "guest": "aus Sicht von {{name}}",
+      "spectator": "als Zuschauer"
     }
   }
 }
+

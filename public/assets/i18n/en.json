@@ -157,7 +157,9 @@
     "teamBuilder": "Team builder",
     "debugBattle": "Debug battle",
     "settings": "Settings",
-    "stats": "Statistics"
+    "stats": "Statistics",
+    "misc": "Misc",
+    "replays": "Replays"
   },
   "intro": {
     "skip": "Skip",
@@ -659,7 +661,9 @@
       "prize": "You receive ₽{{amount}}.",
       "spectator": "{{name}} won the battle!",
       "saveReplay": "Save replay",
-      "replaySaved": "Replay saved ✓"
+      "replaySaved": "Replay saved ✓",
+      "replayAgain": "Watch again",
+      "toReplays": "Back to replays"
     },
     "spectator": {
       "label": "Spectator · {{watched}} vs {{other}}",
@@ -1755,7 +1759,50 @@
     "import": {
       "invalid": "Not a valid replay file.",
       "newer": "This replay comes from a newer app version. Please update the app.",
-      "done": "Replay \"{{name}}\" imported."
+      "done": "Replay \"{{name}}\" imported.",
+      "duplicate": "This replay is already saved.",
+      "replace": "Replace",
+      "copy": "As a copy"
+    },
+    "empty": "No replays yet. After each battle you can save it on the result screen.",
+    "export": "Export",
+    "rename": "Rename",
+    "delete": "Delete",
+    "deleteConfirm": "Really delete replay \"{{name}}\"?",
+    "rounds": "{{n}} rounds",
+    "truncated": "incomplete",
+    "footer": "{{count}} replays · {{size}}",
+    "badge": "REPLAY",
+    "outcome": {
+      "win": "Win",
+      "loss": "Loss",
+      "aborted": "Aborted"
+    },
+    "controls": {
+      "play": "Play",
+      "pause": "Pause",
+      "speed": "Speed {{speed}}",
+      "prevRound": "Previous round",
+      "nextRound": "Next round",
+      "round": "Round {{n}} / {{total}}"
+    },
+    "mode": {
+      "random": "Random battle",
+      "custom": "Custom battle",
+      "cup": "Cup",
+      "gyms": "Gym leaders",
+      "eliteFour": "Elite Four",
+      "mastersEight": "Masters 8",
+      "tournament": "Tournament",
+      "pvp1v1": "PvP 1 vs 1",
+      "pvp2v2": "PvP 2 vs 2",
+      "coop": "Co-op vs NPC",
+      "coopRun": "Co-op run"
+    },
+    "viewer": {
+      "guest": "from {{name}}'s view",
+      "spectator": "as a spectator"
     }
   }
 }
+
