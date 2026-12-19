@@ -46,8 +46,7 @@ export const routes: Routes = [
   },
   {
     path: 'tournament',
-    loadComponent: () =>
-      import('./pages/tournament/tournament.page').then((m) => m.TournamentPage)
+    loadComponent: () => import('./pages/tournament/tournament.page').then((m) => m.TournamentPage)
   },
   {
     path: 'cups',
@@ -83,6 +82,19 @@ export const routes: Routes = [
       import('./pages/battle/battle.page').then((m) => m.BattlePage)
   },
   {
+    // The saved replays list (docs/replay-concept.md, section 7.2).
+    path: 'replays',
+    loadComponent: () =>
+      import('./pages/replays/replays.page').then((m) => m.ReplaysPage)
+  },
+  {
+    // A replay's playback: the battle page fed by the ReplayFlow.
+    path: 'replays/:id',
+    data: { replay: true },
+    loadComponent: () =>
+      import('./pages/battle/battle.page').then((m) => m.BattlePage)
+  },
+  {
     path: 'multiplayer',
     loadComponent: () =>
       import('./pages/multiplayer/multiplayer.page').then((m) => m.MultiplayerPage)
@@ -97,7 +109,6 @@ export const routes: Routes = [
   },
   {
     path: 'settings',
-    loadComponent: () =>
-      import('./pages/settings/settings.page').then((m) => m.SettingsPage)
+    loadComponent: () => import('./pages/settings/settings.page').then((m) => m.SettingsPage)
   }
 ];

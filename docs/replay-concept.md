@@ -1,6 +1,6 @@
 # Technical concept: Battle replays (`.crply`)
 
-**Status:** phase 1 implemented (file format, `ReplayRecorder`, `ReplayStoreService` with export / import, the result screen's "Replay speichern" button). Phase 2 (menu "Sonstiges", replay list, `ReplayFlow` playback with the control bar) and phase 3 (filters, pins, the 100-replay limit, spectator view of any replay) are open.
+**Status:** phases 1 and 2 implemented (file format, `ReplayRecorder`, `ReplayStoreService` with export / import, the result screen's "Replay speichern" button; the menu "Sonstiges", the replay list `/replays`, `ReplayFlow` playback with the control bar). Phase 3 (filters, pins, the 100-replay limit, spectator view of any replay) is open.
 
 ## Context
 After a battle the player can keep it as a **replay** and watch it again later, on the same device or on another one (export / import as a file). A replay file has the extension **`.crply`** ("Clash Replay") but is plain JSON (UTF-8, no compression), so it can be opened in any text editor.
@@ -310,3 +310,4 @@ Decided (Philip, 2026-12-19):
 - At most 100 saved replays, counted by number, not by size (section 4).
 
 No questions are open.
+

@@ -28,8 +28,8 @@ export class StartPage {
   /** The online lobby: web builds with a configured server (separate from local multiplayer). */
   readonly onlineAvailable = SessionService.onlineAvailable();
 
-  /** Which menu the hub shows: the main menu or the "Herausforderungen" submenu. */
-  readonly menu = signal<'main' | 'challenges'>('main');
+  /** Which menu the hub shows: the main menu or one of its submenus. */
+  readonly menu = signal<'main' | 'challenges' | 'misc'>('main');
 
   readonly spritePath = frontSpritePath;
   readonly slotIndexes = [0, 1, 2, 3, 4, 5];
@@ -49,6 +49,14 @@ export class StartPage {
   }
 
   closeChallenges(): void {
+    this.menu.set('main');
+  }
+
+  openMisc(): void {
+    this.menu.set('misc');
+  }
+
+  closeMisc(): void {
     this.menu.set('main');
   }
 
@@ -98,6 +106,10 @@ export class StartPage {
 
   goToDebugBattle(): void {
     this.router.navigateByUrl('/debug-battle');
+  }
+
+  goToReplays(): void {
+    this.router.navigateByUrl('/replays');
   }
 
   goToMultiplayer(): void {

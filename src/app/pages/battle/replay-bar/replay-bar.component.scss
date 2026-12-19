@@ -1,0 +1,33 @@
+.replay-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #2b2f38;
+  color: #fff;
+}
+
+.replay-badge {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #7c3aed;
+  color: #fff;
+}
+
+.replay-round {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.replay-slider {
+  flex: 1 1 120px;
+  min-width: 100px;
+  accent-color: #7c3aed;
+}

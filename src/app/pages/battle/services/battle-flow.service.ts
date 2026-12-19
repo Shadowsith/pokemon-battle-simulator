@@ -1,4 +1,5 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Side, Slot, SlotPos } from '../../../core/battle/battle-format';
 import { BattleEngine } from '../../../core/battle/engine/battle-engine';
@@ -29,11 +30,12 @@ import { ReplayRecorder } from '../../../core/replay/replay-recorder';
 import { ReplayViewer } from '../../../core/replay/replay.model';
 import type { SavedReplay } from '../../../core/replay/replay.model';
 import { StatsRecordingPresenter, type StatsContext } from '../../../core/stats/battle-stats-recorder';
-import { BattleSetupService } from './battle-setup.service';
+import { BattleSetupService, BATTLE_INTRO_MS } from './battle-setup.service';
 import { BATTLE_PRESENTER } from './dom-presenter.service';
 import { BattleStateService } from './battle-state.service';
 import { LocalController } from './local-controller.service';
 import { SpectatorFlow } from './spectator-flow';
+import { ReplayFlow } from './replay-flow';
 
 /**
  * The battle page's side of a battle: sets it up, shows the VS intro, then
@@ -98,6 +100,10 @@ export class BattleFlowService {
   private readonly statusSvc = inject(StatusService);
   private readonly statSvc = inject(StatChangeService);
   private readonly replays = inject(ReplayStoreService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  /** Replay playback (route `/replays/:id`): plays the recorded events. */
+  private readonly replayFlow = inject(ReplayFlow);
 
   /**
    * This battle's replay recording (concept `docs/replay-concept.md`). Every
@@ -115,7 +121,7 @@ export class BattleFlowService {
     // A decided battle goes into the local statistics (host, single player and guest alike).
     effect(() => {
       const outcome = this.state.outcome();
-      if (this.state.phase() !== 'result' || !outcome) return;
+      if (this.state.replay || this.state.phase() !== 'result' || !outcome) return;
       untracked(() => {
         const record = this.shown.end(outcome === 'win');
         if (record) this.battleStats.recordBattle(record);
@@ -185,7 +191,9 @@ export class BattleFlowService {
     // a spectator through the streams its own flow plays. Not the debug
     // battle: its panel changes the state outside the engine.
     this.recordingBroadcast =
-      !this.link && !this.state.debug ? new BroadcastPresenter(this.state, (e) => this.recorder.record(e)) : null;
+      !this.link && !this.state.debug && !this.state.replay
+        ? new BroadcastPresenter(this.state, (e) => this.recorder.record(e))
+        : null;
     const broadcasts = [this.broadcast, this.recordingBroadcast].filter((b): b is BroadcastPresenter => !!b);
     // A spectator records the events its own flow plays (buffered streams, so
     // subscribing here still sees the whole battle); a guest records in `mirror`.
@@ -275,6 +283,7 @@ export class BattleFlowService {
 
   /** Set up a fresh battle and show the VS intro. */
   async startBattle(): Promise<void> {
+    if (this.state.replay) return this.startReplay();
     if (this.introTimer) clearTimeout(this.introTimer);
     const introMs = await this.setup.prepare();
     this.shown.begin(this.statsContext());
@@ -294,7 +303,7 @@ export class BattleFlowService {
    */
   private beginRecording(): void {
     this.replaySaved.set(false);
-    if (this.state.debug) {
+    if (this.state.debug || this.state.replay) {
       this.recorder.discard();
       return;
     }
@@ -337,12 +346,34 @@ export class BattleFlowService {
   dispose(): void {
     if (this.introTimer) clearTimeout(this.introTimer);
     this.dom.stopMusic();
+    this.replayFlow.dispose();
     this.spectator.dispose();
     this.subs.unsubscribe();
     this.battleSubs.unsubscribe();
     // A tournament final hands back to the hub, which keeps the session (and the bracket) alive;
     // "Zur Lobby" keeps it too (the lobby is open again).
     if (this.link && !this.link.config.tournament && this.session.phase() !== 'lobby') void this.session.leave();
+  }
+
+  /**
+   * Replay playback (route `/replays/:id`): the `ReplayFlow` sets the page up
+   * from the recording's header and plays the recorded events; nothing of
+   * the battle wiring (engine, controllers, recorder) runs here.
+   */
+  private async startReplay(): Promise<void> {
+    if (this.introTimer) clearTimeout(this.introTimer);
+    const id = this.route.snapshot.paramMap.get('id') ?? '';
+    const started = await this.replayFlow.start(id);
+    if (!started) {
+      void this.router.navigateByUrl('/replays');
+      return;
+    }
+    this.introTimer = setTimeout(() => void this.beginFight(), BATTLE_INTRO_MS);
+  }
+
+  /** The result screen's "Nochmal ansehen": the intro shows, then it replays. */
+  restartReplay(): void {
+    this.replayFlow.restart();
   }
 
   /** Dismiss the intro and fight it out. */
@@ -353,6 +384,12 @@ export class BattleFlowService {
       this.introTimer = null;
     }
     if (s.phase() !== 'intro') return;
+
+    if (s.replay) {
+      s.phase.set('fight');
+      this.replayFlow.beginFight();
+      return;
+    }
 
     s.isAnimating.set(true);
     s.phase.set('fight');
@@ -571,3 +608,4 @@ export class BattleFlowService {
     s.setPrompt(null);
   }
 }
+

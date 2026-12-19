@@ -36,7 +36,7 @@
         [class.win]="outcome() === 'win'"
         [class.loss]="outcome() === 'loss'"
       >
-        @if (spectating && outcome() !== null) {
+        @if ((spectating || replayFromSpectator()) && outcome() !== null) {
           {{ spectatorResultText() }}
         } @else {
           {{
@@ -50,7 +50,15 @@
         }
       </h2>
       <div class="trainer-actions" [class.mp-actions]="inMultiplayer && !inTournamentFinal">
-        @if (spectating) {
+        @if (replaying) {
+          <p class="trainer-text">{{ logText() }}</p>
+          <ion-button (click)="watchReplayAgain()">{{
+            'battle.result.replayAgain' | translate
+          }}</ion-button>
+          <ion-button fill="outline" (click)="toReplays()">{{
+            'battle.result.toReplays' | translate
+          }}</ion-button>
+        } @else if (spectating) {
           @if (outcome() !== null) {
             <p class="trainer-text">{{ 'battle.spectator.waitingRematch' | translate }}</p>
           }
@@ -325,6 +333,18 @@
             [other]="spectatorOther()"
             [canSwitch]="spectatorCanSwitch()"
             (switchSide)="switchSpectatorSide()"
+          />
+        } @else if (replaying) {
+          <app-replay-bar
+            [playing]="replayPlaying()"
+            [speed]="replaySpeed()"
+            [round]="replayRound()"
+            [rounds]="replayRounds()"
+            (toggle)="toggleReplayPlay()"
+            (cycleSpeed)="cycleReplaySpeed()"
+            (prevRound)="replayPrevRound()"
+            (nextRound)="replayNextRound()"
+            (jumpTo)="replayJumpTo($event)"
           />
         } @else {
           @switch (menuState()) {
@@ -629,3 +649,4 @@
 @if (eventLogOpen()) {
   <app-battle-log-dialog [entries]="logEntries()" (closed)="closeEventLog()" />
 }
+

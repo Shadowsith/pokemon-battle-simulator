@@ -63,6 +63,28 @@
         'teamSelect.back' | translate
       }}</ion-button>
     </div>
+  } @else if (menu() === 'misc') {
+    <div class="hub-actions">
+      <h2 class="menu-title">{{ 'teamSelect.misc' | translate }}</h2>
+      <ion-button data-pad-autofocus expand="block" (click)="goToReplays()">
+        {{ 'teamSelect.replays' | translate }}
+      </ion-button>
+      <ion-button expand="block" fill="outline" (click)="goToStats()">
+        {{ 'teamSelect.stats' | translate }}
+      </ion-button>
+      <ion-button
+        expand="block"
+        fill="outline"
+        color="medium"
+        [disabled]="!teamService.activeReady()"
+        (click)="goToDebugBattle()"
+      >
+        {{ 'teamSelect.debugBattle' | translate }}
+      </ion-button>
+      <ion-button expand="block" fill="clear" color="medium" (click)="closeMisc()">{{
+        'teamSelect.back' | translate
+      }}</ion-button>
+    </div>
   } @else {
     <div class="hub-actions">
       <ion-button
@@ -96,9 +118,8 @@
       <ion-button expand="block" fill="outline" (click)="goToTeams()">{{
         'teamSelect.teamBuilder' | translate
       }}</ion-button>
-      <ion-button expand="block" fill="outline" (click)="goToStats()">{{ 'teamSelect.stats' | translate }}</ion-button>
-      <ion-button expand="block" fill="outline" color="medium" (click)="goToDebugBattle()">{{
-        'teamSelect.debugBattle' | translate
+      <ion-button expand="block" fill="outline" (click)="openMisc()">{{
+        'teamSelect.misc' | translate
       }}</ion-button>
       <ion-button expand="block" fill="clear" color="medium" (click)="goToSettings()">{{
         'teamSelect.settings' | translate

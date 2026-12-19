@@ -1,0 +1,110 @@
+<ion-content class="ion-padding">
+  <header class="replays-head">
+    <h1>{{ 'replay.title' | translate }}</h1>
+    <div class="replays-actions">
+      <ion-button size="small" data-pad-autofocus (click)="openImport()">{{ 'replay.import' | translate }}</ion-button>
+      <ion-button size="small" fill="outline" data-pad-back (click)="toStart()">{{
+        'common.back' | translate
+      }}</ion-button>
+    </div>
+    @if (notice()) {
+      <p class="replays-notice">{{ notice() }}</p>
+    }
+    <input
+      #importInput
+      type="file"
+      accept=".crply,application/json"
+      class="import-input"
+      (change)="importFile($event)"
+    />
+  </header>
+
+  @if (entries().length === 0) {
+    <p class="replays-empty">{{ 'replay.empty' | translate }}</p>
+  } @else {
+    <ul class="replays-list">
+      @for (entry of entries(); track entry.id) {
+        <li class="replay-card" (click)="play(entry)">
+          <div class="replay-card-head">
+            @if (renaming() === entry) {
+              <input
+                class="rename-input"
+                data-pad-ignore
+                [value]="entry.name"
+                (keyup.enter)="commitRename($any($event.target).value)"
+                (keyup.escape)="cancelCardState()"
+                (blur)="commitRename($any($event.target).value)"
+              />
+            } @else {
+              <span class="replay-name">{{ entry.name }}</span>
+            }
+            <span class="replay-date">{{ dateLabel(entry) }}</span>
+          </div>
+          <div class="replay-card-meta">
+            <span class="replay-mode">{{ modeKey(entry) | translate }}</span>
+            <span class="replay-outcome">{{ outcomeKey(entry) | translate }}</span>
+            <span class="replay-rounds">{{ 'replay.rounds' | translate: { n: entry.summary.rounds } }}</span>
+            @if (entry.summary.truncated) {
+              <span class="replay-truncated">{{ 'replay.truncated' | translate }}</span>
+            }
+          </div>
+          <div class="replay-sprite-rows">
+            <div class="sprite-row">
+              @for (dex of entry.summary.playerTeam; track $index) {
+                <img [src]="spritePath(dex)" alt="" loading="lazy" />
+              }
+            </div>
+            <div class="sprite-row">
+              @for (dex of entry.summary.opponentTeam; track $index) {
+                <img [src]="spritePath(dex)" alt="" loading="lazy" />
+              }
+            </div>
+          </div>
+          @if (deleting() === entry) {
+            <div class="replay-confirm" (click)="$event.stopPropagation()">
+              <span class="replay-confirm-text">{{
+                'replay.deleteConfirm' | translate: { name: entry.name }
+              }}</span>
+              <ion-button size="small" color="danger" (click)="confirmDelete()">{{
+                'common.yes' | translate
+              }}</ion-button>
+              <ion-button size="small" fill="outline" (click)="cancelCardState()">{{
+                'common.no' | translate
+              }}</ion-button>
+            </div>
+          }
+          <div class="replay-card-actions" (click)="$event.stopPropagation()">
+            <ion-button size="small" (click)="startRename(entry, $event)">{{
+              'replay.rename' | translate
+            }}</ion-button>
+            <ion-button size="small" fill="outline" (click)="export(entry, $event)">{{
+              'replay.export' | translate
+            }}</ion-button>
+            <ion-button size="small" fill="outline" color="danger" (click)="startDelete(entry, $event)">{{
+              'replay.delete' | translate
+            }}</ion-button>
+          </div>
+        </li>
+      }
+    </ul>
+    <footer class="replays-footer">
+      {{ 'replay.footer' | translate: { count: entries().length, size: sizeLabel() } }}
+    </footer>
+  }
+
+  @if (duplicate(); as dup) {
+    <div class="duplicate-overlay" (click)="dismissDuplicate()">
+      <div class="duplicate-dialog" (click)="$event.stopPropagation()">
+        <p class="duplicate-text">{{ 'replay.import.duplicate' | translate }}</p>
+        <p class="duplicate-name">{{ dup.name }}</p>
+        <div class="duplicate-actions">
+          <ion-button (click)="replaceDuplicate()">{{ 'replay.import.replace' | translate }}</ion-button>
+          <ion-button fill="outline" (click)="saveDuplicateCopy()">{{ 'replay.import.copy' | translate }}</ion-button>
+          <ion-button fill="clear" color="medium" (click)="dismissDuplicate()">{{
+            'common.cancel' | translate
+          }}</ion-button>
+        </div>
+      </div>
+    </div>
+  }
+</ion-content>

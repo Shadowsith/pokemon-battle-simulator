@@ -46,6 +46,9 @@ import { BattleStateService } from './battle-state.service';
 /** VS-intro length before the send-out starts on its own. */
 const INTRO_MS = 2400;
 
+/** How long the VS intro stays up (exported for the replay playback's intro). */
+export const BATTLE_INTRO_MS = INTRO_MS;
+
 /**
  * Where this battle comes from (random, Custom Battle, a run leg, debug) and
  * how both parties are built for it.
@@ -569,3 +572,4 @@ export class BattleSetupService {
     };
   }
 }
+

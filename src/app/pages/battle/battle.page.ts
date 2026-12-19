@@ -69,7 +69,9 @@ import { SessionService } from '../../core/multiplayer/session.service';
 import { CoopRunLeg } from '../../core/battle/engine/events';
 import { BattleFlowService } from './services/battle-flow.service';
 import { SpectatorFlow } from './services/spectator-flow';
+import { ReplayFlow } from './services/replay-flow';
 import { SpectatorBarComponent } from './spectator-bar/spectator-bar.component';
+import { ReplayBarComponent } from './replay-bar/replay-bar.component';
 import { BattleSetupService } from './services/battle-setup.service';
 import { BattleStageService } from './services/battle-stage.service';
 import { BattleStateService } from './services/battle-state.service';
@@ -95,6 +97,7 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     BattleLogDialogComponent,
     TrainerImageDirective,
     SpectatorBarComponent,
+    ReplayBarComponent,
     TranslatePipe,
   ],
   providers: [
@@ -103,6 +106,7 @@ import { L, LogLine, itemRef, monRef, moveRef } from '../../core/battle/log-line
     BattleSetupService,
     BattleFlowService,
     SpectatorFlow,
+    ReplayFlow,
     DomPresenter,
     { provide: BATTLE_PRESENTER, useExisting: DomPresenter },
     LocalController,
@@ -153,7 +157,10 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly inMultiplayer = this.setup.multiplayer !== null;
   /** A spectator watches this battle: the bar replaces the move menu. */
   readonly spectating = !!this.setup.multiplayer?.spectator;
+  /** A saved replay plays back here: the control bar replaces the move menu. */
+  readonly replaying = this.state.replay;
   private readonly spectator = inject(SpectatorFlow);
+  private readonly replayFlow = inject(ReplayFlow);
   /** The watched trainer's name and the trainer facing them. */
   readonly spectatorWatched = this.spectator.watched;
   readonly spectatorOther = this.spectator.other;
@@ -161,7 +168,9 @@ export class BattlePage implements OnInit, OnDestroy {
   /** The bottom trainer's name: the watched trainer for a spectator, else "Du". */
   readonly playerLabel = computed(() => {
     this.lang.current();
-    return this.spectating ? this.spectator.watched() : this.lang.t('battle.you');
+    if (this.spectating) return this.spectator.watched();
+    if (this.replaying) return this.replayFlow.playerName();
+    return this.lang.t('battle.you');
   });
   /** Multiplayer: false once the peer crossed the grace period (banner during the wait). */
   readonly connected = this.session.connected;
@@ -215,9 +224,13 @@ export class BattlePage implements OnInit, OnDestroy {
   readonly menuState = this.state.menuState;
   readonly phase = this.state.phase;
   readonly outcome = this.state.outcome;
-  /** Spectator result screen: "X hat gewonnen!" instead of win / lose. */
+  /** Spectator result screen (or a spectator's replay): "X hat gewonnen!" instead of win / lose. */
   readonly spectatorResultText = computed(() =>
-    this.logTexts.render(this.spectator.result(this.outcome())),
+    this.logTexts.render(
+      this.spectating
+        ? this.spectator.result(this.outcome())
+        : this.replayFlow.resultText(this.outcome()),
+    ),
   );
   /** Prize money (₽) paid for a won run fight, shown on the result screen (phase B). */
   readonly runPrize = signal(0);
@@ -310,9 +323,11 @@ export class BattlePage implements OnInit, OnDestroy {
   );
 
   /** Trainer avatars shown on the intro and result screens. */
-  readonly playerAvatar = computed(() =>
-    this.spectating ? this.spectator.watchedAvatar() : this.settings.trainerAvatar(),
-  );
+  readonly playerAvatar = computed(() => {
+    if (this.spectating) return this.spectator.watchedAvatar();
+    if (this.replaying) return this.replayFlow.playerAvatar();
+    return this.settings.trainerAvatar();
+  });
   readonly npcAvatar = computed(() => this.state.npcAvatarId());
 
   /** The prompt the target question replaced, restored when the menu closes. */
@@ -544,6 +559,46 @@ export class BattlePage implements OnInit, OnDestroy {
 
   saveReplay(): void {
     void this.flow.saveReplay();
+  }
+
+  // --- replay playback (the control bar) ---------------------------------
+
+  /** True while the replay playback runs (the bar's button shows "Pause"). */
+  readonly replayPlaying = computed(() => !this.replayFlow.paused());
+  readonly replaySpeed = this.replayFlow.speed;
+  readonly replayRound = this.replayFlow.round;
+  readonly replayRounds = this.replayFlow.rounds;
+  /** True when a spectator's recording plays back (the result names the winner). */
+  readonly replayFromSpectator = this.replayFlow.spectatorReplay;
+
+  toggleReplayPlay(): void {
+    this.replayFlow.togglePlay();
+  }
+
+  cycleReplaySpeed(): void {
+    this.replayFlow.cycleSpeed();
+  }
+
+  replayPrevRound(): void {
+    this.replayFlow.prevRound();
+  }
+
+  replayNextRound(): void {
+    this.replayFlow.nextRound();
+  }
+
+  replayJumpTo(round: number): void {
+    void this.replayFlow.jumpTo(round);
+  }
+
+  /** The result screen's "Nochmal ansehen": the intro shows, then it replays. */
+  watchReplayAgain(): void {
+    this.replayFlow.restart();
+  }
+
+  /** The result screen's "Zur Replay-Liste". */
+  toReplays(): void {
+    this.router.navigateByUrl('/replays');
   }
 
   /** Tournament final over: back to the multiplayer hub, which shows the bracket's result. */
@@ -985,3 +1040,4 @@ function shadeHex(hex: string, amount: number): string {
   const b = clamp((n & 255) + amount);
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }
+

@@ -34,6 +34,12 @@ export class BattleStateService extends BattleState {
    */
   override readonly debug = inject(ActivatedRoute).snapshot.data['debug'] === true;
 
+  /**
+   * Replay playback (route `/replays/:id`, data `replay`): no engine runs
+   * here, the recorded events play through the `ReplayFlow` instead.
+   */
+  readonly replay = inject(ActivatedRoute).snapshot.data['replay'] === true;
+
   readonly menuState = signal<MenuState>('main');
 
   /** Scene + day/night the field is drawn on; decided at the start of each battle. */
@@ -120,3 +126,4 @@ export class BattleStateService extends BattleState {
     this.menuState.set('main');
   }
 }
+
