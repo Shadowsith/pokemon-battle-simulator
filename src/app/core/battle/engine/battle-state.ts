@@ -225,16 +225,20 @@ export class BattleState {
   fieldSince: Record<string, number> = {};
 
 
+  /** The seed this battle runs on (kept for the replay header; debug only). */
+  seed: string = randomSeed();
+
   /**
    * The battle's only random source for rule decisions (damage rolls,
    * accuracy, status chances, NPC choices …). Seeded per battle by
    * {@link reseed}, so a seed plus the same commands replays the battle.
    * Animations keep `Math.random`; they never affect the outcome.
    */
-  rng: Rng = seededRng(randomSeed());
+  rng: Rng = seededRng(this.seed);
 
   /** Start a fresh random sequence for a new battle. */
   reseed(seed: string = randomSeed()): void {
+    this.seed = seed;
     this.rng = seededRng(seed);
   }
 

@@ -99,6 +99,13 @@
             'battle.result.toSelect' | translate
           }}</ion-button>
         }
+        @if (canSaveReplay()) {
+          <ion-button fill="outline" [disabled]="replaySaved()" (click)="saveReplay()">
+            {{
+              (replaySaved() ? 'battle.result.replaySaved' : 'battle.result.saveReplay') | translate
+            }}
+          </ion-button>
+        }
       </div>
     </div>
   }

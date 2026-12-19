@@ -38,6 +38,8 @@ import { fallbackOpponentMoves, makeGlurak, movesByIds } from '../battle-default
 import { Move } from '../../../core/models/move.model';
 import { BattleLink } from '../../../core/multiplayer/battle-link';
 import { SessionService } from '../../../core/multiplayer/session.service';
+import { PROTOCOL_VERSION } from '../../../core/multiplayer/protocol';
+import { ReplayHeader, ReplayMode, ReplayTrainer, ReplayViewer } from '../../../core/replay/replay.model';
 import { BattleStageService } from './battle-stage.service';
 import { BattleStateService } from './battle-state.service';
 
@@ -93,6 +95,9 @@ export class BattleSetupService {
   /** The in-flight NPC-team roll; the send-out waits on it. */
   opponentRoll: Promise<void> | null = null;
 
+  /** The battle theme this battle started with (the replay header records it). */
+  private musicTrack: string | null = null;
+
   private takeChallenge(): { svc: RunProgressService; member: RunMember } | null {
     for (const svc of [this.e4Svc, this.gymSvc, this.mastersSvc, this.cupSvc] as RunProgressService[]) {
       const member = svc.takePending();
@@ -117,7 +122,7 @@ export class BattleSetupService {
     s.log.set(null);
     s.phase.set('intro');
     const mp = this.multiplayer ?? this.rematchLink;
-    this.audio.startBattleMusic(this.runMusic(mp));
+    this.musicTrack = this.audio.startBattleMusic(this.runMusic(mp));
 
     if (mp) {
       this.setMultiplayerParties(mp);
@@ -521,5 +526,46 @@ export class BattleSetupService {
   /** The player's remaining bag after the fight, for the run inventory (phase B, 8.5). */
   snapshotRunBag(): Record<string, number> | undefined {
     return this.state.bags.player[0]?.toJSON();
+  }
+
+  /**
+   * The replay header of this battle: where it came from, who fought it and
+   * how the recording device saw it (`viewer`), so a playback can rebuild the
+   * screen exactly. Called once the battle is prepared (`prepare`), when the
+   * recording starts.
+   */
+  replayHeader(viewer: ReplayViewer): ReplayHeader {
+    const s = this.state;
+    const mp = this.multiplayer ?? this.rematchLink;
+    const mode: ReplayMode = mp
+      ? mp.config.mode
+      : this.tournament
+        ? 'tournament'
+        : this.challenge
+          ? ((this.challenge.svc.statsKey() as ReplayMode | null) ?? 'custom')
+          : this.customBattle
+            ? 'custom'
+            : 'random';
+    const trainers: Record<'player' | 'opponent', ReplayTrainer> = mp
+      ? {
+          player: { name: mp.me.name, avatarId: mp.me.avatarId },
+          opponent: isCoopMode(mp.config.mode)
+            ? { name: mp.config.npc?.name ?? mp.other.name, avatarId: mp.config.npc?.avatarId ?? mp.other.avatarId }
+            : { name: mp.other.name, avatarId: mp.other.avatarId },
+        }
+      : {
+          player: { name: s.playerTeam()[0]?.name ?? '', avatarId: this.settings.trainerAvatar() },
+          opponent: { name: s.npcName(), avatarId: s.npcAvatarId() },
+        };
+    return {
+      mode,
+      format: s.format(),
+      viewer,
+      trainers,
+      background: s.background(),
+      music: this.musicTrack ?? undefined,
+      seed: s.seed,
+      protocol: PROTOCOL_VERSION,
+    };
   }
 }

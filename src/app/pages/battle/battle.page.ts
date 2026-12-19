@@ -532,6 +532,20 @@ export class BattlePage implements OnInit, OnDestroy {
     this.router.navigateByUrl('/start');
   }
 
+  // --- replay recording (result screen) ---------------------------------
+
+  /** True when this battle was recorded: the save button shows (the debug battle never records). */
+  canSaveReplay(): boolean {
+    return !this.debug && this.flow.replayRecording;
+  }
+
+  /** The result screen's save button: "Replay gespeichert ✓" once pressed. */
+  readonly replaySaved = this.flow.replaySaved;
+
+  saveReplay(): void {
+    void this.flow.saveReplay();
+  }
+
   /** Tournament final over: back to the multiplayer hub, which shows the bracket's result. */
   toTournamentHub(): void {
     this.router.navigateByUrl('/multiplayer');
