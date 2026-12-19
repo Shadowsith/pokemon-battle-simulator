@@ -163,7 +163,7 @@ export const accounts = pgTable('accounts', {
 export const identities = pgTable('identities', {
   id: uuid().primaryKey().defaultRandom(),
   accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'cascade' }),  // → account_id
-  provider: varchar({ length: 16 }).notNull(),               // 'google' | 'github' | 'discord' | …
+  provider: varchar({ length: 16 }).notNull(),               // 'google' | 'github' | 'discord' | 'twitch' | 'microsoft' | 'steam' | 'reddit'
   providerUserId: varchar({ length: 64 }).notNull(),         // → provider_user_id
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow()
 }, (t) => [unique('identities_provider_provider_user_id_key').on(t.provider, t.providerUserId)]);
@@ -341,18 +341,20 @@ The server offers two modes. Both play the same battles over the same protocol; 
 
 ### 2. Login only through third-party providers (OAuth 2.0 / OpenID Connect)
 - **No own registration:** no e-mail sign-up, no passwords, no "forgot password" flow, no verification mails. The server never handles credentials.
-- **No e-mail addresses stored.** The server keeps only the provider name and the provider's stable user id (`sub` in OIDC, the numeric user id at GitHub / Discord). The requested scopes are the minimum that returns that id, so the provider does not even send the address:
+- **No e-mail addresses stored.** The server keeps only the provider name and the provider's stable user id (`sub` in OIDC, the numeric user id at GitHub / Discord, the base36 id at Reddit, the SteamID64 at Steam). The requested scopes are the minimum that returns that id, so the provider does not even send the address:
 
 | Provider | Free for the developer | Scope (no e-mail) | User id |
 |---|---|---|---|
 | Google | yes | `openid` | `sub` from the ID token |
 | GitHub | yes (OAuth App) | none (empty scope = public profile) | `id` from `GET /user` |
 | Discord | yes | `identify` (not `email`) | `id` from `GET /users/@me` |
-| Microsoft (personal accounts) | yes (Entra app registration) | `openid` | `sub` from the ID token |
-| Twitch / GitLab (optional) | yes | `openid` | `sub` |
+| Twitch | yes (app in the Twitch developer console) | `openid` (not `user:read:email`) | `sub` from the ID token / userinfo |
+| Microsoft (personal accounts) | yes (Entra app registration in a free tenant) | `openid` | `sub` from the ID token / userinfo |
+| Steam | yes (no app registration at all) | none (OpenID 2.0, no scopes) | SteamID64 from `openid.claimed_id` |
+| Reddit | yes, but only after Reddit approves the app | `identity` | `id` from `GET /api/v1/me` |
 | **Apple ("Sign in with Apple")** | **no** | `openid` (no `email`, no `name`) | `sub` |
 
-- **Apple is not available for now.** "Sign in with Apple" can only be configured with a membership in the paid Apple Developer Program (currently 99 USD per year), and there is none for this project. Apple therefore stays out of the first version and is only an option if that membership is ever taken out (it would also be required to publish the iOS app in the App Store at all). Only providers that cost nothing are used: Google, GitHub and Discord in v1, Microsoft as an easy addition.
+- **Apple is not available for now.** "Sign in with Apple" can only be configured with a membership in the paid Apple Developer Program (currently 99 USD per year), and there is none for this project. Apple therefore stays out of the first version and is only an option if that membership is ever taken out (it would also be required to publish the iOS app in the App Store at all). Only providers that cost nothing are used: Google, GitHub and Discord in v1; Twitch, Microsoft, Steam and Reddit as the second step (see [Additional providers](#additional-providers-twitch-microsoft-steam-reddit)). That list is meant to be final; further providers are not planned.
 - If the iOS app is ever published in the App Store with third-party logins, Apple's review guidelines (4.8, "Login Services") require an additional privacy-friendly login option. Keeping guest mode fully playable and asking for no e-mail at any provider is the intended way to meet that; it has to be checked against the guidelines at that time.
 - **The display name is chosen in the app**, not taken from the provider profile, so the real name from Google / GitHub is never stored or shown. The field in the login sheet is checked **before** the provider hop (`POST /auth/nickname`: lobby name rules plus the unique index) and again when the login starts, so a name clash does not surface after the OAuth round trip. A returning account keeps its registered name whatever was typed.
 
@@ -363,7 +365,7 @@ The server offers two modes. Both play the same battles over the same protocol; 
 - **App shells (polling flow, native and Electron):** a WebView has no URL that the browser could return to, so the app posts `POST /auth/attempt` with `{ provider, nickname }`, which answers `{ id, url }` — the provider URL for the system browser (Capacitor `Browser` plugin; Electron falls back to `window.open`) plus an attempt id that never appears in a browser URL. Meanwhile the app polls `GET /auth/attempt/<id>` every 2 s: `pending`, then `done` with the session token (readable once), or `failed` with the reason. The window the player is left with only shows the "you can close this" page (`GET /auth/done`).
 - **Session token:** a random opaque token (stored hashed on the server) or a signed token with a short lifetime plus refresh; stored in the app's local storage. In `hello` the client sends either nothing (guest) or the session token.
 - **Hardening of the flow** (OAuth 2.0 Security Best Current Practice, RFC 9700):
-  - Library: **`openid-client`** (OpenID-certified, maintained, no dependencies) for Google / Microsoft (OIDC with discovery, ID token signature, `iss` / `aud` / `exp` / `nonce` checks) and for GitHub / Discord (plain OAuth 2.0 with a manually configured authorization server). No hand-written token parsing.
+  - Library: **`openid-client`** (OpenID-certified, maintained, no dependencies) for Google / Twitch / Microsoft (OIDC with discovery, ID token signature, `iss` / `aud` / `exp` / `nonce` checks) and for GitHub / Discord / Reddit (plain OAuth 2.0 with a manually configured authorization server). No hand-written token parsing. The one exception is Steam, which speaks OpenID 2.0 (not OpenID Connect) and is not covered by `openid-client`; its small verifier is described under [Additional providers](#additional-providers-twitch-microsoft-steam-reddit).
   - `state` (CSRF) and PKCE `code_verifier` are random per attempt, stored server-side for at most 10 minutes and used once; OIDC additionally checks `nonce`. Redirect URIs are registered exactly at each provider (no wildcards), and the callback only accepts the provider it started.
   - **No custom URL scheme** (`pkmbattle://…`) for the return to the app: any other app can register the same scheme and catch the code. Android App Links / iOS Universal Links would need a verified file (`assetlinks.json` / `apple-app-site-association`); the shell polling flow above avoids the question entirely, because the browser never returns to the app: the attempt id stays inside the app, and the token is only ever read over HTTPS from an API response. The attempt id is 256 bit random, single use and dropped after 10 minutes; the one-time code of the redirect flow is bound to the attempt by PKCE and single use.
   - The one-time code is 256 bit random, valid for 60 seconds, single use. The session token is 256 bit random (`crypto.randomBytes(32)`), only its SHA-256 hash is stored, it expires after 30 days without use, is replaced on every login and deleted on logout and account deletion.
@@ -373,6 +375,52 @@ The server offers two modes. Both play the same battles over the same protocol; 
 - **Implemented (Login API):** `server/src/auth/` (`providers.ts`, `oauth-service.ts`, `jwt.ts`, `session-service.ts`, `user-service.ts`, `registered-names.ts`) and `server/src/http/auth-api.ts` with `/auth/providers`, `/auth/nickname`, `/auth/<provider>/start`, `/auth/<provider>/callback`, `/auth/session`, `/auth/me`, `/auth/logout`, `/auth/account`, `/auth/attempt`, `/auth/attempt/<id>`, `/auth/done`. The app side is `src/app/core/auth/auth.service.ts` plus the "Anmelden / Konto" sheet in the online lobby; it picks the redirect or the polling flow per platform (`Capacitor.isNativePlatform()`).
 - **Signed in, in the lobby:** the session token travels in the WebSocket `hello`, the server resolves it to the account and lists the player with the account's nickname (`guest: false`, badge "Konto"). Registered nicknames are reserved: a guest cannot take one, and a signed-in player cannot rename themselves in the lobby (the name belongs to the account).
 - **Still open:** the session token sits in `localStorage` on native platforms too (Keystore / Keychain via a secure-storage plugin is the plan), and linking several providers to one account is not implemented yet.
+
+#### Additional providers: Twitch, Microsoft, Steam, Reddit
+Concept only, not implemented yet. All four are free for the developer; together with Google, GitHub and Discord that is the complete provider list. Three of them fit the existing provider table (`ProviderDefinition` in `server/src/auth/providers.ts`: endpoints, scope, PKCE flag, user-info parser); Steam does not and gets its own small code path. Each provider is switched on only when its credentials are set (`<PROVIDER>_CLIENT_ID` / `<PROVIDER>_CLIENT_SECRET`; Steam needs none), so `/auth/providers` and the login sheet only list what is configured. The `AuthProvider` union and the `provider` column grow by `'twitch' | 'microsoft' | 'steam' | 'reddit'` (all fit the 16 characters).
+
+| | Twitch | Microsoft | Steam | Reddit |
+|---|---|---|---|---|
+| Protocol | OIDC | OIDC | **OpenID 2.0** | OAuth 2.0 (no OIDC) |
+| Registration | app in the Twitch developer console (needs 2FA on the developer account) | app registration in a free Microsoft Entra tenant | none (no client id, no secret) | app at `reddit.com/prefs/apps`, **approval by Reddit required** |
+| Authorize | `https://id.twitch.tv/oauth2/authorize` | `https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize` | `https://steamcommunity.com/openid/login` | `https://www.reddit.com/api/v1/authorize` |
+| Token | `https://id.twitch.tv/oauth2/token` | `…/consumers/oauth2/v2.0/token` | — (direct verification instead) | `https://www.reddit.com/api/v1/access_token` (HTTP Basic) |
+| User info | `https://id.twitch.tv/oauth2/userinfo` | `https://graph.microsoft.com/oidc/userinfo` | — (id is in the response) | `https://oauth.reddit.com/api/v1/me` |
+| Scope | `openid` | `openid` | — | `identity` |
+| PKCE | no (not documented; `state` + `nonce` protect the flow) | yes | no (own `state` in `return_to`, see below) | no (`state` protects the flow) |
+| Stored id | `sub` (numeric Twitch user id) | `sub` (pairwise: unique per app, not the global account id) | SteamID64 (17 digits) | `id` (base36, without the `t2_` prefix) |
+| E-mail | only with `user:read:email`, which is not requested | only with `email` scope, not requested | **never sent** (OpenID 2.0 has no claims) | not part of `identity` |
+
+**Twitch**
+- Twitch is an OIDC provider (discovery at `https://id.twitch.tv/oauth2/.well-known/openid-configuration`). With scope `openid` alone the ID token and the userinfo answer carry only `sub` plus the login name, which is ignored (the display name is chosen in the app).
+- Redirect URIs must be HTTPS (only `http://localhost` is allowed for development); up to 10 per app, so dev and production share one app.
+- The access token is discarded right away as for every provider. Twitch expects apps to revoke tokens they no longer need; the server calls `POST https://id.twitch.tv/oauth2/revoke` after reading the id (best effort, a failure does not fail the login).
+
+**Microsoft (personal accounts)**
+- Only personal Microsoft accounts (Outlook, Xbox, Skype): the app registration uses "Personal Microsoft accounts only" and the `consumers` endpoint. Work / school accounts (`common` / `organizations`) are left out on purpose: with `common` the ID token's issuer contains the user's tenant id, so the fixed `iss` check of `openid-client` would need a per-tenant exception, and school accounts would bring admin consent questions for no gain.
+- Issuer of the `consumers` endpoint: `https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0` (the fixed tenant id of personal accounts); discovery and ID token checks run through `openid-client` as for Google.
+- `sub` is pairwise per app registration. That is fine (and privacy-friendly) as long as the app registration is never replaced: a new registration would give every user a new `sub` and orphan their accounts. The client id therefore belongs to the server configuration that is backed up, and a client secret is renewed on the existing registration (secrets expire after at most 24 months; note the date in the operations notes).
+- Registering apps needs a directory: Microsoft no longer allows app registrations outside a tenant. A free Azure / Entra account provides one; it costs nothing, but its sign-up may ask for a payment method for identity verification.
+
+**Steam (OpenID 2.0, not OAuth)**
+- Steam offers no OAuth for third-party logins, only **OpenID 2.0** ("Sign in through Steam"). There is no client registration, no client id / secret, no access token, no scopes and no claims: the answer only proves which Steam account signed in. **There is no e-mail and no profile data at all**, which suits the "no e-mail stored" rule without any scope choice. A Steam Web API key would only be needed to read the profile (name, avatar), which the server does not do, so none is configured.
+- Flow: the server redirects to `https://steamcommunity.com/openid/login` with `openid.ns=http://specs.openid.net/auth/2.0`, `openid.mode=checkid_setup`, `openid.claimed_id` and `openid.identity` both `http://specs.openid.net/auth/2.0/identifier_select`, `openid.realm=<public server URL>` and `openid.return_to=<public server URL>/auth/steam/callback?state=<state>`. The same callback, attempt store and polling / redirect flows as for the OAuth providers are used, so the app sees no difference.
+- Verification in the callback (own code, `server/src/auth/steam-openid.ts`, because `openid-client` does not speak OpenID 2.0):
+  - `openid.mode` is `id_res`, `openid.op_endpoint` is exactly `https://steamcommunity.com/openid/login`, `openid.return_to` matches the URL the server sent (incl. `state`), and `state` belongs to a pending attempt (single use, 10 minutes, as for OAuth).
+  - `openid.claimed_id` and `openid.identity` are equal and match `^https://steamcommunity\.com/openid/id/(\d{17})$`; the 17 digits are the stored SteamID64.
+  - The signature is checked by Steam itself: the server posts all received `openid.*` fields back to the endpoint with `openid.mode=check_authentication` (server to server, HTTPS) and accepts only an answer containing the line `is_valid:true`. Without this step anybody could forge a callback.
+  - `openid.response_nonce` is remembered for 10 minutes and rejected when seen again (replay guard on top of the single-use `state`).
+- PKCE does not exist in OpenID 2.0; the `state` in `return_to` plus the direct verification take its place.
+- Steam's branding rules ask for the official "Sign in through Steam" button image; the login sheet uses it for this provider.
+
+**Reddit (OAuth 2.0, approval needed)**
+- Plain OAuth 2.0 with scope `identity` and `duration=temporary` (no refresh token is issued, the access token expires after an hour and is discarded right away anyway). The user id comes from `GET https://oauth.reddit.com/api/v1/me` (`id`, base36); the username is ignored.
+- The token request authenticates the client with **HTTP Basic** (`client_id:client_secret`), not with fields in the body, so the provider table needs a flag for the token-endpoint auth method (`client_secret_basic` vs. `client_secret_post`). Reddit also rejects requests without a unique, descriptive `User-Agent` (`<platform>:<app id>:<version> (by /u/<developer>)`), which goes into both the token and the user-info request.
+- **Approval:** since Reddit's Responsible Builder Policy (November 2025), new apps can no longer be created self-service; the developer has to request access and wait for Reddit to approve it. Reddit is therefore the last of the four and stays switched off (no credentials, not listed) until the approval exists. If it is refused, the other providers are unaffected.
+- The free Data API tier (100 requests per minute per OAuth client) is far more than a login needs: one token request and one `me` request per sign-in.
+
+**Order of implementation:** Twitch and Microsoft first (OIDC, only new table entries plus `openid-client` discovery), then Steam (own verifier, own tests: forged callback without `check_authentication`, wrong `op_endpoint`, foreign `claimed_id` host, replayed nonce), Reddit last once approved. Each new provider gets the same tests as the existing ones (state / PKCE mismatch rejected, only provider + user id end up in the database) and a line in the privacy notes.
+
 
 #### What is stored
 With accounts the server needs persistent storage for the first time; it goes into the database (SQLite via Drizzle for now, see [Server](#b-server-server-new-separate-package)).
@@ -823,7 +871,7 @@ The order relative to the remaining local work (local phases 3–6) is free; onl
 5. **Coop and 2 vs 2 online:** 2 vs 2 waits for the local 2 vs 2 mode; coop follows from the local implementation with no server-specific work beyond seat counts.
 6. **Minigames online:** broadcasting sink and `MinigameEventPlayer` (shared with local multiplayer; `RemoteSeat` already exists), `mg*` messages, clock sync and the 150 ms input window, per-game rate limits, "Minispiel" room mode in the lobby.
 7. **Statistics:** `StatsCollector`, aggregate tables with their migration, `/api/stats` and the "Statistiken" page; player results once the login mode exists.
-8. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
+8. **Optional login mode:** only when a feature needs a stable identity. PostgreSQL tables in the Drizzle schema plus generated migrations, OAuth / OIDC with Google, GitHub and Discord, then Twitch, Microsoft, Steam (OpenID 2.0) and Reddit (Apple only with a paid Apple Developer membership), session tokens in `hello`, "delete account", privacy notes.
 
 ## Verification
 - **Unit:** the engine specs run in Node.js as well as in Karma (same seed and commands, same event stream on both). Room manager: codes, joining full / started rooms, cleanup.
