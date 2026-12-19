@@ -1,4 +1,5 @@
 import { Move } from '../../../models/move.model';
+import { isReactiveDamage, reactiveDamage } from '../../variable-power';
 import {
   PROTECT_MOVES,
   REDIRECT_MOVES,
@@ -239,6 +240,23 @@ export class MoveResolver extends SupportMoveResolver {
       aim = myCharge.target ?? chosen;
     }
 
+    // Counter / Mirror Coat / Metal Burst answer the last foe hit of the right
+    // category this turn with 2× / 2× / 1.5× its damage; with none they fail.
+    let reactive: number | undefined;
+    if (isReactiveDamage(id)) {
+      const taken = s.lastHitTaken[slotKey(user)];
+      const answer = taken ? reactiveDamage(id, taken.category, taken.amount) : null;
+      if (!taken || answer === null || !s.field().alive(taken.from)) {
+        s.log.set(L('battle.log.usesMove', { name: monRef(attacker), move: moveRef(move) }));
+        await this.presenter.wait(650);
+        s.log.set(L('battle.log.failed'));
+        await this.presenter.wait(700);
+        return;
+      }
+      reactive = answer;
+      aim = taken.from;
+    }
+
     const field = s.field();
     const res = resolveTargets(move, user, aim, field, s.rng);
     if (res.kind === 'self') {
@@ -414,6 +432,7 @@ export class MoveResolver extends SupportMoveResolver {
       spread,
       helped: s.helpingHand.has(slotKey(user)),
       powerMult: chase ? 2 : 1,
+      fixedDamage: reactive,
       statLogs: [],
       itemLogs: [],
       userChangesDone: false,
@@ -603,6 +622,14 @@ export class MoveResolver extends SupportMoveResolver {
     if (me().currentHp > 0) this.queueRecharge(user, move);
   }
 
+  /** Remember a foe's damaging hit for Counter / Mirror Coat / Metal Burst. */
+  private noteHitTaken(move: Move, user: Slot, t: Slot, amount: number): void {
+    if (amount <= 0 || user.side === t.side) return;
+    const category = this.damageCalc.categoryOf(move);
+    if (category === 'Status') return;
+    this.state.lastHitTaken[slotKey(t)] = { category, amount, from: user };
+  }
+
   /**
    * One target of a damaging / status move: damage, the defender's item
    * reactions, status infliction or thaw, and stat-stage changes. Log lines
@@ -628,7 +655,7 @@ export class MoveResolver extends SupportMoveResolver {
     // Focus Energy adds 2 crit stages (Gen 6+), Scope Lens / Razor Claw 1 each.
     const damaging = !this.damageCalc.isStatusMove(move) && this.damageCalc.basePower(move) > 0;
     const critBonus = (s.focusEnergy.has(slotKey(user)) ? 2 : 0) + critItemBonus(me());
-    const crit = damaging && eff > 0 ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
+    const crit = damaging && eff > 0 && !this.damageCalc.isFixedDamage(move) ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
     // Drain and recoil scale with HP actually lost, so cap the roll at the
     // defender's current HP (overkilling a weak target costs less recoil).
     // Terrain power modifiers (Gen 8): Electric / Grassy Terrain boost a
@@ -652,6 +679,7 @@ export class MoveResolver extends SupportMoveResolver {
       spread: ctx.spread,
       helpingHand: ctx.helped,
       powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff,
+      fixedDamage: ctx.fixedDamage,
       atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
       finalMult: om.finalMult * dm.finalMult * adm.finalMult,
@@ -662,6 +690,7 @@ export class MoveResolver extends SupportMoveResolver {
     // A Substitute takes the hit instead: no HP loss, items, status or stat drops on the target.
     if (this.behindSubstitute(move, user, t)) {
       const { absorbed, left } = hitSubstitute(s.substituteOf(t), raw);
+      this.noteHitTaken(move, user, t, absorbed);
       if (absorbed > 0) {
         this.presenter.hitSound(eff);
         if (left > 0) s.setSubstitute(t, left); // a broken doll is removed after the log line
@@ -678,6 +707,7 @@ export class MoveResolver extends SupportMoveResolver {
 
     const sash = focusSashCap(defender, raw);
     const dealt = Math.min(sash.damage, defender.currentHp);
+    this.noteHitTaken(move, user, t, dealt);
     if (dealt > 0) {
       s.applyHp(t, -dealt);
       this.presenter.hitSound(eff);

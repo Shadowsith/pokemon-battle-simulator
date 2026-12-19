@@ -1390,7 +1390,7 @@
     "source": {
       "team": "Team",
       "preset": "Kampf-Konfiguration",
-      "custom": "Eigene Gegner",
+      "custom": "Zufall",
       "challenge": "Herausforderung"
     },
     "opponentTeam": "Gegnerisches Team",
@@ -1407,6 +1407,8 @@
     "noShopHint": "Markt und Beutel zwischen den Kämpfen werden nicht simuliert.",
     "format": "Kampfart",
     "runs": "Anzahl der Durchläufe",
+    "randomTeams": "Anzahl zufälliger Teams",
+    "randomTeamsHint": "0 = bei jedem Kampf wird das gegnerische Team neu gewürfelt. Sonst werden so viele verschiedene Teams (höchstens {{max}}, also die Anzahl der Durchläufe) ausgewürfelt und reihum gespielt.",
     "runsHint": "1 bis {{max}} Durchläufe. Jeder Durchlauf ist ein Kampf bzw. eine komplette Herausforderung.",
     "blocked": "So kann die Simulation nicht starten:",
     "prepareFailed": "Die Gegner konnten unter diesen Regeln nicht ausgewürfelt werden.",

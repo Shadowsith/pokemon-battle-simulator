@@ -285,6 +285,9 @@ export class BattleState {
   /** Future Sight / Doom Desire on their way, keyed by the targeted slot "p0", "o1" … */
   futureAttacks: Record<string, FutureAttack> = {};
 
+  /** The last damaging hit each Pokémon took this turn from a foe (Counter / Mirror Coat / Metal Burst), by slot key. */
+  lastHitTaken: Record<string, { category: 'Physical' | 'Special'; amount: number; from: Slot }> = {};
+
   /** Slots whose Pokémon was just blown / dragged out (Whirlwind …); the flow sends a random reserve in. */
   dragOuts: Slot[] = [];
   /** Slots whose Pokémon just used Baton Pass; the flow switches it for a chosen reserve. */
@@ -863,5 +866,6 @@ export class BattleState {
     this.moved = new Set();
     this.flinches = new Set();
     this.chosenActions = {};
+    this.lastHitTaken = {};
   }
 }

@@ -15,7 +15,7 @@ import { stageLabel } from '../cups/cup-plan';
 import { rulesetById } from '../cups/cup-registry';
 import type { CupDex, CupIssue, CupRuleset } from '../cups/cup-ruleset';
 import type { SimSummary } from '../simulator/simulation-file';
-import { tournamentRounds, type SimulationSetup } from '../simulator/simulation-setup';
+import { clampRandomTeams, tournamentRounds, type SimulationSetup } from '../simulator/simulation-setup';
 import {
   SIM_MAX_VARIANTS,
   SIM_TURN_LIMIT,
@@ -183,7 +183,7 @@ export class SimulationPlannerService {
       built = { ...(await this.presetVariants(preset.config, mons, variantsWanted)), modeKey: 'simulator.mode.preset', title: preset.name, stageLabels: [preset.name] };
     } else if (setup.source === 'custom') {
       const title = this.customTitle(setup.custom);
-      built = { ...(await this.presetVariants(setup.custom, mons, variantsWanted)), modeKey: 'simulator.mode.custom', title, stageLabels: [title] };
+      built = { ...(await this.presetVariants(setup.custom, mons, this.randomTeamCount(setup))), modeKey: 'simulator.mode.custom', title, stageLabels: [title] };
     } else {
       built = await this.challengeVariants(setup, mons, variantsWanted);
     }
@@ -202,6 +202,12 @@ export class SimulationPlannerService {
         seed,
       },
     };
+  }
+
+  /** Teams to roll for 'custom' opponents: 0 means one per run. */
+  private randomTeamCount(setup: SimulationSetup): number {
+    const n = clampRandomTeams(setup.randomTeams, setup.runs);
+    return n === 0 ? setup.runs : n;
   }
 
   // --- Custom Battle presets ---------------------------------------------

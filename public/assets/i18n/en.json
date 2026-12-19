@@ -1390,7 +1390,7 @@
     "source": {
       "team": "Team",
       "preset": "Battle configuration",
-      "custom": "Custom opponents",
+      "custom": "Random",
       "challenge": "Challenge"
     },
     "opponentTeam": "Opposing team",
@@ -1407,6 +1407,8 @@
     "noShopHint": "The market and the bag between fights are not simulated.",
     "format": "Battle type",
     "runs": "Number of runs",
+    "randomTeams": "Number of random teams",
+    "randomTeamsHint": "0 = the opposing team is rolled anew for every fight. Otherwise this many different teams (at most {{max}}, the number of runs) are rolled and played in turn.",
     "runsHint": "1 to {{max}} runs. Each run is one battle or one complete challenge.",
     "blocked": "The simulation can't start like this:",
     "prepareFailed": "The opponents couldn't be rolled under these rules.",

@@ -76,8 +76,6 @@ export interface DuelEstimate {
 /** Longer duels than this count as "never": a wall and a non-damaging set look alike. */
 export const DUEL_TURN_CAP = 6;
 
-/** Fixed damage at level 100 (Seismic Toss, Night Shade deal the user's level). */
-const LEVEL_DAMAGE = new Set(['seismictoss', 'nightshade']);
 /** Mean hit count of a 2-5 hit move (Gen 5+: 35/35/15/15 %). */
 const MEAN_2_TO_5_HITS = 3.1;
 const MIN_ROLL = 0.85;
@@ -107,26 +105,22 @@ export class MatchupEstimator {
     if (eff === 0) return none;
     if (defenseMods(defender, move, eff).immune || abilityDefenseMods(defender, move, eff).immune) return none;
 
-    let roll: (factor: number) => number;
-    if (LEVEL_DAMAGE.has(move.showdownId)) {
-      roll = () => 100;
-    } else {
-      if (calc.basePower(move) <= 0) return none;
-      const om = offenseMods(attacker, move, eff);
-      const am = abilityOffenseMods(attacker, move, eff);
-      const dm = defenseMods(defender, move, eff);
-      const adm = abilityDefenseMods(defender, move, eff);
-      const terrain = terrainPowerMult(this.env.field.terrain ?? null, move, attacker, defender);
-      const knockOff = isKnockOffMove(move) ? knockOffPowerMult(defender) : 1;
-      const mods = {
-        powerMult: om.powerMult * am.powerMult * terrain * knockOff,
-        atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
-        defStatMult: dm.defStatMult * adm.defStatMult,
-        finalMult: om.finalMult * dm.finalMult * adm.finalMult,
-        weather: this.env.weather,
-      };
-      roll = (factor) => calc.calculateDamage(attacker, defender, move, mods, factor);
-    }
+    if (calc.basePower(move) <= 0) return none;
+    const om = offenseMods(attacker, move, eff);
+    const am = abilityOffenseMods(attacker, move, eff);
+    const dm = defenseMods(defender, move, eff);
+    const adm = abilityDefenseMods(defender, move, eff);
+    const terrain = terrainPowerMult(this.env.field.terrain ?? null, move, attacker, defender);
+    const knockOff = isKnockOffMove(move) ? knockOffPowerMult(defender) : 1;
+    const mods = {
+      powerMult: om.powerMult * am.powerMult * terrain * knockOff,
+      atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
+      defStatMult: dm.defStatMult * adm.defStatMult,
+      finalMult: om.finalMult * dm.finalMult * adm.finalMult,
+      weather: this.env.weather,
+    };
+    const roll = (factor: number) => calc.calculateDamage(attacker, defender, move, mods, factor);
+    
     const hits = this.hitCount(move);
     const min = roll(MIN_ROLL) * hits;
     const max = roll(1) * hits;

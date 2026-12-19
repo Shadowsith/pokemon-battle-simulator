@@ -1,7 +1,9 @@
 <div class="run-inventory">
-  <p class="wallet">
-    {{ 'run.wallet' | translate }}: <strong>{{ inventory().money }} ₽</strong>
-  </p>
+  @if (canShop()) {
+    <p class="wallet">
+      {{ 'run.wallet' | translate }}: <strong>{{ inventory().money }} ₽</strong>
+    </p>
+  }
 
   <div class="inv-tabs" role="tablist">
     @if (canShop()) {

@@ -19,6 +19,7 @@ import { TOURNAMENT_SIZES, type TournamentSize } from '../../core/models/tournam
 import type { RunOptions } from '../../core/models/run-options.model';
 import {
   SIM_CHALLENGE_KINDS,
+  clampRandomTeams,
   clampRuns,
   defaultSimulationSetup,
   type SimChallengeKind,
@@ -170,6 +171,7 @@ export class SimulatorPage {
         challenge: { ...base.challenge, ...(stored.challenge ?? {}) },
         runs: clampRuns(stored.runs ?? base.runs),
       };
+      merged.randomTeams = clampRandomTeams(merged.randomTeams, merged.runs);
       if (!this.teamService.team(merged.playerTeamId)) merged.playerTeamId = base.playerTeamId;
       if (!this.teamService.team(merged.opponentTeamId)) merged.opponentTeamId = base.opponentTeamId;
       if (!this.presets.get(merged.presetId)) merged.presetId = base.presetId;
@@ -295,7 +297,13 @@ export class SimulatorPage {
   }
 
   setRuns(value: unknown): void {
-    this.patch({ runs: clampRuns(value) });
+    const runs = clampRuns(value);
+    this.patch({ runs, randomTeams: clampRandomTeams(this.setup().randomTeams, runs) });
+  }
+
+  /** Number of different random teams for 'custom' opponents (0 = new team every run). */
+  setRandomTeams(value: unknown): void {
+    this.patch({ randomTeams: clampRandomTeams(value, this.setup().runs) });
   }
 
   // --- run -----------------------------------------------------------------

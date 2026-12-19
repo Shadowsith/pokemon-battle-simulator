@@ -1,4 +1,5 @@
 import type { Move } from '../models/move.model';
+import { hasVariablePower } from './variable-power';
 import { BattlePokemon, StatKey } from '../models/pokemon.model';
 import type { AbilityId } from '../models/ability.model';
 import { MOVE_DEX } from './move-dex';
@@ -39,7 +40,7 @@ function moveData(move: Move) {
     type: md?.type ?? move.type,
     category: md?.category ?? 'Status',
     basePower: md?.basePower ?? 0,
-    damaging: !!md?.exists && md.category !== 'Status' && md.basePower > 0,
+    damaging: !!md?.exists && md.category !== 'Status' && (md.basePower > 0 || hasVariablePower(move.showdownId)),
     contact: !!md?.flags?.['contact'],
     flags: md?.flags ?? {},
   };

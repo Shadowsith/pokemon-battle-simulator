@@ -3,7 +3,7 @@ import type { CupConfig } from '../cups/cup-config';
 import { defaultCustomBattleConfig, type CustomBattleConfig } from '../models/custom-battle.model';
 import { DEFAULT_RUN_OPTIONS, type RunOptions } from '../models/run-options.model';
 import { isTournamentSize, type TournamentSize } from '../models/tournament.model';
-import { SIM_MAX_RUNS } from './simulation.model';
+import { SIM_MAX_RUNS, SIM_MAX_VARIANTS } from './simulation.model';
 
 /** Where the opponents of a simulation come from. */
 export type SimOpponentSource = 'team' | 'preset' | 'custom' | 'challenge';
@@ -45,6 +45,11 @@ export interface SimulationSetup {
   presetId: string;
   /** source 'custom': opponents built right in the simulator. */
   custom: CustomBattleConfig;
+  /**
+   * source 'custom' with random opponents: how many different teams are rolled
+   * (the runs cycle through them); 0 = every run gets a freshly rolled team.
+   */
+  randomTeams: number;
   challenge: SimChallengeSetup;
   runs: number;
 }
@@ -57,6 +62,7 @@ export function defaultSimulationSetup(playerTeamId = ''): SimulationSetup {
     opponentTeamId: '',
     presetId: '',
     custom: defaultCustomBattleConfig(),
+    randomTeams: SIM_MAX_VARIANTS,
     challenge: {
       kind: 'gyms',
       regionId: 'kanto',
@@ -73,6 +79,13 @@ export function clampRuns(v: unknown): number {
   const n = typeof v === 'number' ? v : Number(v);
   if (!Number.isFinite(n)) return 1;
   return Math.max(1, Math.min(SIM_MAX_RUNS, Math.round(n)));
+}
+
+/** Random team count clamped to 0..`runs` (0 = a new team every run; non-numbers become 0). */
+export function clampRandomTeams(v: unknown, runs: number): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(runs, Math.round(n)));
 }
 
 /** A tournament's rounds for `size` entrants (4 → 2, 8 → 3, 16 → 4). */

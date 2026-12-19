@@ -238,6 +238,22 @@
     </div>
     <p class="cb-hint">{{ 'simulator.runsHint' | translate: { max: maxRuns } }}</p>
 
+    @if (setup().source === 'custom' && setup().custom.mode === 'random') {
+      <label class="cb-label sub" for="sim-random-teams">{{ 'simulator.randomTeams' | translate }}</label>
+      <input
+        id="sim-random-teams"
+        class="cb-input runs-input"
+        type="number"
+        min="0"
+        [max]="setup().runs"
+        step="1"
+        inputmode="numeric"
+        [value]="setup().randomTeams"
+        (change)="setRandomTeams($any($event.target).valueAsNumber); $any($event.target).value = setup().randomTeams"
+      />
+      <p class="cb-hint">{{ 'simulator.randomTeamsHint' | translate: { max: setup().runs } }}</p>
+    }
+
     <div class="cb-actions">
       @if (problemLines().length) {
         <div class="blockers">

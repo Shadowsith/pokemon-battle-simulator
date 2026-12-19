@@ -8,6 +8,7 @@ import { accuracyMult, speedMult } from '../battle/item-effects';
 import { abilitySpeedMult } from '../battle/ability-effects';
 import { Rng } from '../battle/engine/rng';
 import { MOVE_DEX } from '../battle/move-dex';
+import { NOMINAL_VARIABLE_POWER, fixedDamage, hasFixedDamage, isReactiveDamage, hasVariablePower, variablePower } from '../battle/variable-power';
 import {
   WeatherKind,
   rockSpdMult,
@@ -76,6 +77,8 @@ export interface DamageMods {
   spread?: boolean;
   /** The user's partner used Helping Hand on it this turn (1.5× power). */
   helpingHand?: boolean;
+  /** Exact damage dealt (reactive moves: Counter, Mirror Coat, Metal Burst); type immunity still applies. */
+  fixedDamage?: number;
   /** Held-item / ability multipliers (item-effects.ts, ability-effects.ts); all default to 1. */
   powerMult?: number;
   atkStatMult?: number;
@@ -129,7 +132,7 @@ export function damageRoll(rng: Rng): number {
 
 @Injectable({ providedIn: 'root' })
 export class DamageCalcService {
-  private speciesByDexId: Map<number, { baseStats: StatsTable; types: string[] }> | null = null;
+  private speciesByDexId: Map<number, { baseStats: StatsTable; types: string[]; weightkg: number }> | null = null;
   private readonly ppByMove = new Map<string, number>();
 
   /** The level every Pokémon in this simulator is set to. */
@@ -179,7 +182,39 @@ export class DamageCalcService {
 
   /** A move's base power from @pkmn/sim (0 for status / fixed-damage moves). */
   basePower(move: Move): number {
-    return MOVE_DEX.moves.get(move.showdownId)?.basePower ?? 0;
+    const bp = MOVE_DEX.moves.get(move.showdownId)?.basePower ?? 0;
+    // Weight / speed / HP based moves are 0 in the data: nominal power without a battle.
+    return bp || (hasVariablePower(move.showdownId) || hasFixedDamage(move.showdownId) || isReactiveDamage(move.showdownId) ? NOMINAL_VARIABLE_POWER : 0);
+  }
+
+  /** Does the move deal fixed damage (Seismic Toss, Super Fang, OHKO moves …) instead of using the formula? */
+  isFixedDamage(move: Move): boolean {
+    return hasFixedDamage(move.showdownId) || isReactiveDamage(move.showdownId);
+  }
+
+  private powerContext(attacker: BattlePokemon, defender: BattlePokemon) {
+    const a = this.lookupSpecies(attacker.dexId);
+    const d = this.lookupSpecies(defender.dexId);
+    if (!a || !d) return null;
+    return {
+      userWeightKg: a.weightkg,
+      targetWeightKg: d.weightkg,
+      userSpeed: this.effectiveSpeed(attacker),
+      targetSpeed: this.effectiveSpeed(defender),
+      userHp: attacker.currentHp,
+      userMaxHp: attacker.maxHp,
+      targetHp: defender.currentHp,
+      targetMaxHp: defender.maxHp,
+      targetPositiveBoosts: Object.values(defender.boosts).reduce((n, b) => n + Math.max(0, b), 0),
+    };
+  }
+
+  /** The move's power in this duel (variable-power moves computed, others from the data). */
+  powerAgainst(move: Move, attacker: BattlePokemon, defender: BattlePokemon): number {
+    const data = MOVE_DEX.moves.get(move.showdownId);
+    if (data?.basePower) return data.basePower;
+    const ctx = this.powerContext(attacker, defender);
+    return (ctx && variablePower(move.showdownId, ctx)) ?? 0;
   }
 
   /**
@@ -303,12 +338,17 @@ export class DamageCalcService {
    */
   effectiveness(move: Move, defender: BattlePokemon): number {
     const moveData = MOVE_DEX.moves.get(move.showdownId);
-    if (!moveData?.exists || moveData.category === 'Status' || !moveData.basePower) return 1;
+    if (!moveData?.exists || moveData.category === 'Status' || !this.basePower(move)) return 1;
     if (this.moveType(move, moveData) === '???') return 1;
     const species = this.lookupSpecies(defender.dexId);
     if (!species) return 1;
     if (!Dex.getImmunity(moveData.type, species.types)) return 0;
     return Math.pow(2, Dex.getEffectiveness(moveData.type, species.types));
+  }
+
+  /** Physical / Special / Status as the move data says. */
+  categoryOf(move: Move): 'Physical' | 'Special' | 'Status' {
+    return (MOVE_DEX.moves.get(move.showdownId)?.category as 'Physical' | 'Special' | 'Status') ?? 'Status';
   }
 
   /** A non-damaging status move (Swords Dance, Toxic, Thunder Wave …). */
@@ -375,7 +415,7 @@ export class DamageCalcService {
     randomFactor = damageRoll(Math.random)
   ): number {
     const moveData = MOVE_DEX.moves.get(move.showdownId);
-    if (!moveData?.exists || !moveData.basePower) return 0;
+    if (!moveData?.exists || !this.basePower(move)) return 0;
 
     const attackerSpecies = this.lookupSpecies(attacker.dexId);
     const defenderSpecies = this.lookupSpecies(defender.dexId);
@@ -383,6 +423,15 @@ export class DamageCalcService {
 
     const moveType = this.moveType(move, moveData);
     if (!Dex.getImmunity(moveType, defenderSpecies.types)) return 0;
+
+    // Counter / Mirror Coat / Metal Burst: the resolver passes the damage to return.
+    if (mods.fixedDamage !== undefined) return mods.fixedDamage;
+    // Fixed-damage moves skip the formula and every modifier.
+    if (hasFixedDamage(move.showdownId)) {
+      const ctx = this.powerContext(attacker, defender);
+      const roll = Math.min(1, Math.max(0, (randomFactor - 0.85) / 0.15));
+      return ctx ? Math.max(0, fixedDamage(move.showdownId, ctx, roll) ?? 0) : 0;
+    }
 
     const isPhysical = moveData.category === 'Physical';
     const atkKey = isPhysical ? 'atk' : 'spa';
@@ -415,7 +464,7 @@ export class DamageCalcService {
     // Technician / Iron Fist, Helping Hand ×1.5) chain into one modifier and
     // round into the integer base power (@pkmn/sim's BasePower event).
     const powerNum = chainNumerator(mods.helpingHand ? 6144 : 4096, numerator4096(mods.powerMult ?? 1));
-    const power = pokeRound(Math.max(1, moveData.basePower), powerNum);
+    const power = pokeRound(Math.max(1, this.powerAgainst(move, attacker, defender)), powerNum);
 
     // Integer base damage, truncated after every step (Gen 5+):
     // tr(tr(tr(tr(2*L/5+2) * bp * atk) / def) / 50)
@@ -556,7 +605,8 @@ export class DamageCalcService {
         if (!species.forme || !this.speciesByDexId.has(species.num)) {
           this.speciesByDexId.set(species.num, {
             baseStats: species.baseStats,
-            types: species.types
+            types: species.types,
+            weightkg: species.weightkg
           });
         }
       }

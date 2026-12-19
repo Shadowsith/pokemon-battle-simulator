@@ -1,4 +1,5 @@
 import type { Move } from '../models/move.model';
+import { isReactiveDamage } from './variable-power';
 import type { BattlePokemon } from '../models/pokemon.model';
 import {
   FieldView,
@@ -49,6 +50,7 @@ export function scoreMove(
 ): number {
   if (calc.isStatusMove(move)) return 12 * calc.accuracy(move);
   const bp = calc.basePower(move);
+  if (isReactiveDamage(move.showdownId)) return 8; // answers a hit it can't foresee
   if (bp <= 0) return 25; // fixed / variable damage (Seismic Toss, Night Shade, …)
   const eff = calc.effectiveness(move, target); // 0, .25, .5, 1, 2, 4
   if (eff === 0) return 0;

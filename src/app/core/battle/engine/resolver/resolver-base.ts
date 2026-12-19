@@ -23,6 +23,8 @@ export interface HitContext {
   itemLogs: LogLine[];
   /** The user's own stat changes (Overheat …) apply once, not per target. */
   userChangesDone: boolean;
+  /** Reactive moves (Counter …): the exact damage to return. */
+  fixedDamage?: number;
 }
 
 /** What one target took from a hit; `sub` is set when its Substitute soaked it up. */

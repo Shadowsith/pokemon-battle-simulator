@@ -215,8 +215,9 @@ export abstract class RunProgressService<
       return 0;
     }
 
-    const prize = this.prizeFor(members[r.index], r.index, members.length);
     const rules = this.recoveryRules();
+    // Without a market the money would be useless, so none is paid out or shown.
+    const prize = rules.shop ? this.prizeFor(members[r.index], r.index, members.length) : 0;
     const inventory: RunInventory = {
       money: r.inventory.money + prize,
       // The remaining bag only returns to the inventory when the bag is 'keep';
