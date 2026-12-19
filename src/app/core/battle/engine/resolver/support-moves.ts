@@ -21,6 +21,7 @@ import {
   terrainBlocksStatus,
 } from '../../field-effects';
 import { statChangeMessage } from '../battle-messages';
+import { startRoost } from '../move-effects';
 import { L, LogLine, joinLines, monRef, moveRef } from '../../log-line';
 import { SpecialMoveResolver } from './special-moves';
 
@@ -269,6 +270,8 @@ export class SupportMoveResolver extends SpecialMoveResolver {
       return;
     }
     if (recovery.amount > 0) s.applyHp(user, recovery.amount);
+    // Roost: the user lands and loses its Flying type until the end of the turn.
+    if (move.showdownId === 'roost' && recovery.amount > 0) startRoost(s, user);
 
     // Rest also puts the user to sleep for two turns.
     if (move.showdownId === 'rest' && recovery.amount > 0) {

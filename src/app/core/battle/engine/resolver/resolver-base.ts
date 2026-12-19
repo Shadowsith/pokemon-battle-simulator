@@ -1,4 +1,5 @@
 import { Move } from '../../../models/move.model';
+import type { Boosts } from '../../../models/pokemon.model';
 import type { ItemMoveUse } from '../../item-moves';
 import { Slot, isContactMove, isSpreadMove, protectBlocks, slotKey } from '../../battle-format';
 import { berryCheck } from '../../item-effects';
@@ -34,6 +35,8 @@ export interface HitContext {
   presentHeal?: boolean;
   /** Natural Gift / Fling: how the user's item is used (type, thrown effect). */
   itemMove?: ItemMoveUse;
+  /** Weather Ball / Judgment / Techno Blast: the type the move takes this time. */
+  moveType?: string;
 }
 
 /** What one target took from a hit; `sub` is set when its Substitute soaked it up. */
@@ -50,8 +53,8 @@ export interface HitResult {
  * Shared ground of the move resolver: its dependencies and the helpers every
  * kind of move uses (stat changes, Substitute checks, berries, protection,
  * recharge). The resolver is split by kind of move into a chain of classes:
- * {@link ResolverBase} → `SpecialMoveResolver` → `SupportMoveResolver` →
- * `MoveResolver`. Plain classes, no DI.
+ * {@link ResolverBase} → `SpecialMoveResolver` → `SupportMoveResolver` → …
+ * → `AttackMoveResolver` → `MoveResolver` (see CLAUDE.md). Plain classes, no DI.
  */
 export class ResolverBase {
   constructor(
@@ -112,11 +115,17 @@ export class ResolverBase {
       ctx.userChangesDone = true;
     }
     const tgt = s.monAt(t)!;
-    if (toTarget && tgt.currentHp > 0 && Object.keys(sc.toTarget).length) {
-      const res = this.statChange.apply(tgt.boosts, sc.toTarget);
+    const toTgt = toTarget && tgt.currentHp > 0 ? this.guardTargetChanges(user, t, sc.toTarget, ctx) : {};
+    if (Object.keys(toTgt).length) {
+      const res = this.statChange.apply(tgt.boosts, toTgt);
       s.patchSlot(t, { boosts: res.boosts });
       for (const ch of res.changes) ctx.statLogs.push(statChangeMessage(monRef(tgt), ch));
     }
+  }
+
+  /** The stage changes a hit may make on its target (Mist filters a foe's drops out). */
+  protected guardTargetChanges(_user: Slot, _t: Slot, changes: Partial<Boosts>, _ctx: HitContext): Partial<Boosts> {
+    return changes;
   }
 
   /** `move` from `user` hits the Substitute standing in front of `t` (never the user's own). */
@@ -138,6 +147,7 @@ export class ResolverBase {
       if (!mon || mon.currentHp <= 0) continue;
       const trigger = berryCheck(mon, this.state.rng);
       if (!trigger) continue;
+      if (trigger.patch.item === null && mon.item) this.state.noteConsumed(slot, mon.item); // Recycle, Belch
       this.state.patchSlot(slot, trigger.patch);
       await this.presenter.wait(700);
       this.state.log.set(trigger.message);
@@ -163,6 +173,12 @@ export class ResolverBase {
         const res = this.statChange.apply(atk.boosts, { atk: -1 });
         s.patchSlot(user, { boosts: res.boosts });
         for (const ch of res.changes) msg = joinLines(msg, statChangeMessage(monRef(atk), ch));
+      }
+      // Spiky Shield: a contact attacker loses 1/8 of its max HP.
+      if (prot === 'spikyshield' && isContactMove(move)) {
+        const atk = s.monAt(user)!;
+        s.applyHp(user, -Math.max(1, Math.floor(atk.maxHp / 8)));
+        msg = joinLines(msg, L('battle.log.fx.spikyShield', { name: monRef(atk) }));
       }
     } else if (guard.wide && isSpreadMove(move) && protectBlocks('wideguard', move)) {
       msg = L('battle.log.wideGuard', { name: monRef(tm) });

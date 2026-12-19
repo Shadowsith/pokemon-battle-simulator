@@ -18,6 +18,8 @@ export interface SideConditions {
   toxicSpikes: number;
   /** Stealth Rock is up (it stacks no layers). */
   stealthRock: boolean;
+  /** Sticky Web is up (Gen 6): a grounded switch-in loses one Speed stage. Missing on old wire views. */
+  stickyWeb?: boolean;
   /** Turns left of Reflect (0 = none). */
   reflect: number;
   /** Turns left of Light Screen (0 = none). */
@@ -34,12 +36,13 @@ export const SCREEN_DOUBLES = 2732 / 4096;
 export const SCREEN_SINGLES = 0.5;
 
 /** The hazard a move lays on the foe's side, or null. */
-export type HazardKind = 'spikes' | 'toxicspikes' | 'stealthrock';
+export type HazardKind = 'spikes' | 'toxicspikes' | 'stealthrock' | 'stickyweb';
 
 const HAZARD_MOVES: Record<string, HazardKind> = {
   spikes: 'spikes',
   toxicspikes: 'toxicspikes',
   stealthrock: 'stealthrock',
+  stickyweb: 'stickyweb',
 };
 
 /** The screen a move sets up on its own side, or null. */
@@ -51,7 +54,7 @@ const SCREEN_MOVES: Record<string, ScreenKind> = {
 };
 
 export function freshSideConditions(): SideConditions {
-  return { spikes: 0, toxicSpikes: 0, stealthRock: false, reflect: 0, lightScreen: 0 };
+  return { spikes: 0, toxicSpikes: 0, stealthRock: false, stickyWeb: false, reflect: 0, lightScreen: 0 };
 }
 
 /** The hazard `move` lays on the foe's side, or null. */
@@ -75,6 +78,7 @@ export function addHazardLayer(
   if (hazard === 'spikes' && conditions.spikes >= SPIKES_LAYERS) return null;
   if (hazard === 'toxicspikes' && conditions.toxicSpikes >= TOXIC_SPIKES_LAYERS) return null;
   if (hazard === 'stealthrock' && conditions.stealthRock) return null;
+  if (hazard === 'stickyweb') return conditions.stickyWeb ? null : { ...conditions, stickyWeb: true };
   if (hazard === 'spikes') return { ...conditions, spikes: conditions.spikes + 1 };
   if (hazard === 'toxicspikes') return { ...conditions, toxicSpikes: conditions.toxicSpikes + 1 };
   return { ...conditions, stealthRock: true };
@@ -133,6 +137,11 @@ export function entryHazardDamage(conditions: SideConditions, mon: BattlePokemon
   return hits;
 }
 
+/** Whether Sticky Web on `mon`'s own side slows it as it enters: only a grounded Pokémon (Gen 6). */
+export function stickyWebOnEntry(conditions: SideConditions, mon: BattlePokemon): boolean {
+  return !!conditions.stickyWeb && isGrounded(mon);
+}
+
 /**
  * What Toxic Spikes on `mon`'s own side do to it as it enters: nothing when
  * it isn't grounded, `absorb` when a grounded Poison-type soaks the layers
@@ -171,8 +180,8 @@ export function screenDamageMult(
 
 /** The side's conditions without any hazards (Rapid Spin's clear). */
 export function clearHazards(conditions: SideConditions): SideConditions {
-  return conditions.spikes || conditions.toxicSpikes || conditions.stealthRock
-    ? { ...conditions, spikes: 0, toxicSpikes: 0, stealthRock: false }
+  return conditions.spikes || conditions.toxicSpikes || conditions.stealthRock || conditions.stickyWeb
+    ? { ...conditions, spikes: 0, toxicSpikes: 0, stealthRock: false, stickyWeb: false }
     : conditions;
 }
 

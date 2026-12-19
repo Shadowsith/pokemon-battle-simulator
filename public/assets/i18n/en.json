@@ -697,7 +697,11 @@
       "encore": "Encore",
       "choiceItem": "Choice item",
       "assaultVest": "Assault Vest",
-      "taunt": "Taunt"
+      "taunt": "Taunt",
+      "disable": "Disable",
+      "torment": "Torment",
+      "healBlock": "Heal Block",
+      "gravity": "Gravity"
     },
     "item": {
       "now": "{{name}} is now holding {{item}}.",
@@ -877,13 +881,15 @@
         "set": {
           "spikes": "Spikes were scattered on the ground!",
           "toxicspikes": "Toxic spikes were scattered on the ground!",
-          "stealthrock": "Pointed stones float above the ground!"
+          "stealthrock": "Pointed stones float above the ground!",
+          "stickyweb": "A sticky web has been laid out on the ground!"
         },
         "spikes": "{{name}} is hurt by the spikes!",
         "stealthRock": "{{name}} was hit by the floating stones!",
         "toxicSpikesAbsorb": "{{name}} absorbed the toxic spikes on the ground!",
         "spin": "The hazards on {{name}}'s side of the field were removed!",
-        "defog": "The hazards were cleared from the field!"
+        "defog": "The hazards were cleared from the field!",
+        "stickyWeb": "{{name}} was caught in a sticky web!"
       },
       "screen": {
         "start": "{{screen}} protected {{team}}!",
@@ -921,7 +927,9 @@
       "stockpile": "{{name}} stockpiled {{layers}}!",
       "stockpileEnd": "{{name}}'s stockpile effect wore off!",
       "magnitude": "Magnitude {{level}}!",
-      "present": { "heal": "{{name}} was healed by the present!" },
+      "present": {
+        "heal": "{{name}} was healed by the present!"
+      },
       "bide": {
         "start": "{{name}} is storing energy!",
         "storing": "{{name}} is storing energy!",
@@ -951,6 +959,130 @@
         },
         "sandChip": "{{name}} is buffeted by the sandstorm!",
         "hailChip": "{{name}} is buffeted by the hail!"
+      },
+      "fx": {
+        "disable": {
+          "start": "{{name}}'s {{move}} was disabled!",
+          "blocked": "{{name}} can't use {{move}} because of Disable!",
+          "end": "{{name}} is no longer disabled!"
+        },
+        "yawn": {
+          "start": "{{name}} grew drowsy!"
+        },
+        "attract": {
+          "start": "{{name}} fell in love!",
+          "inLove": "{{name}} is in love with {{target}}!",
+          "immobilized": "{{name}} is immobilized by love!"
+        },
+        "torment": {
+          "start": "{{name}} was subjected to torment!"
+        },
+        "nightmare": {
+          "start": "{{name}} began having a nightmare!",
+          "hurt": "{{name}} is locked in a nightmare!"
+        },
+        "endure": {
+          "start": "{{name}} braced itself!",
+          "hold": "{{name}} endured the hit!"
+        },
+        "focusPunch": {
+          "start": "{{name}} is tightening its focus!",
+          "lost": "{{name}} lost its focus and couldn't move!"
+        },
+        "spikyShield": "{{name}} was hurt by the Spiky Shield!",
+        "haze": "All stat changes were eliminated!",
+        "clearSmog": "{{name}}'s stat changes were removed!",
+        "wish": {
+          "start": "{{name}} made a wish!",
+          "come": "A wish came true for {{name}}!"
+        },
+        "healingWish": "{{name}} was fully restored by {{move}}!",
+        "transform": "{{name}} transformed into {{target}}!",
+        "steal": "{{name}} stole {{item}} from {{target}}!",
+        "brickBreak": "The wall shattered!",
+        "charge": "{{name}} began charging power!",
+        "autotomize": "{{name}} became nimble!",
+        "powerTrick": "{{name}} switched its Attack and Defense!",
+        "refresh": "{{name}} healed its status condition!",
+        "psychUp": "{{name}} copied {{target}}'s stat changes!",
+        "heartSwap": "{{name}} switched stat changes with {{target}}!",
+        "powerSwap": "{{name}} switched all changes to its Attack and Sp. Atk with {{target}}!",
+        "guardSwap": "{{name}} switched all changes to its Defense and Sp. Def with {{target}}!",
+        "powerSplit": "{{name}} shared its power with {{target}}!",
+        "guardSplit": "{{name}} shared its guard with {{target}}!",
+        "topsyTurvy": "All stat changes on {{name}} were inverted!",
+        "mist": {
+          "start": "Mist shrouded {{team}}!",
+          "end": "The mist around {{team}} faded!",
+          "block": "{{name}} is protected by the mist!"
+        },
+        "safeguard": {
+          "start": "Safeguard protected {{team}}!",
+          "end": "Safeguard stopped protecting {{team}}!",
+          "block": "{{name}} is protected by Safeguard!"
+        },
+        "luckychant": {
+          "start": "Lucky Chant shielded {{team}} from critical hits!",
+          "end": "The Lucky Chant for {{team}} wore off!"
+        },
+        "gravity": {
+          "start": "Gravity intensified!",
+          "end": "Gravity returned to normal!",
+          "fall": "{{name}} couldn't stay airborne because of gravity!",
+          "blocked": "{{name}} can't use {{move}} because of gravity!"
+        },
+        "wonderRoom": {
+          "start": "It created a bizarre area in which Defense and Sp. Def stats are swapped!",
+          "end": "Wonder Room wore off!"
+        },
+        "magicRoom": {
+          "start": "It created a bizarre area in which held items lose their effects!",
+          "end": "Magic Room wore off, and held items' effects returned to normal!"
+        },
+        "aquaRing": {
+          "start": "{{name}} surrounded itself with a veil of water!",
+          "heal": "A veil of water restored {{name}}'s HP!"
+        },
+        "ingrain": {
+          "start": "{{name}} planted its roots!",
+          "heal": "{{name}} absorbed nutrients with its roots!"
+        },
+        "magnetRise": {
+          "start": "{{name}} levitated with electromagnetism!",
+          "end": "{{name}}'s electromagnetism wore off!"
+        },
+        "magicCoat": {
+          "start": "{{name}} shrouded itself with Magic Coat!",
+          "bounce": "{{name}} bounced {{move}} back!"
+        },
+        "telekinesis": {
+          "start": "{{name}} was hurled into the air!",
+          "end": "{{name}} was freed from the telekinesis!"
+        },
+        "healBlock": {
+          "start": "{{name}} was prevented from healing!",
+          "end": "{{name}}'s Heal Block wore off!",
+          "blocked": "{{name}} can't use {{move}} because of Heal Block!"
+        },
+        "embargo": {
+          "start": "{{name}} can't use items anymore!",
+          "end": "{{name}} can use items again!"
+        },
+        "feint": "{{name}} fell for the feint!",
+        "levitating": "{{name}} is floating and can't be hit!",
+        "recycle": "{{name}} found one {{item}}!",
+        "soak": "{{name}} transformed into the Water type!",
+        "addType": "{{type}} type was added to {{name}}!",
+        "reflectType": "{{name}}'s type became the same as {{target}}'s type!",
+        "bestow": "{{name}} gave {{target}} its {{item}}!",
+        "spite": "It reduced the PP of {{name}}'s {{move}} by {{amount}}!",
+        "incinerate": "{{name}}'s {{item}} was burned up!",
+        "pluck": "{{name}} stole and ate the {{item}}!",
+        "smackDown": "{{name}} fell straight down!",
+        "rage": "{{name}}'s rage is building!",
+        "skyDrop": {
+          "held": "{{name}} is held by Sky Drop and can't move!"
+        }
       }
     },
     "weatherName": {

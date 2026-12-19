@@ -227,17 +227,20 @@ const PINCH_STATS: StatKey[] = ['atk', 'def', 'spa', 'spd', 'spe'];
  * Berries / White Herb that fire on their own after HP, status or stat
  * changes: heal at ≤ 50 %, pinch boost at ≤ 25 %, status cure, reset lowered
  * stats. Returns the first trigger (the item is then used up) or null.
+ * `eaten`: the berry is eaten outright (Pluck / Bug Bite) - the HP
+ * thresholds don't apply.
  */
 export function berryCheck(
   mon: BattlePokemon,
   rng: () => number = Math.random,
+  eaten = false,
 ): ItemTrigger | null {
   const item = itemOf(mon);
   if (!item || mon.currentHp <= 0) return null;
   const e = item.effect;
   const used = { item: null, itemRevealed: true };
 
-  if (e.kind === 'healBerry' && mon.currentHp <= mon.maxHp * e.threshold) {
+  if (e.kind === 'healBerry' && (eaten || mon.currentHp <= mon.maxHp * e.threshold)) {
     const amount = e.flat ?? Math.floor(mon.maxHp * (e.fraction ?? 0));
     const healed = Math.min(mon.maxHp, mon.currentHp + Math.max(1, amount));
     return {
@@ -262,7 +265,7 @@ export function berryCheck(
     }
   }
 
-  if (e.kind === 'pinchBerry' && mon.currentHp <= mon.maxHp / 4) {
+  if (e.kind === 'pinchBerry' && (eaten || mon.currentHp <= mon.maxHp / 4)) {
     const open = PINCH_STATS.filter((s) => mon.boosts[s] < 6);
     const stat = e.stat === 'random' ? open[Math.floor(rng() * open.length)] : e.stat;
     if (!stat || mon.boosts[stat] >= 6) return null;

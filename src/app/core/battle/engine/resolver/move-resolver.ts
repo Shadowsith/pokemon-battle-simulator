@@ -34,8 +34,7 @@ import {
   retaliation,
   shellBellHeal,
 } from '../../item-effects';
-import { ENCORE_TURNS, canEncore } from '../../encore';
-import { leechSeedImmune, tauntTurns, trapImmune } from '../../volatiles';
+import { weatherBallPower } from '../../move-type-rules';
 import { painSplitHp } from '../../pain-split';
 import { isFutureMove } from '../../future-sight';
 import { hitSubstitute } from '../../substitute';
@@ -46,12 +45,12 @@ import { isItemSwapMove, isKnockOffMove, isRemovableItem, knockOffPowerMult } fr
 import { damageRoll } from '../../../services/damage-calc.service';
 import { chargeMessage } from '../battle-messages';
 import { L, LogLine, abilityRef, itemRef, joinLines, monRef, moveRef } from '../../log-line';
-import { DisplacementMoveResolver } from './displacement-moves';
+import { AttackMoveResolver } from './attack-moves';
 import { HitContext, HitResult } from './resolver-base';
 
 
 /** Plays out a single move: gates, animation, damage, items, status, stats and log lines. */
-export class MoveResolver extends DisplacementMoveResolver {
+export class MoveResolver extends AttackMoveResolver {
   /**
    * Plays one move from `user`. Protection / support moves (Protect, Wide
    * Guard, Helping Hand, Follow Me) set up this turn's volatiles; everything
@@ -110,8 +109,8 @@ export class MoveResolver extends DisplacementMoveResolver {
       await this.runBerryChecks([user]);
       return;
     }
-    // Sleep Talk is the one move a sleeping Pokémon can still use.
-    if (!pre.canAct && !(id === 'sleeptalk' && pre.status.major === 'slp')) return;
+    // Sleep Talk and Snore are the moves a sleeping Pokémon can still use.
+    if (!pre.canAct && !((id === 'sleeptalk' || id === 'snore') && pre.status.major === 'slp')) return;
 
     // --- flinch gate (Gen 8): a flinched Pokémon that hasn't moved yet can't act ---
     if (!called && s.flinches.has(slotKey(user))) {
@@ -134,6 +133,8 @@ export class MoveResolver extends DisplacementMoveResolver {
       await this.presenter.wait(950);
       return;
     }
+    // Disable, Attract, Focus Punch's lost focus, Snore while awake.
+    if (await this.userGateStops(move, user, called)) return;
 
     // Whether the user already moved in a previous turn (for Fake Out's first-turn-only rule).
     const movedBeforeThisTurn = !!s.lastMoves[slotKey(user)];
@@ -152,7 +153,7 @@ export class MoveResolver extends DisplacementMoveResolver {
 
     // Any move other than a protection move resets the consecutive-use counter.
     const streakKey = s.streakKey(user);
-    if (!PROTECT_MOVES.has(id)) s.protectStreak[streakKey] = 0;
+    if (!PROTECT_MOVES.has(id) && id !== 'endure') s.protectStreak[streakKey] = 0;
 
     if (
       PROTECT_MOVES.has(id) ||
@@ -187,6 +188,7 @@ export class MoveResolver extends DisplacementMoveResolver {
       await this.performCurse(move, user, chosen);
       return;
     }
+    if (await this.performExoticMove(move, user)) return;
     if (id === 'destinybond') {
       // Gen 7+: a Destiny Bond used again while the previous one is still
       // up fails and takes the old bond down with it (the next one after a
@@ -254,7 +256,9 @@ export class MoveResolver extends DisplacementMoveResolver {
       phase = 'release';
     } else if (this.damageCalc.isChargeMove(move) && !myCharge) {
       const semiInvuln = this.damageCalc.isSemiInvulnMove(move);
-      s.setCharge(user, { move, semiInvuln, target: chosen });
+      const carried = id === 'skydrop' ? await this.startSkyDrop(move, user, chosen) : undefined;
+      if (carried === null) return; // Sky Drop found nobody it can lift
+      s.setCharge(user, { move, semiInvuln, target: carried ?? chosen });
       s.log.set(chargeMessage(monRef(attacker), move));
       this.presenter.moveSound(move);
       const foe = livingFoes(user, s.field())[0] ?? user;
@@ -294,6 +298,8 @@ export class MoveResolver extends DisplacementMoveResolver {
     if (!plan) return;
     const { basePower: spitPower, itemMove, magnitude, presentHeal, hitPowers } = plan;
 
+    // Weather Ball / Judgment / Techno Blast: the type decided now.
+    const moveType = this.battleType(move, user);
     const field = s.field();
     const res = resolveTargets(move, user, aim, field, s.rng);
     if (res.kind === 'self') {
@@ -326,70 +332,22 @@ export class MoveResolver extends DisplacementMoveResolver {
     let missed = 0;
     for (const t of targets) {
       const tm = s.monAt(t)!;
-      if (s.chargeOf(t)?.semiInvuln) {
+      if (s.chargeOf(t)?.semiInvuln || this.hiddenInSky(t)) {
         await this.presenter.wait(650);
         s.log.set(L('battle.log.notVisible', { name: monRef(tm) }));
         await this.presenter.wait(700);
         continue;
       }
       if (await this.blockedByProtection(move, user, t)) continue;
-      // Encore fails on a Pokémon that hasn't moved yet, is already encored, or last used an un-encorable move.
-      if (id === 'encore' && !canEncore(s.lastMoves[slotKey(t)], !!s.encores[slotKey(t)])) {
-        await this.presenter.wait(500);
-        s.log.set(L('battle.log.failed'));
-        await this.presenter.wait(700);
-        continue;
-      }
-      // Taunt fails on a Pokémon that is taunted already (Gen 8).
-      if (id === 'taunt' && s.tauntOf(t) > 0) {
-        await this.presenter.wait(500);
-        s.log.set(L('battle.log.failed'));
-        await this.presenter.wait(700);
-        continue;
-      }
-      // Dream Eater only works on a sleeping target.
-      if (id === 'dreameater' && tm.status.major !== 'slp') {
-        await this.presenter.wait(500);
-        s.log.set(L('battle.log.noEffect', { move: moveRef(move) }));
-        await this.presenter.wait(700);
-        continue;
-      }
-      // Leech Seed: Grass types are immune; an already-seeded target lets it fail.
-      if (id === 'leechseed' && (leechSeedImmune(tm.types) || s.seededBy(t))) {
-        await this.presenter.wait(500);
-        s.log.set(
-          leechSeedImmune(tm.types)
-            ? L('battle.log.noEffect', { move: moveRef(move) })
-            : L('battle.log.failed'),
-        );
-        await this.presenter.wait(700);
-        continue;
-      }
-      // Mean Look / Block: Ghost types are immune to trapping (Gen 6+), and a
-      // target that is trapped already lets the move fail.
-      if (
-        (id === 'meanlook' || id === 'block') &&
-        (trapImmune(tm.types) || s.isTrapped(t))
-      ) {
-        await this.presenter.wait(500);
-        s.log.set(L('battle.log.failed'));
-        await this.presenter.wait(700);
-        continue;
-      }
-      // Whirlwind / Roar fail when there's nobody left to drag in.
-      if (this.damageCalc.isStatusMove(move) && forcesSwitch(move) && !s.bench(t.side, t.pos).length) {
-        await this.presenter.wait(500);
-        s.log.set(L('battle.log.failed'));
-        await this.presenter.wait(700);
-        continue;
-      }
+      if (await this.targetGateFails(move, user, t)) continue;
       if (this.damageCalc.isStatusMove(move) && this.behindSubstitute(move, user, t)) {
         await this.presenter.wait(500);
         s.log.set(L('battle.log.failed'));
         await this.presenter.wait(700);
         continue;
       }
-      if (defenseMods(tm, move, this.damageCalc.effectiveness(move, tm)).immune) {
+      const pinned = this.pinnedDown(move, user, t); // Gravity, Smack Down, Ingrain, Thousand Arrows
+      if (!pinned && defenseMods(this.heldView(t), move, this.damageCalc.effectiveness(move, tm, moveType)).immune) {
         s.patchSlot(t, { itemRevealed: true });
         await this.presenter.wait(500);
         s.log.set(L('battle.log.airBalloonFloat', { name: monRef(tm) }));
@@ -397,8 +355,8 @@ export class MoveResolver extends DisplacementMoveResolver {
         continue;
       }
       // Ability-granted immunity (Levitate, Volt Absorb …): the hit lands nowhere.
-      const aim = abilityDefenseMods(tm, move, this.damageCalc.effectiveness(move, tm));
-      if (aim.immune && tm.ability) {
+      const aim = abilityDefenseMods(tm, move, this.damageCalc.effectiveness(move, tm, moveType));
+      if (aim.immune && tm.ability && !pinned) {
         s.patchSlot(t, { abilityRevealed: true });
         await this.presenter.wait(500);
         if (aim.absorb) {
@@ -422,7 +380,7 @@ export class MoveResolver extends DisplacementMoveResolver {
         await this.presenter.wait(750);
         continue;
       }
-      if (!this.damageCalc.rollHit(move, me(), tm, s.rng, s.weather()?.kind ?? null)) {
+      if (!this.alwaysHits(move, user, t) && !this.damageCalc.rollHit(move, me(), tm, s.rng, s.weather()?.kind ?? null, this.gravityOn())) {
         await this.presenter.wait(480);
         await this.presenter.dodge(t);
         s.log.set(
@@ -449,6 +407,7 @@ export class MoveResolver extends DisplacementMoveResolver {
       return;
     }
 
+    await this.breakScreens(move, hits[0]);
     await this.presenter.playMove(move, user, hits[0], phase);
     for (const t of hits.slice(1))
       await this.presenter.hitFlash(t, move);
@@ -481,7 +440,8 @@ export class MoveResolver extends DisplacementMoveResolver {
       helped: s.helpingHand.has(slotKey(user)),
       powerMult: (chase ? 2 : 1) * powerBoost * (isChainMove(id) ? chainPowerMult(id, chainHits) : 1),
       fixedDamage: reactive,
-      basePower: spitPower,
+      basePower: spitPower ?? (id === 'weatherball' ? weatherBallPower(s.weather()?.kind ?? null) : undefined),
+      moveType,
       hitPowers,
       presentHeal,
       itemMove,
@@ -502,7 +462,7 @@ export class MoveResolver extends DisplacementMoveResolver {
     let totalDealt = 0;
 
     // A gem boosts the whole move (every target) and is used up afterwards.
-    const gem = offenseMods(me(), move, 1).gem;
+    const gem = offenseMods(this.heldView(user), move, 1).gem;
     if (gem) {
       s.log.set(
         L('battle.log.gemBoost', { gem: itemRef(gem.id), move: moveRef(move) }),
@@ -516,6 +476,7 @@ export class MoveResolver extends DisplacementMoveResolver {
     // breaks early when the target faints or its Substitute breaks and the
     // Pokémon behind it faints.
     const hitCount = hitPowers ? hitPowers.length : this.damageCalc.rollHitCount(move, s.rng);
+    const boostsBefore = hits.map((h) => JSON.stringify(s.monAt(h)!.boosts)); // Parting Shot's switch
 
     for (const t of hits) {
       let targetFainted = false;
@@ -545,7 +506,7 @@ export class MoveResolver extends DisplacementMoveResolver {
     }
 
     const recovery = this.damageCalc.calculateRecovery(move, me(), totalDealt, s.weather()?.kind ?? null);
-    if (recovery.amount > 0) s.applyHp(user, recovery.amount);
+    if (recovery.amount > 0 && !this.healBlockedAt(user)) s.applyHp(user, recovery.amount);
     const recoil = this.damageCalc.calculateSelfDamage(move, me(), totalDealt);
     if (recoil.amount > 0) s.applyHp(user, -recoil.amount);
 
@@ -554,7 +515,7 @@ export class MoveResolver extends DisplacementMoveResolver {
     // Natural Gift eats the berry, Fling throws the item - only when the move landed.
     if (itemMove && totalDealt > 0 && me().item) s.consumeItem(user);
     if (totalDealt > 0 && me().currentHp > 0) {
-      const bell = shellBellHeal(me(), totalDealt);
+      const bell = shellBellHeal(this.heldView(user), totalDealt);
       if (bell > 0 && me().currentHp < me().maxHp) {
         s.applyHp(user, bell);
         s.patchSlot(user, { itemRevealed: true });
@@ -585,6 +546,7 @@ export class MoveResolver extends DisplacementMoveResolver {
       const foe = s.monAt(r.slot)!;
       const critLine = r.crit ? L('battle.log.crit') : null;
       let line: LogLine;
+      let volatile: LogLine | null | undefined;
       if (r.sub) {
         return joinLines(critLine, L('battle.log.subTakes', { name: monRef(foe) }));
       } else if (recovery.kind === 'drain' && recovery.amount > 0) {
@@ -600,25 +562,8 @@ export class MoveResolver extends DisplacementMoveResolver {
         ) as LogLine;
       } else if (r.statusMsg) {
         return joinLines(critLine, r.statusMsg);
-      } else if (id === 'encore') {
-        s.encores[slotKey(r.slot)] = { move: s.lastMoves[slotKey(r.slot)], turns: ENCORE_TURNS };
-        return L('battle.log.encoreStart', { name: monRef(foe) });
-      } else if (id === 'taunt') {
-        // Gen 8: 3 turns, 4 when the target has no queued move left - it
-        // already acted this turn, or its chosen action is a bag item
-        // (the sim's `!queue.willMove(target)`) - and it has been on the
-        // field since an earlier turn (a switch-in never gets the bump).
-        const key = slotKey(r.slot);
-        const since = s.fieldSince[key] ?? s.turnCount;
-        const noQueuedMove = s.moved.has(key) || s.chosenActions[key] === 'other';
-        s.startTaunt(r.slot, tauntTurns(noQueuedMove, since < s.turnCount));
-        return L('battle.log.taunt.start', { name: monRef(foe) });
-      } else if (id === 'leechseed') {
-        s.leechSeed(r.slot, user);
-        return L('battle.log.leechSeed.start', { name: monRef(foe) });
-      } else if (id === 'meanlook' || id === 'block') {
-        s.trap(r.slot, user);
-        return L('battle.log.trap.start', { name: monRef(foe) });
+      } else if ((volatile = this.volatileResultLine(move, user, r.slot)) !== undefined) {
+        return volatile; // Encore, Taunt, Leech Seed, Yawn, Disable, Transform …
       } else if (forcesSwitch(move)) {
         return null; // Whirlwind / Roar: the drag-out below has its own line
       } else if (statLogs.length > 0) {
@@ -708,6 +653,10 @@ export class MoveResolver extends DisplacementMoveResolver {
     // counts - sends the user off the field for a chosen reserve. A miss, an
     // immunity or a blocked move leaves it where it is, and so does fainting.
     if (isPivotMove(move) && me().currentHp > 0 && results.some((r) => r.dealt > 0)) {
+      s.pivotOuts.push(user);
+    }
+    // Parting Shot (Gen 7+ rule): the user switches out only when it lowered a stat.
+    if (id === 'partingshot' && me().currentHp > 0 && hits.some((h, i) => JSON.stringify(s.monAt(h)?.boosts) !== boostsBefore[i])) {
       s.pivotOuts.push(user);
     }
     await this.runBerryChecks([...hits, user]);
@@ -819,17 +768,19 @@ export class MoveResolver extends DisplacementMoveResolver {
       s.applyHp(t, Math.max(1, Math.floor(defender.maxHp / 4)));
       return { dealt: 0, statusMsg: L('battle.log.present.heal', { name: monRef(defender) }), lifeOrb: false, crit: false };
     }
-    const eff = this.damageCalc.effectiveness(move, defender, ctx.itemMove?.type);
-    const om = offenseMods(me(), move, eff);
+    const moveType = ctx.itemMove?.type ?? ctx.moveType;
+    const grounded = this.pinnedDown(move, user, t);
+    const eff = this.damageCalc.effectiveness(move, defender, moveType, grounded);
+    const om = offenseMods(this.heldView(user), move, eff);
     const am = abilityOffenseMods(me(), move, eff);
-    const dm = defenseMods(defender, move, eff);
+    const dm = defenseMods(this.heldView(t), move, eff);
     const adm = abilityDefenseMods(defender, move, eff);
     // Critical hit roll (Gen 7/8 rates), per target, before the damage roll;
     // only damaging moves that aren't resisted into immunity roll at all.
     // Focus Energy adds 2 crit stages (Gen 6+), Scope Lens / Razor Claw 1 each.
     const damaging = !this.damageCalc.isStatusMove(move) && this.damageCalc.basePower(move) > 0;
-    const critBonus = (s.focusEnergy.has(slotKey(user)) ? 2 : 0) + critItemBonus(me());
-    const crit = damaging && eff > 0 && !this.damageCalc.isFixedDamage(move) ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
+    const critBonus = (s.focusEnergy.has(slotKey(user)) ? 2 : 0) + critItemBonus(this.heldView(user));
+    const crit = damaging && eff > 0 && !this.damageCalc.isFixedDamage(move) && !this.critBlocked(t) ? this.damageCalc.rollCrit(move, critBonus, s.rng) : false;
     // Drain and recoil scale with HP actually lost, so cap the roll at the
     // defender's current HP (overkilling a weak target costs less recoil).
     // Terrain power modifiers (Gen 8): Electric / Grassy Terrain boost a
@@ -863,16 +814,18 @@ export class MoveResolver extends DisplacementMoveResolver {
     const raw = this.damageCalc.calculateDamage(me(), defender, move, {
       spread: ctx.spread,
       helpingHand: ctx.helped,
-      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff * conditional,
+      powerMult: om.powerMult * am.powerMult * terrain * ctx.powerMult * knockOff * conditional * this.targetPowerMult(move, user, t),
       fixedDamage: ctx.fixedDamage,
       basePower: ctx.basePower,
-      moveType: ctx.itemMove?.type,
+      moveType,
       atkStatMult: om.atkStatMult * am.atkStatMult * adm.atkStatMult,
       defStatMult: dm.defStatMult * adm.defStatMult,
       finalMult: om.finalMult * dm.finalMult * adm.finalMult,
       crit,
       weather: s.weather()?.kind ?? null,
       screen: screenDamageMult(s.conditionsOf(t.side), move, s.isDoubles(), crit),
+      groundsTarget: grounded,
+      wonderRoom: s.fx.field.wonderRoom > 0,
     }, damageRoll(s.rng));
     // A Substitute takes the hit instead: no HP loss, items, status or stat drops on the target.
     if (this.behindSubstitute(move, user, t)) {
@@ -892,8 +845,9 @@ export class MoveResolver extends DisplacementMoveResolver {
       };
     }
 
-    const sash = focusSashCap(defender, raw);
-    const dealt = Math.min(sash.damage, defender.currentHp);
+    const sash = focusSashCap(this.heldView(t), raw);
+    const endure = sash.used ? { damage: sash.damage, endured: false } : this.endureCap(t, sash.damage, move);
+    const dealt = Math.min(endure.damage, defender.currentHp);
     this.noteHitTaken(move, user, t, dealt);
     if (dealt > 0) {
       s.applyHp(t, -dealt);
@@ -911,11 +865,12 @@ export class MoveResolver extends DisplacementMoveResolver {
       s.consumeItem(t);
       ctx.itemLogs.push(L('battle.log.focusSash', { name: monRef(defender) }));
     }
-    if (balloonPops(defender, dealt) && s.monAt(t)!.item === 'airballoon') {
+    if (endure.endured) ctx.itemLogs.push(L('battle.log.fx.endure.hold', { name: monRef(defender) }));
+    if (balloonPops(this.heldView(t), dealt) && s.monAt(t)!.item === 'airballoon') {
       s.consumeItem(t);
       ctx.itemLogs.push(L('battle.log.balloonPop', { name: monRef(defender) }));
     }
-    const hurt = retaliation(me(), defender, move, dealt);
+    const hurt = retaliation(me(), this.heldView(t), move, dealt);
     if (hurt) {
       s.applyHp(user, -hurt.damage);
       if (hurt.consumed) s.consumeItem(t);
@@ -934,6 +889,8 @@ export class MoveResolver extends DisplacementMoveResolver {
       } else if (now.status.major === 'frz' && dealt > 0 && this.status.isFireMove(move)) {
         s.patchSlot(t, { status: { ...now.status, major: null } });
         statusMsg = L('battle.log.status.thawed', { name: monRef(now) });
+      } else if (this.statusGuarded(user, t) && this.inflictsStatus(move)) {
+        if (this.damageCalc.isStatusMove(move)) statusMsg = L('battle.log.fx.safeguard.block', { name: monRef(now) });
       } else {
         const inflicted = this.status.rollInfliction(move, now, dealt, s.rng, {
           terrain: s.terrain()?.kind ?? null,
@@ -988,6 +945,7 @@ export class MoveResolver extends DisplacementMoveResolver {
       );
     }
 
+    this.afterHitEffects(move, user, t, dealt, ctx); // Clear Smog, Thief / Covet, Focus Punch's focus
     this.applyStatChanges(move, user, t, dealt, ctx, true);
     return { dealt, statusMsg, lifeOrb: om.lifeOrb, crit };
   }

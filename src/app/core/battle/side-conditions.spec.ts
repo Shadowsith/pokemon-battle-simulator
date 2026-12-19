@@ -171,7 +171,7 @@ describe('side conditions (Gen 8) - pure rules', () => {
   it('Rapid Spin clears every hazard on its own side, Defog both sides plus the target screens', () => {
     const hazards = { ...freshSideConditions(), spikes: 3, toxicSpikes: 2, stealthRock: true };
     const spun = clearHazards(hazards);
-    expect(spun).toEqual({ spikes: 0, toxicSpikes: 0, stealthRock: false, reflect: 0, lightScreen: 0 });
+    expect(spun).toEqual({ spikes: 0, toxicSpikes: 0, stealthRock: false, stickyWeb: false, reflect: 0, lightScreen: 0 });
     const empty = freshSideConditions();
     expect(clearHazards(empty)).toBe(empty); // nothing to do
 
